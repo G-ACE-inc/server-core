@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git -C \"$p\" rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git -C \"$p\" branch --show-current)\" = pr-115-chat\n\ncid=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=sandbox-runner)\ntest -n \"$cid\"\nimage=$(docker inspect -f '{{.Image}}' \"$cid\")\nlive=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\ntest -n \"$live\"\nvolume=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/app/runtime\"}}{{.Source}}{{end}}{{end}}' \"$live\")\ntest -n \"$volume\"\ndocker run --rm --network none --mount \"type=bind,source=$volume,target=/live,readonly\" --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --tmpfs /sandbox-jobs:rw,nosuid,nodev,size=64m,mode=1777 --security-opt no-new-privileges:true --cap-drop ALL --pids-limit 128 --memory 512m --cpus 1 --mount \"type=bind,source=$p,target=/work,readonly\" -e NODE_PATH=/app/node_modules --workdir /work --entrypoint node \"$image\" -e 'const assert=require(\"node:assert/strict\"),{testSyntheticCode}=require(\"./server/command-module/teaching.js\"),{runOnce}=require(\"./server/control/sandbox-sidecar.js\"),{readSandboxResult}=require(\"./server/control/sandbox-runtime.js\");const run=code=>testSyntheticCode(code,{runtimeRoot:\"/tmp\",jobRoot:\"/sandbox-jobs\",wait:async({jobRoot,jobId})=>{assert.ok(runOnce({jobRoot}));return readSandboxResult({jobRoot,jobId});}});(async()=>{const correct=await run(\"module.exports=(n,a,b)=>Math.max(a,Math.min(n,b));\");assert.equal(correct.pass,true);assert.equal(correct.verified_assertion_count,9);const wrong=await run(\"module.exports=(n,a,b)=>n;\");assert.equal(wrong.pass,false);assert.equal(wrong.verified_assertion_count,0);const early=await run(\"process.exit(0);\");assert.equal(early.pass,false);assert.equal(early.verified_assertion_count,0);console.log(\"REAL_TEACHING_ASSERTION_GATE_PASS\",JSON.stringify({correct:correct.verified_assertion_count,wrong:wrong.verified_assertion_count,early_exit:early.verified_assertion_count}));const fs=require(\"node:fs\"),path=require(\"node:path\"),crypto=require(\"node:crypto\");const id=\"afd6e7ba-0bf4-44dd-9da2-aefcac7e8837\";const found=[];function walk(p,depth){if(depth>4)return;for(const d of fs.readdirSync(p,{withFileTypes:true})){const f=path.join(p,d.name);if(d.isDirectory())walk(f,depth+1);else if(d.isFile()&&d.name===id+\".json\")found.push(f);}}for(const d of fs.readdirSync(\"/live\",{withFileTypes:true})){if(d.isDirectory()&&d.name.startsWith(\"teaching-\"))walk(path.join(\"/live\",d.name),0);}assert.equal(found.length,1);const rec=JSON.parse(fs.readFileSync(found[0],\"utf8\"));const code=rec.student_answer?.code??rec.code??rec.answer?.code??rec.candidate?.code??rec.result?.code;assert.equal(typeof code,\"string\");const digest=crypto.createHash(\"sha256\").update(code).digest(\"hex\");assert.equal(digest,\"958741711c59fd951df3975a7899639470c7fb00ef7e42c5409f4412ea4dcc16\");const historical=await run(code);console.log(\"HISTORICAL_REVALIDATION\",JSON.stringify({source_id:id,candidate_sha256:historical.candidate_sha256,test_sha256:historical.test_sha256,pass:historical.pass,verified_assertion_count:historical.verified_assertion_count,job_id:historical.job_id,candidate_snapshot_digest:historical.candidate_snapshot_digest,receipt_contract:historical.receipt_contract}));})().catch(e=>{console.error(e.stack);process.exitCode=1;});'\n\nif docker inspect debugai-teaching-full-qual-20261129-r2 >/dev/null 2>&1; then docker inspect -f 'FULL_R2 status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}}' debugai-teaching-full-qual-20261129-r2; docker logs --tail 25 debugai-teaching-full-qual-20261129-r2; fi\n"
+  }
+}
