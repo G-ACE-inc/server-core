@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7247020588",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\nprintf 'HEAD/branch\\n'; git rev-parse HEAD; git branch --show-current\ngit status --short\nprintf '\\nWORKFLOW ROUTING\\n'\ngrep -nE 'executionProfile|executionModelForRole|executionModel|routePin|route_pin|callReadOnlyRole|callDirectRole|verifyReadOnly' server/workflow.js server/control/durable-workflow-input.js server/control/durable-workflow-stage.js server/run-authority.js server/chat/develop-lane.js\nprintf '\\nSOURCE HASHES\\n'\ngit hash-object server/workflow.js server/roles.js server/role-modules/index.js server/tests/six-role-module-parity.test.cjs server/adapters/ai-core.js\nprintf '\\nROLE TEST\\n'; cat server/tests/six-role-module-parity.test.cjs\nprintf '\\nDEVELOP LANE\\n'; cat server/chat/develop-lane.js\nprintf '\\nCOMMAND MODULE\\n'; cat server/command-module/index.js\nprintf '\\nCLOSURE\\n'\npython3 - <<'PY'\nimport hashlib, re\nfrom pathlib import Path\nroot=Path.cwd()\nseeds=['server/role-modules/index.js','server/adapters/ai-core.js','server/workflow.js']\nseen=set()\ndef walk(p):\n p=p.resolve()\n if not p.is_relative_to(root) or p in seen or not p.is_file(): return\n seen.add(p)\n s=p.read_bytes()\n print(hashlib.sha256(s).hexdigest(), p.relative_to(root))\n if p.suffix not in ('.js','.cjs','.mjs'): return\n for ref in re.findall(r'require\\(\\s*[\\x22\\x27](\\.[^\\x22\\x27]+)[\\x22\\x27]\\s*\\)',s.decode()):\n  q=p.parent/ref\n  for c in (q,q.with_suffix('.js') if not q.suffix else q,q/'index.js',q/'index.cjs'):\n   if c.is_file(): walk(c);break\nwalk(Path(seeds[0]))\nwalk(Path(seeds[1]))\nwalk(Path(seeds[2]))\nPY\n"
+  }
+}
