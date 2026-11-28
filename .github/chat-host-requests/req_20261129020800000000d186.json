@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git -C \"$p\" rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git -C \"$p\" branch --show-current)\" = pr-115-chat\ncd \"$p\"\npython3 - <<'PY'\nfrom pathlib import Path\np=Path('docs/DURABLE-CONTINUATION-DESIGN.md')\ns=p.read_text()\nassert '### 28.1 Durable TeachingCoordinator adoption' in s\nassert '### 28.2 Teaching qualification hardening' not in s\nwith p.open('a') as f:\n    f.write(\"\"\"\n### 28.2 Teaching qualification hardening — 2026-11-29 JST\n\nSource qualification only; no runtime activation, model/provider/Secret changes, deployment, actual paid teaching or actual training executed. The existing independent-chat worktree and staged/unstaged changes are preserved.\n\n- Schema v3 supersedes the v1 state description in 28.1: reuse DurableWriterLock/DurableFileIO under one runtime root, persistent generation/incarnation and revision fencing, fsync, canonical root binding, validated migration, and fail-closed legacy inventory changes. No stale PID-based lock takeover.\n- Persist each paid-call reservation before dispatch; settle known receipts, retain unknown/ambiguous holds and deny ambiguous replay. The cumulative authorized budget and per-attempt cap must both admit a request. Reconciliation is an explicit adapter contract, not an inferred provider receipt.\n- Bind Sandbox evidence to the final answer/revision, candidate and canonical test contract; reject legacy unbound or failed evidence from SFT. Require independent evidence rather than teacher agreement or self-reported verification. Actual per-assertion execution/anti-spoof qualification remains open.\n- KB candidate identity is deterministic, local writes/export are atomic and deduplicated, and lost remote replies are reconciled by exact readback without blind resend. KB acknowledgement and verified registration are separate.\n- Distinguish dataset export, training request/receipt, holdout, live adapter load, active inference, promotion and rollback. PeFT configuration or a prior weight manifest is not proof of a current weight update. Actual AI Core training and paid-cost reconciliation adapters remain unconfigured. Source tests do not establish live learning progress or authorize automatic promotion.\n\nMeasured: teaching/evidence/KB/coordinator/receipt related regressions 53 PASS, 0 fail/skip, Host run 46167710310, exact stdout SHA-256 d504ddf10901ca112f35ccba06c8aad11cf457cb1541d9652bf51174bf6a5f2b. Fresh native builder and load PASS, Host run 46167963856, Node v24.20.0 ABI137 Linux x64, native artifact SHA-256 236eb84d3f5d41bc23745796427682ad283f056b548a84f0e723e626d5f3c4db. Full source verification separately initiated in a disposable network-none container, run 46168040285; its launch is not a test result.\n\nOpen acceptance items: shared paid admission for direct interactive teaching and coordinator (the direct chat route still bypasses coordinator accounting), authoritative provider charge bound/reconciliation, atomic user-work admission, actual independent Sandbox evidence, live restart measurement, AI Core training request/receipt and repeated curriculum/dataset/holdout cycles. Actual model changes and full qualification remain separate. Do not enable the old hourly task or start paid training based on this source-only evidence.\n\"\"\")\nPY\ngit diff --check\ngit status --short\n"
+  }
+}
