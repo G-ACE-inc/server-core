@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7247329959",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nprintf 'HEAD '; git rev-parse HEAD\nprintf 'BRANCH '; git branch --show-current\ngit status --short\ngit diff HEAD --stat\nprintf 'DIFF SHA256 '; git diff HEAD --binary | sha256sum\nprintf 'TARGET HASHES\\n'\nfor f in server/workflow.js server/chat/develop-lane.js server/control/durable-workflow-input.js server/run-authority.js server/role-modules/index.js server/command-module/index.js server/command-module/teaching-coordinator.js server/tests/workflow-startup-recovery.test.cjs server/tests/chat.test.cjs server/tests/durable-workflow-recovery-data.test.cjs; do if test -f \"$f\"; then git hash-object \"$f\"; printf '%s\\n' \"$f\"; fi; done\nprintf 'WRITER PROCESS REFERENCES\\n'\npython3 -B - <<'PY'\nimport os\nfrom pathlib import Path\nroot=Path.cwd().resolve()\nfor p in Path('/proc').iterdir():\n if not p.name.isdigit() or int(p.name)==os.getpid(): continue\n try:\n  cwd=(p/'cwd').resolve(strict=True)\n  if cwd==root or root in cwd.parents:\n   name=(p/'comm').read_text().strip()\n   print(p.name,name,str(cwd.relative_to(root)))\n except (OSError,ValueError): pass\nPY\nprintf 'WORKFLOW ROLE PLAN AND DURABLE BINDING\\n'\ngrep -nE 'researchRoles|research_roles|role.plan|role_plan|rolePlan|function (prepareAnalysis|startAnalysis|resumeAnalysis|assertNotReadOnlyResearch)|async function (prepareAnalysis|startAnalysis|resumeAnalysis)|execution_route_binding' server/workflow.js server/chat/develop-lane.js server/control/durable-workflow-input.js\nprintf 'ROLE INPUT SOURCE\\n'\ncat server/control/durable-workflow-input.js\nprintf 'DEVELOP ENTRY SOURCE\\n'\ncat server/chat/develop-lane.js\nprintf 'TEACHING PRODUCER CONTRACTS\\n'\ngrep -nE '^function |^async function |^class |^  (async )?[A-Za-z_]+\\(' server/command-module/teaching{,-kb-store,-distill-adapter,-coordinator}.js | cut -c1-260\n"
+  }
+}
