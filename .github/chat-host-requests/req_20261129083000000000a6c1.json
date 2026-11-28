@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7247435618",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git hash-object server/workflow.js)\" = 0aad49c90b6e2830940a4ea0611f3402f515f210\nprintf 'CHAT READBACK\\n'; sed -n '15,48p' server/chat/index.js\nprintf 'REAL DURABLE TEST HELPERS\\n'; grep -n -A45 -B4 'chat-origin single writer admission' server/tests/workflow-startup-recovery.test.cjs\nprintf 'STATUS\\n'; grep -n -A45 'function autoAssessment' server/workflow.js\nprintf 'ROLE PIN\\n'; grep -n -A10 'function executionModelForRun' server/workflow.js\nprintf 'MUTATION GUARDS\\n'; grep -n -A12 'function assertNotReadOnlyResearch' server/workflow.js\nprintf 'DOCS\\n'; git hash-object docs/DURABLE-CONTINUATION-DESIGN.md; tail -65 docs/DURABLE-CONTINUATION-DESIGN.md\n"
+  }
+}
