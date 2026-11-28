@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7247248463",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\nprintf 'TESTS\\n'\nsed -n '1,205p' server/tests/command-model-gate.test.cjs\nsed -n '1,160p' server/tests/durable-workflow-recovery-data.test.cjs\ngrep -nE 'QWEN_CODER|callRoleModel|commandModelStatus|route_binding|executionProfile' server/tests/*.test.cjs\nsed -n '775,847p;1140,1173p' server/workflow.js\nprintf 'ADAPTER ROUTE\\n'\nsed -n '208,244p' server/adapters/ai-core.js\nsed -n '1,66p' server/adapters/command-model-gate.js\nprintf 'CONFIG\\n'\ngrep -nE 'runtime_route_binding|execution_route_binding|execution_profile|QWEN_CODER' server/run-authority.js server/control/durable-workflow-stage.js docs/DURABLE-CONTINUATION-DESIGN.md | cut -c1-450\n"
+  }
+}
