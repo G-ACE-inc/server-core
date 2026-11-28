@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ncd \"$p\"\nlive=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\ntest -n \"$live\"\ndocker exec \"$live\" node -e 'const fs=require(\"fs\"),path=require(\"path\");const root=\"/app/runtime\";console.log(JSON.stringify({root_entries:fs.readdirSync(root),durable_entries:fs.readdirSync(root+\"/durable\")}));const f=root+\"/teaching-coordinator/coordinator.json\";if(fs.existsSync(f)){const c=JSON.parse(fs.readFileSync(f));console.log(JSON.stringify({coordinator_status:c.status,active:c.active??null,phase:c.phase??null}));}'\nfor svc in debug-ai sandbox-runner; do\n  id=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=\"$svc\")\n  docker inspect -f '{{.Name}} {{.Image}} {{.State.Status}}' \"$id\"\n  docker image inspect -f '{{.Id}}' \"debug-ai-$svc\"\ndone\n"
+  }
+}
