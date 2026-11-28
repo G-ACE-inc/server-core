@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\nsed -n '131,265p' server/command-module/teaching-coordinator.js\nlive=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\ntest -n \"$live\"\ndocker exec \"$live\" node -e 'const f=require(\"fs\"),p=require(\"path\"),r=\"/app/runtime\";for(const n of f.readdirSync(r).filter(x=>x.startsWith(\"teaching-\"))){const d=p.join(r,n),s=p.join(d,\"status.json\");if(!f.existsSync(s))continue;const a=JSON.parse(f.readFileSync(s));const rows=(a.lessons||[]).map(l=>{const t=p.join(d,l.id+\".json\");let shape=null;if(f.existsSync(t)){const q=JSON.parse(f.readFileSync(t));shape={turns:q.turns?.map(v=>({topic:v.topic,mode:v.mode,stages:Array.isArray(v.teaching?.stages)}))}}return {topic:l.topic,status:l.status,id_type:typeof l.id,turn:shape}});console.log(JSON.stringify({name:n,schema:a.schema,status:a.status,cost:a.cost_usd,lessons:rows}))}'\n"
+  }
+}
