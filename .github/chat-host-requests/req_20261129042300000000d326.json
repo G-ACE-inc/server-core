@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ncd \"$p\"\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git branch --show-current)\" = pr-115-chat\ncat server/role-modules/index.js\ngrep -nE 'callRoleModel|commandModelStatus|onProgress' server/adapters/ai-core.js | cut -c1-350\nlive=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\ntest -n \"$live\"\ndocker exec \"$live\" node -e 'const fs=require(\"fs\"),p=\"/app/runtime/teaching-batch-20261128-1553\",s=JSON.parse(fs.readFileSync(p+\"/status.json\"));for(const l of s.lessons){const r=JSON.parse(fs.readFileSync(p+\"/\"+l.id+\".json\"));console.log(JSON.stringify({topic:l.topic,lesson_cost:l.cost_usd??null,paid:r.turns[0].teaching.stages.filter(t=>t.model===\"deepseek\").map(t=>({phase:t.phase,state:t.state,cost:t.cost??null,dispatch_started:t.dispatch_started??null,error_code:t.error?.code??(typeof t.error===\"string\"?t.error:null),keys:Object.keys(t),receipt_fields:Object.keys(t).filter(k=>/receipt|request|generation|usage/i.test(k))}))}));}const c=require(\"/app/runtime/teaching-coordinator/coordinator.json\");console.log(JSON.stringify({legacy_chat_sources:c.ledger.legacy_chat_sources??null,ledger_keys:Object.keys(c.ledger)}))'\n"
+  }
+}
