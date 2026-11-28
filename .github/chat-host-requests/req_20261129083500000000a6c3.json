@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7247329959",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\nprintf 'HEAD\\n'; git rev-parse HEAD; git branch --show-current; git status --short\nprintf 'HASHES\\n'; git hash-object server/{workflow.js,roles.js,chat/develop-lane.js,chat/index.js,chat/ui.js,control/durable-workflow-input.js,tests/workflow-startup-recovery.test.cjs,tests/chat.test.cjs,tests/durable-workflow-recovery-data.test.cjs}\nprintf 'INPUT\\n'; cat server/control/durable-workflow-input.js\nprintf 'DEV\\n'; cat server/chat/develop-lane.js\nprintf 'WORKFLOW ENTRY\\n'; sed -n '278,480p' server/workflow.js\nprintf 'PATCH/VERIFY\\n'; sed -n '910,1045p' server/workflow.js\nprintf 'STATUS\\n'; sed -n '1160,1250p' server/workflow.js\nprintf 'ROLE MODULES\\n'; cat server/role-modules/index.js\nprintf 'TEACHING FILES\\n'; ls server/command-module/*teach*; git status --short\nprintf 'TEACHING PRODUCER\\n'; grep -nE 'student|adapter|revision|candidate|receipt|correction|sft|sandbox|test_hash|test_sha' server/command-module/teaching{,-kb-store,-distill-adapter,-coordinator}.js | cut -c1-420\n"
+  }
+}
