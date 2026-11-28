@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247365007",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/server-core\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261129081900000000b009 --writer-ledger\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ngit rev-parse HEAD\ngit status --short\nsha256sum runtime/qwen_distillation.py tests/test_qwen_training_formats.py\nsed -n '1,260p' runtime/qwen_distillation.py\nprintf '\\nTRAINER SIGNATURE\\n'\ngrep -A 18 '^def run_sft' runtime/qwen_distillation.py\nprintf '\\nCHECKPOINT MODEL INVENTORY\\n'\nfind /home/admin1/projects/ai-core/models -maxdepth 2 -type f \\( -name config.json -o -name tokenizer_config.json -o -name '*.manifest.json' \\) -printf '%p %s bytes\\n'\nprintf '\\nACTUAL TOKENIZER TOOL TEMPLATE\\n'\np=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\n\"$p\" -B - <<'PY'\nfrom transformers import AutoTokenizer\nt=AutoTokenizer.from_pretrained(\"/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\",local_files_only=True,trust_remote_code=False)\nm=[{\"role\":\"system\",\"content\":\"Return verified results.\"},{\"role\":\"user\",\"content\":\"Inspect the sample.\"},{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"type\":\"function\",\"function\":{\"name\":\"inspect_sample\",\"arguments\":{\"sample_id\":\"fixture-1\"}}}]},{\"role\":\"tool\",\"name\":\"inspect_sample\",\"content\":\"{\\\"status\\\":\\\"ok\\\"}\"},{\"role\":\"assistant\",\"content\":\"Verified.\"}]\ntools=[{\"type\":\"function\",\"function\":{\"name\":\"inspect_sample\",\"description\":\"Inspect fixture.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"sample_id\":{\"type\":\"string\"}},\"required\":[\"sample_id\"],\"additionalProperties\":False}}}]\nprint(repr(t.apply_chat_template(m,tools=tools,tokenize=False,add_generation_prompt=False,enable_thinking=False)))\nprint(\"TEMPLATE_SHA\",__import__(\"hashlib\").sha256(t.chat_template.encode()).hexdigest())\nPY\n"
+  }
+}
