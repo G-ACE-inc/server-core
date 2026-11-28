@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\na=/home/admin1/projects/ai-core/.ai-core\nprintf 'WORKTREE\\n'\ngit -C \"$p\" rev-parse HEAD\ngit -C \"$p\" branch --show-current\ngit -C \"$p\" status --short\ngit -C \"$p\" diff --stat\nprintf 'REUSE_ENTRYPOINTS\\n'\nfind \"$p/server/command-module\" \"$p/server/role-modules\" -maxdepth 1 -type f -printf '%f\\n' | sort\nprintf 'TRAINER_ENTRYPOINTS\\n'\nfind \"$a\" -maxdepth 1 -type f -iname '*sft*.py' -printf '%f\\n' | sort\nprintf 'TRAINING_RUNS\\n'\nfind \"$a/runs\" -maxdepth 2 -type f -name training-result.json -printf '%P\\n' | sort\nprintf 'RESOURCE\\n'\nfree -m\ndocker ps --format '{{.Names}} {{.Status}}' | grep -E 'debug-ai|ai-core|qwen|teaching' || true\nprintf 'TRAINING_ACTIVITY\\n'\nps -eo pid,comm,etime | grep -E 'python|llama' | head -30 || true\nprintf 'QUALIFICATION\\n'\ndocker inspect -f '{{.State.Status}} {{.State.ExitCode}}' debugai-teaching-full-qual-20261129-r3 2>/dev/null || true\n"
+  }
+}
