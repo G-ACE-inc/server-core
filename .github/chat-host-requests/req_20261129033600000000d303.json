@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\na=/home/admin1/projects/ai-core/.ai-core\nprintf 'EXPORT\\n'\ncat \"$p/server/command-module/teaching-kb-export-distill.cjs\"\nprintf 'TRAINER\\n'\ngrep -nE 'argparse|add_argument|sys.argv|accepted|holdout|output_dir|model_path|def main|optimizer|checkpoint|__main__|os.environ' \"$a/run-teacher-sft-interactive.py\"\nprintf 'LEARNING PATHS\\n'\nfind \"$a\" -maxdepth 4 -type f \\( -name accepted.jsonl -o -name '*manifest.json' -o -name '*training-result.json' \\) -printf '%P\\n' | head -80\nprintf 'COORDINATOR CLI\\n'\ngrep -nE 'process.argv|topic|runtimeRoot|budget|runTeaching|resume' \"$p/server/command-module/teaching-batch-cli.cjs\" | head -80\nprintf 'RESOURCE\\n'\ncat /sys/fs/cgroup/ai-core.slice/memory.current /sys/fs/cgroup/ai-core.slice/memory.max /sys/fs/cgroup/ai-core.slice/memory.events 2>/dev/null || true\ndocker ps --format '{{.Names}} {{.Status}}' | grep -E 'qwen|teaching|ai-core' || true\n"
+  }
+}
