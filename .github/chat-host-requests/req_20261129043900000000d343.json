@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ncd \"$p\"\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\nlive=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\ntest -n \"$live\"\ndocker exec -e NODE_PATH=/app/node_modules \"$live\" node -e 'const {createAiCoreAdapter}=require(\"/workspace/debug-ai/.worktrees/independent-chat-20261128/server/adapters/ai-core.js\");const e=process.env;const a=createAiCoreAdapter({dispatchMode:e.DEBUG_AI_CORE_GATE_DISPATCH_MODE,modelGateBaseUrls:{coder:e.DEBUG_AI_CORE_GATE_CODER_URL,qwen3:e.DEBUG_AI_CORE_GATE_QWEN3_URL,granite:e.DEBUG_AI_CORE_GATE_GRANITE_URL,ministral:e.DEBUG_AI_CORE_GATE_MINISTRAL_URL},runtimeContextTokens:Number(e.DEBUG_AI_CORE_CONTEXT_TOKENS),requireRuntimeContextQualification:true,commandModelGates:JSON.parse(e.DEBUG_AI_COMMAND_MODEL_GATES||\"{}\"),commandExternalQualification:false,timeoutMs:18000,maxTransportTimeoutAttempts:1});(async()=>{const q=await a.callCommandModel(\"qwen35\",{system:\"Return exactly a JSON object with keys next and complete. Choose next from test or deploy; complete is boolean.\",user:\"A code change is implemented. No test has run. Select the next action and whether the task is complete.\",maxTokens:64,deadlineAt:Date.now()+20000,signal:AbortSignal.timeout(20000),dataClass:\"LOCAL_ONLY\"});const v=JSON.parse(q.content);console.log(JSON.stringify({model:q.model_id,answer:v,telemetry:q.telemetry}));if(v.next!==\"test\"||v.complete!==false)throw Error(\"QWEN_DECISION_INCORRECT\")})().catch(e=>{console.error(e.code||e.message);process.exitCode=1})'\n"
+  }
+}
