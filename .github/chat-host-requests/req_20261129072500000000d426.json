@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ncd \"$p\"\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git hash-object server/command-module/teaching-kb-store.js)\" = b43e1cfa5e12531f4328f73c966ab8b373af015d\ntest \"$(git hash-object server/tests/teaching-kb-store.test.cjs)\" = 38a22b9c08add3b0de8fd247b67993c20b17964f\npython3 - <<'PY'\nfrom pathlib import Path\np=Path(\"server/command-module/teaching-kb-store.js\")\ns=p.read_text()\ndef replace(old,new):\n global s\n assert s.count(old)==1, old\n s=s.replace(old,new,1)\nreplace('function appendOnce(file,line){','''function assertRecordIntegrity(record){\n  const evidence={topic:record.topic,verdict:record.verdict,verification:record.verification,\n    teacher_lesson:record.teacher_lesson,student_answer:record.student_answer,\n    teacher_review:record.teacher_review,sandbox_evidence:record.sandbox_evidence,\n    evidence_binding:record.evidence_binding};\n  if(record.schema!==SCHEMA||!hex(record.digest)||record.id!==stableId(record.digest)||\n    contentHash(evidence)!==record.digest||record.training_eligible!==\n    (record.verdict===\"TEACHER_PASS\"&&record.verification===\"SANDBOX_PASS\"&&hasBoundTrainingEvidence(record)))\n    fail(\"TEACHING_KB_RECORD_INTEGRITY_INVALID\");\n}\nfunction appendOnce(file,line){''')\nreplace('  const prior=rows.find(x=>x.source_id===line.source_id);\\n  if(prior){if(prior.digest!==line.digest)fail(\"TEACHING_KB_EXPORT_CONFLICT\");return;}','''  const matches=rows.filter(x=>x&&x.source_id===line.source_id);\n  if(matches.length){\n    if(matches.length!==1||contentHash(matches[0])!==contentHash(line))fail(\"TEACHING_KB_EXPORT_CONFLICT\");\n    return;\n  }''')\nreplace('    const existing=readRecord(candidateFile);','    const existing=readRecord(candidateFile);\\n    assertRecordIntegrity(existing);')\nreplace('  writer.assertWritable();writeAtomic(candidateFile,record);\\n  const exportLine=', '  assertRecordIntegrity(record);\\n  writer.assertWritable();writeAtomic(candidateFile,record);\\n  const exportLine=')\np.write_text(s)\np=Path(\"server/tests/teaching-kb-store.test.cjs\")\ns=p.read_text()+'''\ntest(\"candidate tampering is rejected before registration and overwrite\",async t=>{\n const root=fs.mkdtempSync(path.join(os.tmpdir(),\"kb-tamper-\"));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));\n const result={schema:\"debugai.interactive-teaching/v1\",topic:\"debugging\",verdict:\"REVISE_REQUIRED\",verification:\"TEACHER_ONLY_NOT_INDEPENDENTLY_VERIFIED\",stages:[]};\n const first=await persistTeachingCandidate({runtimeRoot:root,topic:\"debugging\",result});\n const file=path.join(root,\"teaching-kb\",\"candidates\",first.kb_record_id+\".json\");\n const record=JSON.parse(fs.readFileSync(file,\"utf8\"));record.teacher_lesson={lesson:\"altered\"};\n const tampered=JSON.stringify(record);fs.writeFileSync(file,tampered);\n let calls=0;\n await assert.rejects(persistTeachingCandidate({runtimeRoot:root,topic:\"debugging\",result,tgserver:{promote:async()=>{calls++;}}}),{code:\"TEACHING_KB_RECORD_INTEGRITY_INVALID\"});\n assert.equal(calls,0);assert.equal(fs.readFileSync(file,\"utf8\"),tampered);\n});\ntest(\"JSONL replay rejects changed content with unchanged digest and duplicate rows\",async t=>{\n const root=fs.mkdtempSync(path.join(os.tmpdir(),\"kb-export-tamper-\"));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));\n const result={schema:\"debugai.interactive-teaching/v1\",topic:\"debugging\",verdict:\"REVISE_REQUIRED\",verification:\"TEACHER_ONLY_NOT_INDEPENDENTLY_VERIFIED\",stages:[]};\n await persistTeachingCandidate({runtimeRoot:root,topic:\"debugging\",result});\n const file=path.join(root,\"teaching-kb\",\"export\",\"review-candidates.jsonl\"),original=fs.readFileSync(file,\"utf8\");\n const row=JSON.parse(original);row.training_eligible=true;\n for(const raw of [JSON.stringify(row)+\"\\\\n\",original+original]){\n  fs.writeFileSync(file,raw);\n  await assert.rejects(persistTeachingCandidate({runtimeRoot:root,topic:\"debugging\",result}),{code:\"TEACHING_KB_EXPORT_CONFLICT\"});\n  assert.equal(fs.readFileSync(file,\"utf8\"),raw);\n }\n});\n'''\np.write_text(s)\nPY\ngit diff --check\ndocker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --memory 3g --cpus 2 --entrypoint sh -v \"$p/server:/app/server:ro\" -v \"$p/orchestrator:/app/orchestrator:ro\" -v \"$p/build/native:/app/build/native:ro\" debugai-teaching-full-qual:20261129-r3 -c 'node --test /app/server/tests/teaching-kb-store.test.cjs /app/server/tests/interactive-teaching.test.cjs /app/server/tests/teaching-distill-adapter.test.cjs /app/server/tests/teaching-coordinator*.test.cjs'\nsha256sum server/command-module/teaching-kb-store.js server/tests/teaching-kb-store.test.cjs\n"
+  }
+}
