@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7247165474",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ncd \"$p\"\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git branch --show-current)\" = pr-115-chat\ntest \"$(git hash-object server/adapters/ai-core.js)\" = 44372dcf466933bba860905bf9d59229bfe26939\ntest \"$(git hash-object server/tests/six-role-module-parity.test.cjs)\" = 565487718bd109406464446379156854a6540f0c\ndocker image inspect debugai-teaching-full-qual:20261129-r3 --format '{{.Id}}'\nprintf 'BEFORE\\n'; sha256sum server/adapters/ai-core.js server/tests/command-model-gate.test.cjs\npython3 - <<'PY'\nfrom pathlib import Path\np=Path(\"server/tests/command-model-gate.test.cjs\")\ns=p.read_text()\nassert 'function adapter(fetchImpl,overrides={})' in s and 'function answer(id,finish=\"stop\")' in s\nassert 'switched Qwen roles retain their own effective deadline' not in s\naddition='''\ntest(\"switched Qwen roles retain their own effective deadline\",async()=>{\n  for(const role of [\"researcher\",\"diagnoser\"]){\n    const calls=[];\n    const ai=adapter(async(url,o)=>{\n      calls.push(o.method);\n      if(o.method===\"GET\")return identity(QWEN_MODEL);\n      await new Promise((resolve,reject)=>{\n        const timer=setTimeout(resolve,100);\n        const abort=()=>{clearTimeout(timer);reject(o.signal.reason);};\n        o.signal.addEventListener(\"abort\",abort,{once:true});\n        if(o.signal.aborted)abort();\n      });\n      return answer(QWEN_MODEL);\n    },{timeoutMs:20});\n    const result=await ai.callRoleModel(role,\"qwen35\",{system:\"role deadline regression\",user:\"synthetic deadline fixture\",maxTokens:128,timeoutMsOverride:2000,deadlineAt:Date.now()+3000});\n    assert.equal(result.role,role);\n    assert.equal(result.model,QWEN_MODEL);\n    assert.deepEqual(calls,[\"GET\",\"POST\"]);\n  }\n});\ntest(\"switched Qwen role never exceeds explicit role deadline\",async()=>{\n  const ai=adapter(async(url,o)=>{\n    if(o.method===\"GET\")return identity(QWEN_MODEL);\n    await new Promise((resolve,reject)=>{\n      const timer=setTimeout(resolve,200);\n      const abort=()=>{clearTimeout(timer);reject(o.signal.reason);};\n      o.signal.addEventListener(\"abort\",abort,{once:true});\n      if(o.signal.aborted)abort();\n    });\n    return answer(QWEN_MODEL);\n  },{timeoutMs:600000});\n  await assert.rejects(()=>ai.callRoleModel(\"researcher\",\"qwen35\",{system:\"deadline\",user:\"synthetic deadline fixture\",maxTokens:128,timeoutMsOverride:30,deadlineAt:Date.now()+3000}),e=>e.code===\"COMMAND_DEADLINE_EXPIRED\");\n});\n'''\nwith p.open(\"a\",encoding=\"utf8\") as f:f.write(addition)\nPY\ntest_runner() {\n docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --memory 3g --cpus 2 --entrypoint node -v \"$p/server:/app/server:ro\" -v \"$p/orchestrator:/app/orchestrator:ro\" -v \"$p/build/native:/app/build/native:ro\" debugai-teaching-full-qual:20261129-r3 \"$@\"\n}\nprintf '\\nBASELINE (expected regression failure)\\n'\nset +e\nbaseline=$(test_runner --test --test-name-pattern='switched Qwen roles retain their own effective deadline' /app/server/tests/command-model-gate.test.cjs 2>&1)\nrc=$?\nset -e\nprintf '%s\\n' \"$baseline\"\ntest \"$rc\" = 1\nprintf '%s\\n' \"$baseline\" | grep -q 'COMMAND_DEADLINE_EXPIRED'\ntest \"$(git hash-object server/adapters/ai-core.js)\" = 44372dcf466933bba860905bf9d59229bfe26939\npython3 - <<'PY'\nfrom pathlib import Path\np=Path(\"server/adapters/ai-core.js\")\ns=p.read_text()\na='const deadlineAt=Date.now()+resolveEffectiveTimeoutMs(id,timeoutMs,opts);'\nb='const now=Date.now(),roleTimeoutMs=resolveEffectiveTimeoutMs(id,timeoutMs,{...opts,now});\\n        const deadlineAt=now+roleTimeoutMs;'\nassert s.count(a)==1\ns=s.replace(a,b,1)\na='maxTokens,deadlineAt,signal:opts.signal,dataClass:\"LOCAL_ONLY\"},fetchImpl,apiKey,transport,timeoutMs,externalQualification:false,queueWaitMs:meta.queueWaitMs}'\nb='maxTokens,deadlineAt,signal:opts.signal,dataClass:\"LOCAL_ONLY\"},fetchImpl,apiKey,transport,timeoutMs:roleTimeoutMs,externalQualification:false,queueWaitMs:meta.queueWaitMs}'\nassert s.count(a)==1\ns=s.replace(a,b,1)\np.write_text(s)\nPY\ngit diff --check\nprintf '\\nREGRESSION\\n'\ntest_runner --test /app/server/tests/command-model-gate.test.cjs /app/server/tests/six-role-module-parity.test.cjs\nprintf '\\nAFTER\\n'\nsha256sum server/adapters/ai-core.js server/tests/command-model-gate.test.cjs\ngit hash-object server/adapters/ai-core.js server/tests/command-model-gate.test.cjs\ngit status --short\n"
+  }
+}
