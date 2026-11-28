@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\na=/home/admin1/projects/ai-core\ncd \"$a/.worktrees/qwen35-gate-candidate-20261128\"\ntest \"$(git rev-parse HEAD)\" = 40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\ntest \"$(sha256sum runtime/qwen_distillation.py | cut -d' ' -f1)\" = ced7f03c0ba8e327e292f10b88ae0225b76efc5148042bf64d9513892ef202c4\ntest \"$(sha256sum tests/test_optimizer_resume.py | cut -d' ' -f1)\" = 2a63dffa97a65226d916d30d0cf61ad03016e0cf00ba625170f76d54f5285c5a\np=\"$a/.ai-core/distillation-venv/bin/python\"\ntest -x \"$p\"\n\"$p\" -B -c 'import torch, transformers, peft; print(\"torch\",torch.__version__,\"transformers\",transformers.__version__,\"peft\",peft.__version__)'\nOMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \"$p\" -B -m unittest discover -s tests -p 'test_optimizer_resume.py' -v\nOMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \"$p\" -B -m unittest discover -s tests -p 'test_qwen_distillation.py' -v\n"
+  }
+}
