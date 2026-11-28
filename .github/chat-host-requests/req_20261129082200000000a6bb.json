@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7247329959",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git hash-object server/workflow.js)\" = ae2d09d763154756b69181fc49cacf605377b09d\ngit hash-object server/chat/develop-lane.js server/tests/chat.test.cjs server/control/durable-workflow-input.js server/tests/durable-workflow-recovery-data.test.cjs server/run-authority.js\nprintf '\\nINPUT\\n'; cat server/control/durable-workflow-input.js\nprintf '\\nSCOUTS\\n'; sed -n '605,715p' server/workflow.js\nprintf '\\nENTRY\\n'; sed -n '780,865p' server/workflow.js\nprintf '\\nSTATUS\\n'; grep -nE 'function (status|patchCandidate|approveAndVerify|findChatAnalysis|failClosedRecoveryError)|analysis\\.state|HYPOTHESIS_APPROVED' server/workflow.js\nprintf '\\nCHAT TEST\\n'; sed -n '1,155p' server/tests/chat.test.cjs\nprintf '\\nRECOVERY TEST\\n'; sed -n '1,120p' server/tests/workflow-startup-recovery.test.cjs\nprintf '\\nRESEARCH TESTS\\n'; ls server/tests/*research* server/tests/*durable*workflow*\n"
+  }
+}
