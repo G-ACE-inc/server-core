@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "bounded_learning_resume",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "existing_training_cli"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncid=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\ntest -n \"$cid\"\nif docker exec \"$cid\" node -e '\nconst fs=require(\"fs\"),path=require(\"path\");\nconst root=\"/app/runtime\", prior=root+\"/teaching-parallel-20261128-0955/status.json\";\nconst s=JSON.parse(fs.readFileSync(prior,\"utf8\"));\nconst terminal=[\"FINISHED\",\"FAILED\",\"PAUSED_COST_UNKNOWN\",\"PAUSED_COST_LIMIT_OR_UNKNOWN\",\"PAUSED_EXISTING_CHAT_OR_JOB\",\"PAUSED_DEADLINE\"];\nif(!terminal.includes(s.status)||s.lessons?.some(x=>x.status===\"RUNNING\"))process.exit(11);\nlet total=0;for(const n of fs.readdirSync(root).filter(n=>/^teaching-(batch|parallel)-/.test(n))){const p=path.join(root,n,\"status.json\");if(!fs.existsSync(p))continue;const v=JSON.parse(fs.readFileSync(p));if(typeof v.cost_usd!==\"number\"||!Number.isFinite(v.cost_usd))process.exit(12);total+=v.cost_usd;}\nif(total>=9.9)process.exit(13);\nfor(const d of [root+\"/chat\",root+\"/durable/run-state-v2\"]){if(!fs.existsSync(d))continue;for(const n of fs.readdirSync(d).filter(n=>n.endsWith(\".json\"))){let v;try{v=JSON.parse(fs.readFileSync(path.join(d,n),\"utf8\"))}catch{process.exit(14)}if(v.turns?.some(t=>t.state===\"running\")||[\"RUNNING\",\"QUEUED\",\"RETRY_WAIT\"].includes(v.job_status))process.exit(15);}}\nif(fs.existsSync(root+\"/teaching-parallel-20261128-2256\"))process.exit(16);\nconsole.log(\"ADMITTED_NEXT_BATCH total_usd=\"+total.toFixed(6));\n'; then\ndocker exec \"$cid\" mkdir -m 700 /app/runtime/teaching-parallel-20261128-2256\ndocker exec -d \"$cid\" node /app/server/command-module/teaching-batch-cli.cjs /app/runtime/teaching-parallel-20261128-2256 /app/runtime/teaching-parallel-20261128-0955\necho NEXT_BATCH_DISPATCHED\nelse\necho NEXT_BATCH_NOT_DISPATCHED_PRECONDITION\nfi"
+  }
+}
