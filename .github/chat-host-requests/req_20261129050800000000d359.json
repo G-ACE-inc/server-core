@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ncd \"$p\"\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ngit diff --check\nfor spec in debug-ai:0bfd2007df7ad5b13790b2925b9c3f8f685c6c5925e491352a2f784c3e186b8d sandbox-runner:e57bc6f5ef1d1c552460516cdb1ad4b1e3901561f29096a2490910e41de61c5c; do\n svc=${spec%%:*}; sha=${spec#*:}\n test \"$(docker image inspect -f '{{.Id}}' \"debug-ai-$svc\")\" = \"sha256:$sha\"\n docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 -v \"$p:/source:ro\" --entrypoint node \"sha256:$sha\" -e 'const fs=require(\"fs\"),path=require(\"path\"),crypto=require(\"crypto\");const h=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");const errors=[];let count=0;function walk(rel){for(const e of fs.readdirSync(\"/source/\"+rel,{withFileTypes:true})){const n=path.join(rel,e.name);if(e.isDirectory())walk(n);else if(e.isFile()){count++;if(!fs.existsSync(\"/app/\"+n)||h(\"/app/\"+n)!==h(\"/source/\"+n))errors.push(n)}else errors.push(n+\":nonregular\")}}for(const d of [\"server\",\"orchestrator\",\"docs\",\"scripts\",\"bin\",\"mcp\"])walk(d);count++;if(h(\"/source/package.json\")!==h(\"/app/package.json\"))errors.push(\"package.json\");const gate=require(\"/app/server/gates.js\").sourceGate(\"/app\");console.log(JSON.stringify({image:process.argv[1],source_files:count,mismatch:errors,source_gate:gate.pass}));if(errors.length||!gate.pass)process.exitCode=1' \"$svc\"\ndone\nprintf 'ACTIVE WORK / AUTHORIZATION CONTRACT\\n'\ngrep -A 22 '^function hasActiveUserWork' server/command-module/teaching-coordinator.js\ngrep -A 17 '^function readTeachingAuthorization' server/command-module/teaching-coordinator.js\nprintf 'COMPOSE ENVIRONMENT PARITY\\n'\npython3 - <<'PY'\nimport json,subprocess\np=\"/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\"\ncfg=json.loads(subprocess.check_output([\"docker\",\"compose\",\"--env-file\",\"/home/admin1/projects/debug-ai/.env\",\"-p\",\"debug-ai\",\"config\",\"--format\",\"json\"],cwd=p))\nfor svc in [\"debug-ai\",\"sandbox-runner\"]:\n    ids=subprocess.check_output([\"docker\",\"ps\",\"-q\",\"--filter\",\"label=com.docker.compose.project=debug-ai\",\"--filter\",\"label=com.docker.compose.service=\"+svc],text=True).split()\n    assert len(ids)==1\n    old=json.loads(subprocess.check_output([\"docker\",\"inspect\",ids[0]]))[0]\n    live=dict(x.split(\"=\",1) for x in old[\"Config\"][\"Env\"])\n    new=cfg[\"services\"][svc].get(\"environment\",{})\n    diff=sorted(k for k,v in new.items() if live.get(k)!=str(v))\n    print(json.dumps({\"service\":svc,\"changed_environment_keys_only\":diff,\"unexpected_keys\":[k for k in diff if k not in [\"DEBUG_AI_TEACHING_TOTAL_BUDGET_USD\",\"DEBUG_AI_TEACHING_PAID_CALL_RESERVE_USD\"]]}))\n    assert all(k in [\"DEBUG_AI_TEACHING_TOTAL_BUDGET_USD\",\"DEBUG_AI_TEACHING_PAID_CALL_RESERVE_USD\"] for k in diff)\nPY\n"
+  }
+}
