@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git -C \"$p\" rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git -C \"$p\" branch --show-current)\" = pr-115-chat\ngit -C \"$p\" diff --check HEAD\ngrep -q 'DurableWriterLock.acquire' \"$p/server/command-module/teaching-coordinator.js\"\ncid=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\ntest -n \"$cid\"\nimage=$(docker inspect -f '{{.Image}}' \"$cid\")\ndocker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=512m --mount \"type=bind,source=$p,target=/work,readonly\" -e NODE_PATH=/app/node_modules --entrypoint sh \"$image\" -c 'set -eu; mkdir -p /tmp/check/build; cp -a /work/server /work/orchestrator /tmp/check/; cp -a /app/build/native /tmp/check/build/; cd /tmp/check; node -p \"JSON.stringify({node:process.version,abi:process.versions.modules,os:process.platform,arch:process.arch})\"; sha256sum build/native/debugai-durable-lock.node; node --check server/command-module/teaching-coordinator.js; node --test server/tests/teaching-coordinator*.test.cjs'\n"
+  }
+}
