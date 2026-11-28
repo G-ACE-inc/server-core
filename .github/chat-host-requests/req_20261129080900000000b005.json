@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247023262",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -e\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ntest \"$(git rev-parse HEAD)\" = 40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\ntest \"$(sha256sum runtime/run_teacher_sft_v1.py | cut -d' ' -f1)\" = 5368058dc89df6b482b0dfff3e499ceed971d446b30fc9b5d7e30145a61bcfd0\ntest ! -e tests/test_teacher_sft_entrypoint.py\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('runtime/run_teacher_sft_v1.py')\ns=p.read_text()\ndef change(a,b):\n    global s\n    assert s.count(a)==1, a\n    s=s.replace(a,b,1)\nchange('def main():\\n    OUT.parent.mkdir', '''def main(*, read_authorized_verified_batch=None, holdout_rows=None,\n         checkpoint_state=None):\n    # The raw accepted.jsonl is only a historical candidate artifact.\n    # Its presence is NOT authorization to train. An owner-composed entrypoint\n    # must provide an independently verified rights reader and current\n    # writer checkpoint binding. Never synthesize these from CLI input.\n    if not callable(read_authorized_verified_batch):\n        raise DistillationError(\"TEACHER_SFT_AUTHORIZED_READER_REQUIRED\")\n    if holdout_rows is None:\n        raise DistillationError(\"TEACHER_SFT_INDEPENDENT_HOLDOUT_REQUIRED\")\n    if not isinstance(checkpoint_state, dict) or set(checkpoint_state) != {\n            \"root\", \"writer_id\", \"epoch\", \"assert_current\"} or not callable(\n                checkpoint_state[\"assert_current\"]):\n        raise DistillationError(\"TEACHER_SFT_WRITER_BINDING_REQUIRED\")\n    # The owner callback must fence the actual current writer before any\n    # dataset read, model load or artifact creation.\n    checkpoint_state[\"assert_current\"](checkpoint_state[\"writer_id\"],\n                                       checkpoint_state[\"epoch\"])\n    OUT.parent.mkdir''')\nchange('    rows = [json.loads(line) for line in BATCH.read_text(encoding=\"utf-8\").splitlines() if line.strip()]\\n','')\na=s.index('    def reader(version):')\nb=s.index('    report = run_sft(',a)\ns=s[:a]+'''    print(json.dumps({\"status\": \"STARTED_OWNER_VALIDATED_ENTRY\"}), flush=True)\n'''+s[b:]\nchange('read_authorized_verified_batch=reader,','read_authorized_verified_batch=read_authorized_verified_batch,')\nchange('holdout_rows=holdout(),','holdout_rows=holdout_rows,\\n        checkpoint_state=checkpoint_state,')\np.write_text(s)\nPY\ncat > tests/test_teacher_sft_entrypoint.py <<'PY'\nimport unittest\nfrom unittest.mock import patch\nfrom runtime import run_teacher_sft_v1 as entry\n\nclass TeacherEntryBoundaryTests(unittest.TestCase):\n    def test_direct_cli_cannot_read_candidates_or_train(self):\n        with patch.object(entry, \"run_sft\") as trainer:\n            with self.assertRaisesRegex(entry.DistillationError, \"AUTHORIZED_READER_REQUIRED\"):\n                entry.main()\n            trainer.assert_not_called()\n\n    def test_reader_alone_does_not_grant_training(self):\n        with patch.object(entry, \"run_sft\") as trainer:\n            with self.assertRaisesRegex(entry.DistillationError, \"INDEPENDENT_HOLDOUT_REQUIRED\"):\n                entry.main(read_authorized_verified_batch=lambda _: [])\n            with self.assertRaisesRegex(entry.DistillationError, \"WRITER_BINDING_REQUIRED\"):\n                entry.main(read_authorized_verified_batch=lambda _: [], holdout_rows=[])\n            trainer.assert_not_called()\n\n    def test_rejected_writer_stops_before_read_or_model_load(self):\n        from unittest.mock import Mock\n        reader=Mock()\n        fence=Mock(side_effect=entry.DistillationError(\"STALE_WRITER\"))\n        state={\"root\":\"unused\",\"writer_id\":\"test\",\"epoch\":1,\"assert_current\":fence}\n        with patch.object(entry, \"run_sft\") as trainer:\n            with self.assertRaisesRegex(entry.DistillationError, \"STALE_WRITER\"):\n                entry.main(read_authorized_verified_batch=reader,holdout_rows=[],checkpoint_state=state)\n            reader.assert_not_called()\n            trainer.assert_not_called()\n        fence.assert_called_once_with(\"test\",1)\n\nif __name__ == \"__main__\":\n    unittest.main()\nPY\np=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\n\"$p\" -B -m unittest discover -s tests -p test_teacher_sft_entrypoint.py -v\ngit diff --check\nsha256sum runtime/run_teacher_sft_v1.py tests/test_teacher_sft_entrypoint.py\ngit status --short\n"
+  }
+}
