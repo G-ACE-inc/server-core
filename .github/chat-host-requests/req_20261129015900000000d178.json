@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git -C \"$p\" rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git -C \"$p\" branch --show-current)\" = pr-115-chat\nd=$(mktemp -d /tmp/debugai-native-qual-XXXXXX)\ntrap 'rm -rf -- \"$d\"' EXIT\nfor f in Dockerfile orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c; do\nmkdir -p \"$d/$(dirname \"$f\")\"\ncp \"$p/$f\" \"$d/$f\"\ndone\ndocker build --network none --target durable-native-builder -t debugai-teaching-native-qual:20261129 \"$d\"\ndocker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint sh debugai-teaching-native-qual:20261129 -c 'set -eu; cd /src; node -p \"JSON.stringify({node:process.version,abi:process.versions.modules,os:process.platform,arch:process.arch})\"; cc --version | head -1; sha256sum build/native/debugai-durable-lock.node; cat build/native/debugai-durable-lock.provenance.json; node -e \"const a=require(\\\"./build/native/debugai-durable-lock.node\\\");if(![\\\"acquire\\\",\\\"assertHeld\\\",\\\"release\\\"].every(k=>typeof a[k]===\\\"function\\\"))process.exit(1);console.log(\\\"NATIVE_ADDON_LOAD_PASS\\\")\"'\n"
+  }
+}
