@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7246334693",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nprintf '\\nCURRENT TRAINER\\n'\nsed -n '1,125p;384,610p' runtime/qwen_distillation.py\nprintf '\\nCURRENT TESTS\\n'\ncat tests/test_qwen_distillation.py\nprintf '\\nSOURCE IDENTITIES\\n'\nsha256sum runtime/qwen_distillation.py tests/test_qwen_distillation.py\nprintf '\\nCHECKPOINT TOKENIZER TEMPLATE\\n'\np=/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\ntest -d \"$p\"\nif test -f \"$p/chat_template.jinja\"; then cat \"$p/chat_template.jinja\"; else python3 -B -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"chat_template\"])' \"$p/tokenizer_config.json\"; fi\nprintf '\\nCHECKPOINT MANIFEST KEYS\\n'\npython3 -B -c 'import json,sys;v=json.load(open(sys.argv[1]));print(v[\"revision\"]);print(sorted(v[\"sha256\"]))' \"$p.manifest.json\"\n"
+  }
+}
