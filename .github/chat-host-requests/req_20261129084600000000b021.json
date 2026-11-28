@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247365007",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/server-core\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261129084300000000b020 --writer-ledger\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ntest \"$(git rev-parse HEAD)\" = 40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\np=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\n\"$p\" -B - <<'PY'\nimport hashlib,json,os,re,shutil\nfrom pathlib import Path\nfrom huggingface_hub import HfApi,snapshot_download\nfrom transformers import AutoTokenizer\nrepo=\"Qwen/Qwen2.5-Coder-7B-Instruct\"\nroot=Path(\"/home/admin1/projects/ai-core/models\")\ninfo=HfApi().model_info(repo,files_metadata=True,token=False)\nassert info.id==repo and re.fullmatch(r\"[0-9a-f]{40}\",info.sha)\ncard=info.card_data\nassert card is not None and getattr(card,\"license\",None)==\"apache-2.0\"\nfiles={f.rfilename:f.size for f in info.siblings}\nweight_files={k:v for k,v in files.items() if k.endswith(\".safetensors\")}\nassert weight_files and all(type(n) is int and n>0 for n in weight_files.values())\nprint(\"CODER_OFFICIAL_REVISION\",info.sha,\"LICENSE\",card.license,\"WEIGHTS_BYTES\",sum(weight_files.values()),\"AVAILABLE_BYTES\",shutil.disk_usage(root).free)\nnames=[n for n in (\"config.json\",\"generation_config.json\",\"tokenizer.json\",\"tokenizer_config.json\",\"special_tokens_map.json\",\"vocab.json\",\"merges.txt\",\"model.safetensors.index.json\",\"LICENSE\") if n in files]\nassert \"config.json\" in names and \"tokenizer_config.json\" in names and \"tokenizer.json\" in names\nassert all(type(files[n]) is int and 0<files[n]<100*1024*1024 for n in names)\nfolder=root/(\"Qwen2.5-Coder-7B-Instruct-hf-\"+info.sha[:8])\nmanifest=folder.with_name(folder.name+\".tokenizer.manifest.json\")\nif folder.exists():\n    assert folder.is_dir() and not folder.is_symlink() and manifest.is_file(), \"EXISTING_CODER_CANDIDATE_REQUIRES_OWNER_READBACK\"\n    current=json.loads(manifest.read_text())\n    assert current[\"repo_id\"]==repo and current[\"revision\"]==info.sha\nelse:\n    assert not manifest.exists()\n    snapshot_download(repo_id=repo,revision=info.sha,allow_patterns=names,\n                      local_dir=folder,token=False,max_workers=2)\ndef file_sha(p):\n    with p.open(\"rb\") as f:return hashlib.file_digest(f,\"sha256\").hexdigest()\nhashes={}\nfor n in names:\n    p=folder/n\n    assert p.is_file() and not p.is_symlink() and p.stat().st_size==files[n]\n    hashes[n]=file_sha(p)\ntok=AutoTokenizer.from_pretrained(folder,local_files_only=True,trust_remote_code=False)\nassert isinstance(tok.chat_template,str) and tok.chat_template\ntemplate_sha=hashlib.sha256(tok.chat_template.encode()).hexdigest()\nm=[{\"role\":\"system\",\"content\":\"Return complete Python code.\"},{\"role\":\"user\",\"content\":\"Define a clamp function.\"},{\"role\":\"assistant\",\"content\":\"def clamp(n, lo, hi):\\n    return min(hi, max(lo, n))\"}]\nprefix=tok.apply_chat_template(m[:2],tokenize=False,add_generation_prompt=True)\nfull=tok.apply_chat_template(m,tokenize=False,add_generation_prompt=False)\nassert full.startswith(prefix) and m[-1][\"content\"] in full[len(prefix):]\ndata=tok(full,add_special_tokens=False,return_offsets_mapping=True)\nassert len(data[\"input_ids\"])==len(data[\"offset_mapping\"])\nboundary=len(prefix)\nassert not any(a<boundary<b for a,b in data[\"offset_mapping\"])\nlabels=[t for t,(a,b) in zip(data[\"input_ids\"],data[\"offset_mapping\"]) if a>=boundary and b>a]\nassert tok.decode(labels,skip_special_tokens=False).startswith(m[-1][\"content\"])\nrow={\"repo_id\":repo,\"revision\":info.sha,\"license\":\"apache-2.0\",\"status\":\"TOKENIZER_ONLY_NOT_TRAINING_CHECKPOINT\",\n     \"sha256\":hashes,\"template_sha256\":template_sha,\"official_weight_bytes\":sum(weight_files.values())}\nif manifest.exists():\n    assert json.loads(manifest.read_text())==row\nelse:\n    with manifest.open(\"x\") as f:json.dump(row,f,sort_keys=True);f.flush();os.fsync(f.fileno())\nprint(\"CODER_TOKENIZER_READBACK_PASS\",json.dumps(row,sort_keys=True))\nprint(\"CODER_REAL_TEMPLATE\",repr(full))\nprint(\"CODER_LABEL_TOKENS\",len(labels),\"TOTAL\",len(data[\"input_ids\"]))\nPY\n"
+  }
+}
