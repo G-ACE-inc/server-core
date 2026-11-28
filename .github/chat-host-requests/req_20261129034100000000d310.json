@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ncd \"$p\"\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\nprintf 'STORE\\n'; cat server/command-module/teaching-kb-store.js\nprintf '\\nDISTILL\\n'; cat server/command-module/teaching-distill-adapter.js\nprintf '\\nBATCH\\n'; cat server/command-module/teaching-batch-cli.cjs\nprintf '\\nRUNTIME_META\\n'\nv=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/app/runtime\"}}{{.Source}}{{end}}{{end}}' \"$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\")\npython3 - \"$v\" <<'PY'\nimport sys,pathlib,json\nr=pathlib.Path(sys.argv[1])\nfor p in sorted(r.glob(\"teaching-*\")):\n if p.is_dir():\n  print(p.name)\n  for x in sorted(p.iterdir()):\n   if x.is_file(): print(\" \",x.name)\n   elif x.is_dir(): print(\" \",x.name,len(list(x.iterdir())))\nfor p in r.glob(\"teaching-kb/candidates/*.json\"):\n a=json.loads(p.read_text());print(\"CANDIDATE\",p.name,list(a),a.get(\"topic\"),a.get(\"verdict\"),a.get(\"verification\"))\nPY\nprintf '\\nRESOURCE\\n'; free -m; systemctl show ai-core.slice -p MemoryCurrent -p MemoryMax -p CPUQuotaPerSecUSec -p TasksCurrent\n"
+  }
+}
