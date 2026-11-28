@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247365007",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -euo pipefail\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ngit rev-parse --show-toplevel HEAD\nprintf 'COST_SOURCE_REFERENCES\\n'\ngit grep -n -i -E 'budget.*(usd|cost)|cost.*budget|generation_id|spent_usd' -- runtime scripts docs || test \"$?\" = 1\nprintf '\\nLIVE_READONLY_OPENROUTER_KEY_AND_CATALOG\\n'\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport os, http.client, json, sys\nsys.path.insert(0,\"/app\")\nfrom runtime.remote_model_gate import read_caller_token, MODEL_ID\ncaller=read_caller_token(os.environ[\"AI_CORE_OPENROUTER_TOKEN_FILE\"])\ndef get(path):\n    payload={\"secret_id\":\"openrouter-api-key\",\"consumer\":\"ai-core\",\n        \"url\":\"https://openrouter.ai\"+path,\"method\":\"GET\",\n        \"secret_header\":\"authorization\",\"secret_prefix\":\"Bearer \",\n        \"headers\":{\"content-type\":\"application/json\"}}\n    c=http.client.HTTPConnection(\"127.0.0.1\",8791,timeout=25)\n    try:\n        c.request(\"POST\",\"/internal/v1/actions/http\",body=json.dumps(payload),\n            headers={\"Authorization\":\"Bearer \"+caller,\"Content-Type\":\"application/json\"})\n        r=c.getresponse()\n        raw=r.read(4*1024*1024+1)\n        if r.status!=200 or len(raw)>4*1024*1024: raise RuntimeError(\"VAULT_METADATA_UNAVAILABLE\")\n        envelope=json.loads(raw)\n        provider=envelope.get(\"provider\",{})\n        if provider.get(\"status\")!=200 or provider.get(\"ok\") is not True:\n            raise RuntimeError(\"PROVIDER_METADATA_UNAVAILABLE\")\n        return json.loads(provider[\"body\"])\n    finally: c.close()\nkey=get(\"/api/v1/key\")[\"data\"]\nfields=(\"limit\",\"limit_remaining\",\"usage\",\"usage_daily\",\"usage_weekly\",\"usage_monthly\",\n        \"limit_reset\",\"include_byok_in_limit\",\"byok_usage\",\"is_free_tier\")\nprint(\"KEY_ACCOUNTING\",json.dumps({k:key[k] for k in fields if k in key},sort_keys=True))\ncatalog=get(\"/api/v1/models\")[\"data\"]\nmodels=[m for m in catalog if m.get(\"id\")==MODEL_ID]\nprint(\"MODEL_CATALOG_COUNT\",len(models))\nfor m in models:\n    print(\"MODEL_METADATA\",json.dumps({k:m[k] for k in (\"id\",\"context_length\",\"pricing\",\"top_provider\",\"supported_parameters\") if k in m},sort_keys=True))\nPY\n"
+  }
+}
