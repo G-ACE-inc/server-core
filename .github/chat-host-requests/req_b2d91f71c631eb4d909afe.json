@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247605610",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0\nfor root in /home/admin1/projects/ai-core /home/admin1/projects/gace-dev-kb; do\n  if [ ! -d \"$root\" ]; then printf 'MISSING %s\\n' \"$root\"; continue; fi\n  if [ -e \"$root/.git\" ]; then git -C \"$root\" worktree list --porcelain; fi\ndone\nfor p in /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128 /home/admin1/projects/gace-dev-kb /home/admin1/projects/gace-dev-kb/.worktrees/*; do\n  [ -e \"$p/.git\" ] || continue\n  git -C \"$p\" rev-parse --show-toplevel\n  git -C \"$p\" rev-parse HEAD\n  git -C \"$p\" branch --show-current\n  git -C \"$p\" status --short\n  git -C \"$p\" diff --binary HEAD | sha256sum\n  (cd \"$p\"; git ls-files -z -m -o --exclude-standard | sort -zu | while IFS= read -r -d '' f; do if [ -f \"$f\" ] && [ ! -L \"$f\" ]; then sha256sum -- \"$f\"; fi; done)\n  for link in /proc/[0-9]*/cwd; do\n    d=$(readlink \"$link\" 2>/dev/null) || continue\n    case \"$d\" in \"$p\"|\"$p\"/*) pid=${link#/proc/}; ps -o pid=,ppid=,comm= -p \"${pid%/cwd}\" || true;; esac\n  done\ndone\nif command -v lslocks >/dev/null; then lslocks --noheadings -o PID,TYPE,MODE,PATH | awk '/ai-core|gace-dev-kb/ {print}'; fi\n"
+  }
+}
