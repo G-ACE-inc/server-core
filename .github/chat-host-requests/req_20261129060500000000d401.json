@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ngit rev-parse HEAD\ngit branch --show-current\ngit diff --stat\ngit status --short\nfind server -type f \\( -name '*teaching*' -o -name '*effect-ledger*' -o -name '*role-contract*' -o -name '*invocation-compiler*' -o -name '*context-compression*' -o -name '*supervis*' \\) -not -path '*/node_modules/*' | sort\nfor f in server/main.js server/chat/index.js server/chat/develop-lane.js server/command-module/index.js server/roles.js server/role-modules/index.js server/run-authority.js server/workflow.js; do\n  sha256sum \"$f\"\n  grep -nE 'findChatAnalysis|startAnalysis|executionProfile|QWEN_CODER|AUTO|callRoleModel|runDevelopTurn|resumeAnalysis|approveAndVerify|patchCandidate' \"$f\" | cut -c1-220 | head -n 40 || true\ndone\ndocker ps --filter name=debug-ai --format '{{.Names}} {{.Image}} {{.Status}}'\ngit diff --check\n"
+  }
+}
