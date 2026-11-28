@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ncd \"$p\"\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\nlive=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\ntest -n \"$live\"\ndocker exec -e NODE_PATH=/app/node_modules \"$live\" node -e 'const fs=require(\"fs\"),crypto=require(\"crypto\"),path=require(\"path\"),root=\"/app/runtime\",id=\"afd6e7ba-0bf4-44dd-9da2-aefcac7e8837\",file=path.join(root,\"teaching-kb/candidates\",id+\".json\"),raw=fs.readFileSync(file),record=JSON.parse(raw),{testSyntheticCode}=require(\"/workspace/debug-ai/.worktrees/independent-chat-20261128/server/command-module/teaching.js\");(async()=>{if(record.topic!==\"javascript\"||record.verdict!==\"TEACHER_PASS\"||typeof record.student_answer?.code!==\"string\")throw Error(\"CANDIDATE_MISMATCH\");const code=record.student_answer.code,hash=crypto.createHash(\"sha256\").update(code).digest(\"hex\");if(hash!==record.sandbox_evidence.candidate_sha256)throw Error(\"SOURCE_CODE_MISMATCH\");const receipt=await testSyntheticCode(code,{runtimeRoot:root+\"/teaching-coordinator\"});if(!fs.readFileSync(file).equals(raw))throw Error(\"ORIGINAL_CHANGED\");console.log(JSON.stringify({source_id:id,source_sha256:crypto.createHash(\"sha256\").update(raw).digest(\"hex\"),receipt,original_unchanged:true,adoption:\"NOT_PERFORMED\"}));if(!receipt.pass||receipt.verified_assertion_count!==receipt.assertion_count||receipt.candidate_sha256!==hash)process.exitCode=1})().catch(e=>{console.error(e.code||e.message);process.exitCode=1})'\n"
+  }
+}
