@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git -C \"$p\" rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git -C \"$p\" branch --show-current)\" = pr-115-chat\ncid=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\ntest -n \"$cid\"\nimage=$(docker inspect -f '{{.Image}}' \"$cid\")\nvolume=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/app/runtime\"}}{{.Name}}{{end}}{{end}}' \"$cid\")\ntest -n \"$volume\"\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --mount \"type=volume,source=$volume,target=/live,readonly\" --mount \"type=bind,source=$p,target=/work,readonly\" --workdir /work -e NODE_PATH=/app/node_modules --entrypoint node \"$image\" -e 'const fs=require(\"node:fs\"),path=require(\"node:path\");const {classifyRecord,buildTeacherRow}=require(\"./server/command-module/teaching-distill-adapter.js\");const dirs=[path.join(\"/live\",\"teaching-kb\",\"candidates\")];for(const entry of fs.readdirSync(\"/live\",{withFileTypes:true})){if(entry.isDirectory()&&entry.name.startsWith(\"teaching-\")&&entry.name!==\"teaching-kb\")dirs.push(path.join(\"/live\",entry.name,\"teaching-kb\",\"candidates\"));}const seen=new Set(),unique=new Set(),reasons={},topics={};let records=0,eligible=0,invalid=0;for(const d of dirs){if(!fs.existsSync(d))continue;for(const f of fs.readdirSync(d).filter(n=>n.endsWith(\".json\"))){records++;try{const p=path.join(d,f);if(fs.lstatSync(p).isSymbolicLink())throw Error();const r=JSON.parse(fs.readFileSync(p,\"utf8\"));if(seen.has(r.id))continue;seen.add(r.id);const g=classifyRecord(r);if(!g.eligible){reasons[g.reason]=(reasons[g.reason]||0)+1;continue;}const row=buildTeacherRow(r,{split:g.split});eligible++;unique.add(row.semantic_digest);topics[r.topic]=(topics[r.topic]||0)+1;}catch{invalid++;}}}console.log(JSON.stringify({records,distinct_source_ids:seen.size,eligible,semantic_unique:unique.size,invalid,reasons,topics}));'\npython3 -B - <<'PY'\nimport importlib.util,pathlib,json,collections\nroot=pathlib.Path(\"/home/admin1/projects/ai-core\")\np=root/\".worktrees/qwen35-gate-candidate-20261128/runtime/qwen_distillation.py\"\nspec=importlib.util.spec_from_file_location(\"existing_distillation_validator\",p)\nm=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)\nf=root/\".ai-core/teacher-batch-v1/accepted.jsonl\"\nrows=[json.loads(l) for l in f.read_text().splitlines() if l.strip()]\nvalid=0;errors=collections.Counter()\nfor row in rows:\n try:m.validate_examples([row]);valid+=1\n except m.DistillationError as e:errors[str(e)]+=1\nprint(json.dumps(dict(owner_accepted_rows=len(rows),format_valid=valid,format_invalid=len(rows)-valid,errors=dict(errors),independent_evidence_rows=sum(r.get(\"independent_check\")==\"SANDBOX_BOUND\" and bool(r.get(\"evidence_digest\")) for r in rows),provenance_counts=dict(collections.Counter(str(r.get(\"provenance\",\"unspecified\")) for r in rows)),dataset_splits=dict(collections.Counter(str(r.get(\"dataset_split\",\"unspecified\")) for r in rows)))))\nPY\nprintf '\\n=== prior full test skip ===\\n'\ndocker logs debugai-teaching-full-qual-20261129 2>&1 | grep -E ' # SKIP|﹣|^ℹ skipped' || true\n"
+  }
+}
