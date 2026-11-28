@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5bdfaa5d729cfdf686ecbb5d6869d028986995d4",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\np=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ncd \"$p\"\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git branch --show-current)\" = pr-115-chat\npython3 - <<'PY'\nfrom pathlib import Path\np=Path(\"server/command-module/teaching-coordinator.js\")\ns=p.read_text()\na='status?.schema!==\"debugai.interactive-teaching-batch/v2\"'\nb='![\"debugai.interactive-teaching-batch/v1\",\"debugai.interactive-teaching-batch/v2\"].includes(status?.schema)'\nassert s.count(a)==1\np.write_text(s.replace(a,b,1))\nPY\ngit diff --check -- server/command-module/teaching-coordinator.js\ndocker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 2 --entrypoint node -v \"$p/server:/app/server:ro\" debugai-teaching-full-qual:20261129-r3 --test /app/server/tests/teaching-coordinator.test.cjs /app/server/tests/teaching-coordinator-attempts.test.cjs /app/server/tests/teaching-coordinator-paid.test.cjs /app/server/tests/teaching-coordinator-queue.test.cjs /app/server/tests/teaching-coordinator-safety.test.cjs\nlive=$(docker ps -q --filter label=com.docker.compose.project=debug-ai --filter label=com.docker.compose.service=debug-ai)\ntest -n \"$live\"\ndocker exec \"$live\" node -e 'const s=require(\"/app/runtime/teaching-batch-20261128-1553/status.json\");if(s.cost_usd!==null||s.status!==\"PAUSED_COST_UNKNOWN\")process.exit(1);console.log(\"UNKNOWN_COST_PRESERVED\")'\ndocker exec -e NODE_PATH=/app/node_modules -e DEBUG_AI_TEACHING_TOTAL_BUDGET_USD=10 \"$live\" node /workspace/debug-ai/.worktrees/independent-chat-20261128/server/command-module/teaching-batch-cli.cjs /app/runtime/teaching-coordinator\ndocker exec \"$live\" node -e 'const s=require(\"/app/runtime/teaching-coordinator/coordinator.json\");console.log(JSON.stringify({status:s.status,sources:s.legacy_import.sources.length,ledger:{cost_status:s.ledger.cost_status,spent_usd:s.ledger.spent_usd,reserved_usd:s.ledger.reserved_usd,unknown_reason:s.ledger.unknown_reason},queue:s.queue}));if(s.ledger.cost_status!==\"UNKNOWN\"||s.status!==\"PAUSED_COST_UNKNOWN\")process.exit(1)'\n"
+  }
+}
