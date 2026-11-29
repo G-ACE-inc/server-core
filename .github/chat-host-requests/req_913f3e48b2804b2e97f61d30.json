@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -eu\ncid=gace-createvdobot-videobot-poll-1\nroot=/home/gace/.local/share/gace-create-videobot/native-sticker-c8c50d420c0b9b5d447a1fc87ef3d9e1ec7aceed\ntest \"$(docker inspect \"$cid\" --format '{{.State.Running}}')\" = true\ntest -f \"$root/deploy/compose.videobot.poll.yaml\"\nprintf 'RUNNING_IMAGE=';docker inspect \"$cid\" --format '{{.Config.Image}} {{.Image}}'\nprintf 'SOURCE_CHECKOUT=';git -C \"$root\" rev-parse --show-toplevel\ngit -C \"$root\" remote get-url origin | sed -E 's#https://[^/@]+@#https://[redacted]@#'\nprintf 'PROD_FILE_HASHES\\n'\nfor p in src/stickers/topicPublication.mjs src/stickers/shopPreview.mjs src/telegram/botApi.mjs src/telegram/creatorScreenTransport.mjs src/stickers/stickerPaidCover.mjs src/telegram/creatorWiring.mjs src/telegram/stickerSales.mjs src/stickers/pgStickerSales.mjs src/runtime/creatorMigrate.mjs;do docker exec \"$cid\" sha256sum \"/opt/videobot/$p\" || exit 61;done\nprintf 'PROD_COMPATIBILITY_READBACK=PASS\\n'"
+  }
+}
