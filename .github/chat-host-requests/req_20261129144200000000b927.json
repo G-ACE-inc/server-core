@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 contabo 'python3 -B -' <<'PY'\nfrom pathlib import Path\nimport hashlib,json,os\nroot=Path('/home/admin1/projects/ai-core')\nmodel=root/'models'/'Qwen3.5-4B-hf-851bf6e8'\nmanifest=model.with_suffix('.manifest.json')\nprint(json.dumps({'uid':os.getuid(),'expected_root_exists':root.is_dir(),'model_exists':model.is_dir(),'manifest_sha256':hashlib.sha256(manifest.read_bytes()).hexdigest() if manifest.is_file() else None,'existing_intake_root':(root/'.ai-core'/'pilot-intake').is_dir()},sort_keys=True),flush=True)\nPY\n"
+  }
+}
