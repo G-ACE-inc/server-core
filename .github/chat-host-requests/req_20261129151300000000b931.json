@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nfrom pathlib import Path\nimport sqlite3,sys\nfrom contextlib import closing\nroot=Path(r'F:\\G-ACE-KB')\ndb=root/'data'/'learning'/'learning-assets.sqlite3'\nwith closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as c:\n    assert c.execute('PRAGMA integrity_check').fetchone()==('ok',)\n    counts=dict(c.execute('SELECT split,count(*) FROM assets WHERE version=? GROUP BY split',('2026.11.29.7',)).fetchall())\n    assert c.execute('SELECT count(*) FROM assets WHERE version=?',('2026.11.29.1',)).fetchone()==(52,)\n    assert c.execute('SELECT count(*) FROM assets WHERE version=?',('0.3',)).fetchone()==(73,)\n    if not counts:\n        print('SOURCE7_NOT_REGISTERED')\n        sys.exit(7)\n    if counts!={'train':19,'eval':5}:\n        print('SOURCE7_PARTIAL_OR_INVALID')\n        sys.exit(8)\nsys.path.insert(0,str(root/'repo'/'scripts'))\nimport learning_asset_store as store\nassert store.verify(root)['status']=='PASS'\ng=store.audit_dataset_gate(root,'Qwen/Qwen3.5-4B')\nassert g['excluded_counts']['MASTER_SOURCE_EXCLUDED']==73\nassert g['candidate_count']==53\nprint('SOURCE7_REGISTERED_AND_EXISTING_SOURCE_EXCLUSION_VERIFIED')\nPY\n"
+  }
+}
