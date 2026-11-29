@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7260914395",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nprintf 'HEAD '; git rev-parse HEAD\nprintf 'BRANCH '; git branch --show-current\nprintf 'COMMON '; git rev-parse --git-common-dir\ngit status --short\nprintf 'DIFF '; git diff --binary HEAD | sha256sum\nprintf 'SOURCE HASHES\\n'; git hash-object server/chat/develop-lane.js server/workflow.js server/command-module/index.js server/control/durable-workflow-input.js server/role-modules/index.js\nprintf 'WORKTREE PROCESSES\\n'\nfor p in /proc/[0-9]*/cwd; do\n  cwd=$(readlink \"$p\" 2>/dev/null) || continue\n  case \"$cwd\" in \"$PWD\"|\"$PWD\"/*) pid=${p#/proc/}; ps -o pid=,ppid=,comm= -p \"${pid%/cwd}\" || true ;; esac\ndone\n"
+  }
+}
