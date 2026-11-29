@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport json,re,shutil\nhome=Path.home()\nconf=home/'.ssh'/'config'\nnames=[]\nif conf.is_file():\n    for line in conf.read_text(encoding='utf-8',errors='replace').splitlines():\n        bits=line.split('#',1)[0].strip().split()\n        if bits and bits[0].lower()=='host':\n            for name in bits[1:]:\n                if re.fullmatch(r'[A-Za-z0-9._-]{1,80}',name) and re.search(r'contabo|astera|ai-core',name,re.I):names.append(name)\nprint('INTERNAL_ROUTE_INVENTORY',json.dumps({'matching_named_ssh_aliases':sorted(set(names)),'ssh_available':bool(shutil.which('ssh')),'scp_available':bool(shutil.which('scp')),'existing_ssh_config':conf.is_file(),'no_connection_attempted':True}),flush=True)\nPY\n"
+  }
+}
