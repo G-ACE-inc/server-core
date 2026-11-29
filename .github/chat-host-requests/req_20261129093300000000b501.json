@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os,subprocess,hashlib\nfrom pathlib import Path\np=Path(r'F:\\G-ACE-KB\\repo')\nos.environ['GIT_OPTIONAL_LOCKS']='0'\ndef git(*args):\n    return subprocess.check_output(['git','-C',str(p),*args],timeout=25)\nassert p.is_dir() and (p/'.git').exists()\nfor label,args in [('HEAD',('rev-parse','HEAD')),('BRANCH',('branch','--show-current')),('STATUS',('status','--porcelain=v1')),('WORKTREES',('worktree','list','--porcelain'))]:\n    print(label,git(*args).decode('utf-8','replace'))\ndiff=git('diff','--binary','HEAD')\nprint('DIFF_SHA256',hashlib.sha256(diff).hexdigest(),'BYTES',len(diff))\nfiles=set(git('ls-files','-z','-m','-o','--exclude-standard').decode().split('\\0'))-{''}\nfiles.update(['scripts/learning_asset_contract.py','scripts/learning_asset_store.py','tests/test_learning_asset_contract.py','tests/test_learning_asset_store.py'])\nfor f in sorted(files):\n    q=p/f\n    if q.is_file() and not q.is_symlink():\n        print('FILE_SHA256',hashlib.sha256(q.read_bytes()).hexdigest(),f)\nidx=Path(git('rev-parse','--git-path','index.lock').decode().strip())\nprint('INDEX_LOCK',(idx if idx.is_absolute() else p/idx).exists())\nPY\n\"$ps\" -NoProfile -NonInteractive -Command 'Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like \"*G-ACE-KB*\" -and $_.Name -notlike \"powershell*\" } | Select-Object ProcessId,Name | ConvertTo-Json -Compress'\n"
+  }
+}
