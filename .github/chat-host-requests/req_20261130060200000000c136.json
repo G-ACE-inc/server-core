@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7262175296",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nexport PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport json,time,hashlib,statistics,os,subprocess\nfrom pathlib import Path\nfrom transformers import AutoTokenizer\nfrom runtime.qwen_distillation import text_format_tokens,MODEL,CODER_MODEL,DistillationError\nroot=Path(\"/home/admin1/projects/ai-core/models\")\nfor model,folder in ((MODEL,\"Qwen3.5-4B-hf-851bf6e8\"),(CODER_MODEL,\"Qwen2.5-Coder-7B-Instruct-hf-c03e6d35\")):\n    p=root/folder\n    manifest=p.with_name(p.name+\".manifest.json\")\n    print(\"MODEL_ASSET\",model,\"manifest_present\",manifest.is_file(),\"weight_shards\",len(list(p.glob(\"*.safetensors\"))),\"weight_bytes\",sum(q.stat().st_size for q in p.glob(\"*.safetensors\")),flush=True)\n    tok=AutoTokenizer.from_pretrained(p,local_files_only=True,trust_remote_code=False)\n    print(\"TOKENIZER\",model,hashlib.sha256(tok.chat_template.encode()).hexdigest(),flush=True)\n    # Fixed local engineering fixture; complete visible answer, no KB or teacher.\n    msgs=[{\"role\":\"system\",\"content\":\"Return the full verified answer.\"},{\"role\":\"user\",\"content\":\"Explain why a failed test cannot be reported as success.\"},{\"role\":\"assistant\",\"content\":\"A test failure is evidence of an unmet condition. Report the failure, preserve the evidence, and correct the cause before claiming completion.\"}]\n    for limit in (512,1024,2048,4096,8192):\n        times=[]; counts=[]\n        for _ in range(5):\n            t=time.perf_counter();ids,labels=text_format_tokens(tok,msgs,[2],limit,model);times.append((time.perf_counter()-t)*1000);counts.append((len(ids),sum(x!=-100 for x in labels)))\n        print(\"ENCODE_SAME_COMPLETE_EXAMPLE\",model,limit,counts[0],\"p50_ms\",round(statistics.median(times),3),\"p95_nearest_rank_ms\",round(max(times),3),flush=True)\n    # Probe complete long examples, not optimizer or quality measurements.\n    for limit in (512,1024,2048,4096,8192):\n        messages=[dict(m) for m in msgs];messages[1][\"content\"]+=\"\\n\"+\" Evidence item.\"*(limit//4)\n        try:\n            ids,labels=text_format_tokens(tok,messages,[2],limit,model)\n            print(\"ENCODE_LENGTH_FIXTURE\",model,limit,len(ids),sum(x!=-100 for x in labels),flush=True)\n        except DistillationError as e:print(\"ENCODE_LENGTH_FIXTURE_REJECTED\",model,limit,str(e),flush=True)\nfor name in (\"ai-qwen35\",\"ai-coder\"):\n    x=json.loads(subprocess.check_output([\"docker\",\"inspect\",name]))[0]\n    print(\"BACKEND_IDENTITY\",name,x[\"Image\"],x[\"State\"][\"Running\"],x[\"Config\"][\"Cmd\"],flush=True)\nprint(\"DISK_AVAILABLE\",os.statvfs(root).f_bavail*os.statvfs(root).f_frsize,flush=True)\nPY\n"
+  }
+}
