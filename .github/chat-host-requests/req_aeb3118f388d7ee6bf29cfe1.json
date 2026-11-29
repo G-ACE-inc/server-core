@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "30357dffcbb972acd58cda2b54ff279294cee3ce",
+    "command": "set -eu\n/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -NonInteractive -Command ' $ErrorActionPreference=\"Stop\"; $env:GIT_OPTIONAL_LOCKS=\"0\"; $r=\"F:\\G-ACE-KB\\repo\"; git -C $r rev-parse HEAD; if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}; git -C $r branch --show-current; if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}; $changes=@(git -C $r diff HEAD --name-only); if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}; Write-Output (\"TRACKED_CHANGE_COUNT=\"+$changes.Count); Write-Output (\"INDEX_LOCK=\"+(Test-Path (Join-Path $r \".git\\index.lock\"))); foreach($p in @(\"scripts\\learning_asset_store.py\",\"scripts\\learning_asset_family_review.py\",\"tests\\test_learning_asset_store.py\",\"tests\\test_learning_asset_efficiency.py\",\"tests\\test_learning_asset_family_review.py\")){ $h=Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $r $p); Write-Output ($p+\" \"+$h.Hash) }; exit 0 '"
+  }
+}
