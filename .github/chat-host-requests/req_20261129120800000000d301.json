@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7249575412",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1\ndate -u +%FT%TZ\ngrep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo\nprintf 'LEGACY_PID\\n'\nps -p 2436218 -o pid,ppid,stat,rss,lstart,comm || true\nprintf 'LEGACY_PORT\\n'\nss -Hltn 'sport = :18187'\nss -Htan '( sport = :18187 or dport = :18187 )'\nprintf 'MODEL_CONTAINERS\\n'\ndocker ps -a --format '{{.Names}} {{.Status}}' | grep -E '^ai-(coder|qwen35|qwen3|granite|ministral|core-model-gate) ' || true\nprintf 'RESOURCE\\n'\nfor f in cpu.max memory.high memory.max memory.current memory.peak memory.swap.current memory.events memory.pressure; do printf '%s ' \"$f\"; cat \"/sys/fs/cgroup/ai.slice/ai-core.slice/$f\"; done\ndf -B1 /home/admin1/projects/ai-core/models\nprintf 'CURRENT_CANDIDATE\\n'\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ngit rev-parse HEAD\ngit diff --binary HEAD | sha256sum\nprintf 'PILOT_ENTRY_INVENTORY\\n'\nfind runtime scripts -maxdepth 2 -type f \\( -iname '*pilot*' -o -iname '*baseline*' -o -name run_teacher_sft_v1.py -o -name qwen_distillation.py \\) -not -path '*/__pycache__/*' -print | sort\ngrep -n -A12 'INITIAL_SFT_PARAMS =' runtime/run_teacher_sft_v1.py || true\nprintf 'PILOT_DATA_INVENTORY\\n'\nfind /home/admin1/projects/ai-core/.ai-core -maxdepth 5 -type f \\( -iname '*pilot*train*' -o -iname '*pilot*eval*' -o -iname '*pilot*manifest*' \\) -not -path '*/distillation-venv/*' -printf '%p %s bytes\\n' | head -60\nprintf 'BASE_MANIFEST\\n'\nsha256sum /home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8.manifest.json\nprintf 'SOURCE_AFTER\\n'\ngit diff --binary HEAD | sha256sum\n"
+  }
+}
