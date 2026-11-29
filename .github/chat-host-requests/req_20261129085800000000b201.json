@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247605610",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0\np=/home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nfor d in \"$p\" /home/admin1/projects/gace-dev-kb /home/admin1/projects/gace-dev-kb/.worktrees/*; do\n  [ -e \"$d/.git\" ] || { printf 'NO_GIT_CHECKOUT %s\\n' \"$d\"; continue; }\n  printf 'WORKTREE %s\\n' \"$d\"\n  git -C \"$d\" rev-parse HEAD\n  git -C \"$d\" branch --show-current\n  git -C \"$d\" status --short\n  git -C \"$d\" diff --check\n  git -C \"$d\" diff --binary HEAD | sha256sum\n  (cd \"$d\"; git ls-files -z -m -o --exclude-standard | sort -zu | while IFS= read -r -d '' f; do if [ -f \"$f\" ] && [ ! -L \"$f\" ]; then sha256sum -- \"$f\"; fi; done)\n  for link in /proc/[0-9]*/cwd; do\n    w=$(readlink \"$link\" 2>/dev/null) || continue\n    case \"$w\" in \"$d\"|\"$d\"/*) pid=${link#/proc/}; ps -o pid=,ppid=,comm= -p \"${pid%/cwd}\" || true;; esac\n  done\ndone\nprintf 'VISIBLE_LOCKS\\n'\nlslocks --noheadings -o PID,TYPE,MODE,PATH | awk '/ai-core|gace-dev-kb/ {print}' || true\nprintf 'RESOURCE_STATE\\n'\nsystemctl show ai-core.slice -p ControlGroup -p MemoryCurrent -p MemoryHigh -p MemoryMax -p CPUQuotaPerSecUSec\ndocker ps --format '{{.Names}} {{.Status}}' | grep -E 'ai-core|qwen' || true\nprintf 'STATE_FILES\\n'\nv=/var/lib/docker/volumes/ai-core-gate_gate_state/_data\nif [ -r \"$v\" ]; then find \"$v\" -maxdepth 2 -type f -printf '%P\\n' | sort; else echo STATE_DIRECTORY_NOT_READABLE; fi\nif [ -r \"$v/training-writer-v1.json\" ]; then\npython3 - \"$v/training-writer-v1.json\" <<'PY'\nimport json,sys\nd=json.load(open(sys.argv[1]))\nprint({k:d.get(k) for k in ('schema','status','state','epoch','model','run_id','writer_id')})\nPY\nelse echo TRAINING_WRITER_RECORD_NOT_READABLE_OR_ABSENT; fi\nprintf 'RIGHTS_OWNER_REFERENCES\\n'\ngit -C \"$p\" grep -n -i -E 'read_authorized_verified_batch|rights.confirmation|rights.ledger' -- runtime docs | cut -c1-220 | head -55 || true\n"
+  }
+}
