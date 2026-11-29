@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7263037044",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport subprocess,json,hashlib\nfrom pathlib import Path\ndef out(*a):return subprocess.check_output(list(a),timeout=15)\nref=\"bc69177fae28133f78de3494a0ff08741694594f\"\nimage=out(\"docker\",\"image\",\"inspect\",\"--format\",\"{{.Id}}\",\"ai-core-model-gate:offline-bc69177f\").decode().strip()\nfor name in (\"ai-core-model-gate\",\"ai-qwen35\",\"ai-coder\",\"ai-granite\",\"ai-qwen3\",\"ai-ministral\"):\n    live=json.loads(out(\"docker\",\"inspect\",name))[0]\n    state=live[\"State\"]\n    print(\"LIVE\",name,live[\"Id\"],live[\"Image\"],\"RUNNING\",state[\"Running\"],\"HEALTH\",state.get(\"Health\",{}).get(\"Status\"),\"RESTARTS\",live[\"RestartCount\"],flush=True)\n    if name==\"ai-core-model-gate\":assert live[\"Image\"]==image and state[\"Running\"]\n    if name in (\"ai-qwen35\",\"ai-coder\"):assert state[\"Running\"]\n    if name not in (\"ai-core-model-gate\",\"ai-qwen35\",\"ai-coder\"):assert not state[\"Running\"]\nroot=Path(\"/sys/fs/cgroup/ai.slice/ai-core.slice\")\nfor name in (\"memory.current\",\"memory.high\",\"memory.max\",\"memory.swap.current\",\"memory.events\",\"cpu.max\"):\n    print(\"RESOURCE\",name,(root/name).read_text().strip().replace(\"\\n\",\"; \"),flush=True)\nexpected=hashlib.sha256(out(\"git\",\"show\",ref+\":runtime/model_gate.py\")).hexdigest()\nprobe=r'''import hashlib,sys,urllib.request,http.client,socket,json\nfrom pathlib import Path\nassert hashlib.sha256(Path(\"/app/runtime/model_gate.py\").read_bytes()).hexdigest()==sys.argv[1]\nfor port in (18181,18182,18183,18184,18185,18186):\n    for route in (\"/health\",\"/v1/models\"):\n        with urllib.request.urlopen(\"http://127.0.0.1:%d%s\"%(port,route),timeout=3) as response:assert response.status==200\nclass LocalConnection(http.client.HTTPConnection):\n    def __init__(self,path):\n        super().__init__(\"localhost\",timeout=4);self.path=path\n    def connect(self):\n        self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);self.sock.settimeout(4);self.sock.connect(self.path)\nfor name in (\"qwen35\",\"coder\"):\n    conn=LocalConnection(\"/run/ai-core-backend/\"+name+\".sock\")\n    try:\n        conn.request(\"GET\",\"/health\");resp=conn.getresponse();body=resp.read(4096)\n        assert resp.status==200,(name,resp.status)\n        print(\"ACTUAL_MODEL_READY\",name,resp.status,flush=True)\n    finally:conn.close()\nprint(\"OWNER_SOCKET_PRESENT\",(Path(\"/run/ai-core\")/\"training-owner.sock\").is_socket(),flush=True)\nprint(\"PRODUCTION_IMAGE_SOURCE_AND_DUAL_RESIDENCY_PASS\",flush=True)\n'''\nsubprocess.run([\"docker\",\"exec\",\"-i\",\"ai-core-model-gate\",\"python3\",\"-B\",\"-\",expected],input=probe.encode(),check=True,timeout=30)\nPY\n"
+  }
+}
