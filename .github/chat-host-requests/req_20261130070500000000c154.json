@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7262204099",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ntest \"$(docker inspect --format '{{.Image}}' ai-qwen35)\" = \"$(docker inspect --format '{{.Image}}' ai-coder)\"\nimage=$(docker inspect --format '{{.Image}}' ai-qwen35)\ndocker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --cpus 1 --memory 512m \"$image\" --version\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport importlib.util\nfrom pathlib import Path\nfor name in (\"gguf\",\"llama_cpp\",\"safetensors\"):\n    spec=importlib.util.find_spec(name)\n    print(\"PACKAGE\",name,bool(spec),flush=True)\nfor p in (Path(\"/home/admin1/projects/ai-core/llama.cpp/convert_lora_to_gguf.py\"),Path(\"/home/admin1/projects/llama.cpp/convert_lora_to_gguf.py\"),Path(\"/opt/llama.cpp/convert_lora_to_gguf.py\")):\n    print(\"CONVERTER\",str(p),p.is_file(),flush=True)\nPY\n"
+  }
+}
