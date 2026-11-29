@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os,json\nfrom pathlib import Path\np=Path('/home/gace/.local/state/gserver-terminal/writer.lock')\nif not p.is_file():\n    print('TERMINAL_WRITER_LOCK_NOT_FOUND')\nelse:\n    st=p.stat()\n    identity=f'{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}'\n    hits=[]\n    for line in Path('/proc/locks').read_text().splitlines():\n        if identity in line.split():\n            hits.append(line)\n    print('TERMINAL_WRITER_LOCK',json.dumps({'exists':True,'inode':st.st_ino,'matching_proc_locks':hits},sort_keys=True))\nfor p in (Path('/home/gace/server-core/scripts/servercore_gserver_target.py'),Path('/home/gace/Project/Gserver/repository/scripts/gserver_terminal_host.py')):\n    if p.is_file():\n        import hashlib\n        data=p.read_bytes()\n        print('LIVE_ROUTE_SOURCE',p.name,hashlib.sha256(data).hexdigest())\n        for n,line in enumerate(data.decode('utf-8').splitlines(),1):\n            if any(x in line for x in ('flock(','lock_path=state /','result = execute(request, root)','persist({\"state\": \"RUNNING\"')):\n                print('LIVE_LOCK_SCOPE',p.name,n,line.strip())\nPY\n"
+  }
+}
