@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248741894",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nexport GACE_QWEN_CHECKPOINT=/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\nexport OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport os,fcntl,hashlib,subprocess,ast\nfrom pathlib import Path\nroot=Path.cwd().resolve()\ngitdir=Path(subprocess.check_output([\"git\",\"rev-parse\",\"--absolute-git-dir\"],text=True).strip())\nfd=os.open(gitdir,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)\nfcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\nassert not (gitdir/\"index.lock\").exists()\nassert subprocess.check_output([\"git\",\"rev-parse\",\"HEAD\"],text=True).strip()==\"40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\"\ndef manifest():\n    paths=sorted(set(subprocess.check_output([\"git\",\"ls-files\",\"-z\",\"-m\",\"-o\",\"--exclude-standard\"]).decode().rstrip(\"\\0\").split(\"\\0\")))\n    return hashlib.sha256(\"\".join(hashlib.sha256(Path(p).read_bytes()).hexdigest()+\"  \"+p+\"\\n\" for p in paths).encode()).hexdigest()\nbefore=manifest()\nprint(\"MANIFEST_BEFORE\",before,flush=True)\nassert before==\"ade0964ac2a7ad998436960e9e6022e417a44fb4bd478e0fadaa8b54268c6237\",\"SOURCE_CHANGED\"\ncheckpoint=Path(os.environ[\"GACE_QWEN_CHECKPOINT\"])\nfor name in (\"config.json\",\"tokenizer.json\",\"tokenizer_config.json\"):\n    p=checkpoint/name\n    assert p.is_file()\n    print(\"CHECKPOINT\",name,hashlib.sha256(p.read_bytes()).hexdigest(),flush=True)\nfor test in (\"test_qwen_training_formats.py\",\"test_qwen_tool_trajectory.py\"):\n    print(\"TEST_BEGIN\",test,flush=True)\n    subprocess.run([os.sys.executable,\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",test,\"-v\"],check=True,timeout=90)\nsubprocess.run([\"git\",\"diff\",\"--check\"],check=True)\nprint(\"MANIFEST_AFTER\",manifest(),flush=True)\nassert manifest()==before\nfor name in (\"runtime/training_control.py\",\"runtime/training_writer.py\",\"runtime/adapter_receipts.py\",\"runtime/teacher_accounting.py\",\"runtime/remote_model_gate.py\",\"runtime/run_teacher_sft_v1.py\"):\n    p=Path(name)\n    s=p.read_text()\n    print(\"SOURCE_BEGIN\",name,flush=True)\n    print(s,flush=True)\n    print(\"SOURCE_END\",name,flush=True)\np=Path(\"runtime/model_gate.py\")\ns=p.read_text()\nfor n in ast.parse(s).body:\n    if isinstance(n,ast.FunctionDef) and n.name in (\"run_servers\",\"main\",\"make_handler\"):\n        print(\"SOURCE_BEGIN\",p,n.name,flush=True)\n        print(ast.get_source_segment(s,n),flush=True)\n        print(\"SOURCE_END\",p,n.name,flush=True)\nos.close(fd)\nPY\n"
+  }
+}
