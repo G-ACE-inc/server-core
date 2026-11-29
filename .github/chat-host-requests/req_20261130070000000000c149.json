@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247616034",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport json,hashlib,shutil,re\nfrom pathlib import Path\nfrom huggingface_hub import HfApi\nrepo=\"Qwen/Qwen2.5-Coder-7B-Instruct\"\nrevision=\"c03e6d358207e414f1eca0bb1891e29f1db0e242\"\nroot=Path(\"/home/admin1/projects/ai-core/models\")\nfolder=root/\"Qwen2.5-Coder-7B-Instruct-hf-c03e6d35\"\ntokenizer_manifest=folder.with_name(folder.name+\".tokenizer.manifest.json\")\nm=json.loads(tokenizer_manifest.read_text())\nassert m[\"repo_id\"]==repo and m[\"revision\"]==revision and m[\"license\"]==\"apache-2.0\"\nfor n,h in m[\"sha256\"].items():\n    p=folder/n\n    assert p.is_file() and not p.is_symlink()\n    with p.open(\"rb\") as f:assert hashlib.file_digest(f,\"sha256\").hexdigest()==h\ninfo=HfApi().model_info(repo,revision=revision,files_metadata=True,token=False,timeout=20)\nassert info.id==repo and info.sha==revision and info.card_data.license==\"apache-2.0\"\nweights={x.rfilename:{\"bytes\":x.size,\"sha256\":x.lfs.sha256} for x in info.siblings if x.rfilename.endswith(\".safetensors\")}\nassert weights and all(re.fullmatch(r\"[0-9a-f]{64}\",v[\"sha256\"]) and type(v[\"bytes\"]) is int and v[\"bytes\"]>0 for v in weights.values())\nassert sum(v[\"bytes\"] for v in weights.values())==m[\"official_weight_bytes\"]\nprint(\"PINNED_CODER_SHARDS\",json.dumps(weights,sort_keys=True),flush=True)\nprint(\"EXISTING_DIRS\",[p.name for p in folder.iterdir() if p.is_dir()],\"AVAILABLE\",shutil.disk_usage(root).free,flush=True)\nprint(\"SOURCE_METADATA_AND_TOKENIZER_READBACK_PASS\",flush=True)\nPY\n"
+  }
+}
