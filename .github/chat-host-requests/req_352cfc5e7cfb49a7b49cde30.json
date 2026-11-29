@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -eu\nstage=/home/gace/.local/share/gace-create-videobot/native-sticker-c8c50d420c0b9b5d447a1fc87ef3d9e1ec7aceed/.releases/3c382eb50abfd68b509a1cc72628733e2676b044/sticker-native-preview-v2\ntest -s \"$stage/conflict-mask\" || exit 61\npython3 -B - \"$stage\" <<'PY'\nfrom pathlib import Path\nimport sys\nroot=Path(sys.argv[1]);print(\"CONFLICT_MASK\", (root/\"conflict-mask\").read_text().strip())\nfor p in sorted((root/\"merged\").rglob(\"*.mjs\")):\n s=p.read_text()\n if \"<<<<<<< \" not in s:continue\n print(\"FILE\",p.relative_to(root/\"merged\"))\n for n,line in enumerate(s.splitlines(),1):\n  if line.startswith((\"<<<<<<< \",\"=======\",\">>>>>>> \")): print(n,line[:80])\nPY"
+  }
+}
