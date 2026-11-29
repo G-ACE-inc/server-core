@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7263079329",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport os,fcntl,subprocess,hashlib\nfrom pathlib import Path\nref=\"bc69177fae28133f78de3494a0ff08741694594f\"\ngd=Path(subprocess.check_output([\"git\",\"rev-parse\",\"--absolute-git-dir\"],text=True).strip())\nfd=os.open(gd,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)\nfcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\nassert not (gd/\"index.lock\").exists()\nassert subprocess.check_output([\"git\",\"ls-remote\",\"--exit-code\",\"origin\",\"refs/heads/feat/qwen35-gate-candidate-20261128\"]).decode().split()[0]==ref\np=Path(\"runtime/training_owner_worker.py\");t=Path(\"tests/test_training_owner_worker.py\")\nold={x:x.read_text() for x in (p,t)}\nassert all(x.read_bytes()==subprocess.check_output([\"git\",\"show\",ref+\":\"+str(x)]) for x in old)\ndef rep(s,a,b):\n    assert s.count(a)==1,a\n    return s.replace(a,b)\ns=rep(old[p],'''    return readers\n\ndef run_generation''','''    def pinned_read(reader):\n        def read(*args,**kwargs):\n            # Bind each real owner readback to the configured source, not\n            # merely to the code imported when this process was spawned.\n            authority_source(path,expected)\n            value=reader(*args,**kwargs)\n            authority_source(path,expected)\n            return value\n        return read\n    return {key:pinned_read(reader) for key,reader in readers.items()}\n\ndef run_generation''')\ntest=rep(old[t],'    def test_public_and_symlink_source_refused(self):','''    def test_running_worker_rejects_changed_authority_before_next_read(self):\n        readers=worker.configured_authority(self.authority,self.hash)\n        self.assertEqual(readers[\"read_job\"](\"packet\"),\"packet\")\n        self.authority.write_bytes(self.raw+b\"# changed\")\n        for key,args in ((\"read_job\",(\"packet\",)),\n                         (\"read_authorized_verified_batch\",(\"job\",)),\n                         (\"read_dev_holdout\",(\"version\",\"digest\"))):\n            with self.assertRaisesRegex(AdmissionError,\"HASH_MISMATCH\"):\n                readers[key](*args)\n\n    def test_authority_changed_during_readback_is_not_accepted(self):\n        original=worker.authority_source\n        calls=[]\n        def change_after_callback(path,expected):\n            calls.append(1)\n            if len(calls)==3:self.authority.write_bytes(self.raw+b\"# changed\")\n            return original(path,expected)\n        with patch.object(worker,\"authority_source\",side_effect=change_after_callback):\n            readers=worker.configured_authority(self.authority,self.hash)\n            with self.assertRaisesRegex(AdmissionError,\"HASH_MISMATCH\"):\n                readers[\"read_job\"](\"packet\")\n        self.assertEqual(len(calls),3)\n\n    def test_public_and_symlink_source_refused(self):''')\nnew={p:s,t:test}\ntry:\n    for x,v in new.items():compile(v,str(x),\"exec\")\n    for x,v in new.items():x.write_text(v,encoding=\"utf-8\")\n    exe=\"/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\"\n    for pattern in (\"test_training_owner_worker.py\",\"test_training_owner_binding.py\",\"test_teacher_accounting.py\"):\n        subprocess.run([exe,\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",pattern,\"-q\"],check=True,timeout=20)\n    subprocess.run([\"git\",\"diff\",\"--check\"],check=True,timeout=15)\n    for x in new:print(\"CORE02_PINNED_READBACK\",x,hashlib.sha256(x.read_bytes()).hexdigest(),flush=True)\nexcept BaseException:\n    for x,v in new.items():\n        if x.read_text()==v:x.write_text(old[x],encoding=\"utf-8\")\n    raise\nfinally:os.close(fd)\nPY\n"
+  }
+}
