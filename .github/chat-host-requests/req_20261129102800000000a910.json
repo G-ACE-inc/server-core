@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248741894",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ntest \"$(git rev-parse HEAD)\" = 40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\ntest \"$(git diff HEAD --binary | sha256sum | cut -d' ' -f1)\" = 3340076fa1a597d6fe17bf2221ee9558d8268635d52b83a57aa8acd43d7c74f2\ntest \"$(git ls-files -z -m -o --exclude-standard | sort -zu | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)\" = ade0964ac2a7ad998436960e9e6022e417a44fb4bd478e0fadaa8b54268c6237\nexport GACE_QWEN_CHECKPOINT=/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\ntest -r \"$GACE_QWEN_CHECKPOINT/tokenizer.json\"\nsha256sum \"$GACE_QWEN_CHECKPOINT/tokenizer.json\"\np=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\n\"$p\" -B -m unittest discover -s tests -p test_qwen_training_formats.py -v\n\"$p\" -B -m unittest discover -s tests -p test_qwen_tool_trajectory.py -v\ngit diff --check\n\"$p\" -B - <<'PY'\nfrom pathlib import Path\nimport ast,hashlib,subprocess\npaths=sorted(list(Path(\"runtime\").glob(\"*.py\"))+list(Path(\"tests\").glob(\"*.py\")))\nfor p in paths:ast.parse(p.read_text(),filename=str(p))\nprint(\"SYNTAX_FILES\",len(paths),\"PASS\")\nprint(\"HEAD\",subprocess.check_output([\"git\",\"rev-parse\",\"HEAD\"],text=True).strip())\nprint(\"TRACKED_DIFF_SHA256\",hashlib.sha256(subprocess.check_output([\"git\",\"diff\",\"HEAD\",\"--binary\"])).hexdigest())\ndirty=sorted(set(subprocess.check_output([\"git\",\"ls-files\",\"-z\",\"-m\",\"-o\",\"--exclude-standard\"]).decode().rstrip(\"\\0\").split(\"\\0\")))\nmanifest=\"\".join(hashlib.sha256(Path(p).read_bytes()).hexdigest()+\"  \"+p+\"\\n\" for p in dirty)\nprint(\"DIRTY_MANIFEST_SHA256\",hashlib.sha256(manifest.encode()).hexdigest())\nPY\ngit status --short\n"
+  }
+}
