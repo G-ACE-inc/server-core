@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7248256592",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nprintf 'GATE_PRIVATE_STATE_MOUNT\\n'\ndocker inspect -f '{{range .Mounts}}{{if eq .Name \"ai-core-gate_gate_state\"}}{{.Destination}}{{end}}{{end}}' ai-core-model-gate\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,stat,urllib.request,urllib.error\nfrom pathlib import Path\nkey=os.environ.get('AI_CORE_API_KEY','')\nif not key:\n print('GATE_AUTH_NOT_AVAILABLE')\nelse:\n for path in ('/internal/source/status','/internal/training/status','/internal/resources/status'):\n  try:\n   request=urllib.request.Request('http://127.0.0.1:18181'+path,headers={'Authorization':'Bearer '+key})\n   with urllib.request.urlopen(request,timeout=6) as r:\n    data=json.load(r)\n    print(path,r.status,json.dumps({k:data[k] for k in ('source_sha256','gate_model','schema','instance','active','handoff','pending','transitioning','queued','resident','memory','cpu_max') if k in data},sort_keys=True))\n  except urllib.error.HTTPError as e:print(path,'HTTP',e.code)\nPY\nv=$(docker inspect -f '{{range .Mounts}}{{if eq .Name \"ai-core-gate_gate_state\"}}{{.Destination}}{{end}}{{end}}' ai-core-model-gate)\ntest -n \"$v\"\ndocker exec -i ai-core-model-gate python3 -B - \"$v\" <<'PY'\nimport json,os,stat,sys\nfrom pathlib import Path\nroot=Path(sys.argv[1])\nfor name in ('model-resource-v1.lock','training-writer-v1.json'):\n p=root/name\n try:\n  s=p.lstat()\n  print('STATE_FILE',name,s.st_dev,s.st_ino,s.st_uid,stat.S_IMODE(s.st_mode))\n  if name.endswith('.json'):\n   if not stat.S_ISREG(s.st_mode) or s.st_size>4*1024*1024:raise ValueError('INVALID_STATE_FILE')\n   r=json.loads(p.read_text())\n   print('WRITER',json.dumps({k:r.get(k) for k in ('schema','state','epoch','generation','writer_id','run_id','model','process_id','gate_instance')},sort_keys=True))\n except FileNotFoundError:print('ABSENT',name)\n except (OSError,ValueError) as e:print('STATE_READ_FAILED',name,type(e).__name__)\nPY\nprintf 'SOURCE_WORKTREE_OWNER_METADATA\\n'\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ngit rev-parse --absolute-git-dir\ngit rev-parse --git-path index.lock\ngit worktree list --porcelain\nlslocks --noheadings -o PID,TYPE,MODE,PATH | awk '/ai-core/ {print}' || true\n"
+  }
+}
