@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7249204823",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport PYTHONDONTWRITEBYTECODE=1 GIT_OPTIONAL_LOCKS=0\nm=/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\nnice -n 19 ionice -c3 python3 -B - \"$m\" <<'PY'\nimport pathlib,sys,hashlib,json\np=pathlib.Path(sys.argv[1]); q=p.with_name(p.name+'.manifest.json')\ndef stamp(f):\n s=f.stat(); return (s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)\nbefore=stamp(q); raw=q.read_bytes()\nh=hashlib.sha256(raw).hexdigest(); d=json.loads(raw)\nassert h=='bc80e15d3295ec90fa3f1efcc9e7badea25d2aaf9e5e6799401a4e8700772591'\nassert d['model']=='Qwen/Qwen3.5-4B' and d['revision']=='851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a'\nassert not p.is_symlink() and not q.is_symlink()\nassert len(d['sha256'])==10 and set(d['sha256'])=={f.name for f in p.iterdir()}\nprint('MANIFEST',h,d['model'],d['revision'],flush=True)\nfor n,expected in sorted(d['sha256'].items()):\n f=p/n; assert f.is_file() and not f.is_symlink(); a=stamp(f)\n with f.open('rb') as stream: actual=hashlib.file_digest(stream,'sha256').hexdigest()\n assert a==stamp(f) and actual==expected,n\n print('PASS',n,a[2],actual,flush=True)\nassert before==stamp(q) and set(d['sha256'])=={f.name for f in p.iterdir()}\nprint('MODEL_FILES 10 PASS 0 FAIL 0 SKIP')\nPY\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nprintf 'SOURCE_BEFORE\\n'\ngit diff --binary HEAD | sha256sum\nsha256sum runtime/training_owner.py runtime/adapter_evaluation.py runtime/run_teacher_sft_v1.py runtime/training_writer.py\nprintf 'OWNER_EVALUATOR_CONTRACT\\n'\ngrep -nE '^class |^def |^    def |INITIAL_SFT_PARAMS|__main__|training_owner|MemAvailable|host_margin|stop|rollback' runtime/training_owner.py runtime/adapter_evaluation.py runtime/run_teacher_sft_v1.py runtime/training_writer.py | grep -E '^runtime/[^:]+:[0-9]+:(class |def |    def |INITIAL_SFT_PARAMS|if __name__)|MemAvailable|host_margin' | head -180\nprintf 'EVALUATOR_MAIN\\n'\ntail -90 runtime/adapter_evaluation.py\nprintf 'OWNER_MAIN\\n'\ntail -90 runtime/training_owner.py\nprintf 'SOURCE_AFTER\\n'\ngit diff --binary HEAD | sha256sum\nsha256sum runtime/training_owner.py runtime/adapter_evaluation.py runtime/run_teacher_sft_v1.py runtime/training_writer.py\n"
+  }
+}
