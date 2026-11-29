@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os,subprocess,hashlib\nfrom pathlib import Path\np=Path(r'F:\\G-ACE-KB\\repo')\nos.environ['GIT_OPTIONAL_LOCKS']='0'\ndef git(*args):\n    return subprocess.check_output(['git','-C',str(p),*args],timeout=30)\nd=git('diff','--binary','HEAD')\nprint('DIFF_SHA',hashlib.sha256(d).hexdigest())\nprint(d.decode('utf-8','replace'))\nroot=p.parent\nfor base in (root,root/'data',root/'data'/'learning',p/'scripts',p/'docs'):\n    if base.is_dir():\n        print('OWNER_DISCOVERY',base.name,sorted(x.name for x in base.iterdir() if any(k in x.name.lower() for k in ('right','receipt','dataset','learning','owner','lock','lease','verification','policy'))))\nprint('INDEX_LOCK', (p/'.git'/'index.lock').exists())\nout=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',\"$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*G-ACE-KB*' -and $_.Name -notlike 'powershell*' } | Select-Object ProcessId,Name | ConvertTo-Json -Compress\"],capture_output=True,timeout=30)\nprint('PROCESS_QUERY_EXIT',out.returncode)\nprint('PROCESS_QUERY',out.stdout.decode('utf-8','replace'))\nPY\n"
+  }
+}
