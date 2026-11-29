@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -eu\ncid=gace-createvdobot-videobot-poll-1\nsrc=/home/gace/Project/Gserver/projects/TGtumbler/create-videobot\nroot=/home/gace/.local/share/gace-create-videobot/native-sticker-c8c50d420c0b9b5d447a1fc87ef3d9e1ec7aceed\nhead=3c382eb50abfd68b509a1cc72628733e2676b044\nstage=\"$root/.releases/$head/sticker-native-preview-v2\"\ntest \"$(cat \"$stage/conflict-mask\")\" = 4\ntest \"$(docker inspect \"$cid\" --format '{{.Image}}')\" = \"$(cat \"$stage/live-image\")\"\ntest \"$(docker inspect create-videobot:sticker-native-preview-base --format '{{.Id}}')\" = \"$(cat \"$stage/live-image\")\"\npython3 - \"$stage\" <<'PY'\nfrom pathlib import Path\nimport sys,re\nstage=Path(sys.argv[1])\np=stage/'merged/src/telegram/botApi.mjs'\ns=p.read_text()\npattern=r'^<<<<<<< .*\\n(const METHODS = new Set\\([^\\n]+\\);)\\n=======\\n(const METHODS = new Set\\([^\\n]+\\);)\\n>>>>>>> .*\\n'\nm=re.search(pattern,s,re.M)\nassert m and s.count('<<<<<<< ')==1\nlive,new=m.groups()\nassert \"'sendRichMessage'\" in live and \"'sendAnimation'\" not in live and \"'sendAnimation'\" in new\nfixed=live.replace(\"'sendPhoto',\", \"'sendPhoto', 'sendAnimation',\",1)\nassert fixed!=live\np.write_text(s[:m.start()]+fixed+'\\n'+s[m.end():])\nPY\npaths=\"src/stickers/topicPublication.mjs src/stickers/shopPreview.mjs src/telegram/botApi.mjs src/telegram/creatorScreenTransport.mjs src/stickers/stickerPaidCover.mjs src/telegram/creatorWiring.mjs src/telegram/stickerSales.mjs src/stickers/pgStickerSales.mjs src/runtime/creatorMigrate.mjs\"\nfor p in $paths; do\n if grep -Eq '^(<<<<<<< |=======|>>>>>>> )' \"$stage/merged/$p\"; then exit 63; fi\ndone\nmkdir -p \"$stage/merged/sql\" \"$stage/merged/test\"\ngit -C \"$src\" show \"$head:sql/024_sticker_checkout_consent.sql\" > \"$stage/merged/sql/024_sticker_checkout_consent.sql\"\ntests=\"test/botApi.test.mjs test/creatorMigrate.test.mjs test/creatorScreenTransport.test.mjs test/stickerRealFfmpeg.test.mjs test/stickerSalesFlow.test.mjs test/stickerTopicPublication.test.mjs\"\nfor p in $tests; do git -C \"$src\" show \"$head:$p\" > \"$stage/merged/$p\"; done\n{ echo 'FROM create-videobot:sticker-native-preview-base';echo 'USER root';for p in $paths sql/024_sticker_checkout_consent.sql $tests;do echo \"COPY --chown=node:node merged/$p /opt/videobot/$p\";done;echo 'USER node';} > \"$stage/Dockerfile\"\nif ! docker build --network none --pull=false -t create-videobot:sticker-native-preview-stage-v2 \"$stage\" > \"$stage/build.log\" 2>&1; then tail -40 \"$stage/build.log\"; exit 68; fi\nfor p in $paths; do docker run --rm --network none --entrypoint node create-videobot:sticker-native-preview-stage-v2 --check \"/opt/videobot/$p\" || exit 69;done\nif ! docker run --rm --network none -w /opt/videobot --entrypoint node create-videobot:sticker-native-preview-stage-v2 --test $tests > \"$stage/test.log\" 2>&1;then tail -100 \"$stage/test.log\";exit 70;fi\ntail -12 \"$stage/test.log\"\ntest \"$(docker inspect \"$cid\" --format '{{.Image}}')\" = \"$(cat \"$stage/live-image\")\"\necho STICKER_NATIVE_PREVIEW_STAGE=PASS\n"
+  }
+}
