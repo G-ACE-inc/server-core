@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -eu\ncid=gace-createvdobot-videobot-poll-1\nroot=/home/gace/.local/share/gace-create-videobot/native-sticker-c8c50d420c0b9b5d447a1fc87ef3d9e1ec7aceed\nstage=\"$root/.releases/3c382eb50abfd68b509a1cc72628733e2676b044/sticker-native-preview-v2\"\noldid=\"$(cat \"$stage/live-image\")\"\ntest \"$(docker inspect \"$cid\" --format '{{.Image}}')\" = \"$oldid\"\ntest \"$(docker inspect \"$cid\" --format '{{.State.Running}}')\" = true\necho OLD_IMAGE_RUNNING=YES\necho \"RUNNING_POLLER_COUNT=$(docker ps --filter label=com.docker.compose.service=videobot-poll --format '{{.Names}}' | wc -l)\"\ndocker inspect \"$cid\" --format 'LOG_DRIVER={{.HostConfig.LogConfig.Type}} RESTARTS={{.RestartCount}}'\ndocker logs --tail 80 \"$cid\" 2>&1 | grep -E 'CREATOR_.*(PASS|FAIL)|STICKER_.*(PASS|FAIL)|Error|error' | tail -30 || true\ndocker exec deploy-postgres-1 sh -c 'psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d videobot -Atc \"SELECT count(*) FROM information_schema.columns WHERE table_name = '\\''videobot_sticker_orders'\\'' AND column_name = '\\''checkout_query_id'\\'';\"'\necho 'NEW_IMAGE_STARTUP_FILES:'\ndocker image inspect create-videobot:sticker-native-preview-20261130-e73ebc8 --format 'ENTRYPOINT={{json .Config.Entrypoint}} CMD={{json .Config.Cmd}}'\necho 'LIVE_STARTUP_FILES:'\ndocker inspect \"$cid\" --format 'ENTRYPOINT={{json .Config.Entrypoint}} CMD={{json .Config.Cmd}}'\necho 'OLD_CONFIG_READY_CHECK:'\ndocker logs \"$cid\" 2>&1 | grep -E 'CREATOR_DM_POLL_READY|STICKER_SHOP_HTTP_READY' | tail -4 || true\necho 'PROD_SOURCE_CALLS:'\ndocker exec \"$cid\" sh -c 'grep -n \"CREATOR_DM_POLL_READY\\|STICKER_SHOP_HTTP_READY\\|applyCreatorSchema\\|assertCreatorSchemaApplied\" /opt/videobot/src/runtime/*.mjs' | head -30\n"
+  }
+}
