@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7248256592",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ngit rev-parse HEAD\ngit branch --show-current\ngit status --short\ngit diff --check\ngit diff HEAD --binary | sha256sum\ngit ls-files -z -m -o --exclude-standard | sort -zu | xargs -0 sha256sum\nprintf 'LOCKS\\n'\nlslocks --noheadings -o PID,TYPE,MODE,PATH | awk '/ai-core/ {print}' || true\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport os\nroot=Path.cwd().resolve()\nfor p in Path('/proc').iterdir():\n if not p.name.isdigit():continue\n try:\n  cwd=(p/'cwd').resolve(strict=True)\n  if cwd==root or root in cwd.parents:print('PROCESS',p.name,(p/'comm').read_text().strip())\n except (OSError,ValueError):pass\nv=Path('/var/lib/docker/volumes/ai-core-gate_gate_state/_data')\nfor f in ('model-resource-v1.lock','training-writer-v1.json'):\n p=v/f\n try:\n  st=p.stat();print('STATE_FILE',f,st.st_dev,st.st_ino,st.st_uid)\n  if f.endswith('.json'):\n   import json\n   d=json.loads(p.read_text());print({k:d.get(k) for k in ('schema','state','epoch','generation','process_id','writer_id','run_id','model')})\n except OSError as e: print('STATE_UNAVAILABLE',f,type(e).__name__)\nPY\nprintf 'EXISTING SOURCE OWNER LEASE REFERENCES\\n'\ngit grep -n -i -E 'source.writer|worktree.lock|worktree.lease' -- runtime docs scripts || true\nprintf 'TRAINING API REFERENCES\\n'\ngrep -nE 'training/status|training/start|training/stop|training/recover|def make_handler|def do_POST|def do_GET|training_owner' runtime/model_gate.py\nprintf 'RESOURCE\\n'\nsystemctl show ai-core.slice -p ControlGroup -p MemoryCurrent -p MemoryHigh -p MemoryMax -p CPUQuotaPerSecUSec\n"
+  }
+}
