@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,zipfile,collections\nfrom pathlib import Path\np=Path(r'C:\\Users\\Owner\\Downloads\\debugai_dataset_audited_v0_3.zip')\ndef sha(b):return hashlib.sha256(b).hexdigest()\nraw=p.read_bytes()\nassert len(raw)==193511 and sha(raw)=='c96907f0b9c70110c7697e6be76b26b6680bb210977f1881826167aa76e10643','ORIGINAL_MISMATCH'\nwith zipfile.ZipFile(p) as z:\n    m=json.loads(z.read('dataset_manifest.json'))\n    files=m['files']\n    mismatch=[n for n,v in files.items() if len(z.read(n))!=v['bytes'] or sha(z.read(n))!=v['sha256']]\n    assert len(files)==22 and not mismatch and len(z.namelist())==len(set(z.namelist())) and set(z.namelist())==set(files)|{'dataset_manifest.json'}\n    print('MANIFEST',json.dumps({'count':len(files),'mismatch':len(mismatch),'training_status':m.get('training_status'),'counts':m.get('counts'),'quality':m.get('quality')},ensure_ascii=False),flush=True)\n    for name in ('candidates/training_sft.jsonl','evaluation/evaluation.jsonl'):\n        b=z.read(name)\n        rows=[json.loads(x) for x in b.splitlines()]\n        flags=collections.Counter(json.dumps(r.get('training_eligible'),sort_keys=True) for r in rows)\n        print('MEMBER',json.dumps({'name':name,'count':len(rows),'bytes':len(b),'sha256':sha(b),'flags':dict(flags),'groups':len({r['scenario_group'] for r in rows}),'keys':sorted(rows[0]),'provenance':dict(collections.Counter(str(r.get('provenance')) for r in rows)),'verification_status':dict(collections.Counter(str(r.get('verification_status')) for r in rows))},ensure_ascii=False),flush=True)\nassert sha(p.read_bytes())==sha(raw)\nprint('READ_ONLY_COMPLETE',flush=True)\nPY\n"
+  }
+}
