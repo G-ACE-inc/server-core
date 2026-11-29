@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247605610",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport os,json,urllib.request,urllib.error\nkey=os.environ.get('AI_CORE_API_KEY','')\nif not key:\n print('GATE_AUTH_NOT_AVAILABLE')\n raise SystemExit(0)\nfor path in ('/internal/source/status','/internal/handoff/status','/internal/resources/status','/internal/training/status'):\n try:\n  req=urllib.request.Request('http://127.0.0.1:18181'+path,headers={'Authorization':'Bearer '+key})\n  with urllib.request.urlopen(req,timeout=6) as r:\n   v=json.load(r)\n   keys={'/internal/source/status':('source_sha256','gate_model'),'/internal/handoff/status':('resident','active','handoff','recovery_pending'),'/internal/resources/status':('active','queued','admission_inflight','transitioning','recovery_pending','memory','cpu_max'),'/internal/training/status':('schema','instance','source_sha256','active','handoff','pending','transitioning','queued','resident')}[path]\n   print(path,r.status,json.dumps({k:v.get(k) for k in keys if k in v},sort_keys=True))\n except urllib.error.HTTPError as e:\n  print(path,'HTTP',e.code)\n except Exception as e:\n  print(path,'ERROR',type(e).__name__)\nPY\nprintf 'VISIBLE_TRAINER_PROCESSES\\n'\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport os\nfor p in Path('/proc').glob('[0-9]*/cmdline'):\n if p.parent.name==str(os.getpid()):continue\n try:\n  a=p.read_bytes().split(b'\\x00')\n  if any(x.rsplit(b'/',1)[-1] in (b'run_teacher_sft_v1.py',b'run-teacher-sft-interactive.py',b'run-teacher-sft-v1.py',b'training_writer.py') for x in a):\n   print(p.parent.name,(p.parent/'comm').read_text().strip())\n except (OSError,PermissionError):pass\nPY\np=/home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nprintf 'OWNER_CONTRACT_SOURCE\\n'\ngrep -nE 'read_authorized_verified_batch|BLOCKED_RIGHTS_OWNER|RIGHTS.*(NOT|INVALID)|rights_reader|def read_verified_batch|def (initialize|receipt_status|settle|unknown)' \"$p/runtime/run_teacher_sft_v1.py\" \"$p/runtime/qwen_distillation.py\" \"$p/runtime/teacher_accounting.py\" | cut -c1-240\n"
+  }
+}
