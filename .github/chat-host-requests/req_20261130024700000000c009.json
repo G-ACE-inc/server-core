@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os,sys,json,hashlib,subprocess,pathlib,re\nrepo=pathlib.Path(r'F:\\G-ACE-KB\\repo')\nos.environ['GIT_OPTIONAL_LOCKS']='0'\ndef git(*args):return subprocess.check_output(['git','-C',str(repo),*args],stderr=subprocess.DEVNULL,timeout=30)\nfiles=['scripts/learning_asset_contract.py','scripts/learning_asset_store.py','scripts/learning_asset_original_intake.py','tests/test_learning_asset_store.py','tests/test_learning_asset_batch.py','tests/test_learning_asset_original_intake.py','tests/test_learning_asset_efficiency.py']\ndef sha(x):return hashlib.sha256(x).hexdigest()\nassert git('rev-parse','HEAD').decode().strip()=='87026dc7c3aa667086ac23e9da80a00edcffae6f'\ndata={}\nfor n in files:\n    raw=(repo/n).read_bytes()\n    compile(raw,n,'exec')\n    data[n]={'sha256':sha(raw),'bytes':len(raw)}\nprint(json.dumps({'head':git('rev-parse','HEAD').decode().strip(),'status':git('status','--porcelain','--untracked-files=all').decode(),'staged':git('diff','--cached','--name-only').decode(),'diff_sha256':sha(git('diff','--binary','HEAD')),'files':data,'existing_test_diff':git('diff','HEAD','--','tests/test_learning_asset_store.py').decode('utf-8'),'new_test_source':(repo/'tests'/'test_learning_asset_efficiency.py').read_text('utf-8')},ensure_ascii=True))\nPY\n"
+  }
+}
