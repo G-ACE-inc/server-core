@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7263328778",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nexport HF_HUB_DISABLE_IMPLICIT_TOKEN=1 HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_PROGRESS_BARS=1 PYTHONDONTWRITEBYTECODE=1\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport json,hashlib,shutil,re,os,fcntl,subprocess,sys,stat\nfrom pathlib import Path\nfrom huggingface_hub import HfApi\nrepo=\"Qwen/Qwen2.5-Coder-7B-Instruct\"\nrevision=\"c03e6d358207e414f1eca0bb1891e29f1db0e242\"\nroot=Path(\"/home/admin1/projects/ai-core/models\")\nfolder=root/\"Qwen2.5-Coder-7B-Instruct-hf-c03e6d35\"\nm=json.loads(folder.with_name(folder.name+\".tokenizer.manifest.json\").read_text())\nassert m[\"repo_id\"]==repo and m[\"revision\"]==revision and m[\"license\"]==\"apache-2.0\"\nassert not folder.with_name(folder.name+\".manifest.json\").exists()\ninfo=HfApi().model_info(repo,revision=revision,files_metadata=True,token=False,timeout=20)\nassert info.id==repo and info.sha==revision and info.card_data.license==\"apache-2.0\"\nweights={x.rfilename:{\"bytes\":x.size,\"sha256\":x.lfs.sha256} for x in info.siblings if x.rfilename.endswith(\".safetensors\")}\nassert weights and sum(v[\"bytes\"] for v in weights.values())==m[\"official_weight_bytes\"]\nassert all(re.fullmatch(r\"model-\\d{5}-of-\\d{5}\\.safetensors\",n) and re.fullmatch(r\"[0-9a-f]{64}\",v[\"sha256\"]) and type(v[\"bytes\"]) is int and v[\"bytes\"]>0 for n,v in weights.items())\nassert shutil.disk_usage(root).free>=sum(v[\"bytes\"] for v in weights.values())+8*1024**3\nstage=root/(\".coder-weights-staging-\"+revision[:8])\nstage.mkdir(mode=0o700,exist_ok=True)\nst=stage.lstat()\nassert stat.S_ISDIR(st.st_mode) and st.st_uid==os.geteuid() and not st.st_mode&0o077\nfd=os.open(stage,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)\nfcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\ntry:\n    def verified(name):\n        p=stage/name\n        if not p.exists():return False\n        assert p.is_file() and not p.is_symlink()\n        assert p.stat().st_size==weights[name][\"bytes\"]\n        with p.open(\"rb\") as f:assert hashlib.file_digest(f,\"sha256\").hexdigest()==weights[name][\"sha256\"]\n        return True\n    done=[n for n in sorted(weights) if verified(n)]\n    assert len(done)==2,\"CODER_STAGING_STATE_CHANGED\"\n    pending=sorted(set(weights)-set(done),key=lambda n:(weights[n][\"bytes\"],n))\n    print(\"CODER_VERIFIED_BEFORE\",done,\"PENDING\",pending,flush=True)\n    if pending:\n        name=pending[0]\n        code=\"from huggingface_hub import hf_hub_download; import sys; hf_hub_download(repo_id=sys.argv[1],revision=sys.argv[2],filename=sys.argv[3],local_dir=sys.argv[4],token=False)\"\n        try:\n            subprocess.run([sys.executable,\"-B\",\"-c\",code,repo,revision,name,str(stage)],check=True,timeout=55)\n        except subprocess.TimeoutExpired:\n            print(\"BOUNDED_DOWNLOAD_TIMEOUT\",name,\"NO_CHECKPOINT_PUBLICATION\",flush=True)\n            raise SystemExit(2)\n        assert verified(name)\n        done.append(name)\n        print(\"VERIFIED_OFFICIAL_SHARD\",name,weights[name][\"bytes\"],weights[name][\"sha256\"],flush=True)\n    print(\"CODER_STAGED_VERIFIED\",len(done),\"TOTAL\",len(weights),\"BYTES\",sum(weights[n][\"bytes\"] for n in done),flush=True)\nfinally:os.close(fd)\nPY\n"
+  }
+}
