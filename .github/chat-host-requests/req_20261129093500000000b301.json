@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os, subprocess, hashlib\nfrom pathlib import Path\np=Path(r'F:\\G-ACE-KB\\repo')\nos.environ['GIT_OPTIONAL_LOCKS']='0'\ndef git(*args):\n    return subprocess.check_output(['git','-C',str(p),*args],timeout=25)\nassert p.is_dir()\nprint('HEAD',git('rev-parse','HEAD').decode().strip())\nprint('BRANCH',git('branch','--show-current').decode().strip())\nprint('STATUS',git('status','--porcelain=v1','--untracked-files=all').decode().strip() or 'CLEAN')\nprint('DIFF_SHA256',hashlib.sha256(git('diff','--binary','HEAD')).hexdigest())\nprint('WORKTREES',git('worktree','list','--porcelain').decode())\nfor f in sorted(set(git('ls-files','-z','-m','-o','--exclude-standard').decode().split('\\0')) | {'scripts/learning_asset_contract.py','scripts/learning_asset_store.py','tests/test_learning_asset_contract.py','tests/test_learning_asset_store.py'}):\n    if f and (p/f).is_file() and not (p/f).is_symlink():\n        print('FILE_SHA256',hashlib.sha256((p/f).read_bytes()).hexdigest(),f)\nprint('RIGHTS_CONTRACT_FILES',[f for f in git('ls-files').decode().splitlines() if any(s in f.lower() for s in ('rights','learning_asset','dataset','lease'))])\nidx=Path(git('rev-parse','--git-path','index.lock').decode().strip())\nprint('INDEX_LOCK_EXISTS',(idx if idx.is_absolute() else p/idx).exists())\nPY\n\"$ps\" -NoProfile -NonInteractive -Command 'Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like \"*G-ACE-KB*\" -and $_.Name -notlike \"powershell*\" } | Select-Object ProcessId,Name | ConvertTo-Json -Compress'\n"
+  }
+}
