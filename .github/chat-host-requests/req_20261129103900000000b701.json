@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os,subprocess,hashlib,json,re\nfrom pathlib import Path\np=Path(r'F:\\G-ACE-KB\\repo')\nos.environ['GIT_OPTIONAL_LOCKS']='0'\ndef git(*args):\n    return subprocess.check_output(['git','-C',str(p),*args],stderr=subprocess.DEVNULL,timeout=25)\ndef sha(b):return hashlib.sha256(b).hexdigest()\ndb=p.parent/'data'/'learning'/'learning-assets.sqlite3'\nprint('KB_STATE',json.dumps({'head':git('rev-parse','HEAD').decode().strip(),'branch':git('branch','--show-current').decode().strip(),'diff_sha256':sha(git('diff','--binary','HEAD')),'db_sha256':sha(db.read_bytes()),'index_lock':(p/'.git'/'index.lock').exists()}),flush=True)\npattern=re.compile(r'writer.{0,40}lease|lease.{0,40}writer|fencing|lease_generation|learning.{0,40}lock|lock.{0,40}learning',re.I)\nfor name in git('ls-files','scripts','docs','tests').decode().splitlines():\n    f=p/name\n    if f.suffix not in ('.py','.ps1','.md','.json') or not f.is_file():continue\n    if f.stat().st_size>1000000:continue\n    matches=[i for i,line in enumerate(f.read_text(encoding='utf-8',errors='replace').splitlines(),1) if pattern.search(line)]\n    if matches:print('LEASE_CONTRACT_MATCH',name,matches[:40],flush=True)\nfor d in (p.parent,p.parent/'data',p.parent/'data'/'learning',p.parent/'state',p.parent/'data'/'state'):\n    if d.is_dir():\n        for f in d.iterdir():\n            if re.search(r'lease|writer|lock',f.name,re.I):\n                print('LOCK_ENTRY',str(f),f.is_file(),f.stat().st_size,flush=True)\nprint('READ_ONLY_COMPLETE',flush=True)\nPY\n"
+  }
+}
