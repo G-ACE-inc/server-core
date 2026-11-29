@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7249456573",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nid -u\nps -p 2436218 -o pid,ppid,user,stat,lstart,rss,time,comm\npython3 -B - <<'PY'\nimport pathlib,os,re,hashlib\np=pathlib.Path('/proc/2436218')\nfor f in ('exe','cwd'):\n    try: print(f,os.readlink(p/f))\n    except OSError as e: print(f,type(e).__name__)\ntry:\n    for arg in (p/'cmdline').read_bytes().split(bytes([0])):\n        s=arg.decode(errors='replace')\n        if s.endswith('teaching-qwen-peft-server.py'):\n            script=pathlib.Path(s)\n            print('script_arg',script)\n            if script.is_absolute() and script.is_file(): print('script_sha256',hashlib.sha256(script.read_bytes()).hexdigest())\nexcept OSError as e: print('cmdline',type(e).__name__)\nfor f in ('status','smaps_rollup','stat','cgroup'):\n    try:\n        data=(p/f).read_text()\n        if f=='stat': print('start_ticks',data.rsplit(')',1)[1].split()[19])\n        elif f=='cgroup': print(data.strip())\n        else:\n            for l in data.splitlines():\n                if re.match(r'^(State|Uid|VmRSS|RssAnon|RssFile|Pss|Private_Dirty|Swap):',l): print(l)\n    except OSError as e: print(f,type(e).__name__)\nPY\nss -ltnp | grep 'pid=2436218,' || true\nss -tnp | grep 'pid=2436218,' || true\ndocker ps -a --format '{{.Names}} {{.Status}}' | grep -Ei 'ai-core|llama|qwen|granite|ministral' || true\ngrep -E '^(MemAvailable|SwapFree):' /proc/meminfo\n"
+  }
+}
