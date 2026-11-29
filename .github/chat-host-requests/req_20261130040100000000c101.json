@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7260913946",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ngit rev-parse --show-toplevel HEAD\ngit branch --show-current\ngit status --short\npython3 -B - <<'PY'\nimport os,fcntl,hashlib,subprocess\nfrom pathlib import Path\ngd=Path(subprocess.check_output([\"git\",\"rev-parse\",\"--absolute-git-dir\"],text=True).strip())\nfd=os.open(gd,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)\nfcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\nassert not (gd/\"index.lock\").exists()\nfiles=sorted(set(subprocess.check_output([\"git\",\"ls-files\",\"-z\",\"-m\",\"-o\",\"--exclude-standard\"]).decode().rstrip(\"\\0\").split(\"\\0\")))\nprint(\"DIRTY_MANIFEST\",len(files),hashlib.sha256(\"\".join(hashlib.sha256(Path(p).read_bytes()).hexdigest()+\"  \"+p+\"\\n\" for p in files).encode()).hexdigest())\nfor name in [\"compose.gate.yml\",\"Dockerfile.gate\",\"runtime/training_writer.py\",\"runtime/training_owner.py\",\"runtime/training_owner_worker.py\",\"runtime/training_control.py\",\"runtime/model_gate.py\"]:\n p=Path(name)\n print(\"SOURCE\",name,hashlib.sha256(p.read_bytes()).hexdigest(),len(p.read_bytes()))\n if name!=\"runtime/model_gate.py\":\n  print(p.read_text())\n else:\n  lines=p.read_text().splitlines()\n  ix=set()\n  for i,l in enumerate(lines):\n   if any(k in l.lower() for k in (\"training_owner\",\"training_control\",\"resource_lock\",\"model-resource-v1\",\"training_writer\",\"training_state\")):\n    ix.update(range(max(0,i-5),min(len(lines),i+8)))\n  for i in sorted(ix):print(f\"{i+1}: {lines[i]}\")\nos.close(fd)\nPY\n"
+  }
+}
