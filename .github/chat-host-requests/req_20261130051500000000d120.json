@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7261711930",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\npython3 - <<'PY'\nfrom pathlib import Path\np=Path(\"server/command-module/teaching.js\")\nt=Path(\"server/tests/interactive-teaching.test.cjs\")\ns=p.read_text()\nassert 'if(configured.includes(\"qwen35\"))return \"qwen35\";' in s\nassert 'if(weight.student_model_gate===TEACHING_QWEN_MODEL' not in s\nold='if(!s||s.state!==\"complete\"||!modelPattern.test(s.model)'\nnew='if(!s||s.state!==\"complete\"||s.model!==modelName||!modelPattern.test(s.model)'\nassert s.count(old)==1\nv=t.read_text()\nname=\"resume refuses a saved answer from a different student model\"\nassert name not in v\nv+='''\ntest(\"resume refuses a saved answer from a different student model\",async()=>{\n const a=core([{answer:\"新しい回答\",verification:\"確認\"},review(\"PASS\")]);\n const resume={source:{batch:\"fixture\",id:\"fixture\"},teaching:{phase:\"teacher_lesson\",state:\"complete\",model:\"deepseek\",model_id:TEACHER_MODEL_ID,output:teacher},answer:{phase:\"student_attempt\",state:\"complete\",model:\"qwen35_teaching\",model_id:\"Qwen/Qwen3.5-4B-teaching-interactive\",output:{answer:\"未採用モデル\",verification:\"確認\"}}};\n const out=await runTeaching(opts(a,\"architecture\",{resume}));\n assert.equal(out.verdict,\"TEACHER_PASS\");\n assert.deepEqual(a.calls.map(x=>x.model),[\"qwen35\",\"deepseek\"]);\n assert.equal(out.reused_stages.length,1);\n});\n'''\np.write_text(s.replace(old,new))\nt.write_text(v)\nPY\ngit diff --check\ndocker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --memory 3g --cpus 2 -v \"$PWD/server:/app/server:ro\" -v \"$PWD/orchestrator:/app/orchestrator:ro\" -v \"$PWD/build/native:/app/build/native:ro\" --entrypoint node debugai-teaching-full-qual:20261129-r3 --test /app/server/tests/interactive-teaching.test.cjs\n"
+  }
+}
