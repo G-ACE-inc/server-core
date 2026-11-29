@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7249911129",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\numask 077\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ntest \"$(git rev-parse HEAD)\" = 40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\ntest \"$(git ls-files -z -m -o --exclude-standard | sort -zu | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)\" = 5698442ed9edcc9bce5de67267b30b93548bf5550f744e573f664979cae7e837\npython3 -B - <<'PY'\nimport os,stat\nfrom pathlib import Path\nassert os.geteuid()==1000\nroot=Path('/home/admin1/projects/ai-core/.ai-core/runs/qwen35-pilot-v03-20261129-01')\nassert root.parent.is_dir() and not root.parent.is_symlink() and root.parent.stat().st_uid==1000\nfor p in (root,root/'inbox',root/'input'):\n if not p.exists():p.mkdir(mode=0o700)\n st=p.lstat()\n assert stat.S_ISDIR(st.st_mode) and st.st_uid==1000 and stat.S_IMODE(st.st_mode)==0o700\n print('DIRECTORY',p,st.st_uid,st.st_gid,oct(stat.S_IMODE(st.st_mode)))\nassert set(p.name for p in root.iterdir())=={'inbox','input'}\nfor p in (root/'inbox',root/'input'):\n assert not list(p.iterdir()),'DIRECTORY_NOT_EMPTY'\nfor n in ('adapter','optimizer','trainer.log','execution-receipt.json','execution.lock'):\n assert not (root/n).exists() and not (root/n).is_symlink()\nprint('EMPTY_PRIVATE_RECEIVE_AND_RUN_DIRECTORIES_READY_NO_DATA_TRANSFER')\nPY\n"
+  }
+}
