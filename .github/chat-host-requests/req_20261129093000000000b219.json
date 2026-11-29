@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247605610",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ntest \"$(git rev-parse HEAD)\" = 40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\nprintf 'ACTUAL_TRAINER_CONTRACT\\n'\nsed -n '695,925p' runtime/qwen_distillation.py\nprintf 'ACTUAL_CHECKPOINT_READBACK\\n'\np=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\n\"$p\" -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\nfrom runtime.qwen_distillation import verify_checkpoint\nroot=Path('/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8')\nm=root.with_name(root.name+'.manifest.json')\nraw=m.read_bytes();d=json.loads(raw)\nprint(\"BASE_MANIFEST_SHA256\",hashlib.sha256(raw).hexdigest(),flush=True)\nprint(\"BASE_REVISION\",d[\"revision\"],flush=True)\nprint(\"BASE_FILES_EXPECTED\",json.dumps(d[\"sha256\"],sort_keys=True),flush=True)\nverify_checkpoint(root,d[\"revision\"],d[\"sha256\"])\nprint(\"BASE_ACTUAL_BYTES_VERIFIED\",sum((root/n).stat().st_size for n in d[\"sha256\"]),flush=True)\nfrom transformers import AutoTokenizer\nt=AutoTokenizer.from_pretrained(root,local_files_only=True,trust_remote_code=False)\ntemplate=t.chat_template\nprint(\"ACTUAL_TOKENIZER_TEMPLATE_SHA256\",hashlib.sha256(template.encode()).hexdigest(),flush=True)\nprint(\"ACTUAL_TOKENIZER_CLASS\",type(t).__name__,flush=True)\nfor name in ('qwen35-teacher-sft-v1-interactive-20261128','qwen35-teacher-sft-v1-pre-interactive-20261128'):\n    p=Path('/home/admin1/projects/ai-core/.ai-core/runs')/name\n    values={}\n    for n in ('training-result.json','adapter_config.json','adapter_model.safetensors'):\n        if (p/n).is_file() and not (p/n).is_symlink():\n            with (p/n).open('rb') as f:values[n]=hashlib.file_digest(f,'sha256').hexdigest()\n    print(\"HISTORICAL_ADAPTER_ONLY\",name,json.dumps(values,sort_keys=True),flush=True)\nPY\nprintf 'FOCUSED_REAL_TOKENIZER\\n'\n\"$p\" -B -m unittest discover -s tests -p test_qwen_training_formats.py -v\n\"$p\" -B -m unittest discover -s tests -p test_qwen_tool_trajectory.py -v\nprintf 'LIVE_SERVICE_BINDING\\n'\ndocker inspect -f '{{.Name}} image={{.Image}} project={{index .Config.Labels \"com.docker.compose.project\"}} service={{index .Config.Labels \"com.docker.compose.service\"}} working_dir={{index .Config.Labels \"com.docker.compose.project.working_dir\"}} config_files={{index .Config.Labels \"com.docker.compose.project.config_files\"}}' ai-core-model-gate\nsha256sum compose.gate.yml compose.gate.openrouter.yml runtime/model_gate.py runtime/qwen_distillation.py runtime/run_teacher_sft_v1.py runtime/training_writer.py\ngit diff --check\n"
+  }
+}
