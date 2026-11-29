@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7248749493",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0\nexport PYTHONDONTWRITEBYTECODE=1\nroot=/home/admin1/projects/ai-core\nwt=\"$root/.worktrees/qwen35-gate-candidate-20261128\"\nm=\"$root/models/Qwen3.5-4B-hf-851bf6e8\"\ndate -u +%FT%TZ\nprintf 'HOST_RESOURCE\\n'\nnproc\ngrep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo\ndf -B1 \"$root/models\"\ncat /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io\nfor f in cpu.max memory.high memory.max memory.current memory.peak memory.swap.current memory.events; do\n  p=\"/sys/fs/cgroup/ai.slice/ai-core.slice/$f\"\n  if [ -r \"$p\" ]; then printf '%s ' \"$f\"; cat \"$p\"; else printf '%s NOT_READABLE\\n' \"$f\"; fi\ndone\nprintf 'SERVICE_INVENTORY\\n'\ndocker ps --format '{{.Names}} {{.Status}}' | grep -Ei 'debug|ai-core|qwen|coder|granite|ministral|train' || true\nprintf 'SOURCE_READBACK\\n'\ngit -C \"$wt\" rev-parse HEAD\ngit -C \"$wt\" diff --binary HEAD | sha256sum\ncd \"$wt\"\nfor f in runtime/qwen_distillation.py runtime/run_teacher_sft_v1.py runtime/training_writer.py runtime/training_control.py runtime/model_gate.py; do\n  if [ -f \"$f\" ]; then sha256sum \"$f\"; grep -nE '^(def |class |if __name__)' \"$f\" | grep -Ei 'sft|train|holdout|evaluat|baseline|checkpoint|resume|rollback|load|start|stop|recover|manifest|writer|main' || true; else printf 'MISSING %s\\n' \"$f\"; fi\ndone\nprintf 'MODEL_INVENTORY\\n'\ntest -d \"$m\"\nfind \"$m\" -maxdepth 1 -type f -printf '%f %s bytes\\n' | sort\nfind \"$root/models\" -maxdepth 2 -type f \\( -iname '*manifest*.json' -o -iname 'LICENSE*' -o -name adapter_config.json \\) -printf '%p %s bytes\\n' | sort\npython3 -B - \"$m\" <<'PY'\nimport hashlib,json,sys,pathlib\np=pathlib.Path(sys.argv[1])\nfor f in sorted(p.iterdir()):\n if not f.is_file() or f.suffix in ('.safetensors','.bin','.gguf') or f.stat().st_size>100*1024*1024: continue\n if f.suffix in ('.json','.jinja','.txt','.md') or f.name.startswith('LICENSE'):\n  print('FILE_SHA256',f.name,hashlib.file_digest(f.open('rb'),'sha256').hexdigest())\n  if f.name=='config.json':\n   d=json.loads(f.read_text()); print('CONFIG',json.dumps({k:d.get(k) for k in ('model_type','architectures','torch_dtype','dtype','transformers_version','_name_or_path')},sort_keys=True))\n  if f.name=='README.md':\n   for line in f.read_text().splitlines()[:30]:\n    if line.strip().startswith('license:'):print('MODEL_CARD',line)\nPY\nprintf 'LOCAL_VENV\\n'\n\"$root/.ai-core/distillation-venv/bin/python\" -B - <<'PY'\nfrom importlib.metadata import version,PackageNotFoundError\nfor p in ('torch','transformers','peft','safetensors','accelerate','tokenizers','jsonschema'):\n try: print(p,version(p))\n except PackageNotFoundError: print(p,'NOT_INSTALLED')\nPY\nprintf 'GATE_READ_ONLY\\n'\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport os,json,urllib.request,urllib.error\nkey=os.environ.get('AI_CORE_API_KEY','')\nif not key: print('GATE_AUTH_NOT_AVAILABLE')\nelse:\n for path in ('/internal/source/status','/internal/training/status','/internal/resources/status','/internal/handoff/status'):\n  try:\n   req=urllib.request.Request('http://127.0.0.1:18181'+path,headers={'Authorization':'Bearer '+key})\n   with urllib.request.urlopen(req,timeout=4) as r:\n    d=json.load(r); print(path,r.status,json.dumps({k:d[k] for k in ('source_sha256','gate_model','schema','instance','active','handoff','pending','transitioning','queued','resident','memory','cpu_max') if k in d},sort_keys=True))\n  except urllib.error.HTTPError as e: print(path,'HTTP',e.code)\n  except OSError as e: print(path,type(e).__name__)\nPY\n"
+  }
+}
