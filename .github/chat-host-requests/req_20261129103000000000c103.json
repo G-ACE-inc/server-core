@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248772670",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1\nroot=/home/admin1/projects/ai-core\nwt=\"$root/.worktrees/qwen35-gate-candidate-20261128\"\nm=\"$root/models/Qwen3.5-4B-hf-851bf6e8\"\ncd \"$wt\"\nprintf 'SOURCE_BEFORE\\n'\ngit rev-parse HEAD\ngit diff --binary HEAD | sha256sum\nprintf 'TRAINING_ENTRY_SOURCE\\n'\nsha256sum runtime/run_teacher_sft_v1.py runtime/training_control.py runtime/training_writer.py\nsed -n '1,240p' runtime/run_teacher_sft_v1.py\nprintf 'EVALUATOR_AND_LIFECYCLE_INVENTORY\\n'\nfind runtime -maxdepth 2 -type f \\( -iname '*eval*' -o -iname '*holdout*' -o -iname '*baseline*' -o -iname '*adapter*' -o -iname '*receipt*' -o -iname '*training*' \\) -not -path '*/__pycache__/*' -print | sort\ngit grep -n -E 'HOLDOUT_PASSED|/internal/training/|ADAPTER_ROLLBACK' -- runtime | cut -c1-240 | head -80 || true\nprintf 'MANIFEST_CHECK\\n'\nsha256sum \"$m.manifest.json\"\ncat \"$m.manifest.json\"\nhead -5 \"$m/LICENSE\"\npython3 -B - \"$m\" <<'PY'\nimport json,sys,pathlib\np=pathlib.Path(sys.argv[1]); d=json.loads((p/'config.json').read_text());t=d.get('text_config',{})\nprint('TEXT_CONFIG',json.dumps({k:t.get(k) for k in ('model_type','hidden_size','num_hidden_layers','vocab_size','dtype','torch_dtype','max_position_embeddings')},sort_keys=True))\ni=json.loads((p/'model.safetensors.index.json').read_text())\nprint('INDEX_SHARDS',sorted(set(i['weight_map'].values())), 'TENSORS',len(i['weight_map']))\nPY\nprintf 'ADAPTER_INVENTORY\\n'\nfind \"$root/.ai-core\" -maxdepth 5 -type f \\( -name adapter_config.json -o -name training-result.json -o -iname '*manifest*.json' \\) -not -path '*/distillation-venv/*' -printf '%p %s bytes\\n' | head -60\nprintf 'SOURCE_AFTER\\n'\ngit diff --binary HEAD | sha256sum\nsha256sum runtime/run_teacher_sft_v1.py runtime/training_control.py runtime/training_writer.py\n"
+  }
+}
