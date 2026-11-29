@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,subprocess,sys\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\";db=root/\"data\"/\"learning\"/\"learning-assets.sqlite3\"\nold=\"708f955121cf775d7b9eeddb6f0ed40b6be8f3a3\";new=\"b95d79826df16fb6bee5fb2084faa4bd91ae0f01\";branch=\"codex/main/dev-kb-learning-20261128\"\nallowed={\"scripts/learning_asset_store.py\",\"scripts/learning_asset_original_intake.py\",\"scripts/learning_asset_family_review.py\",\"tests/test_learning_asset_family_review.py\"}\nos.environ[\"GIT_TERMINAL_PROMPT\"]=\"0\"\ndef git(*a):return subprocess.check_output([\"git\",\"-C\",str(repo),*a],timeout=90)\ndef guard():\n    assert git(\"rev-parse\",\"HEAD\").decode().strip()==old\n    assert git(\"branch\",\"--show-current\").decode().strip()==branch\n    assert not git(\"diff\",\"HEAD\",\"--name-only\").strip()\n    assert not (repo/\".git\"/\"index.lock\").exists()\ndef digest(p):\n    with p.open(\"rb\") as f:return hashlib.file_digest(f,\"sha256\").hexdigest()\nguard();before=digest(db)\ngit(\"fetch\",\"--no-tags\",\"origin\",\"refs/heads/\"+branch)\nassert git(\"rev-parse\",\"FETCH_HEAD\").decode().strip()==new\nassert set(git(\"diff\",\"--name-only\",old,new).decode().splitlines())==allowed\nguard();git(\"merge\",\"--ff-only\",new)\nassert git(\"rev-parse\",\"HEAD\").decode().strip()==new and not git(\"diff\",\"HEAD\",\"--name-only\").strip()\nfor p in allowed:\n    assert (repo/p).read_bytes().replace(b\"\\r\\n\",b\"\\n\")==git(\"show\",new+\":\"+p).replace(b\"\\r\\n\",b\"\\n\")\nresult=subprocess.run([sys.executable,\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",\"test_learning_asset_*.py\"],cwd=repo,capture_output=True,text=True,timeout=150)\nprint(result.stderr);assert result.returncode==0,\"HOST_TEST_FAILED\"\nsys.path.insert(0,str(repo/\"scripts\"));import learning_asset_store as store\nv=store.verify(root);h=store.audit_excluded_history(root)\nassert v[\"status\"]==\"PASS\" and h[\"status\"]==\"PASS\"\nassert sum(x[\"records\"] for x in v[\"datasets\"])==149 and sum(x[\"records\"] for x in h[\"datasets\"])==73\nassert digest(db)==before\nprint(json.dumps({\"live_source\":\"PASS\",\"head\":new,\"db_verify\":\"PASS\",\"records\":149,\"excluded\":73,\"db_sha256\":before,\"source_files\":len(allowed)}))\nPY"
+  }
+}
