@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7249509146",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib,os,hashlib,subprocess,time,signal,ast\npid=2436218\np=pathlib.Path('/proc')/str(pid)\nroot=pathlib.Path('/home/admin1/projects/ai-core')\nscript=root/'.ai-core/teaching-qwen-peft-server.py'\nadapter=root/'.ai-core/runs/qwen35-teacher-sft-v1-interactive-20261128'\ndef require(ok,label):\n    if not ok: raise SystemExit(label)\ndef identity():\n    return (p/'stat').read_text().rsplit(')',1)[1].split()[19]\ndef connections():\n    out=subprocess.check_output(['ss','-Htan','( sport = :18187 or dport = :18187 )'],text=True)\n    return [l for l in out.splitlines() if l.split()[0] not in ('LISTEN','TIME-WAIT','CLOSE')]\ndef available():\n    return next(int(l.split()[1]) for l in pathlib.Path('/proc/meminfo').read_text().splitlines() if l.startswith('MemAvailable:'))\nrequire(p.exists(),'PROCESS_ALREADY_GONE')\nrequire(identity()=='159773436','PID_IDENTITY_CHANGED')\nrequire(p.stat().st_uid==os.getuid()==1000,'OWNER_MISMATCH')\nrequire((p/'cmdline').read_bytes().split(bytes([0]))==[str(root/'.ai-core/distillation-venv/bin/python3').encode(),str(script).encode(),b''],'COMMAND_CHANGED')\nrequire(hashlib.sha256(script.read_bytes()).hexdigest()=='f2d384e90500d95810e74843ed3a9d481f32ed534c8d8e81aba1083b2a14e41f','SCRIPT_CHANGED')\ntree=ast.parse(script.read_text())\nfor n in ast.walk(tree):\n    if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute): require(n.func.attr not in ('train','backward','save_pretrained','step'),'POSSIBLE_TRAINING_OR_SAVE')\nrequire(adapter.is_dir() and (adapter/'adapter_config.json').is_file() and (adapter/'adapter_model.safetensors').is_file(),'SAVED_ADAPTER_NOT_FOUND')\nprint('SAVED_ADAPTER_PRESENT',flush=True)\nbefore=available()\nprint('BEFORE_AVAILABLE_KIB',before,flush=True)\nfor _ in range(3):\n    require(identity()=='159773436','PID_IDENTITY_CHANGED')\n    require(not connections(),'ACTIVE_LEGACY_ENDPOINT_CONNECTION')\n    time.sleep(1)\nrequire(not connections(),'ACTIVE_LEGACY_ENDPOINT_CONNECTION')\nprint('STOP_LEGACY_TEACHING_INFERENCE_ONLY',pid,flush=True)\nfd=os.pidfd_open(pid)\ntry:\n    require(identity()=='159773436','PID_IDENTITY_CHANGED')\n    signal.pidfd_send_signal(fd,signal.SIGTERM)\nfinally: os.close(fd)\nfor _ in range(20):\n    if not p.exists() or identity()!='159773436' or (p/'stat').read_text().rsplit(')',1)[1].split()[0]=='Z': break\n    time.sleep(1)\nelse: raise SystemExit('GRACEFUL_STOP_NOT_CONFIRMED_NO_FORCE')\nrequire(not subprocess.check_output(['ss','-Hltn','sport = :18187'],text=True).strip(),'LEGACY_LISTENER_STILL_PRESENT')\nafter=available()\nprint('AFTER_AVAILABLE_KIB',after,flush=True)\nprint('DELTA_AVAILABLE_KIB',after-before,flush=True)\nprint('LEGACY_PROCESS_STOP_VERIFIED',flush=True)\nPY\ndocker ps --format '{{.Names}} {{.Status}}' | grep -E '^ai-(coder|qwen35|qwen3|granite|ministral|core-model-gate) ' || true\n"
+  }
+}
