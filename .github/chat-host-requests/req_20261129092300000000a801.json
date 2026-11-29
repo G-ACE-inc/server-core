@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247911655",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nprintf 'HEAD '; git rev-parse HEAD\nprintf 'BRANCH '; git branch --show-current\ngit status --short\ngit diff --check\ngit diff HEAD --binary | sha256sum\ngit ls-files -z -m -o --exclude-standard | sort -zu | xargs -0 sha256sum\nprintf 'ACTIVE WRITER OBSERVATION\\n'\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport os\nroot=Path.cwd().resolve()\nfor p in Path('/proc').iterdir():\n if not p.name.isdigit() or int(p.name)==os.getpid(): continue\n try:\n  cwd=(p/'cwd').resolve(strict=True)\n  if cwd==root or root in cwd.parents:\n   print(p.name,(p/'comm').read_text().strip(),str(cwd.relative_to(root)))\n except (OSError,ValueError): pass\nPY\nlslocks --noheadings -o PID,TYPE,MODE,PATH | awk '/ai-core/ {print}' || true\nv=/var/lib/docker/volumes/ai-core-gate_gate_state/_data\nif test -r \"$v/training-writer-v1.json\"; then python3 -B -c 'import json,sys;d=json.load(open(sys.argv[1]));print({k:d.get(k) for k in (\"schema\",\"state\",\"epoch\",\"run_id\",\"model\")})' \"$v/training-writer-v1.json\"; else echo WRITER_READBACK_UNAVAILABLE; fi\nsystemctl show ai-core.slice -p ControlGroup -p MemoryCurrent -p MemoryHigh -p MemoryMax -p CPUQuotaPerSecUSec\nprintf 'RECEIPTS AND OWNER ENTRY\\n'\ngrep -nE '^def |^class |report=|report =|training-result|adapter_after|HOLDOUT_LOSS|checkpoint_state|manifest|receipt' runtime/run_teacher_sft_v1.py runtime/qwen_distillation.py runtime/training_writer.py runtime/teacher_accounting.py runtime/remote_model_gate.py | cut -c1-360\n"
+  }
+}
