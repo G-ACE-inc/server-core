@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\n/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; $env:GIT_TERMINAL_PROMPT=\"0\"; $r=\"F:\\G-ACE-KB\\repo\"; if ((git -C $r rev-parse HEAD) -ne \"26d0707d6b106bcb417e241e90a50181a56b8813\" -or $LASTEXITCODE -ne 0) {throw \"HEAD_CHANGED\"}; if ((git -C $r branch --show-current) -ne \"codex/main/dev-kb-learning-20261128\" -or $LASTEXITCODE -ne 0) {throw \"BRANCH_CHANGED\"}; if (Test-Path (Join-Path $r \".git\\index.lock\")) {throw \"INDEX_LOCK\"}; $dirty=@(git -C $r diff HEAD --name-only); if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) {throw \"TRACKED_CHANGES\"}; git -C $r fetch --no-tags origin \"refs/heads/codex/main/dev-kb-learning-20261128\"; if ($LASTEXITCODE -ne 0) {throw \"FETCH_FAILED\"}; if ((git -C $r rev-parse FETCH_HEAD) -ne \"aeb3118f388d7ee6bf29cfe1ba30354de4526d9c\" -or $LASTEXITCODE -ne 0) {throw \"REMOTE_HEAD_CHANGED\"}; $changed=@(git -C $r diff --name-only \"26d0707d6b106bcb417e241e90a50181a56b8813\" \"aeb3118f388d7ee6bf29cfe1ba30354de4526d9c\"); if ($LASTEXITCODE -ne 0) {throw \"DIFF_FAILED\"}; $allowed=@(\"scripts/learning_asset_store.py\",\"scripts/learning_asset_family_review.py\",\"tests/test_learning_asset_store.py\",\"tests/test_learning_asset_efficiency.py\",\"tests/test_learning_asset_family_review.py\"); if ($changed.Count -ne $allowed.Count -or @(Compare-Object $changed $allowed).Count -ne 0) {throw \"UNEXPECTED_SCOPE\"}; if ((git -C $r rev-parse HEAD) -ne \"26d0707d6b106bcb417e241e90a50181a56b8813\" -or $LASTEXITCODE -ne 0) {throw \"HEAD_CHANGED\"}; $dirty=@(git -C $r diff HEAD --name-only); if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) {throw \"TRACKED_CHANGES\"}; git -C $r merge --ff-only \"aeb3118f388d7ee6bf29cfe1ba30354de4526d9c\"; if ($LASTEXITCODE -ne 0) {throw \"FAST_FORWARD_FAILED\"}; git -C $r rev-parse HEAD; if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}; $dirty=@(git -C $r diff HEAD --name-only); if ($LASTEXITCODE -ne 0 -or $dirty.Count -ne 0) {throw \"POST_REFLECTION_DIFF\"}; Write-Output \"KB_SOURCE_FAST_FORWARD_VERIFIED\"; exit 0'"
+  }
+}
