@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os,sys,subprocess,hashlib,json,re\nfrom pathlib import Path\np=Path(r'F:\\G-ACE-KB\\repo')\nos.environ['GIT_OPTIONAL_LOCKS']='0'\ndef git(*a):return subprocess.check_output(['git','-C',str(p),*a],stderr=subprocess.DEVNULL,timeout=25)\ndef sha(b):return hashlib.sha256(b).hexdigest()\ndb=p.parent/'data'/'learning'/'learning-assets.sqlite3'\nprint('STATE',json.dumps({'head':git('rev-parse','HEAD').decode().strip(),'branch':git('branch','--show-current').decode().strip(),'diff':sha(git('diff','--binary','HEAD')),'db':sha(db.read_bytes())}),flush=True)\nq=r\"$ErrorActionPreference='Stop'; $p=Get-CimInstance Win32_Process | Where-Object {$_.ProcessId -in 7148,2860 -or ($_.CommandLine -match 'G-ACE-KB|learning_asset_(contract|store)|gace_kb_chat_bridge|modulecatalog-kb' -and $_.ProcessId -ne $PID)}; $p | ForEach-Object {$o=Invoke-CimMethod -InputObject $_ -MethodName GetOwner; [pscustomobject]@{PID=$_.ProcessId;Parent=$_.ParentProcessId;Name=$_.Name;Created=$_.CreationDate;Owner=$o.User;Domain=$o.Domain;OwnerResult=$o.ReturnValue}} | ConvertTo-Json -Compress\"\nr=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',q],capture_output=True,timeout=40)\nprint('PROCESS',r.returncode,r.stdout.decode('utf-8','replace').strip(),flush=True)\nfor name in git('ls-files').decode().splitlines():\n    if not re.search(r'rights|lease|lock|learning|owner',name,re.I):continue\n    f=p/name\n    if not f.is_file() or f.suffix not in ('.py','.ps1','.md','.json'):continue\n    print('FILE',name,sha(f.read_bytes()),flush=True)\n    if 'test' not in name and f.stat().st_size<1000000:\n        for i,line in enumerate(f.read_text(encoding='utf-8',errors='replace').splitlines(),1):\n            if re.search(r'writer.{0,40}lease|lease.{0,40}writer|fencing|rights.{0,40}(ledger|owner)|BEGIN IMMEDIATE|LockFileEx|msvcrt.locking',line,re.I):\n                print('CONTRACT',name,i,line.strip()[:280],flush=True)\nprint('DONE',flush=True)\nPY\n"
+  }
+}
