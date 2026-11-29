@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ncd \"$HOME/server-core\"\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport hashlib,sys\nfrom scripts.servercore_host_output_export import load_record\nr=load_record('req_20261129144200000000b927',Path.home()/'.local/state/gserver-terminal/results')\ns=r['stderr']\nassert hashlib.sha256(s.encode()).hexdigest()=='9d4930bee6e47374436c7679b8d0a4c7ca396d5b00d2bb50facf763e3fdb12ef'\nassert len(s.encode())==62\nt=s.casefold()\nif 'permission denied' in t: print('SSH_AUTHENTICATION_REJECTED');sys.exit(21)\nif 'host key verification failed' in t or 'host key has changed' in t: print('SSH_HOST_IDENTITY_UNVERIFIED');sys.exit(22)\nif 'could not resolve' in t:print('SSH_NAME_RESOLUTION_FAILED');sys.exit(23)\nif 'timed out' in t or 'connection refused' in t or 'no route' in t:print('SSH_CONNECTION_UNAVAILABLE');sys.exit(24)\nprint('SSH_OTHER_DIAGNOSTIC');sys.exit(25)\nPY\n"
+  }
+}
