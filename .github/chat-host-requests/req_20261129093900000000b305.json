@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os,sys,subprocess,hashlib\nfrom pathlib import Path\np=Path(r'F:\\G-ACE-KB\\repo')\nos.environ['GIT_OPTIONAL_LOCKS']='0'\nos.environ['PYTHONDONTWRITEBYTECODE']='1'\ndef state():\n    return subprocess.check_output(['git','-C',str(p),'rev-parse','HEAD']).decode().strip(),hashlib.sha256(subprocess.check_output(['git','-C',str(p),'diff','--binary','HEAD'],stderr=subprocess.DEVNULL)).hexdigest()\nbefore=state()\nprint('BEFORE',before,flush=True)\nif before!=('87026dc7c3aa667086ac23e9da80a00edcffae6f','b48aaf5e5079dbeecd288431480ff95b42a4a517ca5ae06cdd11fb0bc4e03b8f'):\n    raise SystemExit('KB_SOURCE_CHANGED_BEFORE_TEST')\nresult=subprocess.run([sys.executable,'-B','-m','unittest','discover','-s','tests','-p','test_learning_asset*.py','-v'],cwd=p,timeout=100)\nafter=state()\nprint('AFTER',after,'TEST_EXIT',result.returncode,flush=True)\nif after!=before:\n    raise SystemExit('KB_SOURCE_CHANGED_DURING_TEST')\nraise SystemExit(result.returncode)\nPY\n"
+  }
+}
