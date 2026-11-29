@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248756413",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nprintf 'MODEL_MANIFEST\\n'\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\np=Path('/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8.manifest.json')\nd=json.loads(p.read_text());print(json.dumps(d,sort_keys=True))\nf=p.parent/'Qwen3.5-4B-hf-851bf6e8'/'LICENSE'\nprint('LICENSE_HEADER',f.read_text().splitlines()[:5])\nPY\nprintf 'RUNNER_SOURCE\\n'\nsed -n '1,220p' runtime/run_teacher_sft_v1.py\nprintf 'CONTROL_CONTRACT\\n'\ngrep -nE '^class |^def |^    def |/internal/training/|/internal/adapter/' runtime/training_control.py runtime/adapter_receipts.py runtime/model_gate.py | tail -110\nprintf 'EVALUATOR_INVENTORY\\n'\nfind runtime scripts tests -maxdepth 2 -type f \\( -iname '*holdout*' -o -iname '*eval*' -o -iname '*rollback*' -o -iname '*distill*' \\) -print\nprintf 'LIVE_GATE\\n'\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport os,json,urllib.request,urllib.error\nkey=os.environ.get('AI_CORE_API_KEY','')\nif not key:\n print('GATE_AUTH_NOT_AVAILABLE');raise SystemExit(0)\nfor path in ('/internal/source/status','/internal/handoff/status','/internal/resources/status','/internal/training/status'):\n try:\n  req=urllib.request.Request('http://127.0.0.1:18181'+path,headers={'Authorization':'Bearer '+key})\n  with urllib.request.urlopen(req,timeout=6) as r:\n   v=json.load(r)\n   keys=('source_sha256','gate_model','resident','active','handoff','recovery_pending','queued','admission_inflight','transitioning','memory','cpu_max','schema','instance','pending','lock_device','lock_inode')\n   print(path,r.status,json.dumps({k:v[k] for k in keys if k in v},sort_keys=True))\n except urllib.error.HTTPError as e: print(path,'HTTP',e.code)\n except Exception as e: print(path,'ERROR',type(e).__name__)\nPY\nprintf 'CGROUP\\n'\nfor f in memory.current memory.peak memory.high memory.max memory.events memory.swap.current memory.pressure cpu.max cpu.stat; do if test -r \"/sys/fs/cgroup/ai.slice/ai-core.slice/$f\"; then printf '%s\\n' \"$f\"; cat \"/sys/fs/cgroup/ai.slice/ai-core.slice/$f\"; fi; done\n"
+  }
+}
