@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7262198725",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport os,fcntl,hashlib,subprocess,tempfile,tarfile,io,json\nfrom pathlib import Path\nref=\"bc69177fae28133f78de3494a0ff08741694594f\"\nold=\"sha256:bee172ac31d97a91d252d7e137313271e62fd08fec391fa3c7e70882677eb208\"\nbase=\"ai-core-model-gate:offline-5698442e-groupread\"\ntag=\"ai-core-model-gate:offline-bc69177f\"\ndef out(*a,timeout=30):return subprocess.check_output(list(a),timeout=timeout)\ndef sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef inspect():return json.loads(out(\"docker\",\"inspect\",\"ai-core-model-gate\"))[0]\ngd=Path(out(\"git\",\"rev-parse\",\"--absolute-git-dir\").decode().strip())\nfd=os.open(gd,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)\nfcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\ntry:\n    assert not (gd/\"index.lock\").exists()\n    assert out(\"git\",\"rev-parse\",\"HEAD\").decode().strip()==\"40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\"\n    assert out(\"git\",\"ls-remote\",\"--exit-code\",\"origin\",\"refs/heads/feat/qwen35-gate-candidate-20261128\").decode().split()[0]==ref\n    dirty=sorted(set(out(\"git\",\"ls-files\",\"-z\",\"-m\",\"-o\",\"--exclude-standard\").decode().rstrip(\"\\0\").split(\"\\0\")))\n    for p in dirty:assert Path(p).read_bytes()==out(\"git\",\"show\",ref+\":\"+p),p\n    before=inspect()\n    assert before[\"Image\"]==old and before[\"State\"][\"Health\"][\"Status\"]==\"healthy\"\n    assert out(\"docker\",\"image\",\"inspect\",\"--format\",\"{{.Id}}\",base).decode().strip()==old\n    assert subprocess.run([\"docker\",\"image\",\"inspect\",tag],capture_output=True).returncode!=0\n    with tempfile.TemporaryDirectory(prefix=\"ai-core-build-bc69177f-\") as td:\n        snap=Path(td)\n        archive=out(\"git\",\"archive\",\"--format=tar\",ref,\"Dockerfile.gate.refresh\",\"compose.runtime.yml\",\"runtime\")\n        with tarfile.open(fileobj=io.BytesIO(archive)) as tf:\n            assert all(x.isdir() or x.isfile() for x in tf.getmembers())\n            tf.extractall(snap,filter=\"data\")\n        files=sorted(p for p in snap.rglob(\"*\") if p.is_file())\n        expected={str(p.relative_to(snap)):sha(p) for p in files if p.name!=\"Dockerfile.gate.refresh\"}\n        for p,h in expected.items():\n            assert sha(Path(p))==h,p\n        manifest=hashlib.sha256(json.dumps(expected,sort_keys=True,separators=(\",\",\":\")).encode()).hexdigest()\n        iid=snap/\"image-id\"\n        subprocess.run([\"docker\",\"build\",\"--pull=false\",\"--network=none\",\"--build-arg\",\"GATE_BASE_IMAGE=\"+base,\"--target\",\"full-refresh\",\"--iidfile\",str(iid),\"--label\",\"org.gace.ai-core.head=\"+ref,\"--label\",\"org.gace.ai-core.runtime-manifest=\"+manifest,\"--tag\",tag,\"-f\",str(snap/\"Dockerfile.gate.refresh\"),str(snap)],check=True,timeout=90)\n        image=iid.read_text().strip()\n        prev=json.loads(out(\"docker\",\"image\",\"inspect\",old))[0]\n        candidate=json.loads(out(\"docker\",\"image\",\"inspect\",image))[0]\n        assert candidate[\"RootFS\"][\"Layers\"][:len(prev[\"RootFS\"][\"Layers\"])]==prev[\"RootFS\"][\"Layers\"]\n        assert candidate[\"Config\"][\"Labels\"][\"org.gace.ai-core.head\"]==ref\n        assert candidate[\"Config\"][\"Labels\"][\"org.gace.ai-core.runtime-manifest\"]==manifest\n        args=[\"docker\",\"run\",\"--rm\",\"--pull\",\"never\",\"--network\",\"none\",\"--read-only\",\"--cap-drop\",\"ALL\",\"--security-opt\",\"no-new-privileges\",\"--memory\",\"768m\",\"--cpus\",\"1\",\"--tmpfs\",\"/tmp:mode=1777,size=32m\",\"--entrypoint\",\"python3\",image,\"-B\"]\n        check=\"import hashlib,pathlib; expected=\"+repr(expected)+\"; actual={str(p.relative_to('/app')):hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('/app/runtime').rglob('*') if p.is_file()}; actual['compose.runtime.yml']=hashlib.sha256(pathlib.Path('/app/compose.runtime.yml').read_bytes()).hexdigest(); assert actual==expected,(set(actual)^set(expected),[p for p in expected if actual.get(p)!=expected[p]]); print('IMAGE_SOURCE_BYTES_VERIFIED',len(actual))\"\n        subprocess.run(args+[\"-c\",check],check=True,timeout=30)\n        subprocess.run(args+[\"/app/runtime/model_gate.py\",\"--preflight\"],check=True,timeout=20)\n        print(\"CANDIDATE_IMAGE\",image,\"TAG\",tag,\"SOURCE\",ref,\"MANIFEST\",manifest,flush=True)\n        assert inspect()[\"Id\"]==before[\"Id\"] and inspect()[\"Image\"]==old\n        print(\"PRODUCTION_UNCHANGED\",before[\"Id\"],old,flush=True)\nfinally:os.close(fd)\nPY\n"
+  }
+}
