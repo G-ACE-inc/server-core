@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os,subprocess,hashlib\nfrom pathlib import Path\np=Path(r'F:\\G-ACE-KB\\repo')\nos.environ['GIT_OPTIONAL_LOCKS']='0'\ndef git(*args):\n    return subprocess.check_output(['git','-C',str(p),*args],timeout=25)\nd=git('diff','--binary','HEAD','--','scripts/learning_asset_contract.py','scripts/learning_asset_store.py','tests/test_learning_asset_store.py')\nprint('DIFF_SHA256',hashlib.sha256(d).hexdigest())\nprint(d.decode('utf-8','replace'))\nprint('TRACKED_RIGHTS_OR_LEASE_PATHS')\nfor n in git('ls-files').decode().splitlines():\n    if any(s in n.lower() for s in ('rights','license','licence','consent','grant','lease','learning','dataset')):\n        print(n)\nprint('RIGHTS_REFERENCES')\nr=subprocess.run(['git','-C',str(p),'grep','-n','-i','-E','rights.owner|rights.ledger|rights.confirmation|rights.receipt|learning.rights|writer.lease','--','docs','scripts','tests'],capture_output=True,timeout=25)\nfor line in r.stdout.decode('utf-8','replace').splitlines()[:140]: print(line[:300])\nPY\n"
+  }
+}
