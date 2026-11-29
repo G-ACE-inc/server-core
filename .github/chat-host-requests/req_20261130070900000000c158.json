@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7263329295",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_TERMINAL_PROMPT=0 PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport hashlib,json,os,subprocess,tempfile,tarfile,io\nfrom pathlib import Path\nref=\"bd4f514db14d87fded667787a7a963bfbaa98e89\"\nroot=Path(\"/home/admin1/projects/ai-core/.ai-core\")\ntarget=root/(\"llama-adapter-tools-\"+ref[:9])\nassert not target.exists() and not target.is_symlink()\nwith tempfile.TemporaryDirectory(prefix=\"ai-core-llama-source-\",dir=root) as tmp:\n    base=Path(tmp)\n    src=base/\"source\";src.mkdir(mode=0o700)\n    subprocess.run([\"git\",\"init\",\"-q\",str(src)],check=True,timeout=5)\n    subprocess.run([\"git\",\"-C\",str(src),\"fetch\",\"--depth=1\",\"https://github.com/ggml-org/llama.cpp.git\",ref],check=True,timeout=45)\n    def git(*args):return subprocess.check_output([\"git\",\"-C\",str(src),*args],timeout=15)\n    assert git(\"rev-parse\",\"FETCH_HEAD\").decode().strip()==ref\n    expected={\"convert_lora_to_gguf.py\":\"47c09af53fb5075efd63485cc1fd389226aaa42c\",\"conversion/__init__.py\":\"f966373f1d5a48d4a6676a46940ec365345e005b\",\"gguf-py/pyproject.toml\":\"07e6f7fee82d3da7f870c2ad44969842a54131c2\",\"LICENSE\":\"e7dca554bcb802f98408383a864404e3aa4eacca\"}\n    for p,h in expected.items():assert git(\"rev-parse\",ref+\":\"+p).decode().strip()==h\n    ready=base/\"ready\";ready.mkdir(mode=0o700)\n    raw=git(\"archive\",\"--format=tar\",ref,\"LICENSE\",\"convert_lora_to_gguf.py\",\"conversion\",\"gguf-py\",\"requirements/requirements-convert_lora_to_gguf.txt\")\n    with tarfile.open(fileobj=io.BytesIO(raw)) as tar:\n        assert all(x.isdir() or x.isfile() for x in tar.getmembers())\n        tar.extractall(ready,filter=\"data\")\n    sources={str(p.relative_to(ready)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(ready.rglob(\"*\")) if p.is_file()}\n    result=subprocess.run([os.sys.executable,\"-B\",str(ready/\"convert_lora_to_gguf.py\"),\"--help\"],cwd=ready,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=25)\n    if result.returncode:\n        print(\"CONVERTER_IMPORT_FAILED\",result.returncode,result.stderr.decode(errors=\"replace\")[-2000:],flush=True)\n        raise SystemExit(1)\n    helptext=result.stdout.decode()\n    assert \"--base\" in helptext and \"--outfile\" in helptext and \"--outtype\" in helptext\n    manifest={\"schema\":\"ai-core.llama-adapter-tools/v1\",\"upstream\":\"https://github.com/ggml-org/llama.cpp\",\"revision\":ref,\"files\":sources}\n    (ready/\"source-manifest.json\").write_text(json.dumps(manifest,sort_keys=True,separators=(\",\",\":\")))\n    os.chmod(ready/\"source-manifest.json\",0o600)\n    assert not target.exists()\n    ready.rename(target)\n    print(\"PINNED_CONVERTER_READY\",ref,len(sources),\"MANIFEST_SHA256\",hashlib.sha256((target/\"source-manifest.json\").read_bytes()).hexdigest(),flush=True)\nPY\n"
+  }
+}
