@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248839283",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ngit rev-parse HEAD\ngit diff --binary | sha256sum\nprintf '\\n=== OWNER WIRING / INFERENCE ROUTES ===\\n'\ngrep -nE 'training_owner=|TrainingControl\\(|run_servers\\(|qwen35.*port|/v1/(models|chat/completions)|/internal/.*(load|rollback|adapter)' runtime/model_gate.py\nsed -n '1713,1822p' runtime/model_gate.py\nprintf '\\n=== WRITER FENCE AND RECOVERY ===\\n'\nsed -n '39,83p;149,292p' runtime/training_writer.py\nprintf '\\n=== TRAINING AND HOLDOUT SETTINGS ===\\n'\nsed -n '701,737p;763,910p' runtime/qwen_distillation.py\nprintf '\\n=== TOKENIZER ACTUAL IDS ===\\n'\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B -c 'from transformers import AutoTokenizer; t=AutoTokenizer.from_pretrained(\"/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\",local_files_only=True,trust_remote_code=False); r=t.apply_chat_template([{\"role\":\"user\",\"content\":\"Return OK.\"},{\"role\":\"assistant\",\"content\":\"OK\"}],tokenize=True,add_generation_prompt=False); ids=r[\"input_ids\"] if hasattr(r,\"keys\") else r; print(\"input_ids\",len(ids),\"eos_id\",t.eos_token_id)'\nprintf '\\n=== SOURCE AFTER ===\\n'\ngit diff --binary | sha256sum\nsha256sum runtime/model_gate.py runtime/training_writer.py runtime/qwen_distillation.py\n"
+  }
+}
