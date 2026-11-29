@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248741894",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ntest \"$(git rev-parse HEAD)\" = 40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\ntest \"$(git diff HEAD --binary | sha256sum | cut -d' ' -f1)\" = 3340076fa1a597d6fe17bf2221ee9558d8268635d52b83a57aa8acd43d7c74f2\nprintf 'BEFORE\\n'\nsha256sum runtime/qwen_distillation.py tests/test_qwen_training_formats.py tests/test_qwen_tool_trajectory.py\nexport GACE_QWEN_CHECKPOINT=/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\np=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\nset +e\n\"$p\" -B -m unittest discover -s tests -p test_qwen_training_formats.py -v\na=$?\n\"$p\" -B -m unittest discover -s tests -p test_qwen_tool_trajectory.py -v\nb=$?\nset -e\nprintf 'TEST_EXITS %s %s\\n' \"$a\" \"$b\"\nprintf 'AFTER\\n'\nsha256sum runtime/qwen_distillation.py tests/test_qwen_training_formats.py tests/test_qwen_tool_trajectory.py\ngit diff HEAD --binary | sha256sum\ntest \"$a\" = 0 && test \"$b\" = 0\n"
+  }
+}
