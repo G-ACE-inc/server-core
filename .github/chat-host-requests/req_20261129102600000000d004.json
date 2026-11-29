@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248756413",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\nprintf 'CHECKPOINT WEIGHT BYTES AND SHA256\\n'\nstat -c '%n %s %Y' model.safetensors-00001-of-00002.safetensors model.safetensors-00002-of-00002.safetensors\ntimeout 90s nice -n 19 ionice -c3 sha256sum model.safetensors-00001-of-00002.safetensors model.safetensors-00002-of-00002.safetensors\nstat -c '%n %s %Y' model.safetensors-00001-of-00002.safetensors model.safetensors-00002-of-00002.safetensors\nsha256sum ../Qwen3.5-4B-hf-851bf6e8.manifest.json config.json tokenizer.json tokenizer_config.json chat_template.jinja LICENSE\n"
+  }
+}
