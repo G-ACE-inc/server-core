@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7247695447",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ngit rev-parse HEAD\ngit status --short\nprintf 'GIT_ADMIN\\n'\ngit rev-parse --absolute-git-dir\nprintf 'WORKTREE_PROCESSES\\n'\npython3 -B - <<'PY'\nimport pathlib,os\nroot=os.getcwd()\nfor p in pathlib.Path('/proc').glob('[0-9]*/cwd'):\n    try:\n        cwd=os.readlink(p)\n        if cwd==root or cwd.startswith(root+'/'): print(p.parent.name,(p.parent/'comm').read_text().strip(),cwd)\n    except OSError: pass\nPY\nprintf 'SOURCE_MANIFEST\\n'\ngit ls-files -z -m -o --exclude-standard | sort -zu | xargs -0 -r sha256sum\nprintf 'PLAN_ENTRY_POINTS\\n'\nrg -n 'role.plan|rolePlan|QWEN_CODER|local_role_route_binding|role_selection|selected_roles' server --glob '!**/tests/**' --glob '*.js' | cut -c1-340 | head -160\nprintf 'TEST_FILES\\n'\nfind server/tests tests -maxdepth 1 -type f | grep -E 'role|command-model|durable|workflow' | sort\nprintf 'NODE\\n'\nnode --version\n"
+  }
+}
