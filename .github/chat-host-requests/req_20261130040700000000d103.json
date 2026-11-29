@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7260967665",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\ntest \"$(git hash-object server/chat/develop-lane.js)\" = cc9a6726de4cd04cd1eecdb3bd7de2e029faa53d\ntest \"$(git hash-object server/workflow.js)\" = 0aad49c90b6e2830940a4ea0611f3402f515f210\nprintf '\\nDEVELOP LANE\\n'; cat server/chat/develop-lane.js\nprintf '\\nWORKFLOW DELTA\\n'; git diff HEAD -- server/workflow.js server/control/durable-workflow-input.js\nprintf '\\nCHAT ENTRY DELTA\\n'; git diff HEAD -- server/chat/index.js server/main.js\nprintf '\\nCOMMAND DELTA\\n'; git diff HEAD -- server/command-module/index.js\nprintf '\\nCHAT TEST DELTA\\n'; git diff HEAD -- server/tests/chat.test.cjs\n"
+  }
+}
