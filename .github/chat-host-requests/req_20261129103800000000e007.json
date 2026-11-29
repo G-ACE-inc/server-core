@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248886618",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ndocker exec ai-core-model-gate python3 -B -c 'from pathlib import Path; root=Path(\"/run/ai-core\"); present=[p.name for p in (root/\"training-writer-v1.json\",root/\"model-resource-v1.lock\") if p.exists() or p.is_symlink()]; print(\"GATE_WRITER_FILES\",present,flush=True); assert not present,\"PRODUCTION_WRITER_BOUNDARY_PRESENT\"'\nexport OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport os,fcntl,hashlib,subprocess,sys\nfrom pathlib import Path\nroot=Path.cwd().resolve()\ngitdir=Path(subprocess.check_output([\"git\",\"rev-parse\",\"--absolute-git-dir\"],text=True).strip())\nfd=os.open(gitdir,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)\nfcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\nassert not (gitdir/\"index.lock\").exists()\nassert subprocess.check_output([\"git\",\"rev-parse\",\"HEAD\"],text=True).strip()==\"40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\"\ndef manifest():\n    paths=sorted(set(subprocess.check_output([\"git\",\"ls-files\",\"-z\",\"-m\",\"-o\",\"--exclude-standard\"]).decode().rstrip(\"\\0\").split(\"\\0\")))\n    m=\"\".join(hashlib.sha256(Path(p).read_bytes()).hexdigest()+\"  \"+p+\"\\n\" for p in paths)\n    return m,hashlib.sha256(m.encode()).hexdigest()\nbefore,d=manifest()\nprint(\"MANIFEST_BEFORE\",d,flush=True)\nassert d==\"8a62339f413248aa6e0e6522541521dedb288d583a12566e7171905e5d236344\",\"SOURCE_CHANGED\"\nanc={os.getpid()}\npid=os.getppid()\nwhile pid>1 and pid not in anc:\n    anc.add(pid)\n    try:pid=int(Path(\"/proc\",str(pid),\"stat\").read_text().rsplit(\")\",1)[1].split()[1])\n    except (OSError,ValueError,IndexError):break\nbusy=[]\nfor p in Path(\"/proc\").iterdir():\n    if not p.name.isdigit() or int(p.name) in anc:continue\n    try:cwd=(p/\"cwd\").resolve(strict=True)\n    except OSError:continue\n    if cwd==root or root in cwd.parents:busy.append(p.name)\nassert not busy,\"ACTIVE_WORKTREE_PROCESS:\"+str(busy)\np=Path(\"tests/test_training_control.py\")\ns=p.read_text()\nprefix,tail=s.split(\"class LaneEControlReadbackTests(unittest.TestCase):\",1)\nold=\"        with tempfile.TemporaryDirectory() as d:\\n\"\nassert tail.count(old)==2\ntail=tail.replace(old,old+\"            (Path(d)/\\\"model-resource-v1.lock\\\").touch(mode=0o600,exist_ok=False)\\n\")\ns=prefix+\"class LaneEControlReadbackTests(unittest.TestCase):\"+tail\ncompile(s,str(p),\"exec\")\nassert manifest()[0]==before\np.write_text(s)\nsubprocess.run([\"git\",\"diff\",\"--check\"],check=True)\nafter,d2=manifest()\nold={x.split(\"  \",1)[1]:x.split(\"  \",1)[0] for x in before.splitlines()}\nnew={x.split(\"  \",1)[1]:x.split(\"  \",1)[0] for x in after.splitlines()}\nassert old.keys()==new.keys() and {k for k in old if old[k]!=new[k]}=={str(p)}\nprint(\"MANIFEST_AFTER\",d2,flush=True)\nprint(\"FIXTURE_SHA256\",new[str(p)],flush=True)\nsubprocess.run([sys.executable,\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",\"test_training_control.py\",\"-v\"],check=True,timeout=90)\nassert manifest()[0]==after\nprint(\"FINAL_MANIFEST\",d2,flush=True)\nPY\n"
+  }
+}
