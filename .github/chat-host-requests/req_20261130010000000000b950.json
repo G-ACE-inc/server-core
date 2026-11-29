@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7251651811",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nprintf 'CURRENT_SOURCE\\n'\ngit rev-parse HEAD\ngit diff --binary HEAD | sha256sum\nprintf 'CURRENT_GATE\\n'\ndocker inspect --format '{{.Id}} {{.Image}} {{.State.Health.Status}}' ai-core-model-gate\nprintf 'EXISTING_TRAINING_ENVIRONMENT\\n'\nfind /home/admin1/projects/ai-core/.ai-core -maxdepth 2 -type d -printf '%m %u %g %p\\n' | sort\nfind /home/admin1/projects/ai-core -maxdepth 4 -type f \\( -name 'pyvenv.cfg' -o -name '*training*.service' -o -name '*pilot*.py' -o -name '*worker*.py' -o -name '*rights*.py' \\) -not -path '*/.git/*' -printf '%m %u %g %p\\n' | head -100\nprintf 'TRAINER_IMPLEMENTATION\\n'\ncat runtime/training_writer.py\ncat runtime/training_control.py\nprintf 'COMPOSE\\n'\ncat compose.gate.yml\nprintf 'RECIPE\\n'\ncat Dockerfile.gate.refresh\nprintf 'RESOURCE\\n'\ngrep -E '^(MemAvailable|SwapTotal):' /proc/meminfo\n"
+  }
+}
