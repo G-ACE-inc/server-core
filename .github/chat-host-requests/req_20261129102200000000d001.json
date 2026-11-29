@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7248256592",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ngit rev-parse HEAD\ngit status --short\ngit diff HEAD --binary | sha256sum\ngit ls-files -z -m -o --exclude-standard | sort -zu | xargs -0 -r sha256sum\nprintf 'RESOURCE\\n'\nsystemctl show ai-core.slice -p ControlGroup -p MemoryCurrent -p MemoryHigh -p MemoryMax -p CPUQuotaPerSecUSec\ndf -B1 /home/admin1/projects/ai-core/models\ngrep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo\nprintf 'MODEL INVENTORY\\n'\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\nroot=Path('/home/admin1/projects/ai-core/models')\np=root/'Qwen3.5-4B-hf-851bf6e8'\nprint('ROOT',p,p.exists())\nif p.is_dir():\n for f in sorted(p.iterdir()):\n  if not f.is_file():continue\n  s=f.stat(); print('FILE',f.name,s.st_size)\n  if s.st_size<100000000:\n   print('SHA256',f.name,hashlib.sha256(f.read_bytes()).hexdigest())\n  if f.name in ('config.json','tokenizer_config.json','model.safetensors.index.json'):\n   d=json.loads(f.read_text())\n   print('META',f.name,{k:d.get(k) for k in ('model_type','architectures','_name_or_path','transformers_version','tokenizer_class','metadata') if k in d})\n   if isinstance(d.get('chat_template'),str):print('TEMPLATE_SHA',hashlib.sha256(d['chat_template'].encode()).hexdigest())\n for f in sorted(root.glob('*manifest*')):\n  if f.is_file() and f.stat().st_size<1000000:print('MANIFEST',f.name,hashlib.sha256(f.read_bytes()).hexdigest())\nprint('ADAPTER_CONFIGS')\nfor f in root.glob('*/adapter_config.json'):\n d=json.loads(f.read_text());print(f,hashlib.sha256(f.read_bytes()).hexdigest(),{k:d.get(k) for k in ('base_model_name_or_path','revision','peft_type')})\nPY\nprintf 'OWNER ENTRYPOINTS\\n'\ngrep -nE '^def |add_argument\\(|^class ' runtime/run_teacher_sft_v1.py runtime/training_control.py runtime/training_writer.py | cut -c1-240\nprintf 'DEBUGAI STATUS\\n'\ndocker ps -a --format '{{.Names}} {{.Status}}' | grep -Ei 'debug-ai|debugai|ai-core' || true\n"
+  }
+}
