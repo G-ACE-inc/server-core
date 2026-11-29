@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os,subprocess,hashlib,json\nfrom pathlib import Path\np=Path(r'F:\\G-ACE-KB\\repo')\nos.environ['GIT_OPTIONAL_LOCKS']='0'\ndef git(*args):\n    return subprocess.check_output(['git','-C',str(p),*args],timeout=25)\nif not p.is_dir() or not (p/'.git').exists():\n    print('KB_FORMAL_CHECKOUT_NOT_FOUND')\n    raise SystemExit(0)\nprint('KB_HEAD',git('rev-parse','HEAD').decode().strip())\nprint('KB_BRANCH',git('branch','--show-current').decode().strip())\nprint('KB_STATUS',git('status','--short').decode('utf-8','replace').strip() or 'CLEAN')\nprint('KB_DIFF_SHA256',hashlib.sha256(git('diff','--binary','HEAD')).hexdigest())\nprint('KB_WORKTREES',git('worktree','list','--porcelain').decode('utf-8','replace'))\nfiles=set(git('ls-files','-z','-m','-o','--exclude-standard').decode('utf-8').split('\\0'))-{''}\nfiles.update(['scripts/learning_asset_contract.py','scripts/learning_asset_store.py','tests/test_learning_asset_contract.py','tests/test_learning_asset_store.py'])\nfor f in sorted(files):\n    q=p/f\n    if q.is_file() and not q.is_symlink():\n        print('KB_FILE_SHA256',hashlib.sha256(q.read_bytes()).hexdigest(),f)\nidx=Path(git('rev-parse','--git-path','index.lock').decode().strip())\nif not idx.is_absolute():idx=p/idx\nprint('KB_INDEX_LOCK_EXISTS',idx.exists())\nprint('KB_RIGHTS_SOURCE_DECLARATION',next((x.strip() for x in (p/'scripts/learning_asset_contract.py').read_text(encoding='utf-8').splitlines() if x.startswith('RIGHTS_LEDGER_READBACK_CONNECTED')),'NOT_FOUND'))\nPY\n\"$ps\" -NoProfile -NonInteractive -Command 'Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like \"*G-ACE-KB*\" -and $_.Name -notlike \"powershell*\" } | Select-Object ProcessId,Name | ConvertTo-Json -Compress'\n"
+  }
+}
