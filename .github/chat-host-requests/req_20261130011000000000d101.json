@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ncd \"$root\"\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\ntest \"$(docker inspect -f '{{.State.Running}}' deploy-gaybbs-1)\" = true\ntest -S \"$root/deploy/secrets/userbot_verify.sock\"\npython3 -B - \"$root\" <<'PY'\nimport sys,json,subprocess,pathlib,asyncio,os,re\nroot=pathlib.Path(sys.argv[1])\nsys.path.insert(0,str(root/\"scripts\"))\nimport publish_missing_normal_topic_buttons as existing\nimport userbot_topic_audit_client as audit\naudit.SOCKET_PATH=root/\"deploy/secrets/userbot_verify.sock\"\npg=existing.unique_container(\"postgres\")\nrows=existing.db_query(pg,\"\"\"SELECT chat_id,message_thread_id,message_id FROM topic_dm_entry_pins WHERE state='published' AND pinned=TRUE AND message_id>0 ORDER BY chat_id,message_thread_id;\"\"\")\npins=[]\nfor row in rows:\n    chat,thread,mid=map(int,row.split(\"|\"))\n    if chat not in audit.ALLOWED or thread==1:continue\n    if chat==-1003847210571 and thread in {621,990,991,992,993,994,995,996,997,998,999}:continue\n    if chat==-1002373696859 and thread not in {1605,1613,1695,4640}:continue\n    pins.append((chat,thread,mid))\npriority=[(-1002373696859,1605),(-1003770334893,4),(-1003847210571,44),(-1003847210571,105),(-1003770334893,783)]\npins.sort(key=lambda x:(priority.index(x[:2]) if x[:2] in priority else 99,x))\nfindings=[]\nfor chat,thread,mid in pins[:8]:\n    result=asyncio.run(audit.inspect(chat,-thread))\n    match=[r for r in result[\"rows\"] if r[\"topic_id\"]==thread]\n    if len(match)!=1:raise RuntimeError(\"TOPIC_ID_MISMATCH\")\n    row=match[0]\n    ids=row.get(\"pin_message_ids\",[])\n    transports=row.get(\"pin_transports\",[])\n    typ=transports[ids.index(mid)] if mid in ids and len(transports)==len(ids) else \"PIN_NOT_VERIFIED\"\n    findings.append({\"chat\":chat,\"thread\":thread,\"message\":mid,\"transport\":typ})\n    print(json.dumps(findings[-1]),flush=True)\nbundle=subprocess.run([\"docker\",\"exec\",\"deploy-gaybbs-1\",\"cat\",\"/app/recolorPublishedPostingMenus.mjs\"],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,timeout=30)\nprint(\"OPERATOR_BUNDLE=\"+str(bundle.returncode==0))\nprint(\"OPERATOR_DIRECT_URL=\"+str(\"topicEntryDirectDmUrl\" in bundle.stdout and \"https://t.me/GayBBS_bot?start=p_\" in bundle.stdout))\nprint(\"PIN_INVENTORY=\"+str(len(pins))+\" AUDITED=\"+str(len(findings))+\" CALLBACK=\"+str(sum(r[\"transport\"]==\"INTERNAL_CALLBACK\" for r in findings)))\ndest=root/\"deploy/state/topic-direct-dm-audit-20261130.json\"\nwith os.fdopen(os.open(dest,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),\"w\") as out:\n    json.dump({\"eligible\":len(pins),\"pins\":pins,\"findings\":findings},out);out.flush();os.fsync(out.fileno())\nPY\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\n"
+  }
+}
