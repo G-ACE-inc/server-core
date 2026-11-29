@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7264230338",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1 GIT_TERMINAL_PROMPT=0\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nexport HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\nexport GACE_QWEN_CHECKPOINT=/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8 GACE_CODER_TOKENIZER=/home/admin1/projects/ai-core/models/Qwen2.5-Coder-7B-Instruct-hf-c03e6d35\npython3 -B - <<'PY'\nimport os,fcntl,hashlib,subprocess,tempfile,ast\nfrom pathlib import Path\ndef out(*a,env=None):return subprocess.check_output(list(a),env=env,timeout=30)\ndef sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef dirty():return sorted(set(out(\"git\",\"ls-files\",\"-z\",\"-m\",\"-o\",\"--exclude-standard\").decode().rstrip(\"\\0\").split(\"\\0\")))\ndef manifest(files):return hashlib.sha256(\"\".join(sha(p)+\"  \"+p+\"\\n\" for p in files).encode()).hexdigest()\ngd=Path(out(\"git\",\"rev-parse\",\"--absolute-git-dir\").decode().strip())\nfd=os.open(gd,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)\nfcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\ntry:\n    assert not (gd/\"index.lock\").exists()\n    assert out(\"git\",\"rev-parse\",\"HEAD\").decode().strip()==\"40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\"\n    files=dirty()\n    assert all(Path(p).is_file() and not Path(p).is_symlink() for p in files)\n    expected={\"runtime/adapter_evaluation.py\",\"runtime/llama_lora_conversion.py\",\"runtime/model_gate.py\",\"tests/test_adapter_evaluation.py\",\"compose.gate.yml\",\"runtime/adapter_activation.py\",\"scripts/host_adapter_cutover.py\",\"tests/test_adapter_activation.py\",\"runtime/adapter_evaluation_owner.py\"}\n    branch=\"refs/heads/feat/qwen35-gate-candidate-20261128\"\n    remote=\"742fa3682b10568c7d5b77b92533042015422c0f\"\n    assert out(\"git\",\"remote\",\"get-url\",\"origin\").decode().strip() in (\"https://github.com/seigo-gace/ai-core.git\",\"https://github.com/seigo-gace/ai-core\",\"git@github.com:seigo-gace/ai-core.git\",\"git@github.com:seigo-gace/ai-core\",\"ssh://git@github.com/seigo-gace/ai-core.git\")\n    assert out(\"git\",\"ls-remote\",\"--exit-code\",\"origin\",branch).decode().split()==[remote,branch]\n    before=manifest(files)\n    subprocess.run([\"/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\",\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-q\"],check=True,timeout=100)\n    assert manifest(files)==before\n    with tempfile.TemporaryDirectory(prefix=\"core-pr-index-\",dir=gd) as d:\n        env={**os.environ,\"GIT_INDEX_FILE\":str(Path(d)/\"index\")}\n        subprocess.run([\"git\",\"read-tree\",remote],env=env,check=True,timeout=15)\n        subprocess.run([\"git\",\"add\",\"--\",*files],env=env,check=True,timeout=15)\n        subprocess.run([\"git\",\"diff\",\"--cached\",\"--check\",remote],env=env,check=True,timeout=15)\n        staged=set(out(\"git\",\"diff\",\"--cached\",\"--name-only\",remote,env=env).decode().splitlines())\n        assert staged==expected,(sorted(staged-expected),sorted(expected-staged))\n        for p in staged:\n            if p.endswith(\".py\"):ast.parse(Path(p).read_text(),filename=p)\n        for p in sorted(staged):print(\"STAGED\",p,sha(p),flush=True)\n        tree=out(\"git\",\"write-tree\",env=env).decode().strip()\n        commit=out(\"git\",\"commit-tree\",tree,\"-p\",remote,\"-m\",\"Connect independent evaluation, verified runtime adapter activation and exact rollback to existing AI Core\",env=env).decode().strip()\n        assert out(\"git\",\"ls-remote\",\"--exit-code\",\"origin\",branch).decode().split()==[remote,branch]\n        subprocess.run([\"git\",\"push\",\"origin\",commit+\":\"+branch],check=True,timeout=45)\n        assert out(\"git\",\"ls-remote\",\"--exit-code\",\"origin\",branch).decode().split()==[commit,branch]\n        print(\"CORE08_REMOTE_READBACK\",commit,flush=True)\n    assert dirty()==files and manifest(files)==before\n    print(\"WORKTREE_PRESERVED\",len(files),before,flush=True)\nfinally:os.close(fd)\nPY\n"
+  }
+}
