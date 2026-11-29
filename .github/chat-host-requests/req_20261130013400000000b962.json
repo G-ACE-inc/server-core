@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ncd \"$HOME/server-core\"\npython3 -B - <<'PY'\nfrom pathlib import Path\nfrom scripts.servercore_host_output_export import load_record\nimport hashlib\nr=load_record('req_20261130011800000000b961',Path.home()/'.local/state/gserver-terminal/results')\ns=r['stderr']\nassert hashlib.sha256(s.encode()).hexdigest()=='2ce4d9aa78f82ca41d3077630e35bccb9c8e8b94629483b5ac45a34c6648465b'\nfor code in ('CONFIGURED_IDENTITY_NOT_UNIQUE','PUBLIC_IDENTITY_DERIVATION_UNAVAILABLE'):\n    if code in s:\n        print(code,flush=True)\n        break\nelse:\n    print('EXISTING_DIAGNOSTIC_OTHER_FAILURE',flush=True)\nPY\n"
+  }
+}
