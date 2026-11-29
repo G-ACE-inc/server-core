@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport pathlib,subprocess,hashlib,os,json,ast\nroot=pathlib.Path(r'F:\\G-ACE-KB\\repo')\nos.environ['GIT_OPTIONAL_LOCKS']='0'\ndef git(*a):return subprocess.check_output(['git','-C',str(root),*a],stderr=subprocess.DEVNULL,timeout=30)\ndef sha(b):return hashlib.sha256(b).hexdigest()\nhead=git('rev-parse','HEAD').decode().strip()\nassert head=='87026dc7c3aa667086ac23e9da80a00edcffae6f','HEAD_CHANGED'\nstatus=git('status','--porcelain','--untracked-files=all').decode('utf-8')\nfiles=['scripts/learning_asset_store.py','scripts/learning_asset_original_intake.py','scripts/learning_asset_contract.py','tests/test_learning_asset_batch.py','tests/test_learning_asset_original_intake.py']\ndata={}\nfor name in files:\n    p=root/name\n    raw=p.read_bytes()\n    compile(raw,str(p),'exec')\n    data[name]={'sha256':sha(raw),'bytes':len(raw),'source':raw.decode('utf-8')}\nprint(json.dumps({'head':head,'branch':git('branch','--show-current').decode().strip(),'status':status,'staged':git('diff','--cached','--name-only').decode(),'diff_sha256':sha(git('diff','--binary','HEAD')),'files':data},ensure_ascii=True))\nPY\n"
+  }
+}
