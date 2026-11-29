@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248809827",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nprintf 'START_DIFF\\n'\ngit diff HEAD --binary | sha256sum\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport json,hashlib,ast\nroot=Path('/home/admin1/projects/ai-core/.ai-core')\ndef sha(p):\n with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()\nfor p in (root/'qualification-runs/qwen-cpu-optimizer-qualification-v1',root/'runs/qwen35-teacher-sft-v1-interactive-20261128',root/'runs/qwen35-teacher-sft-v1-pre-interactive-20261128'):\n print('RUN',p)\n if not p.is_dir() or p.is_symlink():print('MISSING');continue\n for f in sorted(p.iterdir()):\n  if f.is_file() and not f.is_symlink() and f.suffix in ('.json','.safetensors'):\n   print('FILE',f.name,f.stat().st_size,sha(f))\n   if f.suffix!='.json' or f.stat().st_size>1000000:continue\n   d=json.loads(f.read_text())\n   if not isinstance(d,dict):continue\n   keys=('base_model_name_or_path','revision','peft_type','r','lora_alpha','target_modules','model','checkpoint_revision','checkpoint_sha256','training_scope','dataset_digest','holdout_digest','artifact_sha256','adapter_before_sha256','adapter_after_sha256','optimizer_steps','supervised_tokens','mean_training_loss','holdout_loss_before','holdout_loss_after','elapsed_s','schema','status','state')\n   print('METADATA',json.dumps({k:d[k] for k in keys if k in d},sort_keys=True))\n print('FORMAL_TRAINED_RECEIPT', (p/'trained-receipt.json').is_file())\n print('ADOPTION_RECEIPTS',[x.name for x in p.glob('*receipt*.json')])\nfor p in (Path('runtime/qwen_distillation.py'),Path('runtime/run_teacher_sft_v1.py')):\n s=p.read_text()\n print('EVAL_CONTRACT',p)\n for i,l in enumerate(s.splitlines(),1):\n  if any(k in l for k in ('holdout_encoded','holdout_rows','_mean_loss(','holdout_loss','model.eval()','holdout_before','holdout_after','__name__','OWNER','owner_run_id','max_length')):print(i,l[:250])\nprint('EVALUATOR_CANDIDATE_PATHS')\nfor p in Path('runtime').glob('*.py'):\n if any(k in p.name for k in ('eval','baseline','adapter','load','promot','roll')):print(p,sha(p))\nPY\nprintf 'GATE_CONTAINER_IMAGE\\n'\ndocker inspect --format '{{.Image}} {{.State.Status}} {{.State.Health.Status}}' ai-core-model-gate\nprintf 'END_DIFF\\n'\ngit diff HEAD --binary | sha256sum\n"
+  }
+}
