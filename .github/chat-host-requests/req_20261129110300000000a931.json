@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7248893406",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nprintf 'EXISTING_GATE_ROLLBACK_IDENTITY\\n'\ndocker inspect --format 'container={{.Id}} image_id={{.Image}} config_image={{.Config.Image}} project={{index .Config.Labels \"com.docker.compose.project\"}} service={{index .Config.Labels \"com.docker.compose.service\"}} config_hash={{index .Config.Labels \"com.docker.compose.config-hash\"}} config_files={{index .Config.Labels \"com.docker.compose.project.config_files\"}} cgroup_parent={{.HostConfig.CgroupParent}} status={{.State.Status}} started={{.State.StartedAt}} restart_count={{.RestartCount}}' ai-core-model-gate\nimage=$(docker inspect --format '{{.Image}}' ai-core-model-gate)\ndocker image inspect --format 'rollback_image_id={{.Id}} repo_tags={{json .RepoTags}} repo_digests={{json .RepoDigests}}' \"$image\"\nprintf 'SERVICE_HEALTH\\n'\ndocker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}NO_HEALTHCHECK{{end}}' ai-core-model-gate\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request,urllib.error\nkey=os.environ.get(\"AI_CORE_API_KEY\",\"\")\nif not key:\n print(\"GATE_AUTH_NOT_AVAILABLE\")\nelse:\n for path in (\"/internal/source/status\",\"/internal/resources/status\",\"/internal/handoff/status\",\"/internal/training/status\"):\n  try:\n   req=urllib.request.Request(\"http://127.0.0.1:18181\"+path,headers={\"Authorization\":\"Bearer \"+key})\n   with urllib.request.urlopen(req,timeout=6) as r:\n    d=json.load(r)\n    print(path,r.status,json.dumps({k:d[k] for k in (\"source_sha256\",\"gate_model\",\"active\",\"queued\",\"admission_inflight\",\"transitioning\",\"recovery_pending\",\"resident\",\"handoff\",\"memory\",\"cpu_max\",\"memory_events\") if k in d},sort_keys=True))\n  except urllib.error.HTTPError as e:print(path,\"HTTP\",e.code)\nPY\nsystemctl show ai-core.slice -p ControlGroup -p MemoryCurrent -p MemoryHigh -p MemoryMax -p CPUQuotaPerSecUSec\nawk '/^MemTotal:|^MemAvailable:|^SwapTotal:|^SwapFree:/ {print}' /proc/meminfo\ndf -B1 --output=avail /home/admin1/projects/ai-core\n"
+  }
+}
