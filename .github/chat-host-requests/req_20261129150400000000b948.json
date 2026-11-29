@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7251581701",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nprintf 'OWNER_BOUNDARY\\n'\nid\np=/var/lib/docker/volumes/ai-core-gate_gate_state/_data\nfor f in \"$p\" \"$p/model-resource-v1.lock\"; do if [ -e \"$f\" ]; then stat -c '%a %u %g %n' \"$f\"; else printf 'NOT_VISIBLE %s\\n' \"$f\"; fi; done\nprintf 'OWNER_PROCESS_STATE\\n'\nsystemctl --user list-units --type=service --all --no-legend | awk '/ai-core|training|distill|kb/ {print}' || true\nprintf 'EXISTING_PRIVATE_AUTHORITY_DIRS\\n'\nfind /home/admin1/projects/ai-core/.ai-core -maxdepth 3 -type d \\( -iname '*approval*' -o -iname '*rights*' -o -iname '*verified*' -o -iname '*holdout*' -o -iname '*owner*' -o -iname '*intake*' \\) -not -path '*/distillation-venv/*' -printf '%m %u %g %p\\n' | sort\nprintf 'TRAINING_WRITER_ACCESS_CONTRACT\\n'\ngrep -nE 'st_uid|geteuid|st_mode|0600|0o600|0o700|resource_lock|gate_state_dir|private_directory|def acquire_training_writer' runtime/training_writer.py runtime/training_control.py runtime/model_gate.py | head -100\nprintf 'OWNER_DISABLED_LIVE\\n'\ndocker exec ai-core-model-gate python3 -B -c 'import os; print(\"owner_configured\",bool(os.environ.get(\"AI_CORE_TRAINING_OWNER_UID\")))'\n"
+  }
+}
