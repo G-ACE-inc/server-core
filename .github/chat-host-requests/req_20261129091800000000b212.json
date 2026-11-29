@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport sys,hashlib,json,collections,subprocess,os\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB')\nrepo=root/'repo'\nos.environ['GIT_OPTIONAL_LOCKS']='0'\nassert subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD']).decode().strip()=='87026dc7c3aa667086ac23e9da80a00edcffae6f'\nsys.path.insert(0,str(repo/'scripts'))\nimport learning_asset_store as store\nimport learning_asset_contract as contract\nprint('KB_AUDIT',json.dumps(store.verify(root),sort_keys=True))\ndbpath=store._db_path(root,False)\ndef h(p):\n    with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()\nbefore=h(dbpath)\ndb=store._connect(root)\ncounts=collections.Counter()\nrights=collections.Counter()\ntry:\n    db.execute('BEGIN')\n    store._audit_all(db)\n    print('TABLES',json.dumps(db.execute(\"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\").fetchall()))\n    for raw,split in db.execute('SELECT metadata,split FROM assets ORDER BY asset_id'):\n        record=json.loads(raw)\n        if split!='train':\n            counts['EVAL_OR_HOLDOUT_ISOLATED']+=1\n            continue\n        if record['provenance']['kind'] not in ('sft','recovery'):\n            counts['NON_SFT_RECOVERY_EXCLUDED']+=1\n            continue\n        rights[record['rights']['local_learning']]+=1\n        try:contract.assert_local_learning_execution_allowed(record)\n        except contract.LearningAssetContractError as e:counts[str(e)]+=1\n        else:counts['OWNER_GATE_ALLOWED']+=1\nfinally:db.close()\nafter=h(dbpath)\nassert before==after\nprint('KB_PHYSICAL_STORE_SHA256',after)\nprint('RIGHTS_GATE_CONNECTED',contract.RIGHTS_LEDGER_READBACK_CONNECTED)\nprint('RIGHTS_CLASS_COUNTS',json.dumps(rights,sort_keys=True))\nprint('GATE_RESULTS',json.dumps(counts,sort_keys=True))\nprint('FORMAL_SNAPSHOT','BLOCKED_RIGHTS_OWNER' if not counts['OWNER_GATE_ALLOWED'] else 'OWNER_RECEIPT_STILL_REQUIRED')\nprint('KB_SOURCE_STATUS',subprocess.check_output(['git','-C',str(repo),'status','--short']).decode('utf-8','replace').strip())\nprint('KB_DIFF_SHA256',hashlib.sha256(subprocess.check_output(['git','-C',str(repo),'diff','--binary','HEAD'])).hexdigest())\nfor p in (root/'data'/'learning',root/'data'/'knowledge-records'):\n    print('OWNER_LEDGER_FILENAME_MATCHES',p.name, sorted(x.name for x in p.glob('*rights*') if x.is_file()))\nPY\n"
+  }
+}
