@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7249456573",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib,os,re,hashlib\np=pathlib.Path('/proc/2436218')\nif not p.exists(): raise SystemExit('PROCESS_GONE')\nprint('exe',os.readlink(p/'exe'),'cwd',os.readlink(p/'cwd'))\nargs=(p/'cmdline').read_bytes().split(b'\\0')\nfor arg in args:\n    s=arg.decode(errors='replace')\n    if s.endswith('teaching-qwen-peft-server.py'):\n        script=pathlib.Path(s)\n        if not script.is_absolute(): script=pathlib.Path(os.readlink(p/'cwd'))/script\n        print('script',script,'exists',script.is_file())\n        if script.is_file():\n            print('script_sha256',hashlib.sha256(script.read_bytes()).hexdigest())\n            for i,l in enumerate(script.read_text().splitlines(),1):\n                if re.search(r'from_pretrained|\\.listen\\(|\\.serve_forever\\(|\\.run\\(|\\.eval\\(|\\.train\\(|uvicorn|HTTPServer|ThreadingHTTPServer|SIGTERM|argparse|add_argument',l) and not re.search(r'key|token|secret|password|auth',l,re.I): print(i,l[:200])\nprint('start_ticks',(p/'stat').read_text().rsplit(')',1)[1].split()[19])\nfor f in ('status','smaps_rollup'):\n    try:\n        for l in (p/f).read_text().splitlines():\n            if re.match(r'^(State|Uid|VmRSS|RssAnon|RssFile|Pss|Private_Dirty|Swap):',l): print(l)\n    except OSError as e: print(f,type(e).__name__)\nprint('cgroup',(p/'cgroup').read_text().strip())\nPY\nprintf 'PROCESS_LISTENERS\\n'\nss -ltnp | grep 'pid=2436218,' || true\nprintf 'PROCESS_CONNECTIONS\\n'\nss -tnp | grep 'pid=2436218,' || true\nprintf 'MEMORY\\n'\ngrep -E '^(MemAvailable|SwapFree):' /proc/meminfo\nprintf 'BACKEND_STATE\\n'\ndocker ps -a --format '{{.Names}} {{.Status}}' | grep -Ei 'ai-core|llama|qwen|granite|ministral' || true\n"
+  }
+}
