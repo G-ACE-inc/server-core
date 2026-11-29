@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7262117839",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nexport PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\npython3 -B - <<'PY'\nimport os,fcntl,subprocess,hashlib\nfrom pathlib import Path\nref=\"0375227e0a5db9485d35730358685c847436e1a8\"\ngd=Path(subprocess.check_output([\"git\",\"rev-parse\",\"--absolute-git-dir\"],text=True).strip())\nfd=os.open(gd,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)\nfcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\np=Path(\"runtime/training_control.py\");t=Path(\"tests/test_training_control.py\");i=Path(\"tests/test_training_owner.py\")\nold={x:x.read_text() for x in (p,t,i)}\nassert all(x.read_bytes()==subprocess.check_output([\"git\",\"show\",ref+\":\"+str(x)]) for x in old)\ndef rep(s,a,b):\n    assert s.count(a)==1,a\n    return s.replace(a,b)\ns=rep(old[p],\"import hashlib\\n\",\"import ctypes\\nimport errno\\nimport tempfile\\nimport hashlib\\n\")\na=s.index(\"def reserve_intent(path,value):\")\nb=s.index(\"\\ndef stop_path\",a)\ns=s[:a]+'''def reserve_intent(path,value):\n    \"\"\"Publish complete, durable bytes atomically, never replace an intent.\n\n    Linux renameat2 NOREPLACE preserves a single-link inode and prevents a\n    polling worker from observing a zero-length or partial stop request.\n    \"\"\"\n    raw=json.dumps(value,sort_keys=True,separators=(\",\",\":\")).encode(\"utf-8\")\n    require(len(raw)<=16384,\"TRAINING_CONTROL_INTENT_INVALID\",503)\n    fd,name=tempfile.mkstemp(prefix=\".training-intent-\",dir=path.parent)\n    try:\n        with os.fdopen(fd,\"wb\") as f:\n            f.write(raw)\n            f.flush()\n            os.fsync(f.fileno())\n        libc=ctypes.CDLL(None,use_errno=True)\n        rename=getattr(libc,\"renameat2\",None)\n        require(rename is not None,\"TRAINING_CONTROL_ATOMIC_PUBLISH_UNAVAILABLE\",503)\n        rename.argtypes=[ctypes.c_int,ctypes.c_char_p,ctypes.c_int,ctypes.c_char_p,ctypes.c_uint]\n        rename.restype=ctypes.c_int\n        if rename(-100,os.fsencode(name),-100,os.fsencode(path),1)!=0:\n            code=ctypes.get_errno()\n            if code==errno.EEXIST:\n                raise AdmissionError(409,\"TRAINING_CONTROL_EFFECT_ALREADY_RECORDED\")\n            raise AdmissionError(503,\"TRAINING_CONTROL_ATOMIC_PUBLISH_FAILED\")\n        directory=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY)\n        try:os.fsync(directory)\n        finally:os.close(directory)\n    finally:\n        if os.path.exists(name):os.unlink(name)\n''' +s[b:]\ntest=old[t]+'''\n\nclass AtomicIntentPublicationTests(unittest.TestCase):\n    def test_worker_never_sees_partial_stop_intent(self):\n        import os\n        from unittest.mock import patch\n        with tempfile.TemporaryDirectory() as d:\n            path=Path(d)/\"stop.json\"\n            value={\"request_id\":\"stop\",\"generation\":2}\n            original=os.fsync\n            observed=[]\n            def observe(fd):\n                if not observed:\n                    observed.append(tc.read_intent(path))\n                return original(fd)\n            with patch.object(tc.os,\"fsync\",side_effect=observe):\n                tc.reserve_intent(path,value)\n            self.assertEqual(observed,[None])\n            self.assertEqual(tc.read_intent(path),value)\n            self.assertEqual(path.stat().st_nlink,1)\n            with self.assertRaisesRegex(AdmissionError,\"EFFECT_ALREADY_RECORDED\"):\n                tc.reserve_intent(path,{\"request_id\":\"different\"})\n            self.assertEqual(tc.read_intent(path),value)\n            self.assertEqual(list(Path(d).iterdir()),[path])\n'''\nintegration=rep(old[i],'        self.assertEqual(self.http(\"stop\",stop2)[0],202)','        code,body=self.http(\"stop\",stop2);self.assertEqual(code,202,body)')\nnew={p:s,t:test,i:integration}\ntry:\n    for x,v in new.items():compile(v,str(x),\"exec\");x.write_text(v)\n    exe=\"/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\"\n    subprocess.run([exe,\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",\"test_training_control.py\",\"-q\"],check=True,timeout=20)\n    for n in range(5):\n        subprocess.run([exe,\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",\"test_training_owner.py\",\"-q\"],check=True,timeout=20)\n    subprocess.run([\"git\",\"diff\",\"--check\"],check=True)\n    for x in new:print(\"CORE02_ATOMIC\",x,hashlib.sha256(x.read_bytes()).hexdigest(),flush=True)\nexcept BaseException:\n    for x,v in new.items():\n        if x.read_text()==v:x.write_text(old[x])\n    raise\nfinally:os.close(fd)\nPY\n"
+  }
+}
