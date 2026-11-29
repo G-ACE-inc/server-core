@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7261784019",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport grp,pwd,os\nowner=pwd.getpwuid(1000)\ngroup=grp.getgrgid(1000)\nmembers=set(group.gr_mem)|{u.pw_name for u in pwd.getpwall() if u.pw_gid==1000}\nprint(\"GID1000_OWNER_PRIVATE\",members=={owner.pw_name},\"MEMBER_COUNT\",len(members),\"OWNER_PRIMARY_GID\",owner.pw_gid)\nprint(\"GID988_IS_DOCKER\",grp.getgrgid(988).gr_name==\"docker\")\nPY\nimage=$(docker inspect --format '{{.Image}}' ai-core-model-gate)\ntest \"$image\" = sha256:bee172ac31d97a91d252d7e137313271e62fd08fec391fa3c7e70882677eb208\ndocker run --rm --pull never --name ai-core-training-compatibility-c121 --network none --user 1000:988 --cgroup-parent ai-core.slice --cgroupns host --read-only --cap-drop ALL --security-opt no-new-privileges --cpus 1 --memory 2g --memory-swap 2g --tmpfs /tmp:mode=1777,size=32m --mount type=bind,src=/sys/fs/cgroup,dst=/sys/fs/cgroup,readonly --mount type=bind,src=/home/admin1/projects/ai-core/.ai-core/distillation-venv/lib/python3.12/site-packages,dst=/opt/ai-core-training-packages,readonly --mount type=bind,src=/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8,dst=/opt/ai-core-model,readonly -e PYTHONPATH=/opt/ai-core-training-packages:/app -e PYTHONDONTWRITEBYTECODE=1 -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e HOME=/tmp -e XDG_CACHE_HOME=/tmp/cache -e TORCHINDUCTOR_CACHE_DIR=/tmp/torchinductor --entrypoint python3 \"$image\" -B -c 'import os,sys; from pathlib import Path; from runtime.training_writer import resource_snapshot; print(\"ACTUAL_CGROUP\",Path(\"/proc/self/cgroup\").read_text().strip(),\"UID\",os.geteuid(),\"PYTHON\",sys.version.split()[0],flush=True); print(\"PARENT_RESOURCE\",resource_snapshot(),flush=True); p=next(Path(\"/opt/ai-core-model\").glob(\"*.safetensors\")); f=p.open(\"rb\"); assert len(f.read(1))==1;f.close();print(\"MODEL_READ_PASS\",flush=True);import torch,transformers,peft; print(\"REUSED_VENV\",torch.__version__,transformers.__version__,peft.__version__,flush=True)'\n"
+  }
+}
