@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7258661023",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport os,fcntl,hashlib,subprocess\nfrom pathlib import Path\ndef out(*a):return subprocess.check_output(list(a))\ndef sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ngd=Path(out(\"git\",\"rev-parse\",\"--absolute-git-dir\").decode().strip())\nfd=os.open(gd,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)\nfcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\nassert not (gd/\"index.lock\").exists()\nassert out(\"git\",\"rev-parse\",\"HEAD\").decode().strip()==\"40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\"\n# Existing 23 unchanged paths remain fixed, and only the previously\n# recorded worker files plus owner wiring may differ.\nexpected={\"compose.gate.yml\":\"67ad6d792433256c3661a145f32bb93cea1a96e9dd93b6c07320bb5ccc88bf26\",\"runtime/model_gate.py\":\"4e9861a9dbe9060970f3d58073c4391e785177275a6aa3352c0f0e766107215e\",\"runtime/training_control.py\":\"3d311ebd3b6ba72a6dae6e3c5d40e28e7b09d60d13256fb126ef1c22ff909f6b\",\"runtime/training_writer.py\":\"1ae45966642e31147491e57f0ec3b6c8b2205cf4d6de3066c2f35bae71975608\",\"runtime/run_teacher_sft_v1.py\":\"8c7d0e58f93d32f64f7beffc28cd0012988534a228f02f5a060392bc2a0ca544\"}\nassert all(sha(k)==v for k,v in expected.items())\np=Path(\"runtime/training_owner_worker.py\")\nold=p.read_text()\nassert old.count('        from runtime.model_gate import AdmissionError')==1\nassert old.count('    from .training_owner import execute_formal_worker, private_directory')==1\nassert old.count('    from training_owner import execute_formal_worker, private_directory')==1\nnew=old.replace('    from .training_owner import execute_formal_worker, private_directory','    from .model_gate import AdmissionError\\n    from .training_owner import execute_formal_worker, private_directory').replace('    from training_owner import execute_formal_worker, private_directory','    from model_gate import AdmissionError\\n    from training_owner import execute_formal_worker, private_directory').replace('        from runtime.model_gate import AdmissionError\\n','')\ncompile(new,str(p),\"exec\")\ntry:\n    p.write_text(new,encoding=\"utf-8\")\n    r=subprocess.run([\"python3\",\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",\"test_training_owner*.py\",\"-v\"],timeout=90)\n    assert r.returncode==0\n    r=subprocess.run([\"python3\",\"-B\",str(p.resolve()),\"--help\"],capture_output=True,timeout=10)\n    assert r.returncode==0 and b\"--generation\" in r.stdout\n    assert subprocess.run([\"git\",\"diff\",\"--check\"],timeout=15).returncode==0\n    files=sorted(set(out(\"git\",\"ls-files\",\"-z\",\"-m\",\"-o\",\"--exclude-standard\").decode().rstrip(\"\\0\").split(\"\\0\")))\n    print(\"WORKER_SOURCE_SHA256\",sha(p),flush=True)\n    print(\"OWNER_SOURCE_SHA256\",sha(\"runtime/training_owner.py\"),flush=True)\n    print(\"DIRTY_MANIFEST\",len(files),hashlib.sha256(\"\".join(sha(x)+\"  \"+x+\"\\n\" for x in files).encode()).hexdigest(),flush=True)\n    print(\"DIRECT_SCRIPT_AND_REGRESSION_PASS\",flush=True)\nexcept BaseException:\n    if p.read_text()==new:p.write_text(old,encoding=\"utf-8\")\n    raise\nfinally:os.close(fd)\nPY\nprintf 'LOWER_PRIVILEGE_COMPATIBILITY_ONLY\\n'\ndocker exec --user 1000:988 ai-core-model-gate python3 -B - <<'PY'\nimport os,stat\nfrom pathlib import Path\nprint(\"UID\",os.geteuid(),\"GID\",os.getegid(),\"GROUPS\",os.getgroups())\npaths=[Path(\"/var/run/docker.sock\"),Path(\"/run/ai-core\"),Path(\"/run/ai-core/model-resource-v1.lock\"),Path(\"/run/ai-core-backend\"),Path(\"/run/secrets/ai-core-openrouter-caller\"),Path(\"/app/runtime/qwen_distillation.py\")]\ntry:paths+=sorted(Path(\"/run/ai-core-backend\").iterdir())\nexcept PermissionError:pass\nfor p in paths:\n    try:\n        s=p.lstat()\n        print(\"METADATA\",str(p),s.st_uid,s.st_gid,oct(stat.S_IMODE(s.st_mode)),\"READ\",os.access(p,os.R_OK),\"WRITE\",os.access(p,os.W_OK),\"EXECUTE\",os.access(p,os.X_OK))\n    except OSError as exc:print(\"METADATA_UNAVAILABLE\",str(p),type(exc).__name__)\nPY\n"
+  }
+}
