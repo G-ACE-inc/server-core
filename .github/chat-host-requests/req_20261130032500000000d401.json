@@ -1,0 +1,25 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nroot=\"$(pwd -P)\"\nrepo=seigo-gace/GateApp-Bot\ntarget=c3b335a1658d5f32343db22c4a0461a75b0de712\nold_sha=9aaafb38538058456c9cb3d097a48b362f8ea69d45037db5b21071280af7fcb9\nnew_sha=b692ecc2d07a85f0e26467fbb91b2c5b15872b21ea18b78c31b295fc5a5a4d7e\nstage=deploy/state/guide-search-c3b335a1\nlocaltag=gace-tgtumbler-gaybbs:local\ncandidate=gace-tgtumbler-gaybbs:guide-search-c3b335a1\nrollback_tag=gace-tgtumbler-gaybbs:rollback-guide-search-c3b335a1\ntest \"$(gh api repos/$repo/pulls/82 --jq '.head.sha')\" = \"$target\" || exit 52\nfor run in 46293792468 46293792427 46293792410; do\n test \"$(gh run view \"$run\" -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$target completed success\" || exit 54\ndone\ntest \"$(gh api repos/$repo/actions/artifacts/15322309252 --jq '.workflow_run.head_sha')\" = \"$target\" || exit 55\ntest \"$(docker inspect -f '{{.State.Running}}' deploy-gaybbs-1)\" = true\nold_image=\"$(docker inspect -f '{{.Image}}' deploy-gaybbs-1)\"\ntest \"$(docker image inspect -f '{{.Id}}' \"$localtag\")\" = \"$old_image\"\nlive_sha=\"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\"\nif test \"$live_sha\" = \"$new_sha\"; then\n echo GAYBBS_GUIDE_SEARCH_ALREADY_ACTIVE\n exit 0\nfi\ntest \"$live_sha\" = \"$old_sha\" || { echo LIVE_BASELINE_NOT_INCLUDED; exit 51; }\npg_before=\"$(docker inspect -f '{{.Id}}' deploy-postgres-1)\"\nub_before=\"$(systemctl --user show -p MainPID --value gace-userbot-verify.service)\"\ntest \"$ub_before\" != 0\ntest ! -e \"$stage\" || exit 56\nmkdir -m 700 \"$stage\"\ngh run download 46293792427 -R \"$repo\" -n gaybbs-profile-bundle -D \"$stage\"\ntest \"$(sha256sum \"$stage/gaybbs.mjs\" | cut -d' ' -f1)\" = \"$new_sha\"\nprintf '%s\\n' 'FROM gace-tgtumbler-gaybbs:local' 'USER root' 'COPY --chown=node:node --chmod=600 gaybbs.mjs /app/gaybbs.mjs' 'USER node' > \"$stage/Dockerfile\"\ndocker build --network none --pull=false -q -t \"$candidate\" -f \"$stage/Dockerfile\" \"$stage\"\ndocker run --rm --network none --entrypoint node \"$candidate\" --check /app/gaybbs.mjs\ntest \"$(docker run --rm --network none --entrypoint sha256sum \"$candidate\" /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$new_sha\"\nnew_image=\"$(docker image inspect -f '{{.Id}}' \"$candidate\")\"\ndocker compose -p deploy -f \"$root/deploy/gserver-compose.yaml\" config -q\ntest \"$(docker inspect -f '{{.Image}}' deploy-gaybbs-1)\" = \"$old_image\"\ntest \"$(gh api repos/$repo/pulls/82 --jq '.head.sha')\" = \"$target\" || exit 52\ndocker tag \"$old_image\" \"$rollback_tag\"\nswapped=0\nok=0\ncleanup(){\n rc=$?\n trap - EXIT\n if test \"$swapped\" = 1 && test \"$ok\" != 1; then\n  docker tag \"$rollback_tag\" \"$localtag\"\n  docker compose -p deploy -f \"$root/deploy/gserver-compose.yaml\" up -d --no-deps --no-build --force-recreate gaybbs\n  echo GAYBBS_ROLLBACK\n fi\n exit \"$rc\"\n}\ntrap cleanup EXIT\ndocker tag \"$candidate\" \"$localtag\"\nswapped=1\ndocker compose -p deploy -f \"$root/deploy/gserver-compose.yaml\" up -d --no-deps --no-build --force-recreate gaybbs\nready=0\nfor i in $(seq 1 24); do\n if docker logs --tail 300 deploy-gaybbs-1 2>&1 | grep -F 'GAYBBS_POLLING_READY' >/dev/null; then ready=1; break; fi\n sleep 3\ndone\ntest \"$ready\" = 1\ntest \"$(docker inspect -f '{{.State.Running}}' deploy-gaybbs-1)\" = true\ntest \"$(docker inspect -f '{{.Image}}' deploy-gaybbs-1)\" = \"$new_image\"\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$new_sha\"\ntest \"$(docker inspect -f '{{.Id}}' deploy-postgres-1)\" = \"$pg_before\"\ntest \"$(systemctl --user show -p MainPID --value gace-userbot-verify.service)\" = \"$ub_before\"\nprintf 'GAYBBS_SOURCE=%s\\nGAYBBS_BUNDLE_SHA=%s\\nGAYBBS_GUIDE_SEARCH_DEPLOY=PASS\\n' \"$target\" \"$new_sha\"\nok=1\ntrap - EXIT\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
