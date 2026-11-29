@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7263672998",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,subprocess\nfrom runtime.model_gate import ExistingContainerDriver,load_policy,DEFAULT_POLICY,model_specs_from_compose,backend_http_connection\nspecs=model_specs_from_compose(\"/app/compose.runtime.yml\",load_policy(DEFAULT_POLICY))\nd=ExistingContainerDriver(\"/app/compose.runtime.yml\")\np=subprocess.run([\"docker\",\"compose\",\"version\"],capture_output=True,text=True,timeout=5)\nprint(\"GATE_COMPOSE\",p.returncode,p.stdout.strip())\nfor key in (\"qwen35\",\"coder\"):\n    s=specs[key]; c=d._inspect(s)\n    h=c[\"HostConfig\"]; conf=c[\"Config\"];labels=conf[\"Labels\"]\n    con=backend_http_connection(s,timeout=4)\n    try:\n        con.request(\"GET\",\"/lora-adapters\");res=con.getresponse();raw=res.read(65536)\n        assert res.status==200\n        adapters=json.loads(raw)\n        assert isinstance(adapters,list)\n    finally:con.close()\n    print(\"BACKEND\",key,\"ID\",c[\"Id\"],\"IMAGE\",c[\"Image\"],\"NETWORK\",h[\"NetworkMode\"],\"MOUNTS\",[(m[\"Type\"],m[\"Destination\"],m[\"RW\"]) for m in c[\"Mounts\"]],\"CMD\",conf[\"Cmd\"],\"ADAPTERS\",adapters,\"PROJECT_DIR\",labels.get(\"com.docker.compose.project.working_dir\"),\"FILES\",labels.get(\"com.docker.compose.project.config_files\"),flush=True)\nPY\n"
+  }
+}
