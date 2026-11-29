@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7247329959",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nprintf 'HEAD '; git rev-parse HEAD\nfor f in server/tests/teaching-kb-store.test.cjs server/tests/teaching-distill-adapter.test.cjs server/tests/interactive-teaching.test.cjs server/tests/teaching-coordinator-safety.test.cjs server/command-module/teaching-batch-cli.cjs server/roles.js server/role-modules/index.js; do\nprintf '\\nFILE %s\\n' \"$f\"; git hash-object \"$f\"; cat \"$f\"\ndone\nprintf '\\nPRODUCER ADAPTER AND AUTHORITY PATH\\n'\ngrep -nE 'runTeaching|persistTeachingCandidate|new TeachingCoordinator|callCommandModel|commandModelStatus|adapter.*sha|executionModelForRun|function callReadOnlyRole|function patchCandidate|function approveAndVerify|function startAnalysis|findChatAnalysis' server/{chat/index.js,main.js,workflow.js,adapters/ai-core.js,adapters/command-model-gate.js,run-authority.js} | cut -c1-1500\nprintf '\\nWRITER TARGET RUN OBSERVATION\\n'\npython3 -B - <<'PY'\nimport os,json,subprocess\nfrom pathlib import Path\nroot=Path.cwd().resolve()\ntarget='/workspace/debug-ai/.worktrees/independent-chat-20261128'\nfor p in Path('/proc').iterdir():\n if not p.name.isdigit(): continue\n try:\n  cwd=(p/'cwd').resolve(strict=True)\n  if cwd==root or root in cwd.parents: print('cwd',p.name,(p/'comm').read_text().strip())\n except OSError:pass\nfor cid in subprocess.check_output(['docker','ps','-q'],text=True).split():\n ms=json.loads(subprocess.check_output(['docker','inspect','--format','{{json .Mounts}}',cid],text=True))\n if not any(m.get('Source')=='/home/admin1/projects' and m.get('Destination')=='/workspace' for m in ms):continue\n runtime=next((m.get('Source') for m in ms if m.get('Destination')=='/app/runtime'),None)\n print('shared workspace mounted',subprocess.check_output(['docker','inspect','--format','{{.Name}}',cid],text=True).strip())\n if not runtime: print('runtime unknown');continue\n for p in (Path(runtime)/'durable/durable/run-state-v2').glob('*.json'):\n  try:\n   v=json.loads(p.read_text())\n   if v.get('project_dir') in [target,str(root)] and v.get('job_status') in ['QUEUED','RUNNING','RETRY_WAIT','PAUSED']:print('target active durable run',v.get('run_id'),v.get('job_status'))\n  except OSError:print('state read unavailable');break\nPY\n"
+  }
+}
