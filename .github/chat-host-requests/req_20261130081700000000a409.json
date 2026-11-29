@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -eu\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect \"$cid\" --format '{{.State.Running}}')\" = true\ndocker inspect \"$cid\" --format 'RUNNING_IMAGE={{.Image}} RESTARTS={{.RestartCount}}'\ndocker exec -i -w /opt/videobot \"$cid\" node --input-type=module - <<'JS'\nimport pg from 'pg';\nimport {readFileSync} from 'node:fs';\nimport {readPrivateToken} from './src/runtime/config.mjs';\nimport {createTelegramBotApi} from './src/telegram/botApi.mjs';\nimport {createCreatorTelegramFetch} from './src/runtime/creatorEgress.mjs';\nimport {setDefaultResultOrder} from 'node:dns';\nimport {setDefaultAutoSelectFamily} from 'node:net';\nsetDefaultResultOrder('ipv4first');setDefaultAutoSelectFamily(false);\nconst e=process.env;\nconst token=readPrivateToken(e.VIDEOBOT_TELEGRAM_TOKEN_FILE);\nconst dburl=e.VIDEOBOT_DATABASE_URL_FILE?readPrivateToken(e.VIDEOBOT_DATABASE_URL_FILE):\n 'postgresql://'+encodeURIComponent(e.VIDEOBOT_DB_USER)+':'+encodeURIComponent(readFileSync(e.VIDEOBOT_DB_PASSWORD_FILE,'utf8').trim())+'@'+e.VIDEOBOT_DB_HOST+':5432/videobot';\nconst pool=new pg.Pool({connectionString:dburl,max:1,connectionTimeoutMillis:5000});\nconst outbound=createCreatorTelegramFetch(globalThis.fetch);\nconst api=createTelegramBotApi({token,fetchImpl:outbound.fetch,timeoutMs:25000,baseUrl:e.VIDEOBOT_LOCAL_API_URL??'https://api.telegram.org'});\ntry{\nconst q=await pool.query(\"SELECT t.telegram_message_id,t.status,t.display_text,t.public_invoice_url IS NOT NULL AS invoice_ready,p.pack_name,p.items,p.version,p.title FROM videobot_sticker_topic_posts t JOIN videobot_sticker_products p ON p.product_id=t.product_id WHERE t.chat_id=$1 AND t.message_thread_id=$2 AND t.status='sent' AND p.status='published'\",[-1002373696859,4640]);\nconsole.log('PUBLISHED='+q.rowCount);\nfor(const r of q.rows){\n const set=await api('getStickerSet',{name:r.pack_name});\n const items=Array.isArray(r.items)?r.items:JSON.parse(r.items);\n console.log(JSON.stringify({messageId:r.telegram_message_id,title:r.title,version:r.version,snapshotCount:items.length,registeredCount:set.stickers.length,exactSnapshot:items.length===set.stickers.length&&items.every((x,i)=>x.file_unique_id===set.stickers[i].file_unique_id),invoiceReady:r.invoice_ready,caption:r.display_text}));\n}\nconst c=await pool.query(\"SELECT status,handled,count(*)::int AS count FROM videobot_webhook_updates WHERE updated_at>NOW()-INTERVAL '30 minutes' GROUP BY status,handled\");\nconsole.log('RECENT_WEBHOOK='+JSON.stringify(c.rows));\nconst p=await pool.query(\"SELECT payload->'callback_query'->>'data' AS action,reason FROM videobot_poll_quarantine WHERE payload->'callback_query'->>'data' LIKE 'stkpage:%' ORDER BY update_id DESC LIMIT 10\");\nconsole.log('PREVIEW_QUARANTINE='+JSON.stringify(p.rows.map(x=>({action:x.action?.split(':').at(-1),reason:x.reason}))));\n}finally{await outbound.close();await pool.end();}\nJS\n"
+  }
+}
