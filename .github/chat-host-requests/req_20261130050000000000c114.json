@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7261695210",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\nexport GACE_QWEN_CHECKPOINT=/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nV=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\ntest -x \"$V\"\nbefore=$(git ls-files -z -m -o --exclude-standard | sort -zu | xargs -0 sha256sum | sha256sum)\nfor pattern in test_adapter_evaluation.py test_optimizer_resume.py test_qwen_tool_trajectory.py; do\n printf 'REGRESSION %s\\n' \"$pattern\"\n \"$V\" -B -m unittest discover -s tests -p \"$pattern\" -q\ndone\ntest \"$before\" = \"$(git ls-files -z -m -o --exclude-standard | sort -zu | xargs -0 sha256sum | sha256sum)\"\nprintf 'SOURCE_UNCHANGED %s\\n' \"$before\"\n"
+  }
+}
