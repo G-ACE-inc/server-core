@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248797320",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1\nm=/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\nw=/home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ncd \"$w\"\nprintf '\\n=== SOURCE BINDING ===\\n'\ngit rev-parse HEAD\ngit diff --binary | sha256sum\nsha256sum runtime/training_control.py runtime/training_writer.py runtime/model_gate.py\nprintf '\\n=== CONTROL SOURCE ===\\n'\nsed -n '1,260p' runtime/training_control.py\nprintf '\\n=== WRITER CONTRACT ===\\n'\ngrep -nE '^class |^def |^    def |generation|lease|signal|checkpoint' runtime/training_writer.py | head -160\nprintf '\\n=== ROUTE CONTRACT ===\\n'\ngrep -n -A12 -B5 '/internal/training/' runtime/model_gate.py | head -150\nprintf '\\n=== TOKENIZER ===\\n'\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B -c 'from transformers import AutoTokenizer; import hashlib; t=AutoTokenizer.from_pretrained(\"/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\",local_files_only=True,trust_remote_code=False); s=t.chat_template; print(\"template_sha256\",hashlib.sha256(s.encode()).hexdigest()); print(\"tokenizer\",type(t).__name__,\"vocab\",len(t),\"eos_id\",t.eos_token_id); ids=t.apply_chat_template([{\"role\":\"user\",\"content\":\"Return OK.\"},{\"role\":\"assistant\",\"content\":\"OK\"}],tokenize=True,add_generation_prompt=False); print(\"synthetic_template_token_count\",len(ids))'\nprintf '\\n=== WEIGHT HASH ===\\n'\ngrep -E 'MemAvailable|SwapFree' /proc/meminfo\nnice -n 19 ionice -c3 timeout 55s sha256sum \"$m\"/model.safetensors-00001-of-00002.safetensors \"$m\"/model.safetensors-00002-of-00002.safetensors\nprintf '\\n=== POST CHECK ===\\n'\ngrep -E 'MemAvailable|SwapFree' /proc/meminfo\nsha256sum runtime/training_control.py runtime/training_writer.py runtime/model_gate.py\ngit diff --binary | sha256sum\n"
+  }
+}
