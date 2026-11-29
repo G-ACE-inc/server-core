@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os,re,subprocess\nfrom pathlib import Path\nr=subprocess.run([\"ssh\",\"-G\",\"contabo\"],capture_output=True,text=True,timeout=10)\nassert r.returncode==0\npaths=[Path(os.path.expanduser(x.split(\" \",1)[1])) for x in r.stdout.splitlines() if x.startswith(\"identityfile \")]\nassert len(paths)==1 and paths[0].is_file(),\"CONFIGURED_IDENTITY_NOT_UNIQUE\"\n# Ask the existing OpenSSH utility to derive the PUBLIC key from the one\n# configured identity. Neither key bytes nor prompts are printed, saved,\n# changed, or transmitted; only its public fingerprint is compared.\nkey=subprocess.run([\"ssh-keygen\",\"-y\",\"-f\",str(paths[0])],stdin=subprocess.DEVNULL,capture_output=True,timeout=10)\nassert key.returncode==0,\"PUBLIC_IDENTITY_DERIVATION_UNAVAILABLE\"\nfinger=subprocess.run([\"ssh-keygen\",\"-lf\",\"-\"],input=key.stdout,capture_output=True,timeout=10)\nassert finger.returncode==0\nmatches=re.findall(rb\"SHA256:[A-Za-z0-9+/]+\",finger.stdout)\nassert len(matches)==1\nprint(\"EXISTING_CONFIGURED_PUBLIC_IDENTITY_MATCHES_TARGET\",matches[0].decode()==\"SHA256:hnQCa7tFpFdqFmcaqcq1s9SjP4ijKpAMPM/1Imqy6Ms\",flush=True)\nPY\n"
+  }
+}
