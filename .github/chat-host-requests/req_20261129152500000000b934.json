@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nfrom pathlib import Path\nfrom collections import Counter\nfrom contextlib import closing\nimport sys,sqlite3,json,hashlib\nroot=Path(r'F:\\G-ACE-KB')\nsys.path.insert(0,str(root/'repo'/'scripts'))\nimport learning_asset_store as store\ndb=root/'data'/'learning'/'learning-assets.sqlite3'\nwith closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True)) as c:\n    assert c.execute('PRAGMA integrity_check').fetchone()==('ok',)\n    selected=c.execute(\"SELECT asset_id,version,metadata FROM assets WHERE version IN (?,?) AND split='train' ORDER BY asset_id\",('2026.11.29.1','2026.11.29.7')).fetchall()\nassert len(selected)==66\nschemas=Counter()\nfor aid,version,meta in selected:\n    m=json.loads(meta)\n    result=store.get_candidate(root,aid,include_local_review_payload=True)\n    row=result['local_review_only']\n    fields=tuple(sorted((k,type(v).__name__) for k,v in row.items()))\n    schemas[(version,m['provenance']['kind'],fields)]+=1\nprint(json.dumps([{'version':v,'kind':k,'count':n,'fields':dict(f)} for (v,k,f),n in sorted(schemas.items())],sort_keys=True),flush=True)\nPY\n"
+  }
+}
