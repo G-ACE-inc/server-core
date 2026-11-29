@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7248797320",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ngit rev-parse HEAD\ngit diff --binary | sha256sum\nprintf '\\n=== EVALUATOR AND LOADER ENTRY INVENTORY ===\\n'\nfind runtime scripts -maxdepth 3 -type f \\( -iname '*eval*' -o -iname '*holdout*' -o -iname '*adapter*' -o -iname '*baseline*' -o -iname '*rollback*' -o -iname '*lora*' -o -iname '*train*' \\) ! -path '*/__pycache__/*' -print | sort\nsha256sum runtime/qwen_distillation.py runtime/adapter_receipts.py\ngrep -nE '^class |^def |holdout_loss|independent_quality_status|ADOPTION|baseline|adapter_config|LoraConfig|target_modules' runtime/qwen_distillation.py | head -160\nsed -n '1,260p' runtime/adapter_receipts.py\nprintf '\\n=== HISTORICAL ADAPTER IDENTITY ONLY ===\\n'\npython3 -B - <<'PY'\nimport json, pathlib, hashlib\nroot=pathlib.Path('/home/admin1/projects/ai-core/.ai-core')\nfor p in sorted(root.glob('runs/*/training-result.json'))+sorted(root.glob('qualification-runs/*/training-result.json')):\n d=json.loads(p.read_text()); print(p.parent.name, 'result_sha256',hashlib.sha256(p.read_bytes()).hexdigest())\n print({k:d.get(k) for k in ('model','checkpoint_revision','dataset_version','optimizer_steps','supervised_tokens','independent_quality_status','holdout_loss_before','holdout_loss_after','adapter_before_sha256','adapter_after_sha256','run_id','generation')})\n c=p.parent/'adapter_config.json'\n if c.is_file():\n  a=json.loads(c.read_text()); print('config_sha256',hashlib.sha256(c.read_bytes()).hexdigest(), {k:a.get(k) for k in ('base_model_name_or_path','peft_type','r','lora_alpha','lora_dropout','target_modules','bias','task_type')})\nPY\nprintf '\\n=== SOURCE AFTER ===\\n'\ngit diff --binary | sha256sum\nsha256sum runtime/qwen_distillation.py runtime/adapter_receipts.py\n"
+  }
+}
