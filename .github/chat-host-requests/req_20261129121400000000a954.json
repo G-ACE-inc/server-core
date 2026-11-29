@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7249889579",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nv=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\nsystemd-run --user --wait --pipe --collect --unit=ai-core-pilot-preflight-20261129-01 --property=CPUQuota=600% --property=MemoryHigh=34G --property=MemoryMax=36G --property=MemorySwapMax=0 --property=WorkingDirectory=\"$PWD\" \"$v\" -B -c '\nimport os\nfrom pathlib import Path\nfrom runtime import qwen_distillation,run_teacher_sft_v1\ngroup=Path(\"/proc/self/cgroup\").read_text().strip().split(\":\",2)[2]\nfolder=Path(\"/sys/fs/cgroup\")/group.lstrip(\"/\")\nprint(\"PILOT_PREFLIGHT_CGROUP\",group)\nfor n,w in {\"cpu.max\":\"600000 100000\",\"memory.high\":\"36507222016\",\"memory.max\":\"38654705664\",\"memory.swap.max\":\"0\"}.items():\n actual=(folder/n).read_text().strip()\n print(\"LIMIT\",n,actual)\n assert actual==w,(n,actual)\nprint(\"EFFECTIVE_UID\",os.geteuid(),\"DIRECT_IMPORT_PASS\")\nprint(\"NO_MODEL_LOAD_NO_OPTIMIZER_NO_PROVIDER\")\n'\n"
+  }
+}
