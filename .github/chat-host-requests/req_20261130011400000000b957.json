@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os,re,subprocess\nfrom pathlib import Path\nr=subprocess.run([\"ssh\",\"-G\",\"contabo\"],capture_output=True,text=True,timeout=10)\nassert r.returncode==0,\"EXISTING_SSH_ALIAS_NOT_CONFIGURED\"\nconfig={}\nfor line in r.stdout.splitlines():\n    k,_,v=line.partition(\" \")\n    config.setdefault(k,[]).append(v)\nprint(\"EXISTING_SSH_ALIAS\",bool(config.get(\"hostname\")),\"USER_CONFIGURED\",bool(config.get(\"user\")),\"IDENTITIES_ONLY\",config.get(\"identitiesonly\",[]),flush=True)\ndef prints_public(path):\n    r=subprocess.run([\"ssh-keygen\",\"-lf\",str(path)],capture_output=True,text=True,timeout=10)\n    return sorted(set(re.findall(r\"SHA256:[A-Za-z0-9+/]+\",r.stdout))) if r.returncode==0 else []\nfor n,raw in enumerate(config.get(\"identityfile\",[])):\n    p=Path(os.path.expanduser(raw))\n    print(\"CONFIGURED_IDENTITY\",n,\"PRIVATE_FILE_EXISTS\",p.is_file(),\"PUBLIC_FILE_EXISTS\",Path(str(p)+\".pub\").is_file(),\n          \"PUBLIC_FINGERPRINTS\",prints_public(Path(str(p)+\".pub\")) if Path(str(p)+\".pub\").is_file() else [],flush=True)\nr=subprocess.run([\"ssh-add\",\"-l\"],capture_output=True,text=True,timeout=10)\nprint(\"EXISTING_AGENT_FINGERPRINTS\",sorted(set(re.findall(r\"SHA256:[A-Za-z0-9+/]+\",r.stdout))) if r.returncode==0 else [],flush=True)\nprint(\"READ_ONLY_NO_SSH_CONNECTION_NO_PRIVATE_KEY_CONTENT\",flush=True)\nPY\n"
+  }
+}
