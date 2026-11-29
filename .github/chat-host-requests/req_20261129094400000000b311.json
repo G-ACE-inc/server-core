@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os,sys,subprocess,hashlib\nfrom pathlib import Path\np=Path(r'F:\\G-ACE-KB\\repo')\ndb=p.parent/'data'/'learning'/'learning-assets.sqlite3'\nos.environ['GIT_OPTIONAL_LOCKS']='0'\nos.environ['PYTHONDONTWRITEBYTECODE']='1'\ndef sha(path):\n    with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()\ndef state():\n    return (subprocess.check_output(['git','-C',str(p),'rev-parse','HEAD']).decode().strip(),\n            hashlib.sha256(subprocess.check_output(['git','-C',str(p),'diff','--binary','HEAD'],stderr=subprocess.DEVNULL)).hexdigest(),\n            sha(db))\nbefore=state();print('BEFORE',before,flush=True)\nfor op in (['verify'],['audit-dataset-gate','--target-model','Qwen/Qwen3.5-4B']):\n    result=subprocess.run([sys.executable,'-B',str(p/'scripts/learning_asset_store.py'),'--kb-root',str(p.parent),*op],cwd=p,timeout=75)\n    print('OP_EXIT',op[0],result.returncode,flush=True)\n    if result.returncode:raise SystemExit(result.returncode)\nafter=state();print('AFTER',after,flush=True)\nif before!=after:raise SystemExit('KB_SOURCE_OR_DB_CHANGED_DURING_AUDIT')\nPY\n"
+  }
+}
