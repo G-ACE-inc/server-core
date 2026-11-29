@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7247605610",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ntest \"$(git rev-parse HEAD)\" = 40bb3460dec7ef90ae459dbc9e12d1fcea93be1d\nprintf 'PRE_FIX_SHA256\\n'\nsha256sum runtime/teacher_accounting.py runtime/remote_model_gate.py tests/test_teacher_accounting.py tests/test_remote_model_gate.py\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path(\"tests/test_teacher_accounting.py\");s=p.read_text()\na='        self.body={\"model\":\"deepseek/fixture\",\"max_tokens\":10}'\nassert s.count(a)==1\ns=s.replace(a,a+'\\n        self.admission_expires_at=int(time.time())+60')\na='\"fixture-provider\",max_charge,int(time.time())+60,\"exec-\"+effect,\"teacher\")'\nassert s.count(a)==1\ns=s.replace(a,'\"fixture-provider\",max_charge,self.admission_expires_at,\"exec-\"+effect,\"teacher\")')\nassert 'class LegacyMigrationTests' in s\ncompile(s,str(p),\"exec\")\np.write_text(s)\np=Path(\"tests/test_remote_model_gate.py\");s=p.read_text()\na='        self.owner=TeacherPaidOwner(self.ledger,lambda e,b:PaidAdmission(e,digest(b),'\nassert s.count(a)==1\ns=s.replace(a,'        expires_at=int(time.time())+60\\n'+a)\na='\"fixture-provider\",\"0.002\",int(time.time())+60,\"exec-\"+e,\"chat\"))'\nassert s.count(a)==1\ns=s.replace(a,'\"fixture-provider\",\"0.002\",expires_at,\"exec-\"+e,\"chat\"))')\nassert 'class GenerationRecoveryTests' in s\ncompile(s,str(p),\"exec\")\np.write_text(s)\nPY\np=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\n\"$p\" -B -m unittest discover -s tests -p test_teacher_accounting.py -v\n\"$p\" -B -m unittest discover -s tests -p test_remote_model_gate.py -v\ngit diff --check\nprintf 'POST_FIX_SHA256\\n'\nsha256sum runtime/teacher_accounting.py runtime/remote_model_gate.py tests/test_teacher_accounting.py tests/test_remote_model_gate.py\n"
+  }
+}
