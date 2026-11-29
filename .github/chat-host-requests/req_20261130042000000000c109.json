@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7261168364",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/server-core\npython3 -B - <<'PY'\nfrom scripts.servercore_host_output_export import load_record\nfrom pathlib import Path\ntry:\n    r=load_record(\"req_20261130041800000000c108\",Path(\"/home/admin1/logs/servercore-service-deploy\"))\nexcept ValueError as e:\n    print(\"C108_LEDGER\",str(e))\nelse:\n    print(\"C108_LEDGER_FOUND\",sorted(r.keys()))\n    print(\"C108_EXIT\",r.get(\"exit_code\"),\"STATE\",r.get(\"state\"))\nPY\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nexport PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 GACE_QWEN_CHECKPOINT=/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8\nV=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\ntest -x \"$V\"\ntimeout 20 \"$V\" -B -c 'import torch,transformers,peft,yaml; print(\"VENV\",torch.__version__,transformers.__version__,peft.__version__)'\ngit ls-files -z -m -o --exclude-standard | sort -zu | xargs -0 sha256sum | sha256sum\n"
+  }
+}
