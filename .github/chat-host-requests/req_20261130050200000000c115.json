@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7261723574",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nexport PYTHONDONTWRITEBYTECODE=1\npython3 -B - <<'PY'\nimport json,os,stat,subprocess\nfrom pathlib import Path\nroot=Path(\"/home/admin1/projects/ai-core\")\nfor p in (root/\"models/Qwen3.5-4B-hf-851bf6e8\",root/\"models/Qwen2.5-Coder-7B-Instruct-hf-c03e6d35\",root/\".ai-core/distillation-venv\",root/\".ai-core/distillation-venv/lib/python3.12/site-packages\",root/\".ai-core/runs\"):\n    if p.exists():\n        s=p.stat()\n        print(\"PATH\",str(p),s.st_uid,s.st_gid,oct(stat.S_IMODE(s.st_mode)))\n    else:print(\"MISSING\",str(p))\ncoder=root/\"models/Qwen2.5-Coder-7B-Instruct-hf-c03e6d35\"\nconfig=json.loads((coder/\"config.json\").read_text())\nprint(\"CODER_CONFIG\",{k:config.get(k) for k in (\"model_type\",\"architectures\",\"hidden_size\",\"num_hidden_layers\",\"vocab_size\",\"max_position_embeddings\",\"rope_scaling\")})\nprint(\"CODER_WEIGHTS\",len(list(coder.glob(\"*.safetensors\"))))\nprint(\"HOST_PYTHON\",subprocess.check_output([\"python3\",\"--version\"],text=True).strip())\nprint(\"SETFACL_PRESENT\",subprocess.run([\"sh\",\"-c\",\"command -v setfacl >/dev/null\"],check=False).returncode==0)\ninfo=json.loads(subprocess.check_output([\"docker\",\"inspect\",\"ai-core-model-gate\"],text=True))[0]\nprint(\"GATE_ID\",info[\"Id\"],\"IMAGE\",info[\"Image\"],\"USER\",info[\"Config\"][\"User\"],\"PARENT\",info[\"HostConfig\"][\"CgroupParent\"],\"NAMESPACE\",info[\"HostConfig\"][\"CgroupnsMode\"])\nfor m in info[\"Mounts\"]:\n    print(\"MOUNT\",m[\"Type\"],m[\"Destination\"],m[\"RW\"])\nprint(\"GATE_CGROUP\",Path(\"/proc/\"+str(info[\"State\"][\"Pid\"])+\"/cgroup\").read_text().strip())\nPY\ndocker exec ai-core-model-gate python3 -B -c 'import os,sys,stat; from pathlib import Path; print(\"GATE_PYTHON\",sys.version.split()[0],\"UID\",os.geteuid(),\"GROUPS\",os.getgroups(),\"CGROUP\",Path(\"/proc/self/cgroup\").read_text().strip()); p=Path(\"/run/ai-core\"); print(\"STATE\",p.stat().st_uid,oct(stat.S_IMODE(p.stat().st_mode)),p.stat().st_dev,p.stat().st_ino); p=p/\"model-resource-v1.lock\"; print(\"LOCK\",p.stat().st_uid,oct(stat.S_IMODE(p.stat().st_mode)),p.stat().st_dev,p.stat().st_ino)'\n"
+  }
+}
