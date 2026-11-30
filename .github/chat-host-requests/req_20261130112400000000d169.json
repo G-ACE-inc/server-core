@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7266726521",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 - <<'PY'\nimport json,pathlib as p,subprocess as s,os,re\ndef out(*a):return s.check_output(a,text=True).strip()\ndef inspect(n):return json.loads(out(\"docker\",\"inspect\",n))[0]\ntarget=\"2308c61fd9175f365dd3707407897a403ac70b45\"\nbranch=\"refs/heads/fix/debugai-scout-diagnosis-handoff-20261016\"\nassert out(\"git\",\"ls-remote\",\"--exit-code\",\"origin\",branch).split()[0]==target\nbase=out(\"git\",\"rev-parse\",\"HEAD\")\nchanged=set(out(\"git\",\"diff\",\"--name-only\",\"HEAD\").splitlines()+out(\"git\",\"ls-files\",\"--others\",\"--exclude-standard\").splitlines())\nassert changed==set(out(\"git\",\"diff\",\"--name-only\",base,target).splitlines())\nfor f in changed:assert p.Path(f).is_file() and p.Path(f).read_bytes()==s.check_output([\"git\",\"show\",target+\":\"+f]),f\nproject=\"independent-chat-20261128\"\nname=project+\"-debug-ai-1\"\nind=inspect(name);old=inspect(\"debug-ai-debug-ai-1\")\nassert ind[\"State\"][\"Running\"] and old[\"State\"][\"Running\"]\ninit=inspect(project+\"-sandbox-init-1\")\nassert not init[\"State\"][\"Running\"] and init[\"State\"][\"ExitCode\"]==0\ndef volume(c):return next(m[\"Name\"] for m in c[\"Mounts\"] if m[\"Destination\"]==\"/sandbox-jobs\" and m[\"Type\"]==\"volume\")\nassert volume(ind)==volume(init) and volume(ind)!=volume(old)\nassert not out(\"docker\",\"ps\",\"-a\",\"--filter\",\"label=com.docker.compose.project=\"+project,\"--filter\",\"label=com.docker.compose.service=sandbox-runner\",\"--format\",\"{{.ID}}\")\nroot=p.Path.cwd()\nlabels=init[\"Config\"][\"Labels\"]\nassert labels[\"com.docker.compose.project\"]==project and labels[\"com.docker.compose.project.working_dir\"]==str(root)\nargs=[\"docker\",\"compose\",\"--project-name\",project,\"--project-directory\",str(root)]\nfor f in (labels.get(\"com.docker.compose.project.environment_file\") or \"\").split(\",\"):\n if f:assert p.Path(f).is_file();args+=[\"--env-file\",f]\nfor f in labels[\"com.docker.compose.project.config_files\"].split(\",\"):\n assert p.Path(f).is_file();args+=[\"-f\",f]\nexisting=dict(v.split(\"=\",1) for v in ind[\"Config\"][\"Env\"] if \"=\" in v)\nkeys=set(re.findall(r\"\\$\\{([A-Z][A-Z0-9_]*)\",p.Path(\"compose.yaml\").read_text()))\nmount_paths={m[\"Destination\"]:m[\"Source\"] for m in ind[\"Mounts\"]}\nfor k,d in {\"DEBUG_AI_WORKSPACE_HOST_PATH\":\"/workspace\",\"DEBUG_AI_OSV_DB_HOST_PATH\":\"/opt/osv-db\",\"DEBUG_AI_TOOLS_HOST_PATH\":\"/opt/debugai-tools\",\"DEBUG_AI_EVIDENCE_SEARCH_SECRET_HOST_PATH\":\"/run/secrets/astera_internal_service_secret\"}.items():\n assert d in mount_paths\n existing[k]=mount_paths[d]\nprocenv=os.environ.copy()\nfor k in keys:\n if k in existing:procenv[k]=existing[k]\ntag=\"dq-sandbox-qual:2308c61\"\noverride=\"services:\\n  sandbox-runner:\\n    image: \"+tag+\"\\n\"\nargs+=[\"-f\",\"-\"]\ndef compose(*a):\n result=s.run(args+list(a),input=override,text=True,capture_output=True,env=procenv)\n if result.returncode:raise RuntimeError(\"SANDBOX_COMPOSE_\"+a[0].upper()+\"_FAILED\")\n return result\ncfg=json.loads(compose(\"config\",\"--format\",\"json\").stdout)\nv=cfg[\"services\"][\"sandbox-runner\"]\nassert v[\"network_mode\"]==\"none\" and v[\"read_only\"] is True and \"ALL\" in v[\"cap_drop\"]\nassert len(v[\"volumes\"])==1 and v[\"volumes\"][0][\"target\"]==\"/sandbox-jobs\"\nassert cfg[\"volumes\"][v[\"volumes\"][0][\"source\"]][\"name\"]==volume(ind)\nassert not v.get(\"privileged\",False)\nprint(\"SANDBOX_CONFIG_ISOLATED\",flush=True)\ns.run([\"docker\",\"build\",\"--target\",\"sandbox-runner\",\"--tag\",tag,\".\"],check=True,capture_output=True)\nimage=out(\"docker\",\"image\",\"inspect\",tag,\"--format\",\"{{.Id}}\")\ncompose(\"up\",\"-d\",\"--no-deps\",\"--no-build\",\"sandbox-runner\")\nrunner=inspect(project+\"-sandbox-runner-1\")\nassert runner[\"State\"][\"Running\"] and runner[\"Image\"]==image and runner[\"HostConfig\"][\"NetworkMode\"]==\"none\"\nassert runner[\"HostConfig\"][\"ReadonlyRootfs\"] and runner[\"HostConfig\"][\"Privileged\"] is False\nassert len(runner[\"Mounts\"])<=2 and volume(runner)==volume(ind)\nassert all(m[\"Destination\"] in (\"/sandbox-jobs\",\"/tmp\") for m in runner[\"Mounts\"])\nassert inspect(name)[\"Id\"]==ind[\"Id\"] and inspect(\"debug-ai-debug-ai-1\")[\"Id\"]==old[\"Id\"]\nfor mode in (\"enqueue\",\"verify\"):\n z=s.run([\"docker\",\"exec\",name,\"node\",\"/app/server/control/sandbox-queue-selftest.js\",mode],capture_output=True,text=True,timeout=55)\n if z.returncode:\n  print(\"SANDBOX_TEST_FAILED\",mode,z.returncode,flush=True)\n  raise RuntimeError(\"SANDBOX_QUEUE_SELFTEST_FAILED\")\n print(z.stdout.strip(),flush=True)\nassert inspect(project+\"-sandbox-runner-1\")[\"State\"][\"Running\"]\nprint(\"DQ_SANDBOX_LIVE_ROUNDTRIP_PASS\",flush=True)\nPY"
+  }
+}
