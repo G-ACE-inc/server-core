@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7271601612",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,subprocess,sys,time\nfrom pathlib import Path\nfrom contextlib import closing\nroot=Path(r\"F:\\G-ACE-KB\");scripts=root/\"repo\"/\"scripts\";sys.path.insert(0,str(scripts))\nimport learning_asset_store as s\nfrom learning_asset_core_transport import load_authority\nversion=\"dq-local-initial-20261130-v1\";sha=\"554b610c096c621147a2c387d4d915990d5b4e49298ff0dd54180201b96b8dad\";dev=\"12921d307eb318097bfe0aaec42920264b656b1c81c82cde09a808e2c4a29729\"\ndirectory=root/\"data\"/\"learning\";path=directory/\"authority.py\"\nassert hashlib.sha256(path.read_bytes()).hexdigest()==sha\na=load_authority(root,sha);selection=a[\"read_selection\"]({\"dataset_version\":version,\"target_model\":\"Qwen/Qwen3.5-4B\",\"dev_holdout_digest\":dev})\nassert len(selection[\"asset_ids\"])==10 and a[\"read_independent_dev\"](version,dev)[\"rows_sha256\"]==dev\nwith closing(s._connect(root)) as db:\n exists=db.execute(\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='formal_training_snapshots'\").fetchone()\n snapshot=None if not exists else db.execute(\"SELECT snapshot_sha FROM formal_training_snapshots WHERE version=?\",(version,)).fetchone()\n print(json.dumps({\"prior_snapshot_present\":snapshot is not None,\"authority_hash_verified\":True},sort_keys=True),flush=True)\nps=r\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"\ncmd=\"@(Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^python' -and $_.CommandLine -match 'learning_asset_core_transport\\\\.py' } | Select-Object -ExpandProperty ProcessId) -join ','\"\ndef pids():\n return subprocess.check_output([ps,\"-NoProfile\",\"-NonInteractive\",\"-Command\",cmd],text=True,timeout=15).strip()\nfor i in range(4):\n active=pids()\n if not active:break\n time.sleep(1)\nif active:\n assert active.isdecimal(),\"UNEXPECTED_ACTIVE_SESSION_DO_NOT_STOP\"\n pid=int(active)\n query=\"Get-CimInstance Win32_Process -Filter 'ProcessId = \"+str(pid)+\"' | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress\"\n value=json.loads(subprocess.check_output([ps,\"-NoProfile\",\"-NonInteractive\",\"-Command\",query],text=True,timeout=15))\n assert value[\"ProcessId\"]==pid and value[\"Name\"].lower().startswith(\"python\") and str(scripts/\"learning_asset_core_transport.py\").lower() in value[\"CommandLine\"].lower() and sha in value[\"CommandLine\"],\"STALE_PROCESS_IDENTITY_MISMATCH\"\n # The repaired Core owner already proved no attached KB session; the old\n # process has no reconnect loop. Retire only this exact stale transport.\n stop=\"$p=Get-CimInstance Win32_Process -Filter 'ProcessId = \"+str(pid)+\"'; if ($p -and $p.Name -match '^python' -and $p.CommandLine -match 'learning_asset_core_transport\\\\.py' -and $p.CommandLine -match '\"+sha+\"') { Stop-Process -Id \"+str(pid)+\" -ErrorAction Stop } else { exit 3 }\"\n subprocess.run([ps,\"-NoProfile\",\"-NonInteractive\",\"-Command\",stop],check=True,timeout=15)\n for i in range(4):\n  if not pids():break\n  time.sleep(1)\n assert not pids(),\"OLD_SESSION_NOT_RETIRED\"\n print(\"EXACT_STALE_SESSION_RETIRED\",flush=True)\nlog=directory/(\"owner-session-\"+version+\"-reconnect3.log\");err=directory/(\"owner-session-\"+version+\"-reconnect3.err\")\nwith log.open(\"xb\") as out,err.open(\"xb\") as er:\n proc=subprocess.Popen([sys.executable,\"-B\",str(scripts/\"learning_asset_core_transport.py\"),\"--root\",str(root),\"--authority-sha256\",sha],cwd=scripts,stdin=subprocess.DEVNULL,stdout=out,stderr=er,creationflags=subprocess.DETACHED_PROCESS|subprocess.CREATE_NEW_PROCESS_GROUP)\ntime.sleep(4);assert proc.poll() is None,\"RECONNECTED_OWNER_EXITED\"\nprint(json.dumps({\"session_pid\":proc.pid,\"state\":\"SESSION_PROCESS_RUNNING\",\"version\":version},sort_keys=True),flush=True)\nPY\n"
+  }
+}
