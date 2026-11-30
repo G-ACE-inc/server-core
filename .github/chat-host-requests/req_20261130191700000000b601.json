@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect -f '{{.State.Running}}' \"$cid\")\" = true\ntest \"$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project\"}}' \"$cid\")\" = gace-createvdobot\ntest \"$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.service\"}}' \"$cid\")\" = videobot-poll\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\nchmod 700 \"$stage\"\nmkdir \"$stage/old\" \"$stage/new\" \"$stage/live\" \"$stage/merged\"\ngh api repos/seigo-gace/create-videobot/tarball/3f3a4fa4805e8560a385c70bbf859cb7cc85eed4 > \"$stage/old.tar.gz\"\ngh api repos/seigo-gace/create-videobot/tarball/4e7b4420f61f7a4bc877715b8c40e4951829078e > \"$stage/new.tar.gz\"\ntar -xzf \"$stage/old.tar.gz\" -C \"$stage/old\" --strip-components=1\ntar -xzf \"$stage/new.tar.gz\" -C \"$stage/new\" --strip-components=1\nfor p in src/telegram/salesPanel.mjs src/telegram/creatorWizard.mjs src/telegram/creatorScreenTransport.mjs src/sales/pgUnifiedStarsSales.mjs; do\n mkdir -p \"$stage/live/$(dirname \"$p\")\" \"$stage/merged/$(dirname \"$p\")\"\n docker cp \"$cid:/opt/videobot/$p\" \"$stage/live/$p\"\n if cmp -s \"$stage/live/$p\" \"$stage/old/$p\"; then\n  cp \"$stage/new/$p\" \"$stage/merged/$p\"\n  printf 'EXACT_BASE %s\\n' \"$p\"\n elif cmp -s \"$stage/live/$p\" \"$stage/new/$p\"; then\n  cp \"$stage/live/$p\" \"$stage/merged/$p\"\n  printf 'ALREADY_CURRENT %s\\n' \"$p\"\n else\n  if git merge-file -p \"$stage/live/$p\" \"$stage/old/$p\" \"$stage/new/$p\" > \"$stage/merged/$p\"; then\n   printf 'CLEAN_THREE_WAY %s\\n' \"$p\"\n  else\n   printf 'SOURCE_CONFLICT %s\\n' \"$p\" >&2\n   exit 73\n  fi\n fi\ndone\necho CREATOR_SALES_LIVE_BASELINE_COMPATIBLE=PASS\n"
+  }
+}
