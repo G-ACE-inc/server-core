@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7292150883",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/server-core\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os\nfrom pathlib import Path\nfrom runtime.training_writer import live_status\nfrom runtime.model_gate import DEFAULT_POLICY,load_policy\nfrom runtime.training_control import read_intent,dispatch_path\nfrom runtime.run_teacher_sft_v1 import run_paths\nkey=os.environ[\"AI_CORE_API_KEY\"]\nport=load_policy(DEFAULT_POLICY)[\"models\"][\"qwen35\"][\"gate_port\"]\nst=live_status(port,key);w=st[\"writer\"]\nrun=\"dq-local-replay-20261201-v3\";rid=\"dq-local-replay-20261201-start-v1\"\nfolder=Path(\"/run/ai-core\")\nlogs=sorted(folder.glob(\"training-owner-worker-*.log\"))\nfound=[]\nfor p in logs:\n for line in p.read_text(errors=\"replace\").splitlines():\n  try:\n   x=json.loads(line)\n   if isinstance(x,dict) and (x.get(\"run_id\")==run or x.get(\"request_id\")==rid):found.append(x)\n  except (ValueError,TypeError):pass\nout,_=run_paths(run,model_key=\"qwen35\")\nrecord=w.get(\"record\") or {}\nprint(\"V3_WRITER=\"+str(w.get(\"state\")))\nprint(\"V3_RECORD_MATCH=\"+str(record.get(\"run_id\")==run))\nprint(\"V3_EPOCH=\"+str(record.get(\"epoch\")))\nprint(\"V3_ACTIVE=\"+str(bool(st.get(\"active\")) and any(st[\"active\"].values())))\nprint(\"V3_QUEUED=\"+str(bool(st.get(\"queued\"))))\nprint(\"V3_LOG_MATCHES=\"+str(len(found)))\nprint(\"V3_STATUSES=\"+\",\".join(str(x.get(\"status\")) for x in found[-8:]))\nprint(\"V3_OPTIMIZER_STEPS=\"+str(max([x.get(\"optimizer_steps\",0) for x in found if isinstance(x.get(\"optimizer_steps\"),int)]+[0])))\nprint(\"V3_OUTPUT_DIR=\"+str(out.is_dir()))\nprint(\"V3_OUTPUT_FILES=\"+str(len(list(out.iterdir())) if out.is_dir() else 0))\nPY"
+  }
+}
