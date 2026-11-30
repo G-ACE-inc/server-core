@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7295279662",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s,urllib.request,urllib.parse\napp=\"independent-chat-20261128-debug-ai-1\"\nrepo=\"/workspace/debug-ai/.worktrees/dq-practical-20261201-01\"\ncode=\"\"\"const fs=require('fs'),path=require('path'),dir='/app/runtime/authority/durable/run',repo=process.argv[1];const matches=fs.readdirSync(dir).filter(n=>n.endsWith('.json')).map(n=>JSON.parse(fs.readFileSync(path.join(dir,n),'utf8'))).filter(v=>v.project_dir===repo&&v.project_id==='dq-practical-20261201-01');console.log(JSON.stringify(matches.map(v=>v.run_id)));\"\"\"\nids=json.loads(s.check_output([\"docker\",\"exec\",app,\"node\",\"-e\",code,repo],text=True,timeout=15))\nif len(ids)!=1:\n print(\"PRACTICAL_READBACK_COUNT|\"+str(len(ids)),flush=True)\n raise SystemExit(0)\nwith urllib.request.urlopen(\"http://127.0.0.1:18787/v1/status/\"+urllib.parse.quote(ids[0],safe=\"\"),timeout=10) as f:\n v=json.load(f)\nassert v[\"run_id\"]==ids[0] and v[\"project_dir\"]==repo and v[\"project_id\"]==\"dq-practical-20261201-01\"\nd=v[\"durable\"];c=d[\"workflow_cursor\"];err=d.get(\"last_execution_error\") or \"NONE\"\nprint(\"PRACTICAL_READBACK|\"+str(v[\"state\"])+\"|\"+str(d[\"job_status\"])+\"|\"+str(c[\"step_id\"])+\"|\"+str(c[\"step_phase\"])+\"|\"+str(d[\"active_in_process\"])+\"|\"+str(err).split(\":\")[0],flush=True)\nPY\n"
+  }
+}
