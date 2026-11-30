@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/4f42c368c6ec0d084798eff24aec10b9f0fad0e1",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/server-core\npython3 -B - <<'PY'\nimport hashlib,re,json,subprocess as s\nfrom pathlib import Path\nfrom scripts.servercore_host_output_export import load_record\nr=load_record(\"req_20261130205200000000b043\",Path(\"/home/admin1/logs/servercore-service-deploy\"))\nv=r[\"stderr\"]\nassert len(v.encode())==675 and hashlib.sha256(v.encode()).hexdigest()==\"7b6ed642097a55d5f0d1343ad28e2f6aae8c5d7598e9465f82b18ac072e8549f\"\nframes=re.findall(r'File \"<stdin>\", line (\\d+)',v)\nkinds=[x for x in (\"AssertionError\",\"CalledProcessError\",\"RuntimeError\",\"SyntaxError\",\"NameError\",\"TypeError\",\"KeyError\",\"JSONDecodeError\",\"FileNotFoundError\",\"PermissionError\",\"DQ_TEACHING_PROCESS_ACTIVE\",\"DQ_EXISTING_WORK_REQUIRES_PRESERVATION\",\"MOUNTS_CHANGED\",\"EXISTING_ENV_CHANGED\",\"DQ_COMPOSE_CONFIG_FAILED\",\"DQ_COMPOSE_UP_FAILED\") if x in v]\nassert frames or kinds\nprint(\"FAILURE_FRAME\",\",\".join(frames),\"FAILURE_KIND\",\",\".join(kinds))\nfor n in (\"independent-chat-20261128-debug-ai-1\",\"independent-chat-20261128-sandbox-runner-1\"):\n c=json.loads(s.check_output([\"docker\",\"inspect\",n]))[0]\n label=c[\"Config\"][\"Labels\"].get(\"org.gace.dq.head\",\"\")\n assert re.fullmatch(\"[0-9a-f]{40}\",label)\n print(n,c[\"State\"][\"Running\"],label)\nPY\n"
+  }
+}
