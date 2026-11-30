@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/server-core\"\npython3 -B - <<'PY'\nimport pathlib,json,subprocess,re\nfrom scripts.servercore_host_output_export import load_record\nr=load_record(\"req_20261130191200000000a499\",pathlib.Path.home()/\".local/state/gserver-terminal/results\")\ns=r[\"stderr\"]\nknown=[\"ERR_MODULE_NOT_FOUND\",\"MODULE_NOT_FOUND\",\"42P01\",\"42703\",\"42501\",\"ECONNREFUSED\",\"ERR_PACKAGE_PATH_NOT_EXPORTED\",\"Cannot find package 'pg'\",\"does not exist\",\"permission denied\"]\nbody=\"### Posting registry lookup error classification — req_20261130191400000000a500\\n\"+json.dumps([k for k in known if k in s])+\"\\nNo raw logs.\"\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nPY\ndocker exec -i -w /app deploy-gaybbs-1 node --input-type=module <<'JS'\nimport {createRequire} from 'node:module';\nimport {existsSync} from 'node:fs';\nconst require=createRequire('/app/package.json');\nfor(const name of ['pg','postgres'])try{require.resolve(name);console.log(name+':available')}catch{}\nJS"
+  }
+}
