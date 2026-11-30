@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7265094429",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntest \"$(git rev-parse HEAD)\" = 5bdfaa5d729cfdf686ecbb5d6869d028986995d4\npython3 - <<'PY'\nfrom pathlib import Path\np=Path(\"server/tests/workflow-startup-recovery.test.cjs\")\ns=p.read_text()\nold='const route=\"a\".repeat(64),aiCore={local_role_route_binding:route,call:async(role)=>{roles.push(role);return {content:JSON.stringify({verdict:\"PASS\",decision:\"DONE\",claims:[]})};}};'\nnew='const route=\"a\".repeat(64),aiCore={local_role_route_binding:route,commandModelStatus:()=>({configured_models:[\"qwen35\",\"coder\"]}),call:async()=>{throw new Error(\"LEGACY_ROLE_ROUTE_FORBIDDEN\");},callRoleModel:async(role,options)=>{roles.push(role);return {content:JSON.stringify({verdict:\"PASS\",decision:\"DONE\",claims:[]})};}};'\nassert s.count(old)==1\ns=s.replace(old,new)\np2=Path(\"server/tests/durable-workflow-recovery-data.test.cjs\")\nv=p2.read_text()\nlines=v.splitlines(keepends=True)\nmatches=[i for i,line in enumerate(lines) if '[\"local_reviewer\"]' in line and 'READ_ONLY_ROLE_SELECTION_INVALID' in line]\nassert len(matches)==1, \"unexpected existing negative fixture\"\ni=matches[0]\nprint(\"previous negative fixture:\",lines[i].strip())\n# The single reviewer is now an admitted read-only role only with a durable plan.\n# Keep the existing mutation/mixed-role negative cases unchanged.\nline=lines[i]\nif '[\"local_reviewer\"],' in line:\n    line=line.replace('[\"local_reviewer\"],','',1)\nelif ',[\"local_reviewer\"]' in line:\n    line=line.replace(',[\"local_reviewer\"]','',1)\nelse:\n    raise AssertionError(\"unexpected reviewer fixture\")\nlines[i]=line\nv=\"\".join(lines)\n# Strengthen the new test: deterministic checks AND actual routed reviewer verdict.\nold2='assert.equal(state.read_only_verification.mission_complete,false);'\nassert s.count(old2)==1\ns=s.replace(old2,old2+'\\n assert.equal(state.read_only_verification.verification.verdict,\"PASS\");\\n assert.equal(state.read_only_verification.verification.local_review_error,null);')\np.write_text(s)\np2.write_text(v)\nPY\ngit diff --check\ndocker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --memory 3g --cpus 2 -v \"$PWD/server:/app/server:ro\" -v \"$PWD/orchestrator:/app/orchestrator:ro\" -v \"$PWD/build/native:/app/build/native:ro\" --entrypoint node debugai-teaching-full-qual:20261129-r3 --test /app/server/tests/chat.test.cjs /app/server/tests/command-module.test.cjs /app/server/tests/durable-workflow-recovery-data.test.cjs /app/server/tests/workflow-startup-recovery.test.cjs\n"
+  }
+}
