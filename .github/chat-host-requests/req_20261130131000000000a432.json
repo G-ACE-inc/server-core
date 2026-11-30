@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -eu\ncid=gace-createvdobot-videobot-poll-1\nstage=/home/gace/.local/share/gace-create-videobot/native-sticker-c8c50d420c0b9b5d447a1fc87ef3d9e1ec7aceed/.releases/4a23c43a138f910b5213df29abbc3ff30341a6f2/pack-list-cleanup\ntest \"$(docker inspect \"$cid\" --format '{{.Image}}')\" = \"$(cat \"$stage/deployed-image\")\"\ndocker inspect \"$cid\" --format 'IMAGE={{.Image}} RUNNING={{.State.Running}}'\ndocker logs --tail 300 \"$cid\" 2>&1 | grep -E '^(PACK_LIST_REFRESH|CREATOR_DM_POLL_READY|CREATOR_POLL_|CREATOR_OWNER_JOB_|STICKER_SHOP_HTTP_READY)' | sort | uniq -c | tail -25 || true\ndocker exec -i deploy-postgres-1 sh -c 'psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d videobot' <<'SQL'\nSELECT status,count(*) FROM videobot_owner_update_jobs GROUP BY status;\nSELECT status,count(*) FROM videobot_webhook_updates GROUP BY status;\nSELECT count(*) FILTER(WHERE payload->'message'->'chat'->>'type'='private' AND payload->'message'->'chat'->>'id'=payload->'message'->'from'->>'id' AND payload->'message'->>'text' ~ '^/start([[:space:]]|$)') AS known_start_commands,count(*) FILTER(WHERE payload->'callback_query'->'message'->'chat'->>'type'='private' AND lower(payload->'callback_query'->'message'->'from'->>'username')='createvdobot' AND payload->'callback_query'->>'data' ~ '^(pk:|sticker:)') AS known_pack_callbacks FROM videobot_poll_quarantine;\nSELECT state->>'screen' AS screen,state->'packEditor'->>'view' AS pack_view,state->'packEditor'->>'uiVersion' AS ui_version,count(*) FROM videobot_creator_sessions GROUP BY 1,2,3;\nSELECT count(*) AS recent_receipts FROM videobot_webhook_updates WHERE updated_at>NOW()-INTERVAL '15 minutes';\nSQL\ncd \"$HOME/server-core\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261130130600000000a430 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\n"
+  }
+}
