@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\nstage=/home/gace/.local/share/gace-create-videobot/native-sticker-c8c50d420c0b9b5d447a1fc87ef3d9e1ec7aceed/.releases/26f3c9c1f6bb1588d16d938910df7010683a5407/dm-cleanup\ntest \"$(docker inspect \"$cid\" --format '{{.Image}}')\" = \"$(cat \"$stage/deployed-image\")\"\ndocker inspect \"$cid\" --format 'RUNNING={{.State.Running}} RESTARTS={{.RestartCount}}'\ndocker exec -i deploy-postgres-1 sh -c 'psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d videobot' <<'SQL'\nWITH h AS (SELECT payload FROM videobot_owner_update_jobs UNION ALL SELECT payload FROM videobot_poll_quarantine), m AS (SELECT payload->'callback_query'->'message' AS msg FROM h WHERE payload ? 'callback_query'), obs AS (SELECT DISTINCT ON (d.owner_user_id,d.message_id) d.owner_user_id,d.message_id,CASE WHEN msg ? 'animation' THEN 'animation' WHEN msg ? 'photo' THEN 'photo' WHEN msg ? 'video' THEN 'video' WHEN msg ? 'text' THEN 'text' ELSE 'unknown' END AS media, msg->>'date' AS sent_epoch,msg->>'edit_date' AS edited_epoch FROM m JOIN videobot_creator_dm_cleanup d ON msg->'chat'->>'id'=d.owner_user_id::text AND msg->>'message_id'=d.message_id::text ORDER BY d.owner_user_id,d.message_id,COALESCE(msg->>'edit_date',msg->>'date') DESC)\nSELECT d.kind,d.status,COALESCE(obs.media,'unknown') AS observed_media,to_timestamp(obs.sent_epoch::double precision) AS sent_at,to_timestamp(obs.edited_epoch::double precision) AS last_observed_edit,d.created_at AS first_tracked,d.updated_at AS last_cleanup FROM videobot_creator_dm_cleanup d LEFT JOIN obs USING(owner_user_id,message_id) WHERE d.kind IN ('screen','aux') ORDER BY d.updated_at DESC LIMIT 30;\nSQL\n"
+  }
+}
