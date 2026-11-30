@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/server-core\"\npython3 -B - <<'PY'\nimport hashlib,json,pathlib,subprocess\nfrom scripts.servercore_host_output_export import load_record\nd=pathlib.Path.home()/\".local/state/gserver-terminal/results\"\nr=load_record(\"req_20261130155900000000a467\",d)\nassert hashlib.sha256(r[\"stdout\"].encode()).hexdigest()==\"4a8cbb1df5d9503464d0f9672b6792e1d3c907527d1da91f399a9386c71d79e6\"\nlines=r[\"stdout\"].splitlines()\nassert \"RESIDENT_RESTORED=YES\" in lines\nresults=json.loads(next(x for x in lines if x.startswith(\"[{\")))\nassert len(results)==2\nallowed_prefix=(\"video_\",\"home_\",\"stars_\",\"premium_\",\"fragment_\",\"purchase_\",\"sticker_\",\"emoji_\",\"pack_\")\nallowed_actions=(\"creator_video_ui_check\",\"creator_sticker_ui_check\")\nbody=[\"### CreateVdobot 実操作検証 — 2026-11-30 JST\",\"Evidence: [original Host receipt](https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7271278372). SHA-256 matched; resident restored. Redacted per-check verdicts only; no message contents, IDs or credentials.\",\"Test runner commit 194b61208abbb41838000238c3c260bd8b09282b. Unlisted tests NOT VERIFIED. A false same-ID check alone does not establish duplicated screen.\"]\nfor entry,action in zip(results,allowed_actions):\n    assert entry[\"action\"]==action and entry[\"test_execution_ok\"] is True\n    body.extend([\"\",\"**\"+action+\"**\",\"| Check | Observed |\",\"|---|---|\"])\n    for k,v in entry[\"checks\"].items():\n        assert k.startswith(allowed_prefix) and all(c.isascii() and (c.islower() or c.isdigit() or c==\"_\") for c in k) and type(v) is bool\n        body.append(\"| \"+k+\" | \"+(\"TRUE\" if v else \"FALSE\")+\" |\")\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=\"\\n\".join(body)+\"\\n\",text=True,check=True)\nPY\n"
+  }
+}
