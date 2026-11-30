@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17#issuecomment-7292811076",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,hashlib,json,subprocess,sys\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\"\nassert subprocess.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True).strip()==\"58b5724bbf414a4884c899c53e5e505a697f40cc\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_store import audit_dataset_gate,read_formal_training_consumption\nfrom learning_asset_core_transport import load_authority\np=root/\"data\"/\"learning\"/\"authority.py\"\nsha=hashlib.sha256(p.read_bytes()).hexdigest()\nreaders=load_authority(root,sha)\naudit=audit_dataset_gate(root,\"Qwen/Qwen3.5-4B\")\nv=\"dq-local-replay-20261201-v4\"\nselection=readers[\"read_selection\"]({\"dataset_version\":v,\"target_model\":\"Qwen/Qwen3.5-4B\",\"dev_holdout_digest\":\"12921d307eb318097bfe0aaec42920264b656b1c81c82cde09a808e2c4a29729\"})\nassert len(selection[\"asset_ids\"])==18\nlayers=audit[\"evaluation_layers\"]\nprint(\"KB|\"+str(audit[\"candidate_count\"])+\"|\"+str(audit[\"evaluation_candidate_count\"])+\"|\"+str(audit[\"holdout_candidate_count\"])+\"|\"+\"|\".join(str(layers[k][\"candidate_count\"]) for k in (\"DEV\",\"ADOPTION\",\"FINAL\",\"UNASSIGNED\"))+\"|\"+str(int(read_formal_training_consumption(root,v) is not None)),flush=True)\nPY\n"
+  }
+}
