@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/server-core\"\npython3 -B - <<'PY'\nimport pathlib,hashlib,re,json,subprocess\nfrom scripts.servercore_host_output_export import load_record\nr=load_record(\"req_20261130182500000000a489\",pathlib.Path.home()/\".local/state/gserver-terminal/results\")\ns=r[\"stdout\"]\nassert hashlib.sha256(s.encode()).hexdigest()==\"ee1355de70e34cd49d5b44a34d2b689050e636d98e6f7eb6bceeccec100605b5\"\nnames=[\"exact current rich offer shape, original purchase revision and same message\",\"legacy unknown shape and wrong topic or leaked main cannot be edited\",\"native paid caption preserves price and media, not a new send\",\"public edit confirmation precedes committed metadata, exact revision lock\",\"unconfirmed edit never claims success or writes new metadata\"]\nout={}\nfor n in names:\n m=re.search(r\"(?m)^(not ok|ok) \\d+ - \"+re.escape(n)+r\"$\",s)\n out[n]=None if not m else m[1]==\"ok\"\nerrors={k:(k in s) for k in [\"PUBLISHED_VIDEO_EDIT_UNVERIFIED\",\"AssertionError\",\"unexpected SQL\",\"ERR_ASSERTION\",\"ERR_MODULE_NOT_FOUND\",\"TypeError\",\"SyntaxError\",\"PUBLISHED_EDIT_STALE\",\"Cannot read properties of\",\"strictEqual\",\"deepStrictEqual\"]}\nbody=\"### Staged metadata test result classification — \"+ \"req_20261130183000000000a491\"+\"\\nVerified source a489 synthetic test results; no raw logs or user data.\\n\\n\"+ \"\\x60\\x60\\x60json\\n\"+json.dumps({\"tests\":out,\"error_markers\":errors},indent=2)+\"\\n\\x60\\x60\\x60\"\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nPY\n"
+  }
+}
