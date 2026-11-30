@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/96af1a7697d9d8b8363eef3ddb2c05c6a4c98dfb",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,io,json,os,subprocess as s,sys,tempfile,zipfile\nfrom pathlib import Path,PurePosixPath\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\";db=root/\"data\"/\"learning\"/\"learning-assets.sqlite3\"\nold=\"eaa99a5fb522f8fee52986ed5fb49d0452e193ed\";new=\"96af1a7697d9d8b8363eef3ddb2c05c6a4c98dfb\";branch=\"codex/main/dev-kb-learning-20261128\"\nallowed={\"scripts/learning_asset_core_transport.py\",\"scripts/learning_asset_store.py\",\"tests/test_learning_asset_prepare.py\"}\nos.environ[\"GIT_TERMINAL_PROMPT\"]=\"0\"\ndef git(*a):return s.check_output([\"git\",\"-C\",str(repo),*a],timeout=90)\ndef digest(p):\n    with p.open(\"rb\") as f:return hashlib.file_digest(f,\"sha256\").hexdigest()\ndef guard(expected):\n    assert git(\"rev-parse\",\"HEAD\").decode().strip()==expected,\"HEAD_CHANGED\"\n    assert git(\"branch\",\"--show-current\").decode().strip()==branch,\"BRANCH_CHANGED\"\n    assert not git(\"diff\",\"HEAD\",\"--name-only\").strip(),\"TRACKED_CHANGES\"\n    assert not (repo/\".git\"/\"index.lock\").exists(),\"INDEX_LOCK\"\nguard(old);before=digest(db)\ngit(\"fetch\",\"--no-tags\",\"origin\",\"refs/heads/\"+branch)\nassert git(\"rev-parse\",\"FETCH_HEAD\").decode().strip()==new,\"REMOTE_HEAD_CHANGED\"\nassert set(git(\"diff\",\"--name-only\",old,new).decode().splitlines())==allowed,\"UNEXPECTED_SCOPE\"\ncheck=r'''import sys,json\nfrom pathlib import Path\nfrom contextlib import closing\nsys.path.insert(0,sys.argv[1])\nimport learning_asset_store as s\nroot=Path(sys.argv[2]);v=s.verify(root);h=s.audit_excluded_history(root);g=s.audit_dataset_gate(root,\"Qwen/Qwen3.5-4B\")\nassert v[\"status\"]==\"PASS\" and h[\"status\"]==\"PASS\"\nassert sum(x[\"records\"] for x in v[\"datasets\"])==149 and sum(x[\"records\"] for x in h[\"datasets\"])==73\nassert g[\"candidate_count\"]==53\nprint(json.dumps({\"records\":149,\"excluded\":73,\"candidate_count\":g[\"candidate_count\"],\"admitted_count\":g[\"admitted_count\"]},sort_keys=True))\n'''\nwith tempfile.TemporaryDirectory(prefix=\"kb-consumption-deploy-\") as td:\n    dest=Path(td)/\"candidate\";dest.mkdir()\n    with zipfile.ZipFile(io.BytesIO(git(\"archive\",\"--format=zip\",new,\"scripts\",\"tests\",\"config\"))) as z:\n        for name in z.namelist():\n            p=PurePosixPath(name);assert not p.is_absolute() and \"..\" not in p.parts and p.parts[0] in (\"scripts\",\"tests\",\"config\")\n        z.extractall(dest)\n    r=s.run([sys.executable,\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",\"test_learning_asset_*.py\"],cwd=dest,capture_output=True,text=True,timeout=120)\n    print(r.stderr,flush=True);assert r.returncode==0,\"HOST_REGRESSION_FAILED\"\n    candidate=s.check_output([sys.executable,\"-B\",\"-c\",check,str(dest/\"scripts\"),str(root)],timeout=90,text=True)\nassert digest(db)==before,\"LIVE_DB_CHANGED\"\nguard(old);git(\"merge\",\"--ff-only\",new);guard(new)\ntry:\n    for p in allowed:assert (repo/p).read_bytes().replace(b\"\\r\\n\",b\"\\n\")==git(\"show\",new+\":\"+p).replace(b\"\\r\\n\",b\"\\n\")\n    live=s.check_output([sys.executable,\"-B\",\"-c\",check,str(repo/\"scripts\"),str(root)],timeout=90,text=True)\n    assert live==candidate and digest(db)==before\nexcept BaseException:\n    print(\"POSTCHECK_FAILED_SOURCE_REVIEW_REQUIRED\",flush=True)\n    raise\nprint(live,flush=True)\nprint(json.dumps({\"live_source\":\"PASS\",\"head\":new,\"db_sha256\":before,\"db_unchanged\":True}),flush=True)\nPY\n"
+  }
+}
