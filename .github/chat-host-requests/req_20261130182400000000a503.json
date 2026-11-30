@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect -f '{{.State.Running}}' \"$cid\")\" = true\ndocker exec \"$cid\" node --input-type=module -e 'import {menuPage} from \"/opt/videobot/src/telegram/menuPanel.mjs\"; const rows=menuPage().reply_markup.inline_keyboard; if(rows[1][0].url!==\"https://t.me/GayBBS_bot?start=posting\")process.exit(1); console.log(\"RETURN_URL_READBACK=PASS\")'\np=/home/gace/Project/Gserver/projects/TGtumbler/GateApp-Bot\ntest -d \"$p\"\nsystemctl --user is-active gace-userbot-verify.service || systemctl is-active gace-userbot-verify.service || true\nfind \"$p/scripts\" -maxdepth 2 -type f \\( -iname '*userbot*' -o -iname '*resident*' \\) -printf '%f\\n' | sort\nif test -f \"$p/scripts/userbot_keepalive.py\"; then\n  python3 - \"$p/scripts/userbot_keepalive.py\" <<'PY'\nimport ast,pathlib,sys\nt=ast.parse(pathlib.Path(sys.argv[1]).read_text())\nnames=[n.name for n in ast.walk(t) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and any(k in n.name.lower() for k in ('ipc','socket','request','verify','dispatch'))]\nprint(\"IPC_RELATED_FUNCTIONS=\"+\",\".join(names))\nPY\nfi\n"
+  }
+}
