@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect \"$cid\" --format '{{.State.Running}}')\" = true\ndocker exec \"$cid\" node --input-type=module -e 'import fs from \"node:fs\";const p=process.env.VIDEOBOT_MTPROTO_CONFIG_FILE;if(!p||!fs.existsSync(p))process.exit(3);try{await import(\"@mtcute/node\")}catch{process.exit(4)}'\necho ACTIVE_MTPROTO_CONFIG_AND_LIBRARY_PRESENT=YES\n"
+  }
+}
