@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nsock=\"$root/deploy/secrets/userbot_verify.sock\"\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\ntest -S \"$sock\"\nrecords=\"$(docker exec deploy-postgres-1 psql -X -v ON_ERROR_STOP=1 -U gace -d gaybbs -At -F '|' -c \"SELECT chat_id,message_id FROM profile_publications WHERE status='published' AND message_id>0 ORDER BY chat_id,thread_id,message_id;\")\"\ntest -n \"$records\"\ntotal=0\npassed=0\nwhile IFS='|' read -r chat message;do\n test -n \"$chat\" && test -n \"$message\"\n total=$((total+1))\n if PYTHONPATH=\"$root/scripts\" python3 -B \"$root/scripts/userbot_test_client.py\" room_public_readback --chat-id \"$chat\" --message-id \"$message\" >/dev/null 2>&1;then\n  passed=$((passed+1))\n fi\ndone <<< \"$records\"\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\nprintf '### Actual published profile readback — 2026-12-01\\nExisting DB publication IDs checked against Telegram by resident Userbot; read-only. Visible and bot-owned: %s/%s. No content or identifiers disclosed.\\n' \"$passed\" \"$total\" | gh issue comment 7 --repo seigo-gace/GateApp-Bot --body-file - >/dev/null\necho PROFILE_TELEGRAM_VISIBLE=\"$passed/$total\"\ntest \"$passed\" = \"$total\"\n"
+  }
+}
