@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7250812755",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os,json,subprocess as s\nfrom pathlib import Path\ndef run(*a):\n try:\n  p=s.run(a,capture_output=True,text=True,timeout=12)\n  return p.returncode,p.stdout\n except (OSError,s.SubprocessError):return 127,\"\"\ndef inspect_alias(argv):\n rc,txt=run(*argv,'-G','contabo')\n if rc: return {\"available\":False}\n cfg={l.split(' ',1)[0]:l.split(' ',1)[1] for l in txt.splitlines() if ' ' in l}\n paths=[l.split(' ',1)[1] for l in txt.splitlines() if l.startswith('identityfile ')]\n return {\"available\":True,\"alias_configured\":cfg.get('hostname')!='contabo',\"identity_file_count\":len(paths),\"existing_identity_count\":sum(Path(os.path.expanduser(p)).is_file() for p in paths),\"identities_only\":cfg.get('identitiesonly'),\"host_checking\":cfg.get('stricthostkeychecking')}\nprint(\"WSL_SSH\",json.dumps(inspect_alias([\"ssh\"])))\nrc,txt=run(\"ssh-add\",\"-l\")\nprint(\"WSL_AGENT\",rc,\"identity_count\",len(txt.splitlines()) if rc==0 else 0)\nprint(\"WINDOWS_SSH\",json.dumps(inspect_alias([\"/mnt/c/Windows/System32/OpenSSH/ssh.exe\"])))\nprint(\"WSL_SSH_SERVICE\",run(\"systemctl\",\"is-active\",\"ssh\")[1].strip())\nprint(\"KB_F_DRIVE\",Path(\"/mnt/f/G-ACE-KB/data/learning/learning-assets.sqlite3\").is_file())\nPY\n"
+  }
+}
