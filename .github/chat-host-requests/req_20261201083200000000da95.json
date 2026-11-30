@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7295198322",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport json,subprocess as s,pathlib as p,urllib.request,urllib.error\nref=\"2c22f3b32d59a7de38d14b42aee8517169b00b56\"\nroot=p.Path(\"/home/admin1/projects/debug-ai/.worktrees/dq-practical-20261201-01\")\napp=\"independent-chat-20261128-debug-ai-1\"\ntarget=\"/workspace/debug-ai/.worktrees/dq-practical-20261201-01\"\ndef out(*a):return s.check_output(a,text=True,timeout=15).strip()\nc=json.loads(out(\"docker\",\"inspect\",app))[0]\nassert c[\"Config\"][\"Labels\"].get(\"org.gace.dq.head\")==ref and c[\"State\"][\"Running\"]\nassert next(m for m in c[\"Mounts\"] if m[\"Destination\"]==\"/workspace\")[\"Source\"]==\"/home/admin1/projects\"\nassert root.is_dir() and out(\"git\",\"-C\",str(root),\"status\",\"--porcelain\")==\"\"\n# Preserve existing task and reject duplicate acceptance even if an earlier response was lost.\ncode=\"\"\"const fs=require('fs'),path=require('path');const {RepoPolicy}=require('/app/server/repo-policy.js');const {hasActiveUserWork}=require('/app/server/command-module/teaching-coordinator.js');const repo=process.argv[1];if(new RepoPolicy().assertRepo(repo)!==repo)throw Error('REPO_DENIED');fs.accessSync(repo+'/orchestrator/state-machine.js',fs.constants.W_OK);const dir='/app/runtime/authority/durable/run';if(!fs.existsSync(dir))throw Error('RUN_INDEX_UNAVAILABLE');const matches=fs.readdirSync(dir).filter(n=>n.endsWith('.json')).map(n=>JSON.parse(fs.readFileSync(path.join(dir,n),'utf8'))).filter(v=>v.project_dir===repo||v.project_id==='dq-practical-20261201-01');if(matches.length){console.log('EXISTING_PRACTICAL');process.exit(0);}if(hasActiveUserWork({runtimeRoot:'/app/runtime'}))throw Error('EXISTING_WORK');if(process.env.DEBUG_AI_COMMAND_EXTERNAL_QUALIFICATION!=='false')throw Error('TEACHER_ROUTE_NOT_DISABLED');console.log('READY');\"\"\"\npre=out(\"docker\",\"exec\",app,\"node\",\"-e\",code,target)\nif pre!=\"READY\":\n print(\"PRACTICAL_NOT_DISPATCHED|\"+pre,flush=True)\n raise SystemExit(0)\nr=s.run([\"docker\",\"exec\",\"-w\",target,app,\"node\",\"--test\",\"--test-reporter=tap\",\"state-machine.test.cjs\"],capture_output=True,text=True,timeout=15)\nred=r.returncode==1 and \"not ok 1 - a rejected persistence attempt\" in r.stdout and \"ok 2 - invalid transition\" in r.stdout and \"ERR_ASSERTION\" in r.stdout and \"PARSED\" in r.stdout and \"RECEIVED\" in r.stdout\nif not red:\n print(\"PRACTICAL_RED_MISMATCH|\"+str(r.returncode)+\"|\"+str(\"not ok 1\" in r.stdout)+\"|\"+str(\"ok 2\" in r.stdout)+\"|\"+str(\"ERR_ASSERTION\" in r.stdout),flush=True)\n raise SystemExit(1)\ngate=\"from pathlib import Path;from runtime.training_control import writer_status;s=writer_status(Path('/run/ai-core'));print('IDLE' if s['state']=='RELEASED' and s['kernel_lock']=='SHARED_AVAILABLE' and s['dispatch'] is None else 'BUSY')\"\nif out(\"docker\",\"exec\",\"ai-core-training-owner\",\"python3\",\"-B\",\"-c\",gate)!=\"IDLE\":\n print(\"PRACTICAL_DEFERRED_TRAINING\",flush=True)\n raise SystemExit(0)\nbody={\"repo\":target,\"projectId\":\"dq-practical-20261201-01\",\"executionProfile\":\"QWEN_CODER\",\"rawRequest\":\"Repair the actual persistence-failure defect in orchestrator/state-machine.js. A refused store save must not change the caller's run state or timestamp; a retry must still work and return the original run object. Preserve valid and invalid transition rules, successful persistence, and existing API. Change only orchestrator/state-machine.js. Do not modify tests, dependencies or other files. Use state-machine.test.cjs and npm test to verify. Candidate only before explicit approval.\",\"failure\":{\"message\":\"node --test state-machine.test.cjs: first test fails because caller state becomes PARSED although the store refused the write; second test passes.\",\"requirements\":{\"forbidden_paths\":[\"state-machine.test.cjs\",\"orchestrator/contracts.js\",\"package.json\"],\"required_tests\":[\"node --test state-machine.test.cjs\"],\"preserved_behavior\":[\"valid transition rules\",\"invalid transition rejection\",\"successful transition returns the original run object\"]}}}\nreq=urllib.request.Request(\"http://127.0.0.1:18787/v1/runs/start\",data=json.dumps(body).encode(),headers={\"Content-Type\":\"application/json\"},method=\"POST\")\ntry:\n with urllib.request.urlopen(req,timeout=15) as response:\n  value=json.load(response)\n  assert response.status==202 and value[\"schema\"]==\"debugai.run-accepted/v1\" and value[\"state\"]==\"RUNNING\"\n  print(\"PRACTICAL_RUN_ACCEPTED\",value[\"run_id\"],flush=True)\nexcept urllib.error.HTTPError as e:\n print(\"PRACTICAL_HTTP_REJECTED\",e.code,flush=True)\n raise SystemExit(1)\nPY\n"
+  }
+}
