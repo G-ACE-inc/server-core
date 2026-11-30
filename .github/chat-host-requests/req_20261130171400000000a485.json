@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect -f '{{.Config.Image}}' \"$cid\")\" = gace-createvdobot-input-order-20261130\ndocker exec -i -w /opt/videobot \"$cid\" node --input-type=module <<'JS' > /tmp/gace-preview-a485.json\nimport {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';\nconst s=readFileSync('src/telegram/creatorDmCleanup.mjs','utf8');\nconst anchors=[\n ' const busy=new Set();',\n '   const freshPreview=!!(actual.stickerSalePreview||actual.mediaPreview);',\n '   const target=!freshPreview&&await usable(previous)?previous:null;',\n '   if(freshPreview)actual.editStickerSalePreview=false;',\n '   await store.activate(owner,result.messageId,positive(previous)?previous:before,actual.albumMessageId??actual.replyToMessageId??null);'\n];\nconst p=readFileSync('src/telegram/paidListingPublisher.mjs','utf8');\nconsole.log(JSON.stringify({sha256:createHash('sha256').update(s).digest('hex'),anchors:anchors.map(x=>s.split(x).length-1),previewMarkers:{freshPreview:s.includes('freshPreview'),retainPrevious:s.includes('retainPrevious'),editStickerSalePreview:s.includes('editStickerSalePreview')},publisher:{sendMediaGroup:p.includes('sendMediaGroup'),sendPaidMedia:p.includes('sendPaidMedia'),sendRichMessage:p.includes('sendRichMessage'),sendMessage:p.includes('sendMessage'),sendPhoto:p.includes('sendPhoto'),sendVideo:p.includes('sendVideo'),invoice:p.includes('invoice'),recordFree:p.includes('recordFree'),rich_message:p.includes('rich_message'),collage:p.includes('collage')}}));\nJS\npython3 -B - <<'PY'\nimport json,subprocess,pathlib\np=pathlib.Path(\"/tmp/gace-preview-a485.json\")\ntry:\n d=json.loads(p.read_text())\n body=\"### Bounded source-shape check for remaining fixes\\nRequest req_20261130171400000000a485. Source fingerprints and marker counts only, no source or sensitive data.\\n\\n\\x60\\x60\\x60json\\n\"+json.dumps(d,indent=2)+\"\\n\\x60\\x60\\x60\"\n subprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nfinally:p.unlink(missing_ok=True)\nPY\n"
+  }
+}
