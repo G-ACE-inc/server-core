@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\nstage=/home/gace/.local/share/gace-create-videobot/native-sticker-c8c50d420c0b9b5d447a1fc87ef3d9e1ec7aceed/.releases/4a23c43a138f910b5213df29abbc3ff30341a6f2/pack-list-cleanup\ntest \"$(docker inspect \"$cid\" --format '{{.Image}}')\" = \"$(cat \"$stage/deployed-image\")\"\ndocker exec -i -w /opt/videobot \"$cid\" node --input-type=module - <<'JS'\nimport pg from 'pg';\nimport {readFileSync} from 'node:fs';\nimport {readPrivateToken} from './src/runtime/config.mjs';\nimport {createTelegramBotApi} from './src/telegram/botApi.mjs';\nimport {createCreatorTelegramFetch} from './src/runtime/creatorEgress.mjs';\nconst env=process.env;\nconst connectionString=env.VIDEOBOT_DATABASE_URL_FILE?readPrivateToken(env.VIDEOBOT_DATABASE_URL_FILE):'postgresql://'+encodeURIComponent(env.VIDEOBOT_DB_USER)+':'+encodeURIComponent(readFileSync(env.VIDEOBOT_DB_PASSWORD_FILE,'utf8').trim())+'@'+env.VIDEOBOT_DB_HOST+':5432/videobot';\nconst pool=new pg.Pool({connectionString,max:1,connectionTimeoutMillis:5000});\nconst outbound=createCreatorTelegramFetch(globalThis.fetch);\nlet found=0,deleted=0,unknown=0;\ntry{\n const api=createTelegramBotApi({token:readPrivateToken(env.VIDEOBOT_TELEGRAM_TOKEN_FILE),fetchImpl:outbound.fetch,baseUrl:env.VIDEOBOT_LOCAL_API_URL??'https://api.telegram.org',timeoutMs:10000});\n const me=await api('getMe',{});\n if(me?.is_bot!==true||String(me.username).toLowerCase()!=='createvdobot')throw Error('BOT_IDENTITY_MISMATCH');\n const q=await pool.query(\"WITH history AS (SELECT payload FROM videobot_owner_update_jobs UNION ALL SELECT payload FROM videobot_poll_quarantine), owned AS (SELECT owner_user_id::text AS owner FROM videobot_creator_sessions WHERE state->>'screen'='sticker_pack_editor') SELECT DISTINCT payload->'message'->'chat'->>'id' AS chat_id,payload->'message'->>'message_id' AS message_id FROM history JOIN owned ON payload->'message'->'chat'->>'id'=owned.owner WHERE payload->'message'->'chat'->>'type'='private' AND payload->'message'->'chat'->>'id'=payload->'message'->'from'->>'id' AND payload->'message'->>'text' ~ '^/start(@[A-Za-z0-9_]+)?([[:space:]]|$)' AND payload->'message'->>'message_id' ~ '^[1-9][0-9]{0,14}$' AND CASE WHEN payload->'message'->>'date' ~ '^[0-9]{1,12}$' THEN (payload->'message'->>'date')::bigint>EXTRACT(EPOCH FROM NOW()-INTERVAL '48 hours') ELSE false END ORDER BY 1,2 LIMIT 100\");\n found=q.rows.length;\n for(const row of q.rows){\n  const chat_id=Number(row.chat_id),message_id=Number(row.message_id);\n  if(!Number.isSafeInteger(chat_id)||chat_id<=0||!Number.isSafeInteger(message_id)||message_id<=0){unknown++;continue;}\n  try{if(await api('deleteMessage',{chat_id,message_id})===true)deleted++;else unknown++;}catch{unknown++;}\n }\n console.log('KNOWN_RECENT_STARTS='+found);\n console.log('TELEGRAM_DELETE_CONFIRMED='+deleted);\n console.log('DELETE_NOT_CONFIRMED='+unknown);\n}finally{await outbound.close();await pool.end();}\nJS\n"
+  }
+}
