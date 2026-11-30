@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect \"$cid\" --format '{{.State.Running}}')\" = true\nwork=\"$(docker inspect \"$cid\" --format '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}')\"\ntest -n \"$work\"\ntest -d \"$work\"\ncd \"$work\"\numask 077\ncandidate=create-videobot:mtproto-candidate-8b890cc\nif docker image inspect \"$candidate\" >/dev/null 2>&1; then\n  echo CANDIDATE_EXISTS_ALREADY\n  exit 2\nfi\nstage=\"$(mktemp -d \"$work/.mtproto-image.XXXXXXXX\")\"\ngh run download 46364519458 --repo seigo-gace/create-videobot --name create-videobot-offline-8b890cc32b3024e5deca59f96e0b72271af66a69 --dir \"$stage\"\ncd \"$stage\"\nsha256sum -c create-videobot-image.tar.gz.sha256\ntest -s create-videobot-image.tar.gz\necho CI_IMAGE_STAGED_AND_VERIFIED=YES\n"
+  }
+}
