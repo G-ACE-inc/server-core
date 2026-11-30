@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/server-core\"\npython3 -B - <<'PY'\nfrom scripts.servercore_host_output_export import load_record\nimport pathlib,hashlib\nr=load_record(\"req_20261130171100000000a483\",pathlib.Path.home()/\".local/state/gserver-terminal/results\")\ns=r[\"stderr\"]\nassert hashlib.sha256(s.encode()).hexdigest()==\"d4b275dad444e5c3037e6511736edeb77a86a412697effc9d5dca2609cc1e291\"\nif \"AssertionError\" in s:raise SystemExit(23)\nif \"No such\" in s:raise SystemExit(24)\nif \"failed to solve\" in s:raise SystemExit(25)\nraise SystemExit(26)\nPY\n"
+  }
+}
