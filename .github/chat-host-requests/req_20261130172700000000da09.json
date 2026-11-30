@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7272811582",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,subprocess,sys,time\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");directory=root/\"data\"/\"learning\"\nps=r\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"\ncode=r'''\n$t=Get-ScheduledTask -TaskPath '\\' -TaskName 'G-ACE-KB-TrainingOwnerTransport' -ErrorAction Stop\n$i=Get-ScheduledTaskInfo -InputObject $t\n$p=@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^python' -and $_.CommandLine -match 'learning_asset_core_transport\\.py'} | Select-Object -ExpandProperty ProcessId)\n[pscustomobject]@{state=[string]$t.State;last_result=$i.LastTaskResult;pids=$p}|ConvertTo-Json -Compress\n'''\nv=json.loads(subprocess.check_output([ps,\"-NoProfile\",\"-NonInteractive\",\"-Command\",code],text=True,timeout=15))\nlogs=[]\nfor name in (\"owner-supervisor.log\",\"owner-supervisor.err\"):\n p=directory/name\n b=p.read_bytes() if p.is_file() else b\"\"\n enc=\"utf-16\" if b.startswith(b\"\\xff\\xfe\") else \"utf-8\"\n logs.append({\"name\":name,\"bytes\":len(b),\"tail\":b.decode(enc,errors=\"replace\")[-6000:]})\nprint(json.dumps({\"task\":v,\"logs\":logs},ensure_ascii=False,sort_keys=True),flush=True)\nPY\n"
+  }
+}
