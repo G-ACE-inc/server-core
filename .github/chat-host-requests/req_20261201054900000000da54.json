@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7290779440",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,sys,hashlib\nfrom pathlib import Path\nfrom contextlib import closing\nroot=Path(r\"F:\\G-ACE-KB\");sys.path.insert(0,str(root/\"repo\"/\"scripts\"))\nimport learning_asset_store as s\nfrom learning_asset_original_intake import excluded_digests\nwith closing(s._connect(root)) as db:\n db.execute(\"BEGIN\");recs=[]\n s._audit_all(db,lambda m,rs,d:recs.extend(rs),active_only=True)\n old=s._formal_snapshot(db,\"dq-local-replay-20261130-v2\")\n consumed=set(old[\"asset_ids\"])\n assert s.read_formal_training_consumption(root,old[\"dataset_version\"]) is not None\n candidates=[r for r in recs if r[\"split\"]==\"train\" and r[\"provenance\"][\"kind\"] in (\"sft\",\"recovery\") and r[\"learning_asset_id\"] not in consumed]\n ids=[r[\"learning_asset_id\"] for r in candidates]\nreview=s.review_candidate_families(root,ids)\nhold=set(review[\"review_hold_asset_ids\"])\nids=[x for x in ids if x not in hold]\nitems=s.get_candidate_batch(root,ids,include_local_review_payload=True)\nrights=s.read_original_rights_evidence_batch(root,ids,purpose=\"local_learning\",target_model=\"Qwen/Qwen3.5-4B\")\nby={x[\"binding\"][\"asset_id\"]:x for x in rights[\"entries\"]}\nout=[]\nfor item in items:\n m=item[\"metadata\"]; raw=item[\"local_review_only\"]; aid=m[\"learning_asset_id\"]\n if by[aid][\"source_claims_complete\"] or raw.get(\"source_urls\")==[]:\n  out.append({\"asset_id\":aid,\"kind\":raw.get(\"kind\",m.get(\"kind\")),\"source_urls\":raw.get(\"source_urls\"),\"provenance\":raw.get(\"provenance\"),\"license\":raw.get(\"license\"),\"verification_status\":raw.get(\"verification_status\"),\"source_sha256\":m[\"source_sha256\"],\"rights_evidence\":by[aid][\"evidence_sha256\"],\"source_claims_complete\":by[aid][\"source_claims_complete\"],\"instruction\":raw.get(\"instruction\"),\"context\":raw.get(\"context\"),\"evidence\":raw.get(\"evidence\"),\"expected_decision\":raw.get(\"expected_decision\"),\"action_plan\":raw.get(\"action_plan\"),\"verification\":raw.get(\"verification\"),\"completion_criteria\":raw.get(\"completion_criteria\"),\"incorrect_action\":raw.get(\"incorrect_action\")})\nprint(json.dumps({\"consumed\":len(consumed),\"unconsumed_train\":len(candidates),\"family_held\":len(hold),\"reviewable_rights_candidates\":len(out),\"rows\":out},ensure_ascii=False),flush=True)\nPY\n"
+  }
+}
