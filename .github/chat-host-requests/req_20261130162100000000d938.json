@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7271601612",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os\nfrom pathlib import Path\nfrom runtime.training_job import retire_failed_prelease\nfrom runtime.training_control import read_intent,dispatch_path\nfrom runtime.training_writer import read_record,resource_snapshot\nfrom runtime.training_owner import PrivateApprovalReader\nf=Path(\"/run/ai-core\");rid=\"dq-local-initial-20261130-start-v1\"\na=read_intent(f/\"training-owner\"/\"approvals\"/(rid+\".json\"))\nassert a[\"packet_digest\"]==\"707de4eee32560b3f8593678fd87496d113ea37eed7c6f8fe5fb60736c9c4d1d\"\nresult=retire_failed_prelease(f,rid)\nassert result[\"state\"]==\"RETIRED_BEFORE_WRITER\" and result[\"reason\"]==\"TRAINING_MEMORY_RESERVATION_DENIED\"\nassert read_intent(dispatch_path(f,result[\"generation\"])) is None and read_record(f/\"training-writer-v1.json\") is None\nreq={k:a[k] for k in (\"request_id\",\"run_id\",\"expected_generation\",\"packet_digest\",\"approval_digest\")}\nassert PrivateApprovalReader(f/\"training-owner\"/\"approvals\")(\"start\",\"qwen35\",req) is None\nprint(json.dumps({\"reconciliation\":result,\"resources\":resource_snapshot()},sort_keys=True),flush=True)\nPY\n"
+  }
+}
