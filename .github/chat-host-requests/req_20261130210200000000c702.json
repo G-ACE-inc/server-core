@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ntest \"$(docker inspect -f '{{.State.Running}}' deploy-gaybbs-1)\" = true\ntest \"$(docker inspect -f '{{.State.Running}}' gace-createvdobot-videobot-poll-1)\" = true\ndocker exec deploy-gaybbs-1 node -e 'const raw=process.env.ADMIN_USER_IDS||\"\";const ids=raw.split(\",\").map(x=>x.trim()).filter(x=>/^[1-9][0-9]*$/.test(x));console.log(\"CONFIGURED_ADMIN_COUNT=\"+new Set(ids).size)'\ndocker exec gace-createvdobot-videobot-poll-1 node -e 'console.log(\"STARS_OWNER_CONFIGURED=\"+(/^[1-9][0-9]*$/.test(process.env.VIDEOBOT_STARS_PRICE_OWNER_ID||\"\")?\"YES\":\"NO\"))'\n"
+  }
+}
