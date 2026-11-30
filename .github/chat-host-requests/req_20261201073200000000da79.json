@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7293479381",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess as s,json,hashlib,pathlib\nroot=pathlib.Path(\"/home/admin1/projects/debug-ai/.worktrees/dq-practical-20261201-01\")\nassert root.is_dir() and not root.is_symlink()\napp=\"independent-chat-20261128-debug-ai-1\"\np=\"/workspace/debug-ai/.worktrees/dq-practical-20261201-01\"\nassert not s.check_output([\"git\",\"-C\",str(root),\"status\",\"--porcelain\"],text=True).strip()\nr=s.run([\"docker\",\"exec\",\"-w\",p,app,\"node\",\"--test\",\"state-machine.test.cjs\"],capture_output=True,text=True,timeout=20)\nprint(\"EXIT\",r.returncode,flush=True)\nprint(r.stdout[:6000],flush=True)\nprint(r.stderr[:1000],flush=True)\nPY\n"
+  }
+}
