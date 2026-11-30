@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\n# Identify the existing GateApp Bot service, without printing any environment or secrets.\npython3 -B - <<'PY'\nimport json,subprocess\nnames=subprocess.check_output([\"docker\",\"ps\",\"--format\",\"{{.Names}}\"],text=True).splitlines()\nrows=[]\nfor n in names:\n if any(x in n.lower() for x in (\"gateapp\",\"gaybbs\",\"tgtumbler\",\"telegram-gate\",\"mpb\")):\n  p=json.loads(subprocess.check_output([\"docker\",\"inspect\",n],text=True))[0]\n  labels=p[\"Config\"].get(\"Labels\") or {}\n  rows.append({\"name\":n,\"service\":labels.get(\"com.docker.compose.service\"),\"project\":labels.get(\"com.docker.compose.project\"),\"workdir\":p[\"Config\"][\"WorkingDir\"],\"has_database_url\":any(e.startswith(\"DATABASE_URL=\") for e in p[\"Config\"].get(\"Env\",[]))})\nbody=\"### Posting menu owner lookup — req_20261130191100000000a498\\n\"+chr(96)*3+\"json\\n\"+json.dumps(rows,indent=2)+\"\\n\"+chr(96)*3\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nPY\n"
+  }
+}
