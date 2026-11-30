@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7271244453",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport http.client,json,os,time\nfrom pathlib import Path\nfrom runtime.training_job import read_job\nfrom runtime.training_control import read_intent,dispatch_path\nfrom runtime.training_writer import live_status,resource_snapshot\nfrom runtime.model_gate import DEFAULT_POLICY,load_policy\nfolder=Path(\"/run/ai-core\");run_id=\"dq-local-initial-20261130-v1\";rid=\"dq-local-initial-20261130-start-v1\"\npacket=\"707de4eee32560b3f8593678fd87496d113ea37eed7c6f8fe5fb60736c9c4d1d\"\njob=read_job(folder,packet)\nassert job[\"dataset_digest\"]==\"88f74ad46beef06055838577a46c114634a51bc528eaccc69cb21ae1e0d5d85a\"\napproval=read_intent(folder/\"training-owner\"/\"approvals\"/(rid+\".json\"))\nassert approval[\"request_id\"]==rid and approval[\"run_id\"]==run_id and approval[\"packet_digest\"]==packet and approval[\"action\"]==\"start\" and approval[\"model\"]==\"qwen35\" and approval[\"expires_at\"]>int(time.time())\nreq={k:approval[k] for k in (\"request_id\",\"run_id\",\"expected_generation\",\"packet_digest\",\"approval_digest\")}\nkey=os.environ[\"AI_CORE_API_KEY\"];port=load_policy(DEFAULT_POLICY)[\"models\"][\"qwen35\"][\"gate_port\"]\ndef reconcile():\n st=live_status(port,key); w=st[\"writer\"]\n assert w[\"state\"] in (\"NO_RECORD\",\"RELEASED\") and w[\"dispatch\"] is None and read_intent(dispatch_path(folder,req[\"expected_generation\"])) is None,\"DISPATCH_ALREADY_EXISTS_NO_RETRY\"\n return st\nfor i in range(5):\n st=reconcile()\n # Respect existing active inference and lease. Do not stop external clients.\n if any(st[\"active\"].values()) or st[\"queued\"] or st[\"handoff\"] or st[\"pending\"] or st[\"transitioning\"]:\n  print(json.dumps({\"stage\":\"EXISTING_WORK_ACTIVE\",\"attempt\":i+1,\"active\":st[\"active\"],\"queued\":st[\"queued\"]}),flush=True)\n  time.sleep(2);continue\n conn=http.client.HTTPConnection(\"127.0.0.1\",port,timeout=120)\n try:\n  conn.request(\"POST\",\"/internal/training/start\",body=json.dumps(req),headers={\"Authorization\":\"Bearer \"+key,\"Content-Type\":\"application/json\"})\n  resp=conn.getresponse();result=json.loads(resp.read(16385));code=resp.status\n finally:conn.close()\n print(json.dumps({\"stage\":\"START_RESPONSE\",\"attempt\":i+1,\"status\":code,\"result\":result},sort_keys=True),flush=True)\n if code==202:\n  for _ in range(6):\n   st=live_status(port,key);w=st[\"writer\"]\n   print(json.dumps({\"stage\":\"START_READBACK\",\"state\":w[\"state\"],\"dispatch\":w[\"dispatch\"],\"record\":w[\"record\"],\"kernel_lock\":w[\"kernel_lock\"]},sort_keys=True),flush=True)\n   if w[\"state\"]==\"ACTIVE\":break\n   time.sleep(1)\n  break\n # Only explicit non-effect lease rejection can be retried after exact\n # journal readback. Unknown response is never retried.\n assert code==429 and result.get(\"error\",{}).get(\"code\") in (\"MODEL_RESOURCE_LEASE_BUSY\",\"TRAINING_GATE_NOT_DRAINED\"),\"UNEXPECTED_START_DENIAL\"\n reconcile();time.sleep(2)\nelse:raise RuntimeError(\"RESOURCE_STILL_BUSY_NO_DISPATCH\")\nPY\n"
+  }
+}
