@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect -f '{{.Config.Image}}' \"$cid\")\" = gace-createvdobot-input-order-20261130\ndocker exec -i -w /opt/videobot \"$cid\" node --input-type=module <<'JS'\nimport {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';\nconst names=['src/telegram/botApi.mjs','src/telegram/paidListingPublisher.mjs','src/telegram/creatorWiring.mjs','src/sales/pgListings.mjs','src/telegram/creatorWizard.mjs','src/telegram/freeAlbum.mjs','src/sales/pgPostReceipts.mjs'];\nconst out={};\nfor(const path of names){try{const b=readFileSync(path);out[path]={sha256:createHash('sha256').update(b).digest('hex'),source:b.toString()}}catch(e){if(e.code!=='ENOENT')throw e}}\nconsole.log(JSON.stringify(out));\nJS\n"
+  }
+}
