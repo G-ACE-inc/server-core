@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17#issuecomment-7270198550",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,io,json,sys,zipfile\nfrom pathlib import Path\nfrom contextlib import closing\nroot=Path(r\"F:\\G-ACE-KB\");sys.path.insert(0,str(root/\"repo\"/\"scripts\"))\nimport learning_asset_store as s\nfrom learning_asset_contract import evaluation_purpose\nfrom learning_asset_original_intake import rows\nids=[\"original-v2026.11.29.1:sft-\"+x for x in (\"002\",\"004\",\"006\",\"008\",\"012\",\"021\",\"023\",\"027\",\"029\",\"030\",\"031\")]\nfamily=s.review_candidate_families(root,ids)\nwith closing(s._connect(root)) as db:\n db.execute(\"BEGIN\")\n selected=[]\n def collect(m,rs,d):\n  for rec in rs:\n   if rec[\"split\"]==\"eval\" and evaluation_purpose(rec)==\"DEV\" and rec[\"provenance\"][\"origin\"]==\"owner_original_upload\":\n    selected.append(rec)\n s._audit_all(db,collect,active_only=True)\n result=[]\n for rec in selected:\n  p=rec[\"provenance\"]\n  raw=db.execute(\"SELECT archive FROM datasets WHERE version=? AND archive_sha=?\",(rec[\"dataset_version\"],p[\"archive_sha256\"])).fetchone()[0]\n  assert hashlib.sha256(raw).hexdigest()==p[\"archive_sha256\"]\n  with zipfile.ZipFile(io.BytesIO(raw)) as z:\n   line,row=list(rows(z.read(p[\"member\"])))[p[\"line\"]-1]\n  assert hashlib.sha256(line).hexdigest()==rec[\"source_sha256\"]\n  result.append({\"record\":rec,\"prompt\":{k:row[k] for k in (\"instruction\",\"context\",\"evidence\") if k in row},\"keys\":sorted(row),\"claims\":{k:row[k] for k in (\"provenance\",\"source_urls\",\"license\",\"verification_status\") if k in row}})\nassert len(result)==10\nprint(json.dumps({\"scope\":\"PRIVATE_DEV_REVIEW_PROMPT_ONLY\",\"family\":family,\"dev\":result},ensure_ascii=True,sort_keys=True),flush=True)\nPY\n"
+  }
+}
