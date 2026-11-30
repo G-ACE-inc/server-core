@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7264287497",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nexport GIT_OPTIONAL_LOCKS=0 PYTHONDONTWRITEBYTECODE=1\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\ngit rev-parse HEAD\ngit diff --check\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport os,json\nfrom pathlib import Path\nfrom runtime.remote_model_gate import read_caller_token,_vault_request\nfrom runtime.teacher_accounting import TeacherLedger\nroot=Path(\"/run/ai-core\")\nprint(\"AUTHORITY_CONFIGURED\",bool(os.environ.get(\"AI_CORE_TEACHER_AUTHORITY_SHA256\")))\nprint(\"AUTHORITY_FILE_PRESENT\",(root/\"teacher-owner\"/\"authority.py\").is_file())\nprint(\"LEDGER_PRESENT\",(root/TeacherLedger.NAME).is_file())\nif (root/TeacherLedger.NAME).is_file():\n    print(\"LEDGER_TOTALS\",json.dumps(TeacherLedger(root).status(),sort_keys=True))\ncaller=read_caller_token(os.environ[\"AI_CORE_OPENROUTER_TOKEN_FILE\"])\npayload={\"secret_id\":\"openrouter-api-key\",\"consumer\":\"ai-core\",\"url\":\"https://openrouter.ai/api/v1/key\",\"method\":\"GET\",\"secret_header\":\"authorization\",\"secret_prefix\":\"Bearer \",\"headers\":{\"content-type\":\"application/json\"}}\ndata=_vault_request(caller,payload)[\"data\"]\nprint(\"KEY_ACCOUNTING\",json.dumps({k:data.get(k) for k in (\"limit\",\"limit_remaining\",\"usage\",\"limit_reset\",\"byok_usage\")},default=str,sort_keys=True))\nPY\n"
+  }
+}
