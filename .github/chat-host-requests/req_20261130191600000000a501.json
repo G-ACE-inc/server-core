@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\nwork=\"$(mktemp -d)\"\ntrap 'rm -rf \"$work\"' EXIT\nchmod 700 \"$work\"\ndocker exec -i -w /app deploy-gaybbs-1 node --input-type=module > \"$work/result.json\" <<'JS'\nimport {createRequire} from 'node:module';\nimport {readdirSync,existsSync} from 'node:fs';\nimport {join} from 'node:path';\nconst out={rows:[],error:null};\ntry{\n let pg;\n for(const path of ['/app/package.json','/app/artifacts/bot/package.json','/app/dist/package.json','/app/bot/package.json','/app/node_modules/.pnpm/pg@8.16.3/node_modules/pg/package.json']){\n  try{pg=createRequire(path)('pg');break}catch{}\n }\n if(!pg){\n  for(const root of ['/app/node_modules/.pnpm','/app/artifacts/bot/node_modules/.pnpm','/app/bot/node_modules/.pnpm','/node_modules/.pnpm']){\n   if(!existsSync(root))continue;\n   for(const name of readdirSync(root).filter(x=>x.startsWith('pg@'))){\n    try{pg=createRequire(join(root,name,'node_modules/pg/package.json'))('pg');break}catch{}\n   }\n   if(pg)break;\n  }\n }\n if(!pg)throw Error('PG_NOT_AVAILABLE');\n const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:1,connectionTimeoutMillis:5000});\n try{\n const q=await pool.query(\"SELECT message_id::text,message_thread_id::text,state,pinned FROM board_menu_panels WHERE chat_id=$1 AND panel_type='posting' AND state='published' AND message_id IS NOT NULL\",[-1002373696859]);\n out.rows=q.rows;\n }finally{await pool.end()}\n}catch(e){out.error=e.message==='PG_NOT_AVAILABLE'?'PG_NOT_AVAILABLE':/^[A-Z0-9]{5}$/.test(e.code??'')?e.code:'OTHER';}\nconsole.log(JSON.stringify(out));\nJS\npython3 -B - \"$work/result.json\" <<'PY'\nimport json,sys,subprocess\nd=json.load(open(sys.argv[1]))\nbody=\"### Actual posting-menu owner registry — req_20261130191600000000a501\\n\"+chr(96)*3+\"json\\n\"+json.dumps(d,indent=2)+\"\\n\"+chr(96)*3\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nPY\n"
+  }
+}
