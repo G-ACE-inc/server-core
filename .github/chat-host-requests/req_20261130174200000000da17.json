@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7272973199",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os,hashlib\nfrom pathlib import Path\nfrom runtime.training_control import read_intent,dispatch_path\nfrom runtime.training_writer import live_status,read_record,resource_snapshot\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.model_gate import DEFAULT_POLICY,load_policy\nfolder=Path(\"/run/ai-core\");rid=\"dq-local-initial-20261130-start-v2\";run_id=\"dq-local-initial-20261130-v1\"\nkey=os.environ[\"AI_CORE_API_KEY\"];port=load_policy(DEFAULT_POLICY)[\"models\"][\"qwen35\"][\"gate_port\"]\napproval=read_intent(folder/\"training-owner\"/\"approvals\"/(rid+\".json\"));g=approval[\"expected_generation\"]\nintent=read_intent(dispatch_path(folder,g));spawn=read_intent(folder/(\"training-owner-spawn-%d.json\"%g))\nst=live_status(port,key);w=st[\"writer\"];record=read_record(folder/\"training-writer-v1.json\")\nassert intent[\"request_id\"]==rid and intent[\"run_id\"]==run_id and intent[\"state\"]==\"ACKNOWLEDGED\" and spawn[\"request_id\"]==rid\npid=spawn[\"pid\"];proc=Path(\"/proc\")/str(pid)/\"stat\";live=False\nif proc.is_file():\n fields=proc.read_text().rsplit(\")\",1)[1].split()\n live=int(fields[19])==spawn[\"start_ticks\"] and fields[0]!=\"Z\"\noutput,_=run_paths(run_id,model_key=\"qwen35\");part=output.with_name(output.name+\".partial\")\nlog=folder/(\"training-owner-worker-%d.log\"%g);raw=log.read_bytes()\nevents=[]\nfor line in raw.decode(\"utf-8\",errors=\"replace\").splitlines():\n try:\n  val=json.loads(line)\n  if isinstance(val,dict) and \"status\" in val:events.append(val)\n except ValueError:pass\nsteps=sorted([x.name for x in part.glob(\"step-*\") if x.is_dir()]) if part.is_dir() else []\nassert not (record and record[\"run_id\"]!=run_id)\nprint(json.dumps({\"run_id\":run_id,\"request_id\":rid,\"dispatch_state\":intent[\"state\"],\"writer_state\":w[\"state\"],\"record\":w[\"record\"],\"kernel_lock\":w[\"kernel_lock\"],\"worker_pid\":pid,\"process_alive\":live,\"worker_log_sha256\":hashlib.sha256(raw).hexdigest(),\"events\":events[-10:],\"step_artifacts\":steps,\"output_exists\":output.is_dir(),\"resources\":resource_snapshot()},sort_keys=True),flush=True)\n# This readback succeeds only for a real active/finished writer with verified entry.\nassert w[\"state\"] in (\"ACTIVE\",\"RELEASED\") and any(x.get(\"status\") in (\"STARTED_OWNER_VALIDATED_ENTRY\",\"STEP_SAVED\",\"FINISHED\") for x in events),\"REAL_TRAINING_ENTRY_NOT_CONFIRMED\"\nassert (w[\"state\"]==\"ACTIVE\" and live) or (w[\"state\"]==\"RELEASED\" and any(x.get(\"status\")==\"FINISHED\" for x in events)),\"WORKER_NOT_RUNNING_OR_FINISHED\"\nassert (steps and any(x.get(\"status\")==\"STEP_SAVED\" for x in events)) or (output.is_dir() and any(x.get(\"status\")==\"FINISHED\" and x.get(\"optimizer_steps\",0)>0 for x in events)),\"OPTIMIZER_STEP_NOT_YET_OBSERVED\"\nPY\n"
+  }
+}
