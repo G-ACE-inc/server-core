@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active || exit 20\ntest -S \"$root/deploy/secrets/userbot_verify.sock\" || exit 21\ntest ! -e \"$root/scripts/userbot_creator_live_navigation.py\" || exit 22\npython3 -B - \"$root\" <<'PY'\nimport ast,pathlib,sys\np=pathlib.Path(sys.argv[1])/\"scripts/userbot_resident_ipc.py\"\ns=p.read_text()\nif \"creator_live_navigation\" in s:raise SystemExit(23)\nif s.count('ACTIONS = frozenset({')!=1:raise SystemExit(24)\nif s.count('    if action == \"health\":')!=1:raise SystemExit(25)\nif s.count('timeout=95 if request.get(\"action\") in {')!=1:raise SystemExit(26)\nprint(\"ANCHORS_OK\")\nPY\n\"$root/deploy/.userbot-venv/bin/python\" -B \"$root/scripts/userbot_test_client.py\" health | grep -Fq 'USERBOT_TEST_RESULT=PASS' || exit 27\necho TEST_RUNNER_HEALTHY\n"
+  }
+}
