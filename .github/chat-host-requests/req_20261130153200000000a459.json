@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - \"$root\" <<'PY'\nimport asyncio,json,os,pathlib,stat,sys,uuid\nsock=pathlib.Path(sys.argv[1])/\"deploy/secrets/userbot_verify.sock\"\ninfo=sock.stat()\nassert info.st_uid==os.getuid() and stat.S_IMODE(info.st_mode)==0o600\nasync def main():\n    reader,writer=await asyncio.wait_for(asyncio.open_unix_connection(str(sock)),5)\n    try:\n        payload={\"request_id\":uuid.uuid4().hex,\"action\":\"creator_mutation_observe\",\"probe\":uuid.uuid4().hex[:24],\"phase\":\"before\",\"observer_message_id\":None}\n        writer.write((json.dumps(payload)+\"\\n\").encode())\n        await writer.drain()\n        reply=json.loads(await asyncio.wait_for(reader.readline(),15))\n        if reply.get(\"error\") in (\"REQUEST_SHAPE_INVALID\",\"ACTION_NOT_ALLOWLISTED\"):\n            print(\"CREATOR_MUTATION_OBSERVER_NOT_ADMITTED_IN_RESIDENT\")\n            raise SystemExit(5)\n        if reply.get(\"status\")==\"PASS\":\n            raise SystemExit(6)\n        print(\"CREATOR_MUTATION_OBSERVER_OTHER_FAILURE\")\n        raise SystemExit(7)\n    finally:\n        writer.close()\n        await writer.wait_closed()\nasyncio.run(main())\nPY\n"
+  }
+}
