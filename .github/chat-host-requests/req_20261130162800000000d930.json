@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7271347211",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os\nfrom pathlib import Path\nfrom runtime.training_writer import resource_snapshot,live_status,PARENT\nfrom runtime.model_gate import load_policy,DEFAULT_POLICY\np=Path(\"/sys/fs/cgroup\")/PARENT.lstrip(\"/\")\nfields=dict(line.split() for line in (p/\"memory.stat\").read_text().splitlines())\nkeys=(\"anon\",\"file\",\"kernel\",\"slab_reclaimable\",\"inactive_file\",\"active_file\",\"shmem\",\"file_mapped\",\"file_dirty\",\"file_writeback\",\"unevictable\")\nstatus=live_status(load_policy(DEFAULT_POLICY)[\"models\"][\"qwen35\"][\"gate_port\"],os.environ[\"AI_CORE_API_KEY\"])\nprint(json.dumps({\"resources\":resource_snapshot(),\"memory_stat\":{k:int(fields[k]) for k in keys if k in fields},\"resident\":status[\"resident\"],\"active\":status[\"active\"],\"writer\":status[\"writer\"],\"cgroup\":str(p),\"reclaim_exists\":(p/\"memory.reclaim\").exists()},sort_keys=True),flush=True)\nPY\npython3 -B - <<'PY'\nimport json,subprocess as s\nfrom pathlib import Path\np=Path(\"/sys/fs/cgroup/ai-core.slice\")\ninfo=[]\nfor folder in sorted(p.iterdir()):\n if folder.is_dir() and (folder/\"memory.current\").is_file():\n  info.append({\"name\":folder.name,\"bytes\":int((folder/\"memory.current\").read_text()),\"process_count\":len((folder/\"cgroup.procs\").read_text().splitlines())})\nprint(json.dumps({\"children\":info,\"reclaim_writable\":__import__(\"os\").access(p/\"memory.reclaim\",__import__(\"os\").W_OK)},sort_keys=True),flush=True)\nPY\n"
+  }
+}
