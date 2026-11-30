@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/server-core\"\npython3 -B - <<'PY'\nimport pathlib,hashlib,re,json,subprocess\nfrom scripts.servercore_host_output_export import load_record\nr=load_record(\"req_20261130182500000000a489\",pathlib.Path.home()/\".local/state/gserver-terminal/results\")\ns=r[\"stdout\"]\nassert hashlib.sha256(s.encode()).hexdigest()==\"ee1355de70e34cd49d5b44a34d2b689050e636d98e6f7eb6bceeccec100605b5\"\n# Only code identifiers on diagnostic fields of the generated synthetic test.\ntokens=[]\nfor line in s.splitlines():\n if re.match(r\"^\\s*(error|code|failureType|name):\",line):\n  for v in re.findall(r\"\\b[A-Z][A-Z0-9_]{2,80}\\b\",line):\n   if v not in tokens:tokens.append(v)\nbody=\"### Synthetic regression error identifiers — \"+ \"req_20261130183300000000a492\"+\"\\n\"+json.dumps(tokens)+\"\\nNo runtime user data or source included.\"\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nPY\n"
+  }
+}
