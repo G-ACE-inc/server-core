@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7294937356",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess as s\napp='independent-chat-20261128-debug-ai-1'\nrepo='/workspace/debug-ai/.worktrees/dq-practical-20261201-01'\ncode=\"\"\"const fs=require('fs');const {RepoPolicy}=require('/app/server/repo-policy.js');const {hasActiveUserWork}=require('/app/server/command-module/teaching-coordinator.js');const repo=process.argv[1];let policy='OK',writable='OK',active='UNKNOWN';try{if(new RepoPolicy().assertRepo(repo)!==repo)policy='MISMATCH';}catch{policy='DENIED';}try{fs.accessSync(repo+'/orchestrator/state-machine.js',fs.constants.W_OK);}catch{writable='DENIED';}try{active=hasActiveUserWork({runtimeRoot:'/app/runtime'})?'ACTIVE':'IDLE';}catch{active='ERROR';}console.log('PRACTICAL_PREFLIGHT|'+policy+'|'+writable+'|'+active);\"\"\"\nr=s.run(['docker','exec',app,'node','-e',code,repo],capture_output=True,text=True,timeout=15)\nif r.returncode!=0: print('PRACTICAL_PREFLIGHT|EXEC_ERROR',flush=True)\nelse: print(r.stdout.strip(),flush=True)\nPY\n"
+  }
+}
