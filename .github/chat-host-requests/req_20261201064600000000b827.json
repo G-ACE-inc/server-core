@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json,subprocess\nsql=\"\"\"BEGIN READ ONLY;\nSELECT json_build_object(\n 'new_receipt_columns',(SELECT count(*) FROM information_schema.columns WHERE table_name='posting_deliveries' AND column_name IN ('telegram_message_ids','telegram_deleted_message_ids','owner_delete_kind','owner_delete_revision','owner_delete_expected_count')),\n 'profile_delete_column',(SELECT count(*) FROM information_schema.columns WHERE table_name='profile_publications' AND column_name='removed_by_delete'),\n 'profile_published',(SELECT count(*) FROM profile_publications WHERE status='published'),\n 'notice_delivery_with_anchor',(SELECT count(*) FROM posting_deliveries d JOIN announcement_posts a ON d.source_id=a.announcement_id::text AND d.owner_user_id=a.owner_user_id WHERE d.source_type='announcement' AND a.room_id IS NULL AND a.kind IN ('announcement','preview') AND d.status IN ('sent','archived') AND d.telegram_message_id IS NOT NULL),\n 'notice_legacy_media_without_full_receipt',(SELECT count(*) FROM posting_deliveries d JOIN announcement_posts a ON d.source_id=a.announcement_id::text AND d.owner_user_id=a.owner_user_id WHERE d.source_type='announcement' AND a.room_id IS NULL AND a.kind IN ('announcement','preview') AND d.status IN ('sent','archived') AND d.telegram_message_ids IS NULL AND CASE WHEN jsonb_typeof(a.conditions->'media')='array' THEN jsonb_array_length(a.conditions->'media')>0 ELSE TRUE END),\n 'room_delivery_with_anchor',(SELECT count(*) FROM posting_deliveries d JOIN announcement_posts a ON d.source_id=a.announcement_id::text AND d.owner_user_id=a.owner_user_id WHERE d.source_type='announcement' AND a.room_id IS NOT NULL AND d.status IN ('sent','archived') AND d.telegram_message_id IS NOT NULL),\n 'retained_terminal_deletion_receipts',(SELECT count(*) FROM posting_deliveries WHERE owner_delete_kind IN ('room','notice') AND status='archived'));\nROLLBACK;\"\"\"\nr=subprocess.run([\"docker\",\"exec\",\"-i\",\"deploy-postgres-1\",\"psql\",\"-X\",\"-q\",\"-tA\",\"-v\",\"ON_ERROR_STOP=1\",\"-U\",\"gace\",\"-d\",\"gaybbs\"],input=sql,text=True,capture_output=True,check=True)\nresult=json.loads(r.stdout.strip())\nassert result[\"new_receipt_columns\"]==5 and result[\"profile_delete_column\"]==1\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"7\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=\"### Deployed GayBBS DB schema and historical deletion receipt coverage — req_20261201064600000000b827\\n\"+json.dumps(result),text=True,check=True)\nPY\n"
+  }
+}
