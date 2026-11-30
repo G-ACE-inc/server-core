@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/server-core\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261201071500000000b836 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\ndocker exec -i -w /opt/videobot gace-createvdobot-videobot-poll-1 node --input-type=module <<'JS'\nimport pg from 'pg';\nimport {readFileSync,statSync} from 'node:fs';\nimport {createHash} from 'node:crypto';\nconst e=process.env;\nconst db=new pg.Pool({host:e.VIDEOBOT_DB_HOST,user:e.VIDEOBOT_DB_USER,database:e.VIDEOBOT_DB_NAME,password:readFileSync('/run/secrets/videobot_db_password','utf8').trim(),max:1,connectionTimeoutMillis:5000});\ntry{\n const out={};\n for(const p of ['src/runtime/creatorPollingMain.mjs','src/telegram/creatorWiring.mjs','src/telegram/creatorDmCleanup.mjs']){\n  const b=readFileSync(p),s=b.toString();\n  out[p]={git_blob:createHash('sha1').update('blob '+b.length+'\\0').update(b).digest('hex'),retry_wiring:s.includes('verifiedLongAgeMutation'),retry_store:s.includes('requeueRetiredScreens'),anchors:s.split('\\n').filter(l=>/createCreatorDmCleanup\\(|stickerShopBaseUrl=null|storageApproved:true,mediaWorkRoot:scratch|async due\\(|function createCreatorDmCleanup|sweepInFlight=\\(async/.test(l))};\n }\n const q=await db.query(\"SELECT DISTINCT seller_user_id FROM videobot_listings WHERE title IN ($1,$2,$3)\",['GACE-TEST-20261130-1619-VIDEO','GACE-TEST-20261130-1619-VIDEO-EDIT','GACE-TEST-20261130-1619-VIDEO-EDIT2']);\n out.fixture_owner_unique=q.rowCount===1;\n if(q.rowCount===1){\n  const owner=q.rows[0].seller_user_id;\n  const a=await db.query(\"SELECT count(*)::int AS n FROM videobot_creator_dm_cleanup d WHERE owner_user_id=$1 AND status='retired' AND kind IN ('screen','aux') AND updated_at<=NOW()-INTERVAL '48 hours' AND NOT EXISTS (SELECT 1 FROM videobot_creator_sessions s WHERE s.owner_user_id=d.owner_user_id AND (s.screen_message_id=d.message_id OR s.screen_message_id=d.anchor_id))\",[owner]);\n  out.old_retired_test_rows=a.rows[0].n;\n }\n out.config_present=!!e.VIDEOBOT_MTPROTO_CONFIG_FILE;\n out.session_exists=statSync(e.VIDEOBOT_VIDEO_WORK_ROOT+'/mtproto-mutation/session.sqlite').size>0;\n console.log(JSON.stringify(out));\n}finally{await db.end()}\nJS\n"
+  }
+}
