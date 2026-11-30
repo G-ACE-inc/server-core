@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\ntest -S \"$root/deploy/secrets/userbot_verify.sock\"\npython3 -B - \"$root\" <<'PY'\nimport asyncio,json,os,pathlib,stat,sys,uuid\nroot=pathlib.Path(sys.argv[1])\nsock=root/\"deploy/secrets/userbot_verify.sock\"\ninfo=sock.stat()\nassert info.st_uid==os.getuid() and stat.S_IMODE(info.st_mode)==0o600\nasync def main():\n    reader,writer=await asyncio.wait_for(asyncio.open_unix_connection(str(sock)),5)\n    try:\n        rid=uuid.uuid4().hex\n        writer.write((json.dumps({\"request_id\":rid,\"action\":\"health\"})+\"\\n\").encode())\n        await writer.drain()\n        reply=json.loads(await asyncio.wait_for(reader.readline(),10))\n        assert reply.get(\"request_id\")==rid and reply.get(\"status\")==\"PASS\"\n        assert reply.get(\"authorized\") is True and reply.get(\"connected\") is True\n        print(\"RESIDENT_USERBOT_AUTHORIZED_CONNECTED=YES\")\n    finally:\n        writer.close()\n        await writer.wait_closed()\nasyncio.run(main())\nPY\n"
+  }
+}
