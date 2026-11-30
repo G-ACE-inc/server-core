@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect -f '{{.Config.Image}}' \"$cid\")\" = gace-createvdobot-input-order-20261130\ntmp=\"$(mktemp -d)\"\nchmod 700 \"$tmp\"\ntrap 'rm -rf \"$tmp\"' EXIT\ndocker exec -i -w /opt/videobot \"$cid\" node --input-type=module > \"$tmp/d.json\" <<'JS'\nimport pg from 'pg';import {readFileSync,existsSync} from 'node:fs';import {createHash} from 'node:crypto';\nconst e=process.env,db=new pg.Pool({host:e.VIDEOBOT_DB_HOST,user:e.VIDEOBOT_DB_USER,database:e.VIDEOBOT_DB_NAME,password:readFileSync('/run/secrets/videobot_db_password','utf8').trim(),max:1,connectionTimeoutMillis:5000});\ntry{\nconst out={};\nconst q=await db.query(\"SELECT l.title,l.status,r.sale_mode,cardinality(r.free_message_ids) AS n,r.paid_message_id=ANY(r.free_message_ids) AS same_id FROM videobot_listings l LEFT JOIN videobot_post_receipts r ON l.listing_id=r.listing_id WHERE l.title LIKE $1\",['GACE-TEST-20261130-1619-VIDEO%']);\nout.fixture=q.rows.map(x=>({title_second_change:x.title.endsWith('-EDIT2'),status:x.status,sale_mode:x.sale_mode,receipt_count:x.n,same_public_id:x.same_id}));\nconst paths=['src/telegram/creatorWizard.mjs','src/telegram/creatorWiring.mjs','src/sales/pgListings.mjs','src/telegram/paidListingPublisher.mjs','src/telegram/richListingPublisher.mjs','src/telegram/videoInvoiceSales.mjs','src/telegram/mtprotoMessageMutation.mjs','src/telegram/botApi.mjs'];\nout.files={};\nfor(const p of paths){if(!existsSync(p)){out.files[p]=null;continue}\nconst b=readFileSync(p),s=b.toString();out.files[p]={git_blob:createHash('sha1').update(Buffer.from('blob '+b.length+'\\0')).update(b).digest('hex'),rich_send:s.includes('sendRichMessage'),rich_edit:/editMessageText[\\s\\S]{0,1000}rich_message/.test(s),published_metadata:s.includes('updatePublishedMetadata'),post_edit:s.includes('editMessageCaption')||s.includes('editMessageMedia')||s.includes('editMessageText')}}\nconst w=readFileSync(paths[0],'utf8');const a=w.indexOf(\"if(value==='save'\");const b=w.indexOf(\"if(value==='delete'\",a);const save=w.slice(a,b);\nout.save_branch={db_metadata:save.includes('updatePublishedMetadata'),external_edit:/editMessageText|editMessageCaption|editMessageMedia|updatePublishedPost|editPublished|publishListing/.test(save),reconcile_guard:save.includes('needs_reconcile')};\nconsole.log(JSON.stringify(out));\n}finally{await db.end()}\nJS\npython3 -B - \"$tmp/d.json\" <<'PY'\nimport json,sys,subprocess\nd=json.load(open(sys.argv[1]))\nbody=\"### CreateVdobot video publication/edit diagnosis — 2026-11-30 JST\\nRequest req_20261130165800000000a480. Synthetic fixture read-only status, code markers and source blob hashes. No private message contents or identifiers.\\n\\n\\x60\\x60\\x60json\\n\"+json.dumps(d,ensure_ascii=False,indent=2)+\"\\n\\x60\\x60\\x60\"\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nPY\n"
+  }
+}
