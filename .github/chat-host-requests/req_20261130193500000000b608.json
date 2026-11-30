@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntag=gace-createvdobot-sales-layout-4e7b442-v3\ntest \"$(docker inspect -f '{{.State.Running}}' \"$cid\")\" = true\noldtag=\"$(docker inspect -f '{{.Config.Image}}' \"$cid\")\"\ntest \"$oldtag\" != \"$tag\"\ndocker image inspect \"$tag-test\" --format '{{.Id}}' >/dev/null\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\nchmod 700 \"$stage\"\nmkdir \"$stage/tests\"\ngh api repos/seigo-gace/create-videobot/tarball/3f3a4fa4805e8560a385c70bbf859cb7cc85eed4 > \"$stage/old.tar.gz\"\ntar -xzf \"$stage/old.tar.gz\" -C \"$stage\" --strip-components=1 --wildcards '*/test/creatorWizard.test.mjs' '*/test/creatorScreenTransport.test.mjs' '*/test/pgUnifiedStarsSales.test.mjs' '*/test/salesPanel.test.mjs'\ncp \"$stage/test/\"*.mjs \"$stage/tests/\"\nchmod 755 \"$stage/tests\"\nchmod 644 \"$stage/tests/\"*.mjs\nprintf 'FROM %s\\n' \"$oldtag\" > \"$stage/tests/Dockerfile\"\nfor p in salesPanel creatorWizard pgUnifiedStarsSales creatorScreenTransport;do\n printf 'COPY --chmod=0644 %s.test.mjs /opt/videobot/test/%s.test.mjs\\n' \"$p\" \"$p\" >> \"$stage/tests/Dockerfile\"\ndone\ndocker build --quiet -t \"$tag-baseline-test\" \"$stage/tests\" >/dev/null\nfor pair in \"baseline:$tag-baseline-test\" \"candidate:$tag-test\";do\n name=\"${pair%%:*}\";image=\"${pair#*:}\"\n set +e\n docker run --rm --network none --entrypoint node -w /opt/videobot \"$image\" --test test/salesPanel.test.mjs test/creatorWizard.test.mjs test/pgUnifiedStarsSales.test.mjs test/creatorScreenTransport.test.mjs > \"$stage/$name.log\" 2>&1\n rc=$?\n set -e\n echo \"RESULT $name rc=$rc\"\n grep -E '^(not ok|# tests|# pass|# fail|  error:|  code:|  operator:|    Expected|    actual:|    expected:)' \"$stage/$name.log\" || true\ndone\n"
+  }
+}
