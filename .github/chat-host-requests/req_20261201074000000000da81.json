@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/actions/runs/46524755765",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ncd \"$HOME/server-core\"\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport json,hashlib\nfrom scripts.servercore_host_output_export import load_record\nrid=\"req_20261201072900000000da78\"\ntry:r=load_record(rid,Path.home()/\".local/state/gserver-terminal/results\")\nexcept Exception as e:print(\"V5_STAGE_LEDGER_UNAVAILABLE\",type(e).__name__,flush=True)\nelse:\n for k in (\"state\",\"exit_code\",\"stdout_sha256\",\"stderr_sha256\",\"recorded_at\"):\n  print(k,r.get(k),flush=True)\n b=r.get(\"stdout\",\"\").encode();err=r.get(\"stderr\",\"\").encode()\n print(\"V5_STAGE_LEDGER\",len(b),hashlib.sha256(b).hexdigest(),len(err),hashlib.sha256(err).hexdigest(),flush=True)\n if b:\n  try:x=json.loads(b);print(\"V5_STAGE_META\",x.get(\"status\"),x.get(\"version\"),x.get(\"total\"),x.get(\"new_count\"),flush=True)\n  except (ValueError,TypeError):print(\"V5_STAGE_NONJSON\",flush=True)\nPY\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nfrom pathlib import Path\nimport hashlib\nroot=Path(r\"F:\\G-ACE-KB\")/\"data\"/\"learning\"\np=root/\"authority-next-dq-local-replay-20261201-v5.py\"\nprint(\"V5_STAGE_FILE\",p.is_file(),flush=True)\nif p.is_file():print(\"V5_STAGE_SHA256\",hashlib.sha256(p.read_bytes()).hexdigest(),flush=True)\nPY\n"
+  }
+}
