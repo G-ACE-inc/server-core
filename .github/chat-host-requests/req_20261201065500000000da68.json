@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7292798866",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os\nfrom pathlib import Path\nfrom runtime.training_control import read_intent,dispatch_path\nfrom runtime.training_writer import live_status\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.model_gate import DEFAULT_POLICY,load_policy\nfolder=Path(\"/run/ai-core\")\nrid=\"dq-local-replay-20261201-start-v4\";run_id=\"dq-local-replay-20261201-v4\"\napproval=read_intent(folder/\"training-owner\"/\"approvals\"/(rid+\".json\"))\nassert approval and approval[\"expected_generation\"]==3\ng=approval[\"expected_generation\"]\nintent=read_intent(dispatch_path(folder,g));spawn=read_intent(folder/(\"training-owner-spawn-%d.json\"%g))\nassert intent and intent[\"request_id\"]==rid and intent[\"run_id\"]==run_id\nassert spawn and spawn[\"request_id\"]==rid\npid=spawn[\"pid\"];proc=Path(\"/proc\")/str(pid)/\"stat\";live=False\nif proc.is_file():\n fields=proc.read_text().rsplit(\")\",1)[1].split()\n live=int(fields[19])==spawn[\"start_ticks\"] and fields[0]!=\"Z\"\noutput,_=run_paths(run_id,model_key=\"qwen35\")\nlog=folder/(\"training-owner-worker-%d.log\"%g)\nevents=[]\nfor line in log.read_text(errors=\"replace\").splitlines():\n try:\n  val=json.loads(line)\n  if isinstance(val,dict) and \"status\" in val:events.append(val)\n except ValueError:pass\nstatuses={x[\"status\"] for x in events}\nfinished=[x for x in events if x[\"status\"]==\"FINISHED\"]\nsteps=finished[-1][\"optimizer_steps\"] if finished else max([int(x[\"step\"]) for x in events if x[\"status\"]==\"STEP_SAVED\"]+[0])\nport=load_policy(DEFAULT_POLICY)[\"models\"][\"qwen35\"][\"gate_port\"]\nw=live_status(port,os.environ[\"AI_CORE_API_KEY\"])[\"writer\"]\nstate=w[\"state\"] if w.get(\"record\",{}).get(\"run_id\")==run_id else \"OTHER_RUN\"\nassert state in (\"ACTIVE\",\"RELEASED\",\"FAILED\",\"STOPPED\",\"RECOVERY_REQUIRED\",\"OTHER_RUN\")\nprint(\"V4|\"+state+\"|\"+str(int(live))+\"|\"+str(int(\"STARTED_OWNER_VALIDATED_ENTRY\" in statuses))+\"|\"+str(int(bool(finished)))+\"|\"+str(steps)+\"|\"+str(int(output.is_dir()))+\"|\"+str(int(\"KB_CONSUMPTION_CONFIRMED\" in statuses)),flush=True)\nPY\n"
+  }
+}
