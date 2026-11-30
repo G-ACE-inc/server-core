@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/server-core\"\npython3 -B - <<'PY'\nimport json,pathlib,sys\nfrom scripts.servercore_host_output_export import load_record\nd=pathlib.Path.home()/\".local/state/gserver-terminal/results\"\nr=load_record(\"req_20261130154700000000a465\",d)\nout=r[\"stdout\"]\nlines=out.splitlines()\nif \"RESIDENT_RESTORED=YES\" not in lines:raise SystemExit(30)\nrows=json.loads(lines[0])\nif len(rows)!=1 or rows[0].get(\"step\")!=\"start_readback\":raise SystemExit(31)\no=rows[0]\nlayouts=o.get(\"reply_layouts\",[])\ndef norm(x):\n    return \"\".join(str(x).split())\nexpected=[[\"🎬動画\",\"🎨ステッカー／絵文字\"],[\"🔙戻る\",\"⭐売上・引き出し\",\"⭐購入\"]]\nif any([[norm(x) for x in row] for row in a]==expected for a in layouts):raise SystemExit(32)\nif not o.get(\"reply_has_buttons\"):raise SystemExit(33)\nif any(list(map(len,a))==[2,3] for a in layouts):raise SystemExit(34)\nif any(any(\"動画\" in x for row in a for x in row) for a in layouts):raise SystemExit(35)\nraise SystemExit(36)\nPY\n"
+  }
+}
