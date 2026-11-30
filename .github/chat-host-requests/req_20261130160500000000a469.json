@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\ntest \"$(systemctl --user is-enabled gace-userbot-verify.service)\" = enabled\ntest \"$(loginctl show-user \"$(id -un)\" -p Linger --value)\" = yes\ntest -S \"$root/deploy/secrets/userbot_verify.sock\"\ntest ! -e \"$root/scripts/userbot_creator_ui_check.py\"\nspec=\"$(docker exec -w /opt/videobot \"$cid\" node --input-type=module -e '\nimport pg from \"pg\";import {readFileSync} from \"node:fs\";\nconst e=process.env,pw=readFileSync(\"/run/secrets/videobot_db_password\",\"utf8\").trim();\nconst db=new pg.Pool({host:e.VIDEOBOT_DB_HOST,user:e.VIDEOBOT_DB_USER,database:e.VIDEOBOT_DB_NAME,password:pw,max:1,connectionTimeoutMillis:5000});\ntry{\nconst q=await db.query(\"SELECT free_message_ids,paid_message_id,topic_id FROM videobot_post_receipts WHERE status=$1 AND array_length(free_message_ids,1)=2 ORDER BY updated_at DESC LIMIT 1\",[\"sent\"]);\nif(q.rowCount!==1)process.exitCode=20;\nelse{const a=q.rows[0];console.log(JSON.stringify({ids:[...a.free_message_ids,a.paid_message_id].map(Number),thread:Number(a.topic_id)}))}\n}catch{process.exitCode=21}finally{await db.end()}\n')\"\nGACE_SPEC=\"$spec\" \"$root/deploy/.userbot-venv/bin/python\" -B - \"$root\" <<'PY'\nimport asyncio,json,os,pathlib,uuid,sys,stat\nroot=pathlib.Path(sys.argv[1]);sock=root/\"deploy/secrets/userbot_verify.sock\";info=sock.stat()\nassert info.st_uid==os.getuid() and stat.S_IMODE(info.st_mode)==0o600\nspec=json.loads(os.environ[\"GACE_SPEC\"])\nasync def call(action):\n    r,w=await asyncio.open_unix_connection(str(sock))\n    try:\n        rid=uuid.uuid4().hex\n        q={\"request_id\":rid,\"action\":action,\"chat_id\":-1002373696859,\"thread_id\":spec[\"thread\"],\"message_ids\":spec[\"ids\"]}\n        w.write((json.dumps(q)+\"\\n\").encode());await w.drain()\n        v=json.loads(await asyncio.wait_for(r.readline(),40))\n        assert v.get(\"request_id\")==rid and v.get(\"status\")==\"PASS\"\n        return v\n    finally:\n        w.close();await w.wait_closed()\nasync def main():\n    r=await call(\"video_sale_readback\")\n    p=await call(\"video_sale_payment_form\")\n    assert all(r.get(k) is True for k in (\"all_from_creator_bot\",\"free_album_grouped\",\"paid_media_native\",\"target_topic_confirmed\",\"preview_for_reader\"))\n    assert all(p.get(k) is True for k in (\"stars_purchase_form\",\"currency_xtr\",\"quote_matches_media\",\"not_purchased\"))\n    print(\"EXISTING_TWO_FREE_ITEM_VIDEO_NATIVE_LOCK_AND_PAYMENT_FORM=PASS\")\nasyncio.run(main())\nPY\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\n\"$root/deploy/.userbot-venv/bin/python\" -B \"$root/scripts/userbot_test_client.py\" health | grep -Fq 'USERBOT_TEST_RESULT=PASS'\n"
+  }
+}
