@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7271396525",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport os\nfrom runtime.training_writer import live_status\nfrom runtime.model_gate import load_policy,DEFAULT_POLICY\ns=live_status(load_policy(DEFAULT_POLICY)[\"models\"][\"qwen35\"][\"gate_port\"],os.environ[\"AI_CORE_API_KEY\"])\nw=s[\"writer\"];assert w[\"state\"]==\"NO_RECORD\" and w[\"dispatch\"][\"request_id\"]==\"dq-local-initial-20261130-start-v1\" and w[\"kernel_lock\"]==\"SHARED_AVAILABLE\"\nassert not s[\"resident\"] and not any(s[\"active\"].values()) and not s[\"queued\"] and not s[\"pending\"] and not s[\"transitioning\"] and not s[\"handoff\"]\nPY\npython3 -B - <<'PY'\nimport os,errno,json,time,subprocess as s\nfrom pathlib import Path\np=Path(\"/sys/fs/cgroup/ai.slice/ai-core.slice\");assert p.is_dir() and not p.is_symlink()\nG=1024**3\ndef num(name):return int((p/name).read_text())\ndef stat():return {k:int(v) for k,v in (x.split() for x in (p/\"memory.stat\").read_text().splitlines())}\nbefore=num(\"memory.current\");f=stat();high=num(\"memory.high\");maximum=num(\"memory.max\")\nassert high==34*G and maximum==36*G and num(\"memory.swap.current\")==0\ntarget=3*G;amount=max(0,before-target)\nassert f[\"anon\"]<G and f[\"shmem\"]==0 and f[\"file_dirty\"]==0 and f[\"file_writeback\"]==0 and f[\"file\"]>=amount and f[\"file_mapped\"]<G\nprint(json.dumps({\"before\":before,\"file\":f[\"file\"],\"anon\":f[\"anon\"],\"amount\":amount,\"effective_uid\":os.geteuid(),\"reclaim_writable\":os.access(p/\"memory.reclaim\",os.W_OK)},sort_keys=True),flush=True)\nif amount:\n # Reclaim only this idle AI Core cgroup's clean file cache. Do not alter\n # memory.high, memory.max, swap policy, CPU policy, or other products.\n q=p/\"memory.reclaim\"\n assert q.is_file()\n try:\n  with q.open(\"w\") as out:out.write(str(amount)+\" swappiness=0\\n\")\n except OSError as e:\n  if e.errno==errno.EAGAIN:pass\n  else:raise\n for _ in range(5):\n  if num(\"memory.current\")<=4*G:break\n  time.sleep(1)\nafter=num(\"memory.current\");assert num(\"memory.high\")==high and num(\"memory.max\")==maximum and num(\"memory.swap.current\")==0\nprint(json.dumps({\"after\":after,\"reclaimed\":before-after,\"reservation_ready\":after+30*G<=high,\"limits_unchanged\":True},sort_keys=True),flush=True)\nassert after+30*G<=high,\"TARGETED_RECLAIM_INSUFFICIENT\"\nPY\n"
+  }
+}
