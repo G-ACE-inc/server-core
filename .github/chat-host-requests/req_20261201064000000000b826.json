@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json,subprocess\nn=\"deploy-gaybbs-1\"\nd=json.loads(subprocess.check_output([\"docker\",\"inspect\",n],text=True))[0]\nh=subprocess.check_output([\"docker\",\"exec\",n,\"sha256sum\",\"/app/gaybbs.mjs\"],text=True).split()[0]\nassert h==\"b6a3c6df32e3d93877a9590c43dee2b48429ef9a25c34bc8f9ab45828760f0ab\"\nassert d[\"State\"][\"Running\"]\nsdk=subprocess.run([\"docker\",\"exec\",n,\"node\",\"--input-type=module\",\"-e\",\"import('@mtcute/node').then(m=>{if(typeof m.TelegramClient!=='function')process.exit(1)}).catch(()=>process.exit(1))\"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0\nassert sdk\nresult={\"running\":True,\"bundle_sha256\":h,\"sdk_import\":sdk,\"mtproto_configured\":any(x.startswith(\"GAYBBS_MTPROTO_CONFIG_FILE=\") for x in d[\"Config\"].get(\"Env\",[]))}\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"7\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=\"### GayBBS live readback — req_20261201064000000000b826\\n\"+json.dumps(result),text=True,check=True)\nPY\np=$(find \"$HOME\" -maxdepth 5 -type f -path '*/scripts/servercore_host_output_private_artifact_publish.py' -print -quit)\ntest -n \"$p\"\ncd \"$(dirname \"$(dirname \"$p\")\")\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261201063700000000b825 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\n"
+  }
+}
