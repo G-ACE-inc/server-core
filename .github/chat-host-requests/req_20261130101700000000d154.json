@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/actions/runs/46333275683",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 - <<'PY'\nimport subprocess as s,pathlib as p,os,tempfile,fcntl,hashlib as h\ndef out(*a,env=None):return s.check_output(a,text=True,env=env).strip()\ndef run(*a,env=None):s.run(a,check=True,env=env)\nhead=\"5bdfaa5d729cfdf686ecbb5d6869d028986995d4\"\nparent=\"5fddc35129ba1bf923cbd5c3b8fd14e748e7876d\"\nbranch=\"refs/heads/fix/debugai-scout-diagnosis-handoff-20261016\"\ndef remote():return out(\"git\",\"ls-remote\",\"--exit-code\",\"origin\",branch).split()[0]\ngd=p.Path(out(\"git\",\"rev-parse\",\"--absolute-git-dir\"))\nfd=os.open(gd,os.O_RDONLY);fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\nassert not (gd/\"index.lock\").exists() and out(\"git\",\"rev-parse\",\"HEAD\")==head and remote()==parent\nfs=sorted(set(out(\"git\",\"diff\",\"--name-only\",\"HEAD\").splitlines()+out(\"git\",\"ls-files\",\"--others\",\"--exclude-standard\").splitlines()))\nassert len(fs)==43\nassert h.sha256(\"\".join(h.sha256(p.Path(f).read_bytes()).hexdigest()+\" \"+f+\"\\n\" for f in fs).encode()).hexdigest()==\"50ed744ca25f04d319d910fefab7856bbfc2333b72bde74977c4978c90d6d894\"\nf=\"server/tests/g3-blocked-recovery-guard.test.cjs\";g=\"server/tests/workflow-horizontal-gate-regression.test.cjs\"\nfor n in (f,g):assert p.Path(n).read_text()==out(\"git\",\"show\",parent+\":\"+n)+\"\\n\"\nx=p.Path(f).read_text()\nanchor='  let proposed=null;'\nassert x.count(anchor)==1\nx=x.replace(anchor,'  const {makeDurableAnalysisInput}=require(\"../control/durable-workflow-input.js\");\\n  const input=makeDurableAnalysisInput({runId:\"run_fixture\",rawRequest:\"diagnose the recorded timeout\"});\\n'+anchor)\nx=x.replace('analysis_input:\"existing-unmodified-input\"','analysis_input:input.path')\nanchor='    readDurableRecord:()=>record.record,\\n    bumpDurableEpoch:async p=>'\nassert x.count(anchor)==1\nx=x.replace(anchor,'    readDurableRecord:(ref)=>{if(ref===record.path)return record.record;if(ref===input.path)return input.record;throw new Error(\"UNEXPECTED_RECORD_READ\");},\\n    bumpDurableEpoch:async p=>')\ny=p.Path(g).read_text()\nanchor='  assert.match(source,/Promise\\\\.allSettled\\\\(\\\\[scout\\\\(\"code_scout\"/);'\nassert y.count(anchor)==1\ny=y.replace(anchor,'  assert.match(source,/Promise\\\\.allSettled\\\\(\\\\[!readOnly\\\\|\\\\|researchRoles\\\\.includes\\\\(\"code_scout\"\\\\)\\\\?scout\\\\(\"code_scout\"/);\\n  assert.match(source,/!readOnly\\\\?scout\\\\(\"causal_scout\",CAUSAL_SCOUT_OUTPUT_POLICY\\\\):null/);')\np.Path(f).write_text(x);p.Path(g).write_text(y)\ncwd=os.getcwd()\nrun(\"docker\",\"run\",\"--rm\",\"--network\",\"none\",\"--cap-drop\",\"ALL\",\"--security-opt\",\"no-new-privileges\",\"--memory\",\"3g\",\"--cpus\",\"2\",\"-v\",cwd+\"/server:/app/server:ro\",\"-v\",cwd+\"/orchestrator:/app/orchestrator:ro\",\"-v\",cwd+\"/build/native:/app/build/native:ro\",\"--entrypoint\",\"node\",\"debugai-teaching-full-qual:20261129-r3\",\"--test\",\"/app/\"+f,\"/app/\"+g,\"/app/server/tests/workflow-startup-recovery.test.cjs\",\"/app/server/tests/durable-workflow-recovery-data.test.cjs\")\nassert remote()==parent\nwith tempfile.TemporaryDirectory(prefix=\"dq-ci-index-\") as d:\n env=dict(os.environ,GIT_INDEX_FILE=d+\"/index\")\n run(\"git\",\"read-tree\",parent,env=env)\n run(\"git\",\"add\",\"--\",f,g,env=env)\n run(\"git\",\"diff\",\"--cached\",\"--check\",parent,env=env)\n assert set(out(\"git\",\"diff\",\"--cached\",\"--name-only\",parent,env=env).splitlines())=={f,g}\n tree=out(\"git\",\"write-tree\",env=env)\n commit=out(\"git\",\"commit-tree\",tree,\"-p\",parent,\"-m\",\"Align recovery fixtures and legacy Scout regression with admitted durable inputs\",env=env)\n run(\"git\",\"push\",\"origin\",commit+\":\"+branch)\n assert remote()==commit\n print(\"DQ_CI_FIX_PUSHED\",commit)\nPY"
+  }
+}
