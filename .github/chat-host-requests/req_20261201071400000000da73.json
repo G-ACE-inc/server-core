@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7292801868",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,time\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.adapter_receipts import CandidateBinding,read_published_trained\nw=writer_status(Path(\"/run/ai-core\"))\nassert w[\"state\"] in (\"ACTIVE\",\"RELEASED\",\"FAILED\",\"STOPPED\",\"RECOVERY_REQUIRED\")\np=run_paths(\"dq-local-replay-20261201-v4\",model_key=\"qwen35\")[0]\nif (p/\"trained-receipt.json\").is_file():\n b=CandidateBinding(**json.loads((p/\"trained-receipt.json\").read_bytes())[\"binding\"])\n assert b.run_id==\"dq-local-replay-20261201-v4\"\n read_published_trained(p,b,int(time.time()))\n print(\"V4_TRAINED\",w[\"state\"],flush=True)\nelse:print(\"V4_NOT_TRAINED\",w[\"state\"],flush=True)\nPY\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require(\"fs\");\nconst p=\"/app/server/chat/index.js\";\nif(!fs.existsSync(p)) throw Error(\"CHAT_SOURCE_MISSING\");\nconst candidates=Object.keys(process.env).filter(k=>/WORKSPACE|REPO_ALLOW|ALLOWLIST|CHAT|PORT/.test(k)&&!/KEY|TOKEN|SECRET|PASSWORD|AUTH/.test(k));\nconsole.log(\"CONFIG_NAMES\",JSON.stringify(candidates.sort()));\nfor(const k of candidates)if(/WORKSPACE|REPO_ALLOW|ALLOWLIST/.test(k))console.log(k,JSON.stringify(process.env[k]));\nJS\n"
+  }
+}
