@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\nstage=/home/gace/.local/share/gace-create-videobot/native-sticker-c8c50d420c0b9b5d447a1fc87ef3d9e1ec7aceed/.releases/6a374463ab4e5ae6d0407ab86689743d44e20932/aggregate-pack-editor\ncid=gace-createvdobot-videobot-poll-1\ndocker inspect \"$cid\" --format 'LIVE_IMAGE={{.Image}} RUNNING={{.State.Running}} RESTARTS={{.RestartCount}}'\nfor f in final-source final-image live-image changed-paths deployed-image;do\n if test -s \"$stage/$f\";then printf '%s=' \"$f\";cat \"$stage/$f\";else echo \"$f=MISSING\";fi\ndone\nfor f in baseline.tap final.tap;do\n if test -f \"$stage/$f\";then echo \"$f\";grep -E '^# (tests|pass|fail|skipped|duration_ms) ' \"$stage/$f\" | tail -5;fi\ndone\nif test -f \"$stage/new.failures\";then echo NEW_REGRESSIONS;cat \"$stage/new.failures\";fi\nif test -s \"$stage/final-image\" && test \"$(docker inspect \"$cid\" --format '{{.Image}}')\" = \"$(cat \"$stage/final-image\")\";then\n docker logs \"$cid\" 2>&1 | grep -E '^(CREATOR_DM_POLL_READY|STICKER_SHOP_HTTP_READY)=PASS$' | sort -u\nfi\necho PACK_EDITOR_READBACK_DONE=YES\n"
+  }
+}
