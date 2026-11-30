@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-telegram-bot-api-telegram-bot-api-1\ntest \"$(docker inspect \"$cid\" --format '{{.State.Running}}')\" = true\necho LOCAL_BOT_API_ACTIVE=YES\ndocker inspect \"$cid\" --format '{{range .Config.Env}}{{println .}}{{end}}' | cut -d= -f1 | grep -E '^(TELEGRAM_API_ID|TELEGRAM_API_HASH|TELEGRAM_API_ID_FILE|TELEGRAM_API_HASH_FILE|API_ID|API_HASH|API_ID_FILE|API_HASH_FILE)$' | sort\ndocker inspect \"$cid\" --format '{{range .Mounts}}{{println .Destination}}{{end}}' | grep -E '^/run/secrets/(telegram_api_id|telegram_api_hash|api_id|api_hash)$' || true\necho LOCAL_BOT_API_CREDENTIAL_METADATA_CHECK=YES\ncd \"$HOME/server-core\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261130145100000000a450 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\n"
+  }
+}
