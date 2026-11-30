@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json,subprocess,os,pathlib,stat\ndef run(*a):return subprocess.check_output(a,text=True).strip()\nrows=[]\nfor name in (\"deploy-gaybbs-1\",\"gace-createvdobot-videobot-poll-1\"):\n d=json.loads(run(\"docker\",\"inspect\",name))[0]\n labels=d[\"Config\"].get(\"Labels\") or {}\n env={x.split(\"=\",1)[0] for x in d[\"Config\"].get(\"Env\",[])}\n row={\"name\":name,\"image\":d[\"Config\"][\"Image\"],\"image_id\":d[\"Image\"],\"running\":d[\"State\"][\"Running\"],\"compose_service\":labels.get(\"com.docker.compose.service\"),\"compose_dir\":labels.get(\"com.docker.compose.project.working_dir\"),\"mtproto_configured\":bool(env & {\"GAYBBS_MTPROTO_CONFIG_FILE\",\"VIDEOBOT_MTPROTO_CONFIG_FILE\"})}\n if name==\"deploy-gaybbs-1\":\n  row[\"bundle_sha256\"]=run(\"docker\",\"exec\",name,\"sha256sum\",\"/app/gaybbs.mjs\").split()[0]\n  row[\"native_sdk_available\"]=subprocess.run([\"docker\",\"exec\",name,\"node\",\"--input-type=module\",\"-e\",\"import('@mtcute/node').then(()=>process.exit(0)).catch(()=>process.exit(1))\"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0\n else:\n  for f in (\"src/runtime/creatorPollingMain.mjs\",\"src/telegram/botApi.mjs\",\"src/telegram/mtprotoMessageMutation.mjs\"):\n   result=subprocess.run([\"docker\",\"exec\",name,\"sha256sum\",\"/opt/videobot/\"+f],capture_output=True,text=True)\n   row[f]=result.stdout.split()[0] if result.returncode==0 else None\n rows.append(row)\nhome=pathlib.Path.home()\np=home/\".config/tgtumbler/gaybbs-mtproto.json\"\nrows.append({\"gaybbs_dedicated_config_exists\":p.is_file() and not p.is_symlink(),\"gaybbs_dedicated_storage_exists\":(home/\".local/share/tgtumbler/gaybbs-mtproto\").is_dir()})\nbody=\"### MTProto common transport deployment preflight — req_20261201063000000000b823\\n\"+\"No credential values, no changes to running services.\\n\"+chr(96)*3+\"json\\n\"+json.dumps(rows,ensure_ascii=False,indent=2)+\"\\n\"+chr(96)*3\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"7\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nPY\n"
+  }
+}
