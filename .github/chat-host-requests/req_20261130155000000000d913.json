@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7271031837",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport hashlib,http.client,json,os,time\nfrom pathlib import Path\nfrom runtime.training_job import prepare,read_job\nfrom runtime.training_kb_transport import call\nfrom runtime.training_writer import live_status,resource_snapshot\nfrom runtime.run_teacher_sft_v1 import BASE,run_paths\nfrom runtime.model_gate import DEFAULT_POLICY,load_policy\nfolder=Path(\"/run/ai-core\"); uid=os.geteuid()\nversion=\"dq-local-initial-20261130-v1\";run_id=\"dq-local-initial-20261130-v1\";request_id=\"dq-local-initial-20261130-start-v1\"\ndev_digest=\"12921d307eb318097bfe0aaec42920264b656b1c81c82cde09a808e2c4a29729\"\nreservation=30*1024**3\nkey=os.environ[\"AI_CORE_API_KEY\"];port=load_policy(DEFAULT_POLICY)[\"models\"][\"qwen35\"][\"gate_port\"]\nassert hashlib.sha256(BASE.with_name(BASE.name+\".manifest.json\").read_bytes()).hexdigest()==\"bc80e15d3295ec90fa3f1efcc9e7badea25d2aaf9e5e6799401a4e8700772591\"\nstatus=live_status(port,key);resources=resource_snapshot()\nassert status[\"owner_configured\"] is True and status[\"writer\"][\"state\"] in (\"NO_RECORD\",\"RELEASED\") and status[\"writer\"][\"dispatch\"] is None and status[\"writer\"][\"kernel_lock\"]==\"SHARED_AVAILABLE\",\"TRAINING_ALREADY_ACTIVE_OR_RECOVERY\"\nassert all(x==0 for x in status[\"active\"].values()) and status[\"queued\"]==0 and not status[\"handoff\"] and not status[\"pending\"] and not status[\"transitioning\"],\"TRAINING_GATE_BUSY\"\nassert resources[\"host_available\"]>=reservation+4*1024**3 and resources[\"swap\"]==0,\"TRAINING_MEMORY_HEADROOM\"\noutput,_=run_paths(run_id,model_key=\"qwen35\")\nassert not output.exists() and not output.with_name(output.name+\".partial\").exists() and not output.with_name(output.name+\".optimizer\").exists(),\"EXISTING_RUN\"\nprobe=call(folder,uid,\"probe\")\nassert probe[\"state\"]==\"OWNER_READERS_CONFIGURED\" and \"prepare_formal_batch\" in probe[\"operations\"],\"KB_OWNER_NOT_CONNECTED\"\nobserved={}\ndef read_prepared(v,m,d):\n result=call(folder,uid,\"prepare_formal_batch\",v,m,d)\n rows=result[\"batch\"][\"rows\"]\n assert rows and all(x[\"provenance\"]==\"local_independently_verified\" and x[\"teacher_model\"] is None for x in rows),\"UNEXPECTED_TRAINING_PROVENANCE\"\n observed.update({\"count\":len(rows),\"cases\":[x[\"case_id\"] for x in rows],\"dataset_digest\":result[\"batch\"][\"dataset_digest\"],\"dev_count\":len(result[\"dev_rows\"])})\n return result\nreq=prepare(folder,model_key=\"qwen35\",run_id=run_id,version=version,dev_digest=dev_digest,reservation=reservation,request_id=request_id,expires_at=int(time.time())+3600,read_prepared=read_prepared,read_bound_batch=lambda j:call(folder,uid,\"read_authorized_verified_batch\",j),read_dev=lambda v,d:call(folder,uid,\"read_dev_holdout\",v,d))\njob=read_job(folder,req[\"packet_digest\"])\nassert job[\"dataset_digest\"]==observed[\"dataset_digest\"] and job[\"dev_holdout_digest\"]==dev_digest\nprint(json.dumps({\"stage\":\"FORMAL_JOB_AND_APPROVAL_READBACK\",\"run_id\":run_id,\"request_id\":request_id,\"packet_digest\":req[\"packet_digest\"],\"batch\":observed,\"resources\":resources},sort_keys=True),flush=True)\n# The existing Gate is the only dispatcher. No direct optimizer or fake receipt.\nconn=http.client.HTTPConnection(\"127.0.0.1\",port,timeout=120)\ntry:\n conn.request(\"POST\",\"/internal/training/start\",body=json.dumps(req),headers={\"Authorization\":\"Bearer \"+key,\"Content-Type\":\"application/json\"})\n resp=conn.getresponse(); result=json.loads(resp.read(16385))\n print(json.dumps({\"stage\":\"START_RESPONSE\",\"status\":resp.status,\"result\":result},sort_keys=True),flush=True)\n assert resp.status==202,\"GATE_START_DENIED_\"+str(result.get(\"error\",{}).get(\"code\",\"UNKNOWN\"))\nfinally:conn.close()\nfor i in range(6):\n st=live_status(port,key); w=st[\"writer\"]\n print(json.dumps({\"stage\":\"START_READBACK\",\"state\":w[\"state\"],\"dispatch\":w[\"dispatch\"],\"kernel_lock\":w[\"kernel_lock\"],\"run_id\":run_id},sort_keys=True),flush=True)\n if w[\"state\"]==\"ACTIVE\":break\n time.sleep(1)\nPY\n"
+  }
+}
