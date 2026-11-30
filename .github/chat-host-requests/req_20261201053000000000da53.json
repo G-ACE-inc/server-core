@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7289270304",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/server-core\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.training_control import read_intent,dispatch_path\nfrom runtime.run_teacher_sft_v1 import run_paths\nfolder=Path(\"/run/ai-core\"); run=\"dq-local-replay-20261130-v2\"; rid=\"dq-local-replay-20261130-start-v1\"\na=read_intent(folder/\"training-owner\"/\"approvals\"/(rid+\".json\"))\nd=read_intent(dispatch_path(folder,1))\nassert a and a[\"expected_generation\"]==1 and d and d[\"run_id\"]==run and d[\"request_id\"]==rid\nevents=[]\nfor line in (folder/\"training-owner-worker-1.log\").read_text(errors=\"replace\").splitlines():\n try:\n  e=json.loads(line)\n  if isinstance(e,dict) and \"status\" in e:events.append(e)\n except ValueError: pass\nstatuses=[e[\"status\"] for e in events]\nfinished=[e for e in events if e[\"status\"]==\"FINISHED\"]\nassert finished and finished[-1].get(\"optimizer_steps\")==4 and \"KB_CONSUMPTION_CONFIRMED\" in statuses\nout,_=run_paths(run,model_key=\"qwen35\")\nassert out.is_dir()\nnames=sorted(p.name for p in out.iterdir())\nprint(\"V2_TRAINING_EVIDENCE=PASS\")\nprint(\"V2_OUTPUT_FILES=\"+str(len(names)))\nprint(\"V2_EVALUATION_NAMED=\"+str(sum(any(k in n.lower() for k in (\"eval\",\"adoption\",\"final\",\"holdout\")) for n in names)))\nprint(\"V2_RECEIPT_NAMED=\"+str(sum(\"receipt\" in n.lower() for n in names)))\nPY"
+  }
+}
