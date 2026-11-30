@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -eu\ndocker exec -i deploy-postgres-1 sh -c 'psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d videobot' <<'SQL'\nSELECT count(*) FILTER(WHERE payload->'message'->'chat'->>'type'='private' AND payload->'message'->'chat'->>'id'=payload->'message'->'from'->>'id' AND payload->'message'->>'text' ~ '^/start([[:space:]]|$)') AS known_start_commands,count(*) FILTER(WHERE payload->'callback_query'->'message'->'chat'->>'type'='private' AND lower(payload->'callback_query'->'message'->'from'->>'username')='createvdobot' AND payload->'callback_query'->>'data' ~ '^(pk:|sticker:)') AS known_pack_callbacks FROM videobot_poll_quarantine;\nSELECT state->>'screen' AS screen,state->'packEditor'->>'view' AS pack_view,state->'packEditor'->>'uiVersion' AS ui_version,count(*) FROM videobot_creator_sessions GROUP BY 1,2,3;\nSELECT status,count(*) FROM videobot_webhook_updates GROUP BY status;\nSQL\n"
+  }
+}
