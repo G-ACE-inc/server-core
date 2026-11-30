@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect -f '{{.Config.Image}}' \"$cid\")\" = gace-createvdobot-input-order-20261130\nwork=\"$(mktemp -d)\"\ntrap 'rm -rf \"$work\"' EXIT\ndocker exec -i -w /opt/videobot \"$cid\" node --input-type=module > \"$work/result.json\" <<'JS'\nimport {createPostgresListingStore} from './src/sales/pgListings.mjs';\nimport {readFileSync} from 'node:fs';\nconst s=readFileSync('src/sales/pgListings.mjs','utf8');\nconst start=s.indexOf('async updatePublishedMetadata('),end=s.indexOf('async markPublished(',start);\nif(start<0||end<0)throw Error('METHOD_NOT_FOUND');\nconst calls=[];\nconst pool={query:async(sql,args)=>{calls.push({sql,args});return {rowCount:1,rows:[{listing_id:'fixture',seller_user_id:123,revision:5,title:'new',description:'desc',status:'published'}]}}};\nconst store=createPostgresListingStore(pool);\nconst draft={publishedEdit:true,title:'new',description:'desc',dirtyFields:['title','description']};\nconst shapes=[];\nfor(const extra of [{},{mode:'edit',listingId:'fixture',revision:4},{paidVideo:{fileId:'synthetic_paid'},priceStars:50,priceMode:'preset',thumbnail:{fileId:'synthetic_photo_1',secondFileId:'synthetic_photo_2'},sample:{fileId:'synthetic_sample',durationSeconds:60}},{mode:'edit',listingId:'fixture',revision:4,paidVideo:{fileId:'synthetic_paid'},priceStars:50,priceMode:'preset',thumbnail:{fileId:'synthetic_photo_1',secondFileId:'synthetic_photo_2'},sample:{fileId:'synthetic_sample',durationSeconds:60}}]){\n calls.length=0;\n try{await store.updatePublishedMetadata(123,'fixture',4,{...draft,...extra});shapes.push({keys:Object.keys(extra),accepted:true,sql:calls.map(x=>x.sql),args:calls.map(x=>x.args)});}\n catch(e){shapes.push({keys:Object.keys(extra),accepted:false,invalid:e.message==='PUBLISHED_METADATA_INVALID'});}\n}\nconst method=s.slice(start,end);\nconsole.log(JSON.stringify({shapes,checks:{mode:method.includes('draft.mode'),listingId:method.includes('draft.listingId'),revision:method.includes('draft.revision'),paidVideo:method.includes('draft.paidVideo'),dirtyFields:method.includes('draft.dirtyFields'),price:method.includes('draft.price'),title:method.includes('draft.title'),description:method.includes('draft.description')}}));\nJS\npython3 -B - \"$work/result.json\" <<'PY'\nimport json,sys,subprocess\nd=json.load(open(sys.argv[1]))\nbody=\"### Published metadata synthetic input compatibility — req_20261130183500000000a493\\nOnly generated fixture and parameterized SQL contract. No actual DB or Telegram mutations.\\n\\n\"+chr(96)*3+\"json\\n\"+json.dumps(d,indent=2)+\"\\n\"+chr(96)*3\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nPY"
+  }
+}
