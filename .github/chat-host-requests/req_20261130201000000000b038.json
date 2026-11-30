@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7276426223",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' \"$name\")\" = 569b302175245a182f2df64b6e353956ee0429c4\ndocker exec -i \"$name\" node - <<'JS'\nconst assert=require(\"node:assert/strict\");\nconst {createAiCoreAdapter}=require(\"/app/server/adapters/ai-core.js\");\nconst {coderWeightBindingFromStatus}=require(\"/app/server/command-module/teaching-weight-registry.js\");\n(async()=>{\n const env=process.env;\n assert.equal(env.DEBUG_AI_CORE_GATE_DISPATCH_MODE,\"model_gates\");\n const core=createAiCoreAdapter({dispatchMode:\"model_gates\",modelGateBaseUrls:{coder:env.DEBUG_AI_CORE_GATE_CODER_URL,qwen3:env.DEBUG_AI_CORE_GATE_QWEN3_URL,granite:env.DEBUG_AI_CORE_GATE_GRANITE_URL,ministral:env.DEBUG_AI_CORE_GATE_MINISTRAL_URL},commandModelGates:JSON.parse(env.DEBUG_AI_COMMAND_MODEL_GATES||\"{}\")});\n const status=await core.readWeightStatus(\"coder\");\n const binding=coderWeightBindingFromStatus(status);\n console.log(JSON.stringify({coder_status:status.weight_status,binding_present:binding!==null,read_only:true}));\n})().catch(e=>{console.error(String(e.code||e.message).slice(0,100));process.exitCode=1;});\nJS\n"
+  }
+}
