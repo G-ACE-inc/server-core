@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/2308c61fd9175f365dd3707407897a403ac70b45",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 - <<'PY'\nimport json, pathlib as p, subprocess as s, socket\ndef out(*a): return s.check_output(a,text=True).strip()\ndef inspect(n): return json.loads(out(\"docker\",\"inspect\",n))[0]\ntarget=\"2308c61fd9175f365dd3707407897a403ac70b45\"\nbranch=\"refs/heads/fix/debugai-scout-diagnosis-handoff-20261016\"\nassert out(\"git\",\"ls-remote\",\"--exit-code\",\"origin\",branch).split()[0]==target\nbase=out(\"git\",\"rev-parse\",\"HEAD\")\nassert base==\"5bdfaa5d729cfdf686ecbb5d6869d028986995d4\"\nassert not (p.Path(out(\"git\",\"rev-parse\",\"--absolute-git-dir\"))/\"index.lock\").exists()\nchanged=set(out(\"git\",\"diff\",\"--name-only\",\"HEAD\").splitlines()+out(\"git\",\"ls-files\",\"--others\",\"--exclude-standard\").splitlines())\nexpected=set(out(\"git\",\"diff\",\"--name-only\",base,target).splitlines())\nassert changed==expected\nfor f in changed:\n assert p.Path(f).is_file() and p.Path(f).read_bytes()==s.check_output([\"git\",\"show\",target+\":\"+f]),f\nold=inspect(\"debug-ai-debug-ai-1\")\nind=inspect(\"independent-chat-20261128-debug-ai-1\")\nassert old[\"State\"][\"Running\"] and not ind[\"State\"][\"Running\"]\nlabels=ind[\"Config\"][\"Labels\"]\nproject=labels[\"com.docker.compose.project\"]\nassert project==\"independent-chat-20261128\" and labels[\"com.docker.compose.project.working_dir\"]==str(p.Path.cwd())\ndef volumes(c): return {m[\"Name\"] for m in c[\"Mounts\"] if m[\"Type\"]==\"volume\"}\nassert volumes(old).isdisjoint(volumes(ind))\ndef free(port):\n with socket.socket() as sock:\n  try: sock.bind((\"127.0.0.1\",port));return True\n  except OSError: return False\nassert free(18787) and free(18789)\nassert out(\"git\",\"ls-remote\",\"--exit-code\",\"origin\",branch).split()[0]==target\nprint(\"DQ_SOURCE_MATCH\",target,\"FILES\",len(changed),\"PRIVATE_PORTS_FREE\",18787,18789,\"OLD_VOLUME_ISOLATION\",True,flush=True)\ns.run([\"docker\",\"build\",\"--target\",\"debug-ai\",\"--tag\",\"dq-orchestrator-qual:2308c61\",\".\"],check=True)\nimage=out(\"docker\",\"image\",\"inspect\",\"dq-orchestrator-qual:2308c61\",\"--format\",\"{{.Id}}\")\nassert inspect(\"debug-ai-debug-ai-1\")[\"Id\"]==old[\"Id\"]\nassert not inspect(\"independent-chat-20261128-debug-ai-1\")[\"State\"][\"Running\"]\nprint(\"DQ_EXACT_IMAGE_BUILT\",image,\"OLD_UNCHANGED\",True)\nPY"
+  }
+}
