@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\nwork=\"$(mktemp -d)\"\ntrap 'rm -rf \"$work\"' EXIT\nchmod 700 \"$work\"\ndocker exec -i -w /app deploy-gaybbs-1 node --input-type=module > \"$work/result.json\" <<'JS'\nimport pg from 'pg';\nconst pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:1,connectionTimeoutMillis:5000});\ntry{\n await pool.query('BEGIN READ ONLY');\n const q=await pool.query(\"SELECT message_id::text,message_thread_id::text,state,pinned FROM board_menu_panels WHERE chat_id=$1 AND panel_type='posting' AND state='published' AND message_id IS NOT NULL\",[-1002373696859]);\n console.log(JSON.stringify(q.rows));\n await pool.query('COMMIT');\n}finally{await pool.end()}\nJS\npython3 -B - \"$work/result.json\" <<'PY'\nimport json,sys,subprocess\nrows=json.load(open(sys.argv[1]))\nassert all(set(x)=={\"message_id\",\"message_thread_id\",\"state\",\"pinned\"} for x in rows)\nbody=\"### Verified posting-menu registry lookup — req_20261130191200000000a499\\n\"+chr(96)*3+\"json\\n\"+json.dumps(rows,indent=2)+\"\\n\"+chr(96)*3\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nPY\n"
+  }
+}
