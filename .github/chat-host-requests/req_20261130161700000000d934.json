@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7271453654",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport os,stat,json,time\nfrom pathlib import Path\nfrom runtime.training_writer import live_status,resource_snapshot\nfrom runtime.model_gate import load_policy,DEFAULT_POLICY,model_resource_lock\nfrom runtime.run_teacher_sft_v1 import BASE,CODER_BASE\nfolder=Path(\"/run/ai-core\")\nwith model_resource_lock(folder,exclusive=True):\n s=live_status(load_policy(DEFAULT_POLICY)[\"models\"][\"qwen35\"][\"gate_port\"],os.environ[\"AI_CORE_API_KEY\"])\n w=s[\"writer\"];assert w[\"state\"]==\"NO_RECORD\" and w[\"dispatch\"][\"request_id\"]==\"dq-local-initial-20261130-start-v1\"\n assert not s[\"resident\"] and not any(s[\"active\"].values()) and not s[\"queued\"] and not s[\"pending\"] and not s[\"transitioning\"] and not s[\"handoff\"]\n before=resource_snapshot()\n paths=[]\n for base in (BASE,CODER_BASE):\n  if not base.is_dir():continue\n  m=json.loads(base.with_name(base.name+\".manifest.json\").read_bytes())\n  for name in m[\"sha256\"]:\n   assert Path(name).name==name\n   p=base/name\n   if name.endswith(\".safetensors\"):paths.append(p)\n paths.extend(BASE.parent/n for n in (\"Qwen3.5-4B-Q4_K_M.gguf\",\"qwen2.5-coder-7b-instruct-q4_k_m.gguf\"))\n results=[]\n for p in paths:\n  if not p.is_file():continue\n  fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)\n  try:\n   st=os.fstat(fd);assert stat.S_ISREG(st.st_mode)\n   os.posix_fadvise(fd,0,0,os.POSIX_FADV_DONTNEED)\n   results.append({\"file\":p.name,\"size\":st.st_size})\n  finally:os.close(fd)\n after=resource_snapshot()\n for i in range(5):\n  if after[\"current\"]+30*1024**3<=after[\"high\"]:break\n  time.sleep(1);after=resource_snapshot()\n print(json.dumps({\"before\":before,\"after\":after,\"files\":results,\"reservation_ready\":after[\"current\"]+30*1024**3<=after[\"high\"]},sort_keys=True),flush=True)\n assert after[\"current\"]+30*1024**3<=after[\"high\"] and after[\"swap\"]==0,\"MODEL_FILE_CACHE_STILL_PRESENT\"\nPY\n"
+  }
+}
