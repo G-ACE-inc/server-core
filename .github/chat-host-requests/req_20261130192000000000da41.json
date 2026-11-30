@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7274327322",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,subprocess,sys,time\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\";directory=root/\"data\"/\"learning\"\nold=\"554b610c096c621147a2c387d4d915990d5b4e49298ff0dd54180201b96b8dad\"\nnew=\"aeeac0052d336af353b52a85bda1d047d5ee7ac78b792e906ded90b685b49c5b\"\nassert subprocess.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True).strip()==\"58b5724bbf414a4884c899c53e5e505a697f40cc\"\nassert hashlib.sha256((directory/\"authority.py\").read_bytes()).hexdigest()==new\nassert hashlib.sha256((directory/(\"authority-initial-\"+old+\".py\")).read_bytes()).hexdigest()==old\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_core_transport import load_authority\na=load_authority(root,new)\nselection=a[\"read_selection\"]({\"dataset_version\":\"dq-local-replay-20261130-v2\",\"target_model\":\"Qwen/Qwen3.5-4B\",\"dev_holdout_digest\":\"12921d307eb318097bfe0aaec42920264b656b1c81c82cde09a808e2c4a29729\"})\nassert len(selection[\"asset_ids\"])==14\nssh=Path(os.environ[\"WINDIR\"])/\"System32\"/\"OpenSSH\"/\"ssh.exe\"\ndef remote(code):\n return subprocess.run([str(ssh),\"-T\",\"-o\",\"BatchMode=yes\",\"-o\",\"StrictHostKeyChecking=yes\",\"-o\",\"ConnectTimeout=8\",\"contabo\",\"docker exec -i ai-core-training-owner python3 -B -\"],input=code,text=True,capture_output=True,timeout=20)\nguard=r'''from pathlib import Path\nfrom runtime.training_control import writer_status\nw=writer_status(Path(\"/run/ai-core\"))\nassert w[\"state\"]==\"RELEASED\" and w[\"dispatch\"] is None and w[\"kernel_lock\"]==\"SHARED_AVAILABLE\" and w[\"record\"][\"run_id\"]==\"dq-local-initial-20261130-v1\"\nprint(\"IDLE\")\n'''\nr=remote(guard)\nassert r.returncode==0 and r.stdout.strip()==\"IDLE\",\"NO_SAFE_IDLE_BOUNDARY\"\nps=r\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"\ncode=r'''\n$ErrorActionPreference='Stop'\n$name='G-ACE-KB-TrainingOwnerTransport'\n$t=Get-ScheduledTask -TaskPath '\\' -TaskName $name\n$identity=[System.Security.Principal.WindowsIdentity]::GetCurrent()\n$sid=(New-Object System.Security.Principal.NTAccount([string]$t.Principal.UserId)).Translate([System.Security.Principal.SecurityIdentifier]).Value\nif($sid -ne $identity.User.Value -or @($t.Actions).Count -ne 1){throw 'TASK_IDENTITY_MISMATCH'}\n$a=$t.Actions[0]\nif($a.Arguments -notmatch 'learning_asset_core_transport\\.py' -or $a.Arguments -notmatch '--supervise' -or $a.Arguments -notmatch 'aeeac0052d336af353b52a85bda1d047d5ee7ac78b792e906ded90b685b49c5b'){throw 'TASK_SCOPE_CHANGED'}\n$p=@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^python' -and $_.CommandLine -match 'learning_asset_core_transport\\.py'})\nif($p.Count -ne 0 -or $t.State -ne 'Ready'){throw 'TASK_NOT_IDLE'}\n$python='D:\\Development\\Runtime\\Python313\\python.exe'\n$arg='-B \"F:\\G-ACE-KB\\repo\\scripts\\learning_asset_core_transport.py\" --root \"F:\\G-ACE-KB\" --authority-sha256 aeeac0052d336af353b52a85bda1d047d5ee7ac78b792e906ded90b685b49c5b --supervise'\n$action=New-ScheduledTaskAction -Execute $python -Argument $arg -WorkingDirectory 'F:\\G-ACE-KB\\repo'\nSet-ScheduledTask -TaskPath '\\' -TaskName $name -Action $action | Out-Null\n$t=Get-ScheduledTask -TaskPath '\\' -TaskName $name\nif($t.Actions[0].Execute -ne $python -or $t.Actions[0].Arguments -ne $arg){throw 'DIRECT_ACTION_READBACK_MISMATCH'}\nStart-ScheduledTask -TaskPath '\\' -TaskName $name\nStart-Sleep -Seconds 5\n$t=Get-ScheduledTask -TaskPath '\\' -TaskName $name\n$i=Get-ScheduledTaskInfo -InputObject $t\n$p=@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^python' -and $_.CommandLine -match 'learning_asset_core_transport\\.py'})\n[pscustomobject]@{state=[string]$t.State;last_result=$i.LastTaskResult;pid=@($p.ProcessId);direct_python=$true}|ConvertTo-Json -Compress\nif($t.State -ne 'Running' -or $p.Count -ne 1){throw 'DIRECT_TASK_NOT_RUNNING'}\n'''\nr=subprocess.run([ps,\"-NoProfile\",\"-NonInteractive\",\"-Command\",code],capture_output=True,text=True,timeout=35)\nprint(r.stdout,flush=True)\nif r.returncode:raise RuntimeError(r.stderr[-1500:])\nprobe=r'''import os\nfrom pathlib import Path\nfrom runtime.training_kb_transport import call\np=call(Path(\"/run/ai-core\"),os.geteuid(),\"probe\")\nassert p[\"state\"]==\"OWNER_READERS_CONFIGURED\" and \"prepare_formal_batch\" in p[\"operations\"]\nprint(\"KB_OWNER_CONNECTED\")\n'''\nfor i in range(5):\n r=remote(probe)\n if r.returncode==0 and r.stdout.strip()==\"KB_OWNER_CONNECTED\":break\n time.sleep(2)\nelse:raise RuntimeError(\"DIRECT_TASK_PROBE_FAILED\")\nprint(\"KB_DIRECT_SUPERVISOR_VERIFIED\",flush=True)\nPY\n"
+  }
+}
