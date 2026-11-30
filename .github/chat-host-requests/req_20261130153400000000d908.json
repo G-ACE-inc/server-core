@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7270664215",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport hashlib,json,os\nfrom pathlib import Path\nfrom runtime.run_teacher_sft_v1 import BASE\nfrom runtime.qwen_distillation import verify_checkpoint\nfrom runtime.training_writer import read_record\nraw=BASE.with_name(BASE.name+\".manifest.json\").read_bytes();m=json.loads(raw)\nh=verify_checkpoint(BASE,m[\"revision\"],m[\"sha256\"])\nfrom transformers import AutoTokenizer\nt=AutoTokenizer.from_pretrained(str(BASE),local_files_only=True,trust_remote_code=False)\nassert isinstance(t.chat_template,str)\nprint(json.dumps({\"revision\":m[\"revision\"],\"manifest_sha256\":hashlib.sha256(raw).hexdigest(),\"tokenizer_sha256\":hashlib.file_digest((BASE/\"tokenizer.json\").open(\"rb\"),\"sha256\").hexdigest(),\"template_sha256\":hashlib.sha256(t.chat_template.encode()).hexdigest(),\"writer\":read_record(Path(\"/run/ai-core/training-writer-v1.json\")) is not None},sort_keys=True))\nPY\n"
+  }
+}
