@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\ncd \"$root\"\npython3 -B - <<'PY'\nimport ast,pathlib\np=pathlib.Path(\"scripts/userbot_resident_ipc.py\")\ntree=ast.parse(p.read_text())\nactions=None\nfor node in tree.body:\n    if isinstance(node,ast.Assign) and any(isinstance(t,ast.Name) and t.id==\"ACTIONS\" for t in node.targets):\n        actions=ast.literal_eval(node.value.args[0])\nassert actions is not None\nprint(\"LIVE_ACTIONS=\"+\",\".join(sorted(actions)))\ntarget=[a for a in actions if (\"creator\" in a or \"sticker\" in a or \"videobot\" in a or \"video_sale\" in a)]\nprint(\"CREATOR_RELATED_ACTIONS=\"+\",\".join(sorted(target)))\nif any(a for a in target if \"smoke\" in a or \"dm\" in a or \"menu\" in a): raise SystemExit(8)\nif \"video_sale_readback\" in actions and \"video_sale_payment_form\" in actions: raise SystemExit(0)\nraise SystemExit(9)\nPY\n"
+  }
+}
