@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect \"$cid\" --format '{{.State.Running}}')\" = true\necho BOT_RUNTIME_ACTIVE=YES\ndocker inspect \"$cid\" --format 'PROJECT={{index .Config.Labels \"com.docker.compose.project\"}} WORKDIR={{index .Config.Labels \"com.docker.compose.project.working_dir\"}} FILES={{index .Config.Labels \"com.docker.compose.project.config_files\"}} IMAGE={{.Image}}'\ndocker exec \"$cid\" sha256sum /opt/videobot/src/telegram/botApi.mjs /opt/videobot/src/runtime/creatorPollingMain.mjs /opt/videobot/package.json\ndocker exec \"$cid\" node --input-type=module -e 'console.log(\"LOCAL_API_CONFIGURED=\"+Boolean(process.env.VIDEOBOT_LOCAL_API_URL));console.log(\"MTPROTO_CONFIGURED=\"+Boolean(process.env.VIDEOBOT_MTPROTO_CONFIG_FILE))'\necho DEPLOYMENT_PREFLIGHT=YES\n"
+  }
+}
