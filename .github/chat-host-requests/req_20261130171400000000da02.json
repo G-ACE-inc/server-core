@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7272632546",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,subprocess,sys,time\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\";directory=root/\"data\"/\"learning\";script=repo/\"scripts\"/\"learning_asset_core_transport.py\"\nsha=\"554b610c096c621147a2c387d4d915990d5b4e49298ff0dd54180201b96b8dad\"\nassert subprocess.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True).strip()==\"40c5501f499b1db44537f8f60b4b1f98717af965\"\nassert hashlib.sha256((directory/\"authority.py\").read_bytes()).hexdigest()==sha\nps=r\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"\ncode=r'''\n$ErrorActionPreference='Stop'\n$name='G-ACE-KB-TrainingOwnerTransport'\n$root='F:\\G-ACE-KB'\n$repo=Join-Path $root 'repo'\n$python='D:\\Development\\Runtime\\Python313\\python.exe'\n$script=Join-Path $repo 'scripts\\learning_asset_core_transport.py'\n$sha='554b610c096c621147a2c387d4d915990d5b4e49298ff0dd54180201b96b8dad'\n$log=Join-Path $root 'data\\learning\\owner-supervisor.log'\n$err=Join-Path $root 'data\\learning\\owner-supervisor.err'\n$identity=[System.Security.Principal.WindowsIdentity]::GetCurrent()\n$existing=Get-ScheduledTask -TaskPath '\\' -TaskName 'G-ACE-KB-ChatGitHubBridge' -ErrorAction Stop\n$existingSid=(New-Object System.Security.Principal.NTAccount([string]$existing.Principal.UserId)).Translate([System.Security.Principal.SecurityIdentifier]).Value\nif($existingSid -ne $identity.User.Value){throw 'EXISTING_OWNER_IDENTITY_MISMATCH'}\nif(@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^python' -and $_.CommandLine -match 'learning_asset_core_transport\\.py'}).Count -ne 0){throw 'KB_TRANSPORT_ALREADY_ACTIVE'}\nif(Get-ScheduledTask -TaskPath '\\' -TaskName $name -ErrorAction SilentlyContinue){throw 'EXISTING_TASK_NOT_OVERWRITTEN'}\n$cmd=\"& '$python' -B '$script' --root '$root' --authority-sha256 '$sha' --supervise >> '$log' 2>> '$err'\" + '; exit $LASTEXITCODE'\n$args='-NoProfile -NonInteractive -WindowStyle Hidden -Command \"'+$cmd+'\"'\n$action=New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -Argument $args -WorkingDirectory $repo\n$trigger=New-ScheduledTaskTrigger -AtLogOn -User $identity.Name\n$settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -RestartCount 12 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)\n$principal=New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited\nRegister-ScheduledTask -TaskPath '\\' -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description 'Existing private KB training-owner transport; reconnect only, no training job replay.' | Out-Null\n$t=Get-ScheduledTask -TaskPath '\\' -TaskName $name\n$sid=(New-Object System.Security.Principal.WindowsIdentity).User\n$sid=(New-Object System.Security.Principal.NTAccount([string]$t.Principal.UserId)).Translate([System.Security.Principal.SecurityIdentifier]).Value\nif($sid -ne $identity.User.Value -or @($t.Actions).Count -ne 1 -or $t.Actions[0].Arguments -ne $args){throw 'TASK_READBACK_MISMATCH'}\nStart-ScheduledTask -TaskPath '\\' -TaskName $name\nStart-Sleep -Seconds 5\n$t=Get-ScheduledTask -TaskPath '\\' -TaskName $name\nif($t.State -ne 'Running'){throw 'SUPERVISOR_TASK_NOT_RUNNING'}\n[pscustomobject]@{task=$name;state=[string]$t.State;principal_match=$true;authority_pinned=$true}|ConvertTo-Json -Compress\n'''\ncode=code.replace(\"$sid=(New-Object System.Security.Principal.WindowsIdentity).User\\n\",\"\")\nres=subprocess.run([ps,\"-NoProfile\",\"-NonInteractive\",\"-Command\",code],capture_output=True,text=True,timeout=40)\nprint(res.stdout,flush=True)\nif res.returncode:raise RuntimeError(res.stderr[-1500:])\nPY\n"
+  }
+}
