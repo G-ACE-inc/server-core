@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -eu\ncid=gace-createvdobot-videobot-poll-1\ndocker inspect \"$cid\" --format 'IMAGE={{.Image}} RUNNING={{.State.Running}}'\ndocker exec -i deploy-postgres-1 sh -c 'psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d videobot' <<'SQL'\nSELECT status,count(*) FROM videobot_owner_update_jobs GROUP BY status;\nSELECT j.update_id,j.status,j.job_kind,j.payload->'message'->>'message_id' AS message_id, CASE WHEN j.payload->'message'->>'text' ~ '^/start' THEN 'start' WHEN j.payload ? 'callback_query' THEN 'callback' ELSE 'other' END AS type,w.status AS receipt FROM videobot_owner_update_jobs j LEFT JOIN videobot_webhook_updates w USING(update_id) WHERE j.status IN ('needs_reconcile','running') ORDER BY j.update_id LIMIT 30;\nSELECT count(*) AS stale_screen_owners FROM videobot_creator_sessions WHERE state->>'screen'='sticker_pack_editor';\nSELECT p.title,p.status,count(i.pack_name) AS inventory_count FROM videobot_sticker_packs p LEFT JOIN videobot_sticker_items i USING(pack_name) GROUP BY p.pack_name,p.title,p.status;\nSQL\n"
+  }
+}
