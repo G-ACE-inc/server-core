@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7270085799",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");sys.path.insert(0,str(root/\"repo\"/\"scripts\"))\nimport learning_asset_store as s\nids=[\"original-v2026.11.29.1:sft-%03d\"%i for i in (1,2,3,4,6,8,9,12,16,17,21,23,27,29,30,31)]\nreviews=s.get_original_review_batch(root,ids);rows=s.get_candidate_batch(root,ids,include_local_review_payload=True)\nassert len(rows)==len(reviews)==16\nout=[]\nfor review,row in zip(reviews,rows):\n meta=row[\"metadata\"];raw=row[\"local_review_only\"]\n assert meta[\"learning_asset_id\"]==review[\"asset_id\"] and meta[\"split\"]==\"train\" and meta[\"provenance\"][\"kind\"]==\"sft\"\n assert raw[\"provenance\"]==\"synthetic\" and raw[\"source_urls\"]==[]\n out.append({\"asset_id\":review[\"asset_id\"],\"case_id\":review[\"case_id\"],\"review_sha256\":review[\"review_sha256\"],\"source_sha256\":review[\"source_sha256\"],\"original_training_response\":{k:v for k,v in raw.items() if k not in (\"instruction\",\"context\",\"evidence\")}})\nprint(json.dumps({\"scope\":\"INDEPENDENT_SFT_REVIEW_NOT_EVALUATION_LABELS\",\"rows\":out},ensure_ascii=True,sort_keys=True),flush=True)\nPY\n"
+  }
+}
