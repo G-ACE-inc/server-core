@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7265793270",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/debug-ai",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "a6a84876ab8ff9a81503ac15d1a3285e50634e1e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 - <<'PY'\nimport subprocess as s, pathlib as p, hashlib as h, os, tempfile, fcntl\ndef out(*a,env=None):return s.check_output(a,env=env,text=True).strip()\ndef run(*a,env=None):s.run(a,env=env,check=True)\nhead=\"5bdfaa5d729cfdf686ecbb5d6869d028986995d4\"\nbranch=\"refs/heads/fix/debugai-scout-diagnosis-handoff-20261016\"\ndef remote():return out(\"git\",\"ls-remote\",\"--exit-code\",\"origin\",branch).split()[0]\ndef files():\n    return sorted(set(out(\"git\",\"diff\",\"--name-only\",\"HEAD\").splitlines()+out(\"git\",\"ls-files\",\"--others\",\"--exclude-standard\").splitlines()))\ndef manifest(fs):return \"\".join(h.sha256(p.Path(f).read_bytes()).hexdigest()+\" \"+f+\"\\n\" for f in fs)\nlock=p.Path(out(\"git\",\"rev-parse\",\"--absolute-git-dir\"))\nfd=os.open(lock,os.O_RDONLY)\nfcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\nassert out(\"git\",\"rev-parse\",\"HEAD\")==head\nassert out(\"git\",\"branch\",\"--show-current\")==\"pr-115-chat\"\nassert not (lock/\"index.lock\").exists()\nassert remote()==head\nfs=files()\nassert len(fs)==42,len(fs)\nassert h.sha256(manifest(fs).encode()).hexdigest()==\"50ed744ca25f04d319d910fefab7856bbfc2333b72bde74977c4978c90d6d894\"\nrun(\"git\",\"diff\",\"--check\",\"HEAD\")\ntests=[f for f in fs if f.startswith(\"server/tests/\") and f.endswith(\".test.cjs\")]\nassert len(tests)>=16,len(tests)\ncwd=os.getcwd()\nrun(\"docker\",\"run\",\"--rm\",\"--network\",\"none\",\"--cap-drop\",\"ALL\",\"--security-opt\",\"no-new-privileges\",\"--memory\",\"3g\",\"--cpus\",\"2\",\"-v\",cwd+\"/server:/app/server:ro\",\"-v\",cwd+\"/orchestrator:/app/orchestrator:ro\",\"-v\",cwd+\"/build/native:/app/build/native:ro\",\"--entrypoint\",\"node\",\"debugai-teaching-full-qual:20261129-r3\",\"--test\",*[\"/app/\"+f for f in tests])\nassert files()==fs and h.sha256(manifest(fs).encode()).hexdigest()==\"50ed744ca25f04d319d910fefab7856bbfc2333b72bde74977c4978c90d6d894\"\nassert remote()==head and out(\"git\",\"rev-parse\",\"HEAD\")==head\nwith tempfile.TemporaryDirectory(prefix=\"dq-pr-index-\") as d:\n    env=dict(os.environ,GIT_INDEX_FILE=d+\"/index\")\n    run(\"git\",\"read-tree\",head,env=env)\n    run(\"git\",\"add\",\"--\",*fs,env=env)\n    run(\"git\",\"diff\",\"--cached\",\"--check\",head,env=env)\n    assert sorted(out(\"git\",\"diff\",\"--cached\",\"--name-only\",head,env=env).splitlines())==fs\n    tree=out(\"git\",\"write-tree\",env=env)\n    commit=out(\"git\",\"commit-tree\",tree,\"-p\",head,\"-m\",\"Integrate durable independent DQ orchestration and regression fixes\",env=env)\n    run(\"git\",\"push\",\"origin\",commit+\":\"+branch)\n    assert remote()==commit\n    print(\"DQ_PR_INTEGRATED\",commit,\"FILES\",len(fs),\"TEST_FILES\",len(tests))\nPY"
+  }
+}
