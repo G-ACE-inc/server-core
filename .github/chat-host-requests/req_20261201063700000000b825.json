@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json,subprocess,hashlib,pathlib\nname=\"gace-createvdobot-videobot-poll-1\"\nfiles=[\"src/runtime/creatorPollingMain.mjs\",\"src/telegram/botApi.mjs\",\"package.json\"]\nresult={}\nfor f in files:\n data=subprocess.check_output([\"docker\",\"exec\",name,\"cat\",\"/opt/videobot/\"+f])\n result[f]={\"sha256\":hashlib.sha256(data).hexdigest(),\"git_blob\":hashlib.sha1((\"blob \"+str(len(data))+\"\\0\").encode()+data).hexdigest()}\n if f==\"package.json\":\n  result[f][\"dependencies\"]=json.loads(data).get(\"dependencies\",{})\n else:\n  lines=data.decode().splitlines()\n  terms=(\"createTelegramBotApi\",\"verifyCreateVdoBot\",\"let api\",\"let source\",\"openMutation\",\"scratch\",\"outbound.close\",\"async close\",\"requiresBotApi\",\"messageMutationApi\",\"const METHODS\",\"readSecret=\",\"readPrivateToken\",\"return async function telegramBotApi\")\n  result[f][\"source_anchors\"]=[str(i+1)+\": \"+s for i,s in enumerate(lines) if any(x in s for x in terms)][:45]\nbody=\"### Actual CreateVdobot mutation transport source anchors — req_20261201063700000000b825\\n\"+chr(96)*3+\"json\\n\"+json.dumps(result,ensure_ascii=False,indent=2)+\"\\n\"+chr(96)*3\nsubprocess.run([\"gh\",\"issue\",\"comment\",\"6\",\"--repo\",\"seigo-gace/GateApp-Bot\",\"--body-file\",\"-\"],input=body,text=True,check=True)\nPY\n"
+  }
+}
