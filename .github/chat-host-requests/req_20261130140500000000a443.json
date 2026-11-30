@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\nstage=/home/gace/.local/share/gace-create-videobot/native-sticker-c8c50d420c0b9b5d447a1fc87ef3d9e1ec7aceed/.releases/26f3c9c1f6bb1588d16d938910df7010683a5407/dm-cleanup\ntest \"$(docker inspect \"$cid\" --format '{{.Image}}')\" = \"$(cat \"$stage/deployed-image\")\"\ndocker inspect \"$cid\" --format 'RUNNING={{.State.Running}} RESTARTS={{.RestartCount}}'\ndocker exec -i deploy-postgres-1 sh -c 'psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d videobot' <<'SQL'\nSELECT kind,status,count(*) FROM videobot_creator_dm_cleanup GROUP BY kind,status ORDER BY kind,status;\nSELECT kind,status,count(*) FROM videobot_creator_dm_cleanup WHERE updated_at>NOW()-INTERVAL '15 minutes' GROUP BY kind,status ORDER BY kind,status;\nSELECT count(*) AS active_screen_mismatch FROM videobot_creator_dm_cleanup d JOIN videobot_creator_sessions s ON d.owner_user_id=s.owner_user_id WHERE d.kind='screen' AND d.status='current' AND d.message_id<>s.screen_message_id;\nSELECT count(*) AS current_with_other_pending FROM videobot_creator_dm_cleanup d WHERE d.kind='screen' AND d.status='current' AND EXISTS(SELECT 1 FROM videobot_creator_dm_cleanup p WHERE p.owner_user_id=d.owner_user_id AND p.status='pending');\nSELECT status,count(*) FROM videobot_owner_update_jobs GROUP BY status;\nSQL\ndocker logs --tail 300 \"$cid\" 2>&1 | grep -E '^CREATOR_DM_CLEANUP_(REMOVED=[0-9]+|RETRY=YES)$' | sort | uniq -c || true\ncd \"$HOME/server-core\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261130135800000000a442 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\n"
+  }
+}
