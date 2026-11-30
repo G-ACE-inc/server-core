@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json,subprocess\nnames=subprocess.check_output([\"docker\",\"ps\",\"--format\",\"{{.Names}}\"],text=True).splitlines()\nout=[]\nfor n in names:\n if not any(x in n.lower() for x in (\"gaybbs\",\"createvdobot\",\"videobot\")): continue\n d=json.loads(subprocess.check_output([\"docker\",\"inspect\",n],text=True))[0]\n e={x.split(\"=\",1)[0] for x in d[\"Config\"].get(\"Env\",[])}\n svc=(d[\"Config\"].get(\"Labels\") or {}).get(\"com.docker.compose.service\")\n out.append({\"name\":n,\"service\":svc,\"image\":d[\"Config\"][\"Image\"],\"running\":d[\"State\"][\"Running\"],\"gaybbs_mtproto_configured\":\"GAYBBS_MTPROTO_CONFIG_FILE\" in e,\"videobot_mtproto_configured\":\"VIDEOBOT_MTPROTO_CONFIG_FILE\" in e,\"gaybbs_storage_configured\":\"GAYBBS_MTPROTO_STORAGE_DIR\" in e})\n print(json.dumps(out[-1],ensure_ascii=False))\nPY\n"
+  }
+}
