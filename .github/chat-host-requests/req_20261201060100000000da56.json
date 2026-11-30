@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7291765451",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ncd \"$HOME/server-core\"\npython3 -B - <<'PY'\nimport subprocess\nfrom scripts.chat_host_observation_gh_restore import private_host_output\nrid=\"req_20261201054900000000da54\"\nexpected={\"stdout\":{\"bytes\":49346,\"chars\":30624,\"sha256\":\"65d8c1f07423a3fa005ef70fa25162c04a4ba189017bf9b68be3e6115492953a\"},\"stderr\":{\"bytes\":0,\"chars\":0,\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}}\nwith private_host_output(None,rid,expected) as (_,proof):\n assert proof[\"output_complete\"] is True and proof[\"repository\"]==\"seigo-gace/TGserver\"\n run,artifact=proof[\"run_id\"],proof[\"artifact_id\"]\n assert type(run) is int and run>0 and type(artifact) is int and artifact>0\n body=f\"V3 candidate review: verified private output locator only. Request {rid}; private TGserver Run {run}, Artifact {artifact}; stdout bytes 49346, SHA256 {expected['stdout']['sha256']}. No raw data or eligibility decision published. Original Host result https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7291720608.\"\n subprocess.run([\"gh\",\"issue\",\"comment\",\"17\",\"--repo\",\"seigo-gace/gace-dev-kb\",\"--body\",body],capture_output=True,text=True,timeout=25,check=True)\n print(\"PRIVATE_CANDIDATE_LOCATOR_RECORDED\")\nPY\n"
+  }
+}
