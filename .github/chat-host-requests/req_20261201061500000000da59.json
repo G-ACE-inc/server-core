@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7292062788",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os,time,http.client\nfrom pathlib import Path\nfrom runtime.training_job import prepare,read_job\nfrom runtime.training_kb_transport import call\nfrom runtime.training_writer import live_status,resource_snapshot\nfrom runtime.training_control import read_intent,dispatch_path\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.model_gate import DEFAULT_POLICY,load_policy,AdmissionError\nfolder=Path(\"/run/ai-core\");uid=os.geteuid()\nversion=run_id=\"dq-local-replay-20261201-v3\"\nrid=\"dq-local-replay-20261201-start-v1\"\ndev=\"12921d307eb318097bfe0aaec42920264b656b1c81c82cde09a808e2c4a29729\"\nkey=os.environ[\"AI_CORE_API_KEY\"];port=load_policy(DEFAULT_POLICY)[\"models\"][\"qwen35\"][\"gate_port\"]\ndef reconcile():\n st=live_status(port,key);w=st[\"writer\"]\n assert w[\"state\"]==\"RELEASED\" and w[\"record\"][\"run_id\"]==\"dq-local-replay-20261130-v2\" and w[\"record\"][\"epoch\"]==2 and w[\"dispatch\"] is None and read_intent(dispatch_path(folder,2)) is None,\"PREVIOUS_RUN_NOT_QUIESCENT\"\n return st\ndef idle(st):return not any(st[\"active\"].values()) and not st[\"queued\"] and not st[\"handoff\"] and not st[\"pending\"] and not st[\"transitioning\"]\nreconcile()\noutput,_=run_paths(run_id,model_key=\"qwen35\")\nassert not any(os.path.lexists(x) for x in (output,output.with_name(output.name+\".partial\"),output.with_name(output.name+\".optimizer\")))\nfor attempt in range(8):\n try:\n  probe=call(folder,uid,\"probe\")\n  assert probe[\"state\"]==\"OWNER_READERS_CONFIGURED\" and \"prepare_formal_batch\" in probe[\"operations\"]\n  break\n except AdmissionError as e:\n  if e.code not in (\"TRAINING_KB_SESSION_UNAVAILABLE\",\"TRAINING_KB_OUTCOME_UNKNOWN\"):raise\n  time.sleep(2)\nelse:raise RuntimeError(\"KB_SESSION_NOT_READY\")\nobserved={}\ndef read_prepared(v,m,d):\n result=call(folder,uid,\"prepare_formal_batch\",v,m,d)\n rows=result[\"batch\"][\"rows\"]\n assert len(rows)==17 and len({x[\"source_asset_id\"] for x in rows})==17\n assert {\"original-v2026.11.29.7:sft-orch-002\",\"original-v2026.11.29.7:sft-tool-001\",\"original-v2026.11.29.7:sft-requirements-001\"}.issubset({x[\"source_asset_id\"] for x in rows})\n assert all(x[\"provenance\"]==\"local_independently_verified\" and x[\"teacher_model\"] is None for x in rows)\n assert len(result[\"dev_rows\"])==1\n observed.update({\"count\":len(rows),\"dataset_digest\":result[\"batch\"][\"dataset_digest\"],\"dev_count\":len(result[\"dev_rows\"])})\n return result\nexisting=read_intent(folder/\"training-owner\"/\"approvals\"/(rid+\".json\"))\nassert existing is None,\"APPROVAL_ALREADY_EXISTS_RECONCILE_FIRST\"\nreq=prepare(folder,model_key=\"qwen35\",run_id=run_id,version=version,dev_digest=dev,reservation=30*1024**3,request_id=rid,expires_at=int(time.time())+3600,read_prepared=read_prepared,read_bound_batch=lambda j:call(folder,uid,\"read_authorized_verified_batch\",j),read_dev=lambda v,d:call(folder,uid,\"read_dev_holdout\",v,d))\nassert req[\"expected_generation\"]==2\njob=read_job(folder,req[\"packet_digest\"])\nassert job[\"dataset_digest\"]==observed[\"dataset_digest\"] and job[\"dataset_version\"]==version\nprint(json.dumps({\"stage\":\"NEW_JOB_PREPARED\",\"request_id\":rid,\"packet_digest\":req[\"packet_digest\"],\"batch\":observed},sort_keys=True),flush=True)\nfor i in range(6):\n st=reconcile()\n if not idle(st):time.sleep(2);continue\n conn=http.client.HTTPConnection(\"127.0.0.1\",port,timeout=120)\n try:\n  conn.request(\"POST\",\"/internal/training/start\",body=json.dumps(req),headers={\"Authorization\":\"Bearer \"+key,\"Content-Type\":\"application/json\"})\n  resp=conn.getresponse();result=json.loads(resp.read(16385));code=resp.status\n finally:conn.close()\n print(json.dumps({\"stage\":\"START_RESPONSE\",\"status\":code,\"result\":result},sort_keys=True),flush=True)\n if code==202:break\n assert code==429 and result.get(\"error\",{}).get(\"code\") in (\"MODEL_RESOURCE_LEASE_BUSY\",\"TRAINING_GATE_NOT_DRAINED\"),\"UNEXPECTED_START_DENIAL\"\n reconcile();time.sleep(2)\nelse:raise RuntimeError(\"RESOURCE_STILL_BUSY_NO_DISPATCH\")\nfor i in range(16):\n st=live_status(port,key);w=st[\"writer\"]\n if w[\"state\"]==\"ACTIVE\":\n  assert w[\"record\"][\"run_id\"]==run_id and w[\"record\"][\"epoch\"]==3\n  print(json.dumps({\"stage\":\"ACTIVE_WRITER\",\"writer\":w,\"resources\":resource_snapshot()},sort_keys=True),flush=True)\n  break\n if w[\"state\"] in (\"FAILED\",\"STOPPED\",\"RECOVERY_REQUIRED\"):raise RuntimeError(\"WORKER_STOPPED\")\n time.sleep(1)\nelse:raise RuntimeError(\"WORKER_NOT_ACTIVE\")\nPY\n"
+  }
+}
