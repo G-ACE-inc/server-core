@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7272836785",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,subprocess,sys,time\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\";directory=root/\"data\"/\"learning\"\nsha=\"554b610c096c621147a2c387d4d915990d5b4e49298ff0dd54180201b96b8dad\"\nassert subprocess.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True).strip()==\"40c5501f499b1db44537f8f60b4b1f98717af965\"\nassert hashlib.sha256((directory/\"authority.py\").read_bytes()).hexdigest()==sha\nps=r\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"\ncode=r'''\n$ErrorActionPreference='Stop'\n$name='G-ACE-KB-TrainingOwnerTransport'\n$t=Get-ScheduledTask -TaskPath '\\' -TaskName $name\n$identity=[System.Security.Principal.WindowsIdentity]::GetCurrent()\n$sid=(New-Object System.Security.Principal.NTAccount([string]$t.Principal.UserId)).Translate([System.Security.Principal.SecurityIdentifier]).Value\nif($sid -ne $identity.User.Value -or @($t.Actions).Count -ne 1){throw 'TASK_IDENTITY_MISMATCH'}\n$old=$t.Actions[0]\nif($old.Execute -notmatch 'powershell\\.exe$' -or $old.Arguments -notmatch 'learning_asset_core_transport\\.py' -or $old.Arguments -notmatch '554b610c096c621147a2c387d4d915990d5b4e49298ff0dd54180201b96b8dad' -or $old.Arguments -notmatch '--supervise'){throw 'TASK_SCOPE_CHANGED'}\nif(@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^python' -and $_.CommandLine -match 'learning_asset_core_transport\\.py'}).Count -ne 0){throw 'KB_TRANSPORT_ALREADY_ACTIVE'}\nStop-ScheduledTask -InputObject $t\n$arg='/d /s /c \"\"D:\\Development\\Runtime\\Python313\\python.exe\" -B \"F:\\G-ACE-KB\\repo\\scripts\\learning_asset_core_transport.py\" --root \"F:\\G-ACE-KB\" --authority-sha256 554b610c096c621147a2c387d4d915990d5b4e49298ff0dd54180201b96b8dad --supervise >> \"F:\\G-ACE-KB\\data\\learning\\owner-supervisor-native.log\" 2>> \"F:\\G-ACE-KB\\data\\learning\\owner-supervisor-native.err\"\"'\n$action=New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\\cmd.exe') -Argument $arg -WorkingDirectory 'F:\\G-ACE-KB\\repo'\nSet-ScheduledTask -InputObject $t -Action $action | Out-Null\n$t=Get-ScheduledTask -TaskPath '\\' -TaskName $name\nif($t.Actions[0].Arguments -ne $arg -or $t.Actions[0].Execute -notmatch 'cmd\\.exe$' -or $t.Principal.UserId -ne $identity.Name){throw 'UPDATED_TASK_READBACK_MISMATCH'}\nStart-ScheduledTask -InputObject $t\nStart-Sleep -Seconds 8\n$t=Get-ScheduledTask -TaskPath '\\' -TaskName $name\nif($t.State -ne 'Running'){throw 'TASK_NOT_RUNNING'}\n$p=@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^python' -and $_.CommandLine -match 'learning_asset_core_transport\\.py'} | Select-Object -ExpandProperty ProcessId)\nif($p.Count -ne 1){throw 'EXACT_SUPERVISOR_PROCESS_NOT_FOUND'}\n[pscustomobject]@{task=$name;state=[string]$t.State;pid=$p[0];principal_match=$true;native_stderr_preserved=$true}|ConvertTo-Json -Compress\n'''\nres=subprocess.run([ps,\"-NoProfile\",\"-NonInteractive\",\"-Command\",code],capture_output=True,text=True,timeout=40)\nprint(res.stdout,flush=True)\nif res.returncode:raise RuntimeError(res.stderr[-1500:])\nlog=directory/\"owner-supervisor-native.err\"\nassert log.is_file() and b\"KB_SESSION_READY\" in log.read_bytes(),\"SESSION_READY_NOT_LOGGED\"\nprint(\"SUPERVISOR_READY_NATIVE_STDERR\",flush=True)\nPY\n"
+  }
+}
