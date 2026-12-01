@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Resume an existing CU handoff with a real read-only next Tool action.
 
-Uses existing GitHub CLI credentials; never scans Issue comments, redispatches
+Uses existing GitHub CLI credentials; only a verified late-result case reads the\noriginal registered Issue window; never redispatches
 Host work, or invents a new workflow. A step is complete only after API readback.
 """
 import argparse
@@ -20,6 +20,11 @@ try:
     from scripts.servercore_host_output_artifact_assemble import verify_artifact_zip, validate_expected_streams
 except ModuleNotFoundError:
     from servercore_host_output_artifact_assemble import verify_artifact_zip, validate_expected_streams
+
+try:
+    from scripts.servercore_terminal_late_receipt import recover as recover_late_receipt
+except ModuleNotFoundError:
+    from servercore_terminal_late_receipt import recover as recover_late_receipt
 
 RUN_URL = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/actions/runs/([1-9][0-9]*)\Z")
 
@@ -211,19 +216,29 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         host_failure_step is not None and host_observation == "HOST_RESULT_NOT_RETURNED"
         and checkpoint.get("result_verified") is False
     )
+    late_receipt = None
+    if correlated_missing:
+        late_receipt = recover_late_receipt(checkpoint, current, jobs, api)
+        if late_receipt:
+            # Keep the original immutable Actions failure visible. Only the
+            # independent Host outcome and stream metadata are recovered.
+            checkpoint = {**checkpoint, **late_receipt}
+    late_success = late_receipt is not None and late_receipt["exit_code"] == 0
+    late_failure = (late_receipt is not None and late_receipt["observation"] == "HOST_OPERATION_FAILED"
+                    and late_receipt["exit_code"] != 0)
     # Recover the original payload only after its operation provenance is
     # established. An unrelated CI failure, missing result or invalid source
     # remains ineligible. Never re-execute the original Host request.
     proof = None
     private_artifact = None
     if host_output_zip is not None or private_output_run_id is not None or recover_private_output:
-        if status != "completed" or (conclusion != "success" and not correlated_failure):
+        if status != "completed" or (conclusion != "success" and not (correlated_failure or late_success or late_failure)):
             raise ValueError("HOST_OUTPUT_RUN_NOT_SUCCESS")
         if host_output_zip is not None:
             proof = verified_output_evidence(
-                checkpoint, host_output_zip, correlated_failure=correlated_failure)
+                checkpoint, host_output_zip, correlated_failure=correlated_failure or late_failure)
         else:
-            _validate_output_state(checkpoint, correlated_failure=correlated_failure)
+            _validate_output_state(checkpoint, correlated_failure=correlated_failure or late_failure)
             with private_host_output(private_output_run_id, request_id,
                                      checkpoint.get("stream_metadata")) as (_, recovered):
                 proof = {key: recovered[key] for key in ("request_id", "streams", "output_complete")}
@@ -251,6 +266,10 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         observed = "CORRELATED_HOST_OPERATION_FAILED"
     elif correlated_retry:
         observed = "CORRELATED_HOST_RETRYABLE"
+    elif late_success:
+        observed = "CORRELATED_LATE_HOST_SUCCESS"
+    elif late_receipt is not None:
+        observed = "CORRELATED_LATE_HOST_FAILURE"
     elif correlated_missing:
         observed = "CORRELATED_HOST_RESULT_MISSING"
     elif conclusion != "success":
@@ -278,6 +297,8 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
                 "INSPECT_CORRELATED_HOST_FAILURE_AND_REPLAN"),
             "CORRELATED_HOST_RETRYABLE": "TRACE_EXISTING_DELIVERY_AND_RESULT_SINK",
             "CORRELATED_HOST_RESULT_MISSING": "TRACE_ORIGINAL_REQUEST_AND_RESULT_SINK",
+            "CORRELATED_LATE_HOST_SUCCESS": "VERIFY_CU_ACCEPTANCE" if proof else "RECOVER_HOST_LEDGER_PAYLOAD",
+            "CORRELATED_LATE_HOST_FAILURE": "INSPECT_CORRELATED_HOST_FAILURE_AND_REPLAN",
             "HOST_RESULT_UNVERIFIED": "RECHECK_HOST_OBSERVATION",
             "HOST_LEDGER_RECOVERY_REQUIRED": "RECOVER_HOST_LEDGER_PAYLOAD",
             "READY_FOR_ACCEPTANCE_VERIFICATION": "VERIFY_CU_ACCEPTANCE",
@@ -286,6 +307,7 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         "verified_host_output": proof,
         "private_output_artifact": private_artifact,
         "host_failure_step": host_failure_step,
+        "late_host_receipt": late_receipt,
         "observed_host_sha": checkpoint.get("host_sha") if sha_mismatch else None,
         "stale_expected_host_sha": checkpoint.get("expected_sha") if sha_mismatch else None,
     }

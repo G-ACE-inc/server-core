@@ -237,6 +237,7 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
     parser.add_argument("--observation-json", default=None)
     parser.add_argument("--timeout", type=int, default=240)
     parser.add_argument("--interval", type=int, default=3)
+    parser.add_argument("--late-grace", type=int, default=0)
     args = parser.parse_args(argv)
     if args.host_target and (not SHA.fullmatch(args.repo_sha or "") or
                             not re.fullmatch(r"[0-9a-f]{64}", args.command_sha256 or "")):
@@ -244,6 +245,8 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
     if (args.issue < 1 or len(args.fallback_issue) > 8 or any(n < 1 for n in args.fallback_issue)
             or len(set(args.fallback_issue)) != len(args.fallback_issue) or args.issue in args.fallback_issue):
         parser.error("result Issue candidates invalid")
+    if not 0 <= args.late_grace <= 60:
+        parser.error("--late-grace must be between 0 and 60 seconds")
     if not 1 <= args.interval <= 60:
         parser.error("--interval must be between 1 and 60 seconds")
     if not REQ_ID.fullmatch(args.request_id) or not SHA.fullmatch(args.expected_sha):
@@ -256,6 +259,7 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
     fallback_paths = [issue_path(issue) for issue in args.fallback_issue]
     started = clock()
     deadline = started + max(1, min(args.timeout, 600))
+    grace_used = False
     next_fallback = started + 30
     delay = args.interval
     max_delay = max(12, delay)
@@ -269,6 +273,7 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
         print(f"SERVERCORE_BOUNDED_HOST_WAIT_SECONDS={max(0, clock() - started):.3f}")
 
     while True:
+        failed_before = api_failures
         try:
             comment, record = find_result(fetch(path), args.request_id)
             successful_reads += 1
@@ -298,6 +303,15 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
             emit_lookup_stats()
             return code
         if clock() >= deadline:
+            # A healthy lookup ending just before publication is not a Host
+            # error. Extend only once, and only if the final lookup was healthy.
+            if not grace_used and args.late_grace and api_failures == failed_before:
+                grace_used = True
+                deadline = clock() + args.late_grace
+                print("SERVERCORE_BOUNDED_HOST_LATE_GRACE=ENTERED")
+                delay = args.interval
+                sleep(min(delay, args.late_grace))
+                continue
             print("SERVERCORE_BOUNDED_HOST_RESULT=NOT_RETURNED")
             print(f"SERVERCORE_BOUNDED_HOST_REQUEST_ID={args.request_id}")
             print(f"SERVERCORE_BOUNDED_HOST_ISSUE_API_READS={successful_reads}")
