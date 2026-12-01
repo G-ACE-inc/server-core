@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7327725512",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json, os, ast, hashlib\nfrom pathlib import Path\nfrom runtime.model_gate import AdmissionError\nfrom runtime.training_owner_worker import read_completed_practice, authority_source\nfrom runtime.training_kb_transport import call\nfrom runtime.training_control import writer_status\nfolder=Path(\"/run/ai-core\")\nw=writer_status(folder)\nassert w[\"state\"]==\"RELEASED\" and w[\"dispatch\"] is None and w[\"kernel_lock\"]==\"SHARED_AVAILABLE\"\na=Path(\"/proc/1/cmdline\").read_bytes().decode().split(\"\\x00\")\nmodule=a[a.index(\"--authority-module\")+1]\npin=a[a.index(\"--authority-sha256\")+1]\np,_=authority_source(module,pin)\nraw=p.read_bytes()\nassert hashlib.sha256(raw).hexdigest()==pin\nnames={n.name for n in ast.parse(raw).body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))}\nout={\"existing_owner_callbacks\":{k:k in names for k in (\"authorize_paid_teacher\",\"read_case_disclosure\")},\"local_cases\":0,\"teacher_source_ready\":0,\"rubric_ready\":0,\"blocked\":{}}\ndef blocked(code):\n out[\"blocked\"][code]=out[\"blocked\"].get(code,0)+1\ntry:\n practice=read_completed_practice(folder,\"dq-local-replay-20261201-v4\",\"qwen35\",module,pin)\nexcept AdmissionError as exc:\n blocked(exc.code)\nelse:\n out[\"local_cases\"]=len(practice[\"exercises\"])\n for e in practice[\"exercises\"]:\n  try:\n   t=call(folder,os.geteuid(),\"read_teacher_case_input\",practice[\"target_model\"],e[\"asset_id\"],e[\"review_sha256\"])\n   assert t[\"source\"]==e and t[\"paid_execution_authorized\"] is False\n   out[\"teacher_source_ready\"]+=1\n   rubric=call(folder,os.geteuid(),\"read_case_teacher_rubric\",{\"schema\":\"gace.kb.case-rubric-source/v1\",\"asset_id\":e[\"asset_id\"],\"target_model\":practice[\"target_model\"],\"source_review_sha256\":e[\"review_sha256\"]})\n   assert rubric[\"source_review_sha256\"]==e[\"review_sha256\"] and rubric[\"criteria\"]\n   out[\"rubric_ready\"]+=1\n  except AdmissionError as exc:\n   blocked(exc.code)\nprint(json.dumps(out,sort_keys=True),flush=True)\nPY\n"
+  }
+}
