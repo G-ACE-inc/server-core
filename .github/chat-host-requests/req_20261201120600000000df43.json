@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7244014202",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\n# Read accounting metadata only from the already deployed teaching histories.\nfor name in debug-ai-debug-ai-1 independent-chat-20261128-debug-ai-1; do\n if [ \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" != true ]; then\n   printf '%s NOT_RUNNING\\n' \"$name\"\n   continue\n fi\n docker exec \"$name\" node -e '\nconst fs=require(\"node:fs\"),path=require(\"node:path\"),root=\"/app/runtime\";\nconst counts={legacy_files:0,legacy_unsettled_stages:0,legacy_unknown_generation:0,legacy_known_generation:0,legacy_cost_invalid:0,legacy_settled_stages:0,coordinator_files:0,coordinator_pending:0,coordinator_unbound:0};\nfor(const n of fs.readdirSync(root).filter(x=>x.startsWith(\"teaching-\"))){\n const p=path.join(root,n,\"status.json\");if(!fs.existsSync(p))continue;\n const st=fs.lstatSync(p);if(!st.isFile()||st.isSymbolicLink()||st.size>16*1024*1024)throw Error(\"ACCOUNTING_HISTORY_INVALID\");\n const v=JSON.parse(fs.readFileSync(p,\"utf8\"));counts.legacy_files++;\n const stages=Array.isArray(v.stages)?v.stages:Array.isArray(v.lessons)?v.lessons.flatMap(x=>Array.isArray(x.stages)?x.stages:Array.isArray(x.result?.stages)?x.result.stages:[]):[];\n for(const s of stages){\n  if(s.model!==\"deepseek\")continue;\n  if(s.state===\"complete\"&&typeof s.cost===\"number\"&&Number.isFinite(s.cost)&&s.cost>=0){counts.legacy_settled_stages++;continue;}\n  if(![\"running\",\"failed\",\"complete\"].includes(s.state))continue;\n  counts.legacy_unsettled_stages++;\n  if(typeof s.provider_generation===\"string\"&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,191}$/.test(s.provider_generation))counts.legacy_known_generation++;else counts.legacy_unknown_generation++;\n  if(s.cost!==null&&s.cost!==undefined&&(typeof s.cost!==\"number\"||!Number.isFinite(s.cost)||s.cost<0))counts.legacy_cost_invalid++;\n }\n}\nconst p=path.join(root,\"teaching-coordinator\",\"coordinator.json\");\nif(fs.existsSync(p)){\n const st=fs.lstatSync(p);if(!st.isFile()||st.isSymbolicLink()||st.size>16*1024*1024)throw Error(\"ACCOUNTING_HISTORY_INVALID\");\n const v=JSON.parse(fs.readFileSync(p,\"utf8\"));counts.coordinator_files++;\n if(!Array.isArray(v.ledger?.reservations))throw Error(\"ACCOUNTING_RESERVATIONS_INVALID\");\n for(const r of v.ledger.reservations){if([\"UNKNOWN\",\"RESERVED\",\"DISPATCHED\"].includes(r.state??r.status)){counts.coordinator_pending++;if(!r.id)counts.coordinator_unbound++;}}\n}\nconsole.log(JSON.stringify(counts));'\ndone\n"
+  }
+}
