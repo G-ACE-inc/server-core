@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7322943130",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\nprintf 'HOST_HEAD='; git rev-parse HEAD\nprintf 'HOST_BRANCH='; git branch --show-current\nprintf 'SCRIPT_DIRTY_COUNT='; git status --porcelain -- scripts | wc -l\nfor p in scripts/servercore_service_deploy_socket.py scripts/servercore_bounded_host_receiver.py scripts/servercore_terminal_parallel_scope.py scripts/servercore_result_sink.py Dockerfile.bounded-host compose.chat-host.yml; do\n  printf 'HOST_BLOB %s ' \"$p\"\n  if test -f \"$p\"; then git hash-object \"$p\"; else printf 'MISSING\\n'; fi\ndone\nfor u in gace-servercore-service-deploy.service gace-servercore-result-sink.service; do\n  printf 'SERVICE %s ' \"$u\"; systemctl --user show \"$u\" --property=ActiveState --value\ndone\ndocker inspect --format 'RECEIVER_IMAGE={{.Image}} RECEIVER_STATE={{.State.Status}}' server-core-bounded-host\ndocker exec server-core-bounded-host python3 -c 'import hashlib,pathlib; files=[\"servercore_bounded_host_receiver.py\",\"servercore_terminal_parallel_scope.py\"]; [(lambda b: print(\"IMAGE_BLOB\",f,hashlib.sha1(b\"blob \"+str(len(b)).encode()+b\"\\x00\"+b).hexdigest()))(pathlib.Path(\"/app/scripts\",f).read_bytes()) if pathlib.Path(\"/app/scripts\",f).is_file() else print(\"IMAGE_BLOB\",f,\"MISSING\") for f in files]'\n"
+  }
+}
