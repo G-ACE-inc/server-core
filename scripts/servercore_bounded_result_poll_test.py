@@ -269,16 +269,16 @@ class PendingRequestTests(unittest.TestCase):
                  "a" * 24 + " -->\n```json\n" + json.dumps(record) + "\n```",
                  "html_url": "https://github.com/G-ACE-inc/server-core/issues/10#issuecomment-1"}]
 
-    def test_pending_wait_uses_11_lookups_instead_of_41_and_keeps_deadline(self):
+    def test_pending_wait_caps_latency_and_keeps_deadline(self):
         code, output, calls, sleeps = self.run_pending(lambda _: [])
         self.assertEqual(code, 2)
-        self.assertEqual(len(calls), 11)
-        self.assertEqual([t for t, _ in calls[:4]], [0, 6, 18, 42])
+        self.assertEqual(len(calls), 22)
+        self.assertEqual([t for t, _ in calls[:4]], [0, 6, 18, 30])
         self.assertEqual(calls[-1][0], 240)
         self.assertEqual(sum(sleeps), 240)
-        self.assertLessEqual(max(sleeps), 30)
+        self.assertLessEqual(max(sleeps), 12)
         self.assertEqual(len({p for _, p in calls}), 1)
-        self.assertIn("RESULT_LOOKUPS=11", output)
+        self.assertIn("RESULT_LOOKUPS=22", output)
         self.assertIn("RESULT=NOT_RETURNED", output)
 
     def test_immediate_result_never_sleeps(self):

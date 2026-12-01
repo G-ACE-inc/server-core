@@ -1,30 +1,29 @@
-"""Issue poll must stay bounded even after thousands of comments."""
+"""Filtered result lookup needs one ordinary call and no history scan."""
 import json
 import unittest
 from unittest.mock import patch
 from scripts import servercore_bounded_result_poll as poll
 
 
-class FakeResult:
-    def __init__(self, content):
-        self.returncode = 0
-        self.stdout = json.dumps(content)
-
-
 class BoundedIssuePollTests(unittest.TestCase):
-    def test_reads_only_latest_two_pages(self):
-        calls = []
-        def fake_run(argv, **kwargs):
-            calls.append(argv[-1])
-            if "/comments?" not in argv[-1]:
-                return FakeResult({"comments": 9876})
-            return FakeResult([{"body": argv[-1]}])
-        with patch.object(poll.subprocess, "run", side_effect=fake_run):
-            result = poll.gh_api("repos/G-ACE-inc/server-core/issues/10/comments?per_page=100&since=now")
-        self.assertEqual(len(calls), 3)
-        self.assertTrue(calls[1].endswith("page=98"))
-        self.assertTrue(calls[2].endswith("page=99"))
-        self.assertEqual(len(result), 2)
+    def test_filtered_lookup_keeps_all_pages_in_one_cli_call(self):
+        from types import SimpleNamespace
+        path = "repos/G-ACE-inc/server-core/issues/376/comments?per_page=100&since=2026-12-01T00:00:00Z"
+        pages = [[{"body": str(i)} for i in range(100)], [{"body": "last"}]]
+        with patch.object(poll.subprocess, "run", return_value=SimpleNamespace(
+                returncode=0, stdout=json.dumps(pages))) as run:
+            self.assertEqual(poll.gh_api(path), pages[0] + pages[1])
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0], ["gh", "api", "--paginate", "--slurp", path])
+
+    def test_partial_or_malformed_lookup_is_not_absence(self):
+        from types import SimpleNamespace
+        for code, pages in ((1, [[]]), (0, []), (0, [{}]), (0, [[1]])):
+            with self.subTest(code=code, pages=pages), patch.object(
+                    poll.subprocess, "run", return_value=SimpleNamespace(
+                        returncode=code, stdout=json.dumps(pages))):
+                with self.assertRaises(RuntimeError):
+                    poll.gh_api("path")
 
 
 if __name__ == "__main__":

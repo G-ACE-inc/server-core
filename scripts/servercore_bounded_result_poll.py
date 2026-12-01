@@ -22,26 +22,23 @@ SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
 def gh_api(path):
-    """Read at most the newest two Issue comment pages; never paginate the whole Issue."""
-    issue_path = path.split("/comments?", 1)[0]
-    metadata = subprocess.run(["gh", "api", issue_path], capture_output=True,
-                              text=True, timeout=20, check=False)
-    if metadata.returncode:
+    """One filtered request for ordinary traffic; follow all matching pages.
+
+    GitHub's since filter is on updated_at. The fixed window includes the
+    complete lifetime of this newly dispatched request. The Issue's existing
+    capacity guard bounds the total pages; no whole-Issue count preflight.
+    A failed page must fail the lookup, never be treated as absence.
+    """
+    result = subprocess.run(["gh", "api", "--paginate", "--slurp", path],
+                            capture_output=True, text=True, timeout=20, check=False)
+    if result.returncode:
         raise RuntimeError("GH_API_FAILED")
-    count = int(json.loads(metadata.stdout).get("comments", 0))
-    last_page = max(1, (count + 99) // 100)
-    items = []
-    for page in sorted({max(1, last_page - 1), last_page}):
-        page_path = issue_path + f"/comments?per_page=100&page={page}"
-        result = subprocess.run(["gh", "api", page_path], capture_output=True,
-                                text=True, timeout=20, check=False)
-        if result.returncode:
-            raise RuntimeError("GH_API_FAILED")
-        batch = json.loads(result.stdout)
-        if not isinstance(batch, list):
-            raise RuntimeError("GH_API_INVALID")
-        items.extend(batch)
-    return items
+    pages = json.loads(result.stdout)
+    if not isinstance(pages, list) or not pages or any(
+            not isinstance(page, list) or any(not isinstance(item, dict) for item in page)
+            for page in pages):
+        raise RuntimeError("GH_API_INVALID")
+    return [item for page in pages for item in page]
 
 
 def find_result(comments, request_id):
@@ -238,7 +235,7 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
     parser.add_argument("--command-sha256")
     parser.add_argument("--observation-json", default=None)
     parser.add_argument("--timeout", type=int, default=240)
-    parser.add_argument("--interval", type=int, default=6)
+    parser.add_argument("--interval", type=int, default=3)
     args = parser.parse_args(argv)
     if args.host_target and (not SHA.fullmatch(args.repo_sha or "") or
                             not re.fullmatch(r"[0-9a-f]{64}", args.command_sha256 or "")):
@@ -253,7 +250,7 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
     started = clock()
     deadline = started + max(1, min(args.timeout, 600))
     delay = args.interval
-    max_delay = max(30, delay)
+    max_delay = max(12, delay)
     api_failures = 0
     successful_reads = 0
 
