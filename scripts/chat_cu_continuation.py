@@ -17,9 +17,9 @@ except ModuleNotFoundError:
     from chat_host_observation_gh_restore import continuation_checkpoint, restore, paginated_list, valid_repository, private_host_output
 
 try:
-    from scripts.servercore_host_output_artifact_assemble import verify_artifact_zip
+    from scripts.servercore_host_output_artifact_assemble import verify_artifact_zip, validate_expected_streams
 except ModuleNotFoundError:
-    from servercore_host_output_artifact_assemble import verify_artifact_zip
+    from servercore_host_output_artifact_assemble import verify_artifact_zip, validate_expected_streams
 
 RUN_URL = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/actions/runs/([1-9][0-9]*)\Z")
 
@@ -63,22 +63,37 @@ def discover_common_host_run(repository, head_sha, api=api_read):
             "evidence_url": f"https://github.com/{repository}/actions/runs/{run['id']}",
             "other_run_count": len(runs) - 1}
 
-def _validate_output_state(checkpoint):
-    if (not isinstance(checkpoint, dict) or
-            checkpoint.get("result_verified") is not True or
-            checkpoint.get("observation") not in (
+def _validate_output_state(checkpoint, *, correlated_failure=False):
+    if not isinstance(checkpoint, dict):
+        raise ValueError("OUTPUT_VERIFICATION_STATE_INVALID")
+    if correlated_failure:
+        # Only resume() supplies this after fresh Run and exact failed Host Job
+        # correlation. A failed operation's payload is diagnostic evidence only.
+        valid_outcome = (
+            checkpoint.get("observation") == "HOST_OPERATION_FAILED"
+            and type(checkpoint.get("exit_code")) is int
+            and checkpoint["exit_code"] != 0
+            and checkpoint.get("command_id") == "host.command"
+            and checkpoint.get("output_complete") is False
+        )
+    else:
+        valid_outcome = (
+            checkpoint.get("observation") in (
                 "HOST_OPERATION_PASSED", "HOST_OUTPUT_PARTIAL",
-                "HOST_LEDGER_RECOVERY_REQUIRED") or
-            checkpoint.get("exit_code") != 0 or
+                "HOST_LEDGER_RECOVERY_REQUIRED")
+            and type(checkpoint.get("exit_code")) is int
+            and checkpoint["exit_code"] == 0
+        )
+    if (checkpoint.get("result_verified") is not True or not valid_outcome or
             checkpoint.get("source_truncated") is True or
             checkpoint.get("command_id") not in (None, "host.command") or
             checkpoint.get("output_complete") is True):
         raise ValueError("OUTPUT_VERIFICATION_STATE_INVALID")
 
 
-def verified_output_evidence(checkpoint, archive):
-    """Read every byte before advancing CU; never accept metadata as payload."""
-    _validate_output_state(checkpoint)
+def verified_output_evidence(checkpoint, archive, *, correlated_failure=False):
+    """Read every byte; payload verification never changes the Host outcome."""
+    _validate_output_state(checkpoint, correlated_failure=correlated_failure)
     path = Path(archive)
     if path.is_symlink() or not path.is_file():
         raise ValueError("HOST_OUTPUT_ZIP_UNAVAILABLE")
@@ -119,22 +134,6 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         raise ValueError("UNSUPPORTED_ACTION")
     status = current.get("status")
     conclusion = current.get("conclusion")
-    # Never accept caller-supplied booleans as proof. Verify the actual ZIP
-    # against correlated stream digests *after* fresh GitHub Run readback.
-    proof = None
-    private_artifact = None
-    if host_output_zip is not None or private_output_run_id is not None or recover_private_output:
-        if status != "completed" or conclusion != "success":
-            raise ValueError("HOST_OUTPUT_RUN_NOT_SUCCESS")
-        if host_output_zip is not None:
-            proof = verified_output_evidence(checkpoint, host_output_zip)
-        else:
-            _validate_output_state(checkpoint)
-            with private_host_output(private_output_run_id, request_id,
-                                     checkpoint.get("stream_metadata")) as (_, recovered):
-                proof = {key: recovered[key] for key in ("request_id", "streams", "output_complete")}
-                private_artifact = {key: recovered[key] for key in (
-                    "repository", "run_id", "artifact_id", "source_sha")}
     # Distinguish an actual correlated Host-stage failure from an unrelated
     # Workflow failure. Result artifact is already matched by Run and request,
     # and the exact failing Job step must also corroborate that classification.
@@ -212,6 +211,34 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         host_failure_step is not None and host_observation == "HOST_RESULT_NOT_RETURNED"
         and checkpoint.get("result_verified") is False
     )
+    # Recover the original payload only after its operation provenance is
+    # established. An unrelated CI failure, missing result or invalid source
+    # remains ineligible. Never re-execute the original Host request.
+    proof = None
+    private_artifact = None
+    if host_output_zip is not None or private_output_run_id is not None or recover_private_output:
+        if status != "completed" or (conclusion != "success" and not correlated_failure):
+            raise ValueError("HOST_OUTPUT_RUN_NOT_SUCCESS")
+        if host_output_zip is not None:
+            proof = verified_output_evidence(
+                checkpoint, host_output_zip, correlated_failure=correlated_failure)
+        else:
+            _validate_output_state(checkpoint, correlated_failure=correlated_failure)
+            with private_host_output(private_output_run_id, request_id,
+                                     checkpoint.get("stream_metadata")) as (_, recovered):
+                proof = {key: recovered[key] for key in ("request_id", "streams", "output_complete")}
+                private_artifact = {key: recovered[key] for key in (
+                    "repository", "run_id", "artifact_id", "source_sha")}
+    recover_failed_payload = False
+    if correlated_failure and proof is None:
+        try:
+            _validate_output_state(checkpoint, correlated_failure=True)
+            validate_expected_streams(checkpoint.get("stream_metadata"))
+            recover_failed_payload = True
+        except ValueError:
+            # Preserve the actual failure classification when the original
+            # stream metadata is incomplete or source output was truncated.
+            pass
     if status != "completed":
         observed = "RUN_NOT_FINISHED"
     elif sha_mismatch:
@@ -246,7 +273,9 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
             "CORRELATED_HOST_SHA_MISMATCH": "RECHECK_REGISTERED_TARGET_REPO_SHA_AND_REPLAN_HOST_REQUEST",
             "CORRELATED_SOURCE_CONTEXT_STALE": "REFRESH_TARGET_PR_HEAD_AND_REPLAN_EXISTING_WORKTREE",
             "CORRELATED_SOURCE_CONTEXT_INVALID": "CHECK_TARGET_WORKTREE_AND_REQUIRED_FILES",
-            "CORRELATED_HOST_OPERATION_FAILED": "INSPECT_CORRELATED_HOST_FAILURE_AND_REPLAN",
+            "CORRELATED_HOST_OPERATION_FAILED": (
+                "RECOVER_HOST_LEDGER_PAYLOAD" if recover_failed_payload else
+                "INSPECT_CORRELATED_HOST_FAILURE_AND_REPLAN"),
             "CORRELATED_HOST_RETRYABLE": "TRACE_EXISTING_DELIVERY_AND_RESULT_SINK",
             "CORRELATED_HOST_RESULT_MISSING": "TRACE_ORIGINAL_REQUEST_AND_RESULT_SINK",
             "HOST_RESULT_UNVERIFIED": "RECHECK_HOST_OBSERVATION",

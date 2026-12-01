@@ -324,6 +324,85 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(result["next_action"], "INSPECT_CORRELATED_HOST_FAILURE_AND_REPLAN")
         self.assertEqual(len(calls), 2)
 
+    def test_failed_host_original_zip_is_recovered_without_acceptance(self):
+        rid = BASE["request_id"]
+        texts = {"stdout": "startup log", "stderr": "ImportError: dependency"}
+        meta = {name: {"bytes": len(data.encode()), "chars": len(data),
+                       "sha256": hashlib.sha256(data.encode()).hexdigest()}
+                for name, data in texts.items()}
+        cp = {**BASE, "observation": "HOST_OPERATION_FAILED", "exit_code": 1,
+              "command_id": "host.command", "stream_metadata": meta}
+        calls = []
+        def api(path):
+            calls.append(path)
+            if "/jobs?" in path:
+                return {"total_count": 1, "jobs": [{"id": 400, "name": "live-dogfood",
+                    "steps": [{"name": "Bounded Host result return (request id correlated)",
+                               "conclusion": "failure"}]}]}
+            return {"head_sha": cp["source_sha"], "status": "completed", "conclusion": "failure"}
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory, "artifact")
+            assemble([{"request_id": rid, "stream": name, "offset": 0,
+                       "next_offset": len(data), "total_chars": len(data),
+                       "complete": True, "sha256": meta[name]["sha256"], "data": data}
+                      for name, data in texts.items()], target)
+            pending = resume(cp, api=api)
+            self.assertEqual(pending["observation"], "CORRELATED_HOST_OPERATION_FAILED")
+            self.assertEqual(pending["next_action"], "RECOVER_HOST_LEDGER_PAYLOAD")
+            calls.clear()
+            result = resume(cp, api=api, host_output_zip=target / "output.zip")
+            self.assertEqual(len(calls), 2)
+            self.assertIn("/jobs?", calls[1])
+            self.assertEqual(result["readback_conclusion"], "failure")
+            self.assertEqual(result["observation"], "CORRELATED_HOST_OPERATION_FAILED")
+            self.assertEqual(result["next_action"], "INSPECT_CORRELATED_HOST_FAILURE_AND_REPLAN")
+            self.assertTrue(result["verified_host_output"]["output_complete"])
+            self.assertEqual(result["verified_host_output"]["streams"]["stderr"]["sha256"],
+                             meta["stderr"]["sha256"])
+            with self.assertRaisesRegex(ValueError, "HOST_OUTPUT_MANIFEST_MISMATCH"):
+                resume({**cp, "stream_metadata": {**meta, "stderr": {
+                    **meta["stderr"], "sha256": "0" * 64}}},
+                    api=api, host_output_zip=target / "output.zip")
+
+    def test_failed_private_output_requires_exact_failed_host_job_before_recovery(self):
+        cp = {**self.private_checkpoint(), "observation": "HOST_OPERATION_FAILED", "exit_code": 1}
+        calls = []
+        @contextmanager
+        def recover(run_id, request_id, expected):
+            self.assertEqual(calls, ["run", "jobs"])
+            self.assertEqual((run_id, request_id, expected), (None, cp["request_id"], cp["stream_metadata"]))
+            calls.append("private-output")
+            yield Path("private"), {"request_id": request_id, "streams": expected,
+                    "output_complete": True, "repository": "seigo-gace/TGserver",
+                    "run_id": 456, "artifact_id": 789, "source_sha": "d" * 40}
+        def api(path, step="Bounded Host result return (request id correlated)"):
+            if "/jobs?" in path:
+                calls.append("jobs")
+                return {"total_count": 1, "jobs": [{"id": 400, "name": "live-dogfood",
+                    "steps": [{"name": step, "conclusion": "failure"}]}]}
+            calls.append("run")
+            return {"head_sha": cp["source_sha"], "status": "completed", "conclusion": "failure"}
+        with patch.object(continuation, "private_host_output", recover):
+            result = resume(cp, api=api, recover_private_output=True)
+        self.assertEqual(calls, ["run", "jobs", "private-output"])
+        self.assertEqual(result["next_action"], "INSPECT_CORRELATED_HOST_FAILURE_AND_REPLAN")
+        self.assertEqual(result["observation"], "CORRELATED_HOST_OPERATION_FAILED")
+        self.assertEqual(result["private_output_artifact"]["artifact_id"], 789)
+        with patch.object(continuation, "private_host_output") as blocked:
+            for bad, step, error in (
+                ({}, "Unrelated CI test", "HOST_OUTPUT_RUN_NOT_SUCCESS"),
+                ({"result_verified": False}, "Bounded Host result return (request id correlated)",
+                 "HOST_OUTPUT_RUN_NOT_SUCCESS"),
+                ({"source_truncated": True}, "Bounded Host result return (request id correlated)",
+                 "OUTPUT_VERIFICATION_STATE_INVALID"),
+                ({"command_id": "dev.job"}, "Bounded Host result return (request id correlated)",
+                 "OUTPUT_VERIFICATION_STATE_INVALID"),
+            ):
+                with self.subTest(bad=bad, step=step), self.assertRaisesRegex(ValueError, error):
+                    resume({**cp, **bad}, api=lambda p: api(p, step),
+                           recover_private_output=True)
+            blocked.assert_not_called()
+
     def test_real_context_mismatch_rechecks_fresh_run_and_targets_pr_replan(self):
         checkpoint = {**BASE, "observation": "HOST_SOURCE_CONTEXT_STALE",
                       "exit_code": 74, "result_verified": True,

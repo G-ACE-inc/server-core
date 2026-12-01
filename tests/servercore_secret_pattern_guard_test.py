@@ -76,7 +76,9 @@ class SecretPatternGuardTests(unittest.TestCase):
             check=False,
         )
         self.assertIn(scan.returncode, (0, 1))
-        self.assertEqual(guard.real_hit_locations(scan.stdout.splitlines()), [])
+        # Include every redacted location without dumping matched text.
+        locations = guard.real_hit_locations(scan.stdout.splitlines())
+        self.assertEqual(locations, [], "Redacted match locations:\n" + "\n".join(locations))
 
 
 if __name__ == "__main__":
