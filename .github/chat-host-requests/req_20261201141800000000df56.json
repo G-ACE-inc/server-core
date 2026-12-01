@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7265256403",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport os,json\nfrom decimal import Decimal\nfrom runtime.remote_model_gate import read_caller_token,_vault_request\nfrom pathlib import Path\nfrom runtime.training_control import read_intent,writer_status\nfrom runtime.teacher_accounting import TeacherLedger\nroot=Path(\"/run/ai-core\")\ncaller=read_caller_token(os.environ[\"AI_CORE_OPENROUTER_TOKEN_FILE\"])\npayload={\"secret_id\":\"openrouter-api-key\",\"consumer\":\"ai-core\",\"url\":\"https://openrouter.ai/api/v1/key\",\"method\":\"GET\",\"secret_header\":\"authorization\",\"secret_prefix\":\"Bearer \",\"headers\":{\"content-type\":\"application/json\"}}\nd=_vault_request(caller,payload)[\"data\"]\nprint(\"ACCOUNTING|%s|%s|%s|%s\"%(d.get(\"limit\"),d.get(\"usage\"),d.get(\"limit_remaining\"),d.get(\"limit_reset\")),flush=True)\nprint(\"TEACHER|%d|%d|%d\"%(bool(os.environ.get(\"AI_CORE_TEACHER_AUTHORITY_SHA256\")),(root/\"teacher-owner\"/\"authority.py\").is_file(),(root/TeacherLedger.NAME).is_file()),flush=True)\nrecords=[read_intent(p) for p in (root/\"training-owner\").glob(\"student-practice-*.json\")]\nprint(\"STUDENT|%d|%d\"%(len(records),sum(x.get(\"finish_reason\")==\"stop\" for x in records)),flush=True)\nw=writer_status(root)\nprint(\"WRITER|%s|%s|%s\"%(w[\"state\"],w[\"kernel_lock\"],w[\"dispatch\"] is None),flush=True)\nPY\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require(\"fs\"),path=require(\"path\");\nconst root=\"/app/runtime\";let count=0,unknown=0,hasid=0;\nconst dir=path.join(root,\"teaching-batch-20261128-1553\");\nconst st=JSON.parse(fs.readFileSync(path.join(dir,\"status.json\")));\nfor(const lesson of st.lessons){\n if(typeof lesson.id!==\"string\"||!/^[0-9a-f-]{36}$/i.test(lesson.id))continue;\n const p=path.join(dir,lesson.id+\".json\");\n if(!fs.existsSync(p))continue;\n const rec=JSON.parse(fs.readFileSync(p));for(const stage of rec.turns[0].teaching.stages){\n  if(stage.model!==\"deepseek\")continue;\n  count++;\n  if(typeof stage.cost!==\"number\"&&stage.dispatch_started!==false){unknown++;if(typeof stage.generation_id===\"string\"||typeof stage.provider_generation_id===\"string\")hasid++;}\n }\n}\nconsole.log(\"LEGACY|\"+count+\"|\"+unknown+\"|\"+hasid+\"|\"+(st.cost_usd===null));\nJS\n"
+  }
+}
