@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7244529629",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s\nvolume=\"debug-ai_debug_ai_runtime\"\nv=s.run([\"docker\",\"volume\",\"inspect\",volume],capture_output=True,text=True,timeout=5)\nif v.returncode:\n print(\"LEGACY_VOLUME_NOT_FOUND\",flush=True);raise SystemExit(0)\nm=json.loads(v.stdout)[0]\nassert m[\"Name\"]==volume and m[\"Driver\"]==\"local\"\nc=json.loads(s.check_output([\"docker\",\"inspect\",\"independent-chat-20261128-debug-ai-1\"],timeout=5))[0]\nimage=c[\"Image\"]\ncode=r'''\nconst fs=require(\"fs\"),path=require(\"path\");\nconst root=\"/legacy\",id=\"afd6e7ba-0bf4-44dd-9da2-aefcac7e8837\";\nconst f=path.join(root,\"teaching-kb/candidates\",id+\".json\");\nif(!fs.existsSync(f)){console.log(\"JS_CANDIDATE_ABSENT\");process.exit(0);}\nconst c=JSON.parse(fs.readFileSync(f)),crypto=require(\"crypto\");\nconst equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);\nconst valid=c.topic===\"javascript\"&&c.verdict===\"TEACHER_PASS\"&&typeof c.student_answer?.code===\"string\"&&crypto.createHash(\"sha256\").update(c.student_answer.code).digest(\"hex\")===c.sandbox_evidence?.candidate_sha256;\nlet matches=0,known=0,model=0,review=0;\nconst walk=(dir)=>{\n if(!fs.existsSync(dir))return;\n for(const n of fs.readdirSync(dir)){\n  if(!/^[a-f0-9-]{36}\\\\.json$/i.test(n))continue;\n  const p=path.join(dir,n),st=fs.lstatSync(p);if(!st.isFile()||st.size>2*1024*1024)continue;\n  let d;try{d=JSON.parse(fs.readFileSync(p));}catch{continue;}\n  for(const t of d.turns||[]){\n   if(t.topic!==\"javascript\"||t.mode!==\"teaching\")continue;\n   const s=t.teaching?.stages||[];\n   const lesson=s.find(x=>x.model===\"deepseek\"&&x.state===\"complete\"&&/^teacher_lesson/.test(x.phase)&&equal(x.output,c.teacher_lesson));\n   const answer=s.findLast(x=>x.model!==\"deepseek\"&&x.state===\"complete\"&&/^student_(attempt|revision)/.test(x.phase)&&equal(x.output,c.student_answer));\n   const r=s.findLast(x=>x.model===\"deepseek\"&&x.state===\"complete\"&&/^teacher_review_/.test(x.phase)&&equal(x.output,c.teacher_review));\n   if(!lesson||!answer||!r||s.indexOf(lesson)>=s.indexOf(answer)||s.indexOf(answer)>=s.indexOf(r))continue;\n   matches++;if(typeof lesson.cost===\"number\"&&typeof r.cost===\"number\")known++;if(lesson.model_id===\"deepseek/deepseek-v4.1-flash-1017\"&&r.model_id===lesson.model_id)model++;if(r.output.verdict===\"PASS\")review++;\n  }\n }\n};\nwalk(path.join(root,\"chat\"));\nfor(const n of fs.readdirSync(root).filter(n=>n.startsWith(\"teaching-\")))walk(path.join(root,n));\nconsole.log(\"HISTORICAL_JS|\"+[Number(valid),matches,known,model,review].join(\"|\"));\n'''\ns.run([\"docker\",\"run\",\"--rm\",\"--pull\",\"never\",\"--network\",\"none\",\"--read-only\",\"--cap-drop\",\"ALL\",\"--security-opt\",\"no-new-privileges\",\"--user\",\"1000:1000\",\"--memory\",\"128m\",\"--cpus\",\"0.5\",\"--mount\",\"type=volume,source=\"+volume+\",target=/legacy,readonly\",\"--entrypoint\",\"node\",image,\"-e\",code],check=True,timeout=15)\nPY\n"
+  }
+}
