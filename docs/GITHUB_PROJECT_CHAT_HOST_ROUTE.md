@@ -18,6 +18,10 @@
 
 Actionsはdispatch直後の検索から既存Issueの `since` を実際に利用し、該当期間だけをページ取得する。通常100件以内ではIssue metadata＋末尾2ページの最大3 HTTP readを1 readに減らす。100件超では全該当ページを取得し、ページ取得失敗は未着ではなくAPI障害として扱う。初期待機3秒、最大間隔12秒、元の240秒の期限は維持する。独立したSinkの再公開確認も元recorded_atから検索し、末尾200件より古くなった同一markerを取りこぼさない。複数markerは再公開せず異常とする。Git checkoutはcommit-local selectorに必要なHEADと親の深さ2とし、認可・Source gate・元request再実行禁止は維持する。Source変更と稼働Sinkへの反映は別に実証する。
 
+## 遅延結果の復旧（2026-12-02）
+
+実測: request req_20261202034700000000e388 はRun 46718536159の240秒待機を超えた後、約5秒で成功receiptが到着した。Host実行失敗と返却期限超過は異なる。通常の早期結果取得は維持し、未着時のみ追加30秒の猶予を設ける。API障害時は延長しない。全期限終了時は元Run/requestを保持し、再実行しない。継続処理では元Runの失敗した結果返却Stepと成功したdispatch、元commitのrequestと登録済み結果先を照合し、同一requestの後着receiptを取得する。元Runの結論を成功へ書き換えず、Hostの独立した成否・出力digest・結果URLを返す。元Runに他の失敗がある、照合できない、又は複数receiptの場合は復旧済みとしない。非公開出力回収とCU受入判定は別の段階とする。
+
 ## 普段の使い方（GPT CHAT）
 
 1. 対象Repoと既存checkoutを確認し、共通の `host.command` を使う。GserverをHost targetにして、Shell本文の`cd`で確認済みの作業ディレクトリを選ぶ。`project_context.repository`はGserverの実行先を切り替えず、登録・SHA・clean/dirtyによる実行条件にもならない。RepoごとのTerminal登録や新規Workflowは要らない。未配置の場合だけ既存のGit権限・Workspace配置規則に従って初回取得する。
