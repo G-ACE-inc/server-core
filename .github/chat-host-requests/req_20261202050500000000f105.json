@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7322943130",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport collections,json,subprocess\ncompose=\"/home/admin1/projects/webhook-gateway/docker-compose.yml\"\nwindows=[\n (\"2026-12-01T19:29:50Z\",\"2026-12-01T19:31:10Z\",{\"472412d0-ffa7-4a1e-8587-a93042377964\":\"45S\"}),\n (\"2026-12-01T20:01:10Z\",\"2026-12-01T20:02:10Z\",{\"6ede811c-f0c4-4914-b588-d4850baf6623\":\"A\",\"e1ad0748-e1d4-4a67-a5b0-53e01b1a7810\":\"B\"})\n]\nattempt_events={\"delivery_delivered\",\"delivery_http_failed\",\"delivery_timeout_unknown\",\"delivery_transport_failed\",\"delivery_unknown\",\"delivery_security_blocked\",\"delivery_result_lease_lost\"}\nfor since,until,events in windows:\n    p=subprocess.run([\"docker\",\"compose\",\"-f\",compose,\"logs\",\"--no-color\",\"--no-log-prefix\",\"--since\",since,\"--until\",until,\"worker\"],capture_output=True,text=True,timeout=20)\n    if p.returncode:\n        raise SystemExit(\"GATEWAY_WORKER_LOG_READ_FAILED\")\n    counts={eid:collections.Counter() for eid in events}\n    for line in (p.stdout+\"\\n\"+p.stderr).splitlines():\n        try:\n            row=json.loads(line)\n        except ValueError:\n            continue\n        if isinstance(row,dict) and row.get(\"eventId\") in counts and isinstance(row.get(\"event\"),str):\n            counts[row[\"eventId\"]][row[\"event\"]]+=1\n    for eid,label in events.items():\n        c=counts[eid]\n        attempts=sum(c[k] for k in attempt_events)\n        print(\"GATEWAY_\"+label+\"_ATTEMPTS=\"+str(attempts)+\";DELIVERED=\"+str(c[\"delivery_delivered\"])+\";TIMEOUT=\"+str(c[\"delivery_timeout_unknown\"])+\";CIRCUIT_OPEN=\"+str(c[\"delivery_circuit_open\"]))\n        assert attempts==1 and c[\"delivery_delivered\"]==1 and c[\"delivery_timeout_unknown\"]==0 and c[\"delivery_circuit_open\"]==0,\"GATEWAY_LOG_COUNTS_NOT_ACCEPTED\"\nPY"
+  }
+}
