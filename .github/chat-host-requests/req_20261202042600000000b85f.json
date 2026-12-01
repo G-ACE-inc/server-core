@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nrepo=seigo-gace/GateApp-Bot\ntarget=edc641a6789147d90d8a1251932baa41a4cb49c2\ntest \"$(gh api repos/$repo/pulls/83 --jq '.head.sha')\" = \"$target\"\nfor run in 46725763190 46725763213 46725763151 46725763157; do\n test \"$(gh run view \"$run\" -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$target completed success\"\ndone\npython3 -B scripts/userbot_test_client.py health\ntest ! -e deploy/secrets/tumblr-e2e.json\ntest ! -e scripts/userbot_tumblr_campaign_smoke.py\nstage=deploy/state/tumblr-e2e-edc641a\ntest ! -e \"$stage\"\nmkdir -m 700 \"$stage\"\ncp -p scripts/userbot_resident_ipc.py \"$stage/ipc.before\"\ngh api \"repos/$repo/contents/scripts/userbot_tumblr_campaign_smoke.py?ref=$target\" --jq .content | base64 -d > \"$stage/helper.py\"\npython3 -B - \"$stage\" <<'PY'\nimport ast,sys\nfrom pathlib import Path\nstage=Path(sys.argv[1])\np=Path(\"scripts/userbot_resident_ipc.py\")\nraw=p.read_text()\n# Preserve unrelated changes in the resident checkout; extend only its fixed allowlist and dispatch.\nstart=raw.index(\"ACTIONS = frozenset({\")\nend=raw.index(\"})\",start)\nassert \"tumblr_gate_entry_smoke\" not in raw\nnew=raw[:end]+', \"tumblr_gate_entry_smoke\", \"tumblr_winner_dm_smoke\"'+raw[end:]\nneedle='    if action == \"video_sale_payment_form\":'\nassert new.count(needle)==1\nnew=new.replace(needle,'    if action in (\"tumblr_gate_entry_smoke\",\"tumblr_winner_dm_smoke\"):\\n        from userbot_tumblr_campaign_smoke import run\\n        return {\"request_id\":request_id,\"action\":action,**await run(client,action)}\\n'+needle)\nast.parse(new)\nhelper=(stage/\"helper.py\").read_text()\nast.parse(helper)\np.write_text(new)\nPath(\"scripts/userbot_tumblr_campaign_smoke.py\").write_text(helper)\nPY\nok=0\ncleanup(){\n rc=$?\n trap - EXIT\n if test \"$ok\" != 1; then\n  cp -p \"$stage/ipc.before\" scripts/userbot_resident_ipc.py\n  rm -f scripts/userbot_tumblr_campaign_smoke.py\n  systemctl --user restart gace-userbot-verify.service\n fi\n exit \"$rc\"\n}\ntrap cleanup EXIT\nsystemctl --user restart gace-userbot-verify.service\nready=0\nfor i in $(seq 1 16); do\n if python3 -B scripts/userbot_test_client.py health >/dev/null 2>&1; then ready=1; break; fi\n sleep 2\ndone\ntest \"$ready\" = 1\necho RESIDENT_EXISTING_SESSION=PASS\n# The app runtime remains the already verified live version; fetch only the test driver.\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntrepo=seigo-gace/tumblr-integration\ntref=36d761791f7fe8d0ea2acea12b61d4d8c78da9ea\ntest \"$(gh api repos/$trepo/pulls/1 --jq '.head.sha')\" = \"$tref\"\ntest \"$(curl -fsS http://127.0.0.1:8081/healthz | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"commit\"])')\" = d297ea4f88fc812718bfd8b2b77d8851a370d250\ntestdir=\"$(mktemp -d)\"\nchmod 700 \"$testdir\"\ngh api \"repos/$trepo/contents/scripts/tumblr_live_gate_acceptance.py?ref=$tref\" --jq .content | base64 -d > \"$testdir/acceptance.py\"\nPYTHONPATH=\"$PWD\" python3 -B \"$testdir/acceptance.py\" --gate-root \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nrm -f \"$testdir/acceptance.py\"\nrmdir \"$testdir\"\nok=1\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
