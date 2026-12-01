@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "data:terminal-probe/accepted-evidence"
+    ],
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json,pathlib,hashlib\nroot=pathlib.Path(\"/home/gace/.local/state/gserver-terminal/results\")\nspec={\"req_20261202050000000000f101\":(\"a\",\"bf0c650237631d1d68e171faaafc8b5d802ecb4a140ba8c83c18fda2fb946afe\"),\"req_20261202050000000000f102\":(\"b\",\"2103da41b643ce70b9e127e5b71bd8a3b45ad24b50b9e149d2604bbc362b5e4b\")}\nitems=[]\nfor rid,(lane,digest) in spec.items():\n    row=json.loads((root/(rid+\".json\")).read_text())\n    assert row[\"state\"]==\"COMPLETED\" and row[\"result\"][\"exit_code\"]==0\n    assert row.get(\"publication_pending\") is False\n    assert row[\"publication_request\"][\"id\"]==rid\n    out=row[\"result\"][\"stdout\"]\n    assert hashlib.sha256(out.encode()).hexdigest()==digest\n    item=json.loads(out)\n    assert item[\"lane\"]==lane and item[\"end\"]>item[\"start\"]\n    items.append(item)\nassert min(x[\"end\"] for x in items)>max(x[\"start\"] for x in items)\nrid=\"req_20261202043200000000e39b\"\nrow=json.loads((root/(rid+\".json\")).read_text())\nassert row[\"state\"]==\"COMPLETED\" and row[\"result\"][\"exit_code\"]==0\nassert row.get(\"publication_pending\") is False and row[\"publication_request\"][\"id\"]==rid\nassert hashlib.sha256(row[\"result\"][\"stdout\"].encode()).hexdigest()==\"f42d4e72c46f200ae6ba9b3d32ffd0c8c943afd806b2b8930d22cb08002e6e40\"\nprint(\"GSERVER_ACCEPTED_PARALLEL_OVERLAP=PASS\")\nprint(\"GSERVER_ACCEPTED_RESULT_PUBLICATION=PASS\")\nPY"
+  }
+}
