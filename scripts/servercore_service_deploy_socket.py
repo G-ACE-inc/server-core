@@ -79,14 +79,19 @@ def result_path(request_id, result_dir=None):
     return Path(result_dir or RESULT_DIR) / (_req_id(request_id) + ".json")
 
 
-def write_result(request_id, payload, result_dir=None):
+def write_result(request_id, payload, result_dir=None, *, durable=False):
     path = result_path(request_id, result_dir)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(path.parent, 0o700)  # mkdir mode is masked by the service UMask=0117 (no x bit)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(payload, sort_keys=True, separators=(",", ":")), encoding="utf-8")
     os.chmod(tmp, 0o600)
+    if durable:
+        with tmp.open("rb") as stream:
+            os.fsync(stream.fileno())
     os.replace(tmp, path)
+    if durable:
+        sync_result_directory(path.parent)
 
 
 def read_result(request_id, result_dir=None):
@@ -277,7 +282,9 @@ def run_docker_operation(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, 
 
 
 HOST_COMMAND_SCHEMA = "gace.servercore-host-command.request/v1"
-HOST_COMMAND_KEYS = {"schema", "id", "repository", "target_sha", "command", "source_preflight", "replay_only", "parallel_resources"}
+HOST_COMMAND_KEYS = {"schema", "id", "repository", "target_sha", "command", "source_preflight", "replay_only", "parallel_resources", "accepted_dispatcher_sha"}
+_LIVE_HOST_COMMANDS = set()
+_LIVE_HOST_COMMANDS_LOCK = threading.Lock()
 HOST_COMMAND_MAX_SECONDS = 90
 SOURCE_PREFLIGHT_OK = "__GACE_SOURCE_PREFLIGHT_OK__\n"
 SOURCE_FAILURE_MARKERS = {
@@ -311,56 +318,33 @@ def command_ingress_fingerprint(command_text):
             "command_bytes": len(encoded)}
 
 
-def run_host_command(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, result_dir=None,
-                     runner=None):
-    """Run a Master-delegated Host command inside an existing, registered checkout.
+def durable_command_result(request_id, payload, result_dir=None):
+    write_result(request_id, payload, result_dir, durable=True)
 
-    Not a sandbox/dev.job. Uses the already privileged Host writer and durable
-    result ledger. No caller-provided cwd, uid, Docker socket, or registry path.
-    """
-    import subprocess
-    if (not isinstance(value, dict) or
-            set(value) - HOST_COMMAND_KEYS or
-            not (HOST_COMMAND_KEYS - {"source_preflight", "replay_only", "parallel_resources"}) <= set(value)
-            or value.get("schema") != HOST_COMMAND_SCHEMA):
-        raise AdmissionError("HOST_COMMAND_KEYS_INVALID")
-    request_id = _req_id(value["id"])
-    repository, target_sha, command_text = value["repository"], value["target_sha"], value["command"]
-    if not isinstance(repository, str) or not REPO.fullmatch(repository):
-        raise AdmissionError("REPOSITORY_INVALID")
-    if not isinstance(target_sha, str) or not SHA.fullmatch(target_sha):
-        raise AdmissionError("TARGET_SHA_INVALID")
-    if not isinstance(command_text, str) or not command_text or "\x00" in command_text:
-        raise AdmissionError("HOST_COMMAND_INVALID")
-    if type(value.get("source_preflight", False)) is not bool:
-        raise AdmissionError("HOST_SOURCE_PREFLIGHT_INVALID")
-    if type(value.get("replay_only", False)) is not bool:
-        raise AdmissionError("HOST_COMMAND_REPLAY_MODE_INVALID")
 
-    resources = None
-    if "parallel_resources" in value:
-        try:
-            resources = normalize_resources(value["parallel_resources"])
-        except ValueError as exc:
-            raise AdmissionError(str(exc)) from None
+def sync_result_directory(directory):
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
-    def checked_duplicate(previous):
-        if (previous.get("repository") != repository
-                or previous.get("source_sha") != target_sha
-                or previous.get("source_preflight", False) != value.get("source_preflight", False)
-                or previous.get("parallel_resources") != resources
-                or any(previous.get(key) != fingerprint[key] for key in fingerprint)):
-            raise AdmissionError("HOST_COMMAND_REPLAY_CONFLICT")
-        if previous.get("state") not in {"HOST_COMMAND_PASS", "FAIL"}:
-            raise AdmissionError("HOST_COMMAND_REPLAY_INCOMPLETE")
-        return {"request_id": request_id, "state": "HOST_COMMAND_DUPLICATE", "result": previous}
 
-    fingerprint = command_ingress_fingerprint(command_text)
-    previous = read_result(request_id, result_dir)
-    if previous is not None:
-        return checked_duplicate(previous)
-    if value.get("replay_only", False):
-        raise AdmissionError("HOST_COMMAND_REPLAY_MISSING")
+def publication_marker(request_id, result_dir=None):
+    return result_path(request_id, result_dir).with_suffix(".publish-pending")
+
+
+def mark_publication_pending(request_id, result_dir=None):
+    marker = publication_marker(request_id, result_dir)
+    fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    sync_result_directory(marker.parent)
+
+
+def host_command_root(repository):
     # Current shared Terminal: its Project #1 registered checkout map is the
     # sole host.command registration source. Legacy DebugAI delegation grants
     # are not part of general Chat Host command admission.
@@ -376,6 +360,90 @@ def run_host_command(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, resu
             or not (root / ".git").exists() or root.resolve() != root \
             or not (str(root).startswith("/home/admin1/projects/") or str(root) == "/home/admin1/server-core"):
         raise AdmissionError("HOST_COMMAND_ROOT_INVALID")
+    return root
+
+
+def run_host_command(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, result_dir=None,
+                     runner=None, on_accepted=None):
+    """Run a Master-delegated Host command inside an existing, registered checkout.
+
+    Not a sandbox/dev.job. Uses the already privileged Host writer and durable
+    result ledger. No caller-provided cwd, uid, Docker socket, or registry path.
+    """
+    import subprocess
+    if (not isinstance(value, dict) or
+            set(value) - HOST_COMMAND_KEYS or
+            not (HOST_COMMAND_KEYS - {"source_preflight", "replay_only", "parallel_resources", "accepted_dispatcher_sha"}) <= set(value)
+            or value.get("schema") != HOST_COMMAND_SCHEMA):
+        raise AdmissionError("HOST_COMMAND_KEYS_INVALID")
+    request_id = _req_id(value["id"])
+    repository, target_sha, command_text = value["repository"], value["target_sha"], value["command"]
+    if not isinstance(repository, str) or not REPO.fullmatch(repository):
+        raise AdmissionError("REPOSITORY_INVALID")
+    if not isinstance(target_sha, str) or not SHA.fullmatch(target_sha):
+        raise AdmissionError("TARGET_SHA_INVALID")
+    if not isinstance(command_text, str) or not command_text or "\x00" in command_text:
+        raise AdmissionError("HOST_COMMAND_INVALID")
+    if type(value.get("source_preflight", False)) is not bool:
+        raise AdmissionError("HOST_SOURCE_PREFLIGHT_INVALID")
+    if type(value.get("replay_only", False)) is not bool:
+        raise AdmissionError("HOST_COMMAND_REPLAY_MODE_INVALID")
+
+    accepted_sha = value.get("accepted_dispatcher_sha")
+    if (("accepted_dispatcher_sha" in value) != (on_accepted is not None)
+            or (on_accepted is not None and
+                (not isinstance(accepted_sha, str) or not SHA.fullmatch(accepted_sha)))):
+        raise AdmissionError("HOST_COMMAND_ACCEPTED_MODE_INVALID")
+
+    def acknowledge(state):
+        if on_accepted is not None:
+            try:
+                on_accepted({"request_id": request_id,
+                             "state": "HOST_COMMAND_ACCEPTED", "execution_state": state})
+            except OSError:
+                # The admitted claim is already durable. A disconnected client
+                # cannot cancel execution or cause another execution.
+                pass
+
+    resources = None
+    if "parallel_resources" in value:
+        try:
+            resources = normalize_resources(value["parallel_resources"])
+        except ValueError as exc:
+            raise AdmissionError(str(exc)) from None
+
+    def checked_duplicate(previous):
+        if (previous.get("repository") != repository
+                or previous.get("source_sha") != target_sha
+                or previous.get("source_preflight", False) != value.get("source_preflight", False)
+                or previous.get("parallel_resources") != resources
+                or any(previous.get(key) != fingerprint[key] for key in fingerprint)):
+            raise AdmissionError("HOST_COMMAND_REPLAY_CONFLICT")
+        old_accepted_sha = previous.get("accepted_dispatcher_sha")
+        if accepted_sha is not None and old_accepted_sha is not None:
+            if old_accepted_sha != accepted_sha:
+                raise AdmissionError("HOST_COMMAND_REPLAY_CONFLICT")
+            if previous.get("state") == "RUNNING":
+                with _LIVE_HOST_COMMANDS_LOCK:
+                    live = request_id in _LIVE_HOST_COMMANDS
+                if not live:
+                    raise AdmissionError("HOST_COMMAND_REPLAY_INCOMPLETE")
+                acknowledge("RUNNING")
+                return {"request_id": request_id, "state": "RUNNING"}
+            if previous.get("state") in {"HOST_COMMAND_PASS", "FAIL"}:
+                acknowledge("COMPLETED")
+                return previous
+        if previous.get("state") not in {"HOST_COMMAND_PASS", "FAIL"}:
+            raise AdmissionError("HOST_COMMAND_REPLAY_INCOMPLETE")
+        return {"request_id": request_id, "state": "HOST_COMMAND_DUPLICATE", "result": previous}
+
+    fingerprint = command_ingress_fingerprint(command_text)
+    previous = read_result(request_id, result_dir)
+    if previous is not None:
+        return checked_duplicate(previous)
+    if value.get("replay_only", False):
+        raise AdmissionError("HOST_COMMAND_REPLAY_MISSING")
+    root = host_command_root(repository)
     with execution_lock(lock_path, result_dir or RESULT_DIR, request_id, resources,
                         repository=repository, wait=False):
         previous = read_result(request_id, result_dir)
@@ -391,25 +459,43 @@ def run_host_command(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, resu
                 **({"parallel_resources": resources} if resources is not None else {}),
                 # Hash only the admitted writer-side UTF-8 command; never log its text.
                 **fingerprint}
-        write_result(request_id, {**base, "state": "RUNNING"}, result_dir)
+        if accepted_sha is not None:
+            base["accepted_dispatcher_sha"] = accepted_sha
+            durable_command_result(request_id, {**base, "state": "RUNNING"}, result_dir)
+            mark_publication_pending(request_id, result_dir)
+            with _LIVE_HOST_COMMANDS_LOCK:
+                _LIVE_HOST_COMMANDS.add(request_id)
+        else:
+            write_result(request_id, {**base, "state": "RUNNING"}, result_dir)
+        started = time.monotonic()
         try:
-            run = runner or subprocess.run
-            # The socket uses umask 0117; normal Host commands need executable directories.
-            # Keep socket masking intact and set the child shell umask only.
-            completed = run(["/bin/bash", "-lc", "umask 0022; " + command_text], cwd=str(root),
-                            capture_output=True, text=True, timeout=HOST_COMMAND_MAX_SECONDS,
-                            check=False)
-            output, preflight_failure = attest_source_preflight(
-                completed.stdout, completed.stderr, completed.returncode,
-                value.get("source_preflight", False))
-            result = {**base, "state": "HOST_COMMAND_PASS" if completed.returncode == 0 else "FAIL",
-                      "exit_code": completed.returncode,
-                      "stdout": output, "stderr": completed.stderr,
-                      "source_preflight_failure": preflight_failure}
-        except (OSError, subprocess.TimeoutExpired):
-            result = {**base, "state": "FAIL", "failure_class": "HOST_COMMAND_EXECUTION_FAILED"}
-        write_result(request_id, result, result_dir)
-        return result
+            acknowledge("RUNNING")
+            try:
+                run = runner or subprocess.run
+                # The socket uses umask 0117; normal Host commands need executable directories.
+                # Keep socket masking intact and set the child shell umask only.
+                completed = run(["/bin/bash", "-lc", "umask 0022; " + command_text], cwd=str(root),
+                                capture_output=True, text=True, timeout=HOST_COMMAND_MAX_SECONDS,
+                                check=False)
+                output, preflight_failure = attest_source_preflight(
+                    completed.stdout, completed.stderr, completed.returncode,
+                    value.get("source_preflight", False))
+                result = {**base, "state": "HOST_COMMAND_PASS" if completed.returncode == 0 else "FAIL",
+                          "exit_code": completed.returncode,
+                          "stdout": output, "stderr": completed.stderr,
+                          "source_preflight_failure": preflight_failure}
+            except (OSError, subprocess.TimeoutExpired):
+                result = {**base, "state": "FAIL", "failure_class": "HOST_COMMAND_EXECUTION_FAILED"}
+            if accepted_sha is not None:
+                result["duration_ms"] = max(0, min(int((time.monotonic() - started) * 1000), 3_600_000))
+                durable_command_result(request_id, result, result_dir)
+            else:
+                write_result(request_id, result, result_dir)
+            return result
+        finally:
+            if accepted_sha is not None:
+                with _LIVE_HOST_COMMANDS_LOCK:
+                    _LIVE_HOST_COMMANDS.discard(request_id)
 
 
 def host_command_wire_reply(reply):
@@ -437,9 +523,44 @@ def host_command_wire_reply(reply):
     return out
 
 
+def accepted_host_result_record(raw):
+    """Result-only conversion of a durably completed accepted Host command."""
+    rid = _req_id(raw.get("request_id"))
+    dispatcher = raw.get("accepted_dispatcher_sha")
+    if not isinstance(dispatcher, str) or not SHA.fullmatch(dispatcher):
+        raise AdmissionError("HOST_COMMAND_PUBLICATION_CONTEXT_INVALID")
+    if raw.get("state") not in {"HOST_COMMAND_PASS", "FAIL"}:
+        raise AdmissionError("HOST_COMMAND_PUBLICATION_NOT_COMPLETE")
+    code = raw.get("exit_code", 1)
+    if type(code) is not int or (raw["state"] == "HOST_COMMAND_PASS") != (code == 0):
+        raise AdmissionError("HOST_COMMAND_PUBLICATION_EXIT_INVALID")
+    result = host_command_wire_reply(raw)
+    out, err = str(result.get("stdout") or ""), str(result.get("stderr") or "")
+    if result.get("stdout_stored_complete") or result.get("stderr_stored_complete"):
+        receipt = ("GACE_HOST_OUTPUT_STORED request_id=" + rid
+                   + " stdout_chars=" + str(result.get("stdout_chars", 0))
+                   + " stdout_sha256=" + str(result.get("stdout_sha256", ""))
+                   + " stderr_chars=" + str(result.get("stderr_chars", 0))
+                   + " stderr_sha256=" + str(result.get("stderr_sha256", ""))
+                   + " (lossless chunks: scripts/servercore_host_output_read.py)")
+        out = receipt + ("\\n" + out if out else "")
+    return {"request_id": rid, "command_id": "host.command", "expected_sha": dispatcher,
+            "host_sha": dispatcher, "state": "PASS" if code == 0 else "FAIL",
+            "exit_code": code, "stdout": out, "stderr": err,
+            "duration_ms": raw["duration_ms"]}
+
+
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
         self.connection.settimeout(60)
+        acknowledged = False
+
+        def send_accepted(receipt):
+            nonlocal acknowledged
+            acknowledged = True
+            self.wfile.write((json.dumps({"ok": True, **receipt}, separators=(",", ":")) + "\n").encode("utf-8"))
+            self.wfile.flush()
+
         try:
             raw = self.rfile.readline(MAX_REQUEST + 1)
             if not raw or len(raw) > MAX_REQUEST or not raw.endswith(b"\n"):
@@ -450,7 +571,22 @@ class Handler(socketserver.StreamRequestHandler):
             elif isinstance(value, dict) and value.get("schema") == DOCKER_OP_SCHEMA:
                 reply = {"ok": True, **run_docker_operation(value)}
             elif isinstance(value, dict) and value.get("schema") == HOST_COMMAND_SCHEMA:
-                reply = {"ok": True, **run_host_command(value)}
+                if "accepted_dispatcher_sha" in value:
+                    result = run_host_command(value, on_accepted=send_accepted)
+                else:
+                    result = run_host_command(value)
+                if acknowledged:
+                    if result.get("state") in {"HOST_COMMAND_PASS", "FAIL"}:
+                        # Existing local result socket; the durable pending
+                        # marker remains until the Sink verifies its record.
+                        try:
+                            from servercore_bounded_host_receiver import report_result
+                            if publication_marker(result["request_id"]).exists():
+                                report_result(accepted_host_result_record(result))
+                        except Exception:
+                            pass  # Sink recovers only the completed ledger.
+                    return
+                reply = {"ok": True, **result}
             else:
                 reply = {"ok": True, "request_id": value["id"], **accept_request(value)}
         except ExecutionBusy:
@@ -463,7 +599,8 @@ class Handler(socketserver.StreamRequestHandler):
             reply = {"ok": False, "error": "REQUEST_INVALID"}
         except Exception:
             reply = {"ok": False, "error": "INTERNAL_ERROR"}
-        self.wfile.write((json.dumps(host_command_wire_reply(reply), separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8"))
+        if not acknowledged:
+            self.wfile.write((json.dumps(host_command_wire_reply(reply), separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8"))
 
 
 class Server(socketserver.ThreadingUnixStreamServer):
