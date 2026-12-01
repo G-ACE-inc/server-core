@@ -479,12 +479,45 @@ def publisher_retry_seconds(failure_count, interval=15):
     return min(300, max(interval, 1) * (2 ** min(max(failure_count - 1, 0), 8)))
 
 
+def recover_accepted_host_results(result_dir=None, writer_dir=HOST_WRITER_RESULT_DIR):
+    """Recover result-only pending markers, never execute or replay commands."""
+    from servercore_service_deploy_socket import (
+        accepted_host_result_record, read_result, sync_result_directory)
+    for marker in Path(writer_dir).glob("req_*.publish-pending"):
+        rid = marker.stem
+        if not REQ_ID.fullmatch(rid) or marker.is_symlink() or not marker.is_file():
+            continue
+        try:
+            raw_path = Path(writer_dir) / (rid + ".json")
+            if raw_path.is_symlink():
+                raise SinkError("WRITER_LEDGER_SYMLINK")
+            raw = read_result(rid, writer_dir)
+            if not raw or raw.get("state") == "RUNNING":
+                continue
+            if raw.get("request_id") != rid:
+                raise SinkError("WRITER_LEDGER_CORRELATION_MISMATCH")
+            value = accepted_host_result_record(raw)
+            accept_record({"schema": RECORD_SCHEMA, **value}, result_dir=result_dir)
+            saved = read_record(rid, result_dir)
+            keys = ("request_id", "command_id", "state", "exit_code", "host_sha", "expected_sha")
+            if (not saved or any(saved.get(k) != value[k] for k in keys)
+                    or any(saved.get(k) != redact(value[k]) for k in ("stdout", "stderr"))):
+                raise SinkError("ACCEPTED_RESULT_CORRELATION_MISMATCH")
+            marker.unlink(missing_ok=True)
+            sync_result_directory(marker.parent)
+        except Exception:
+            # Preserve all raw evidence; a corrupt or conflicting row is not
+            # a successful return. Never print raw streams or command content.
+            print("ACCEPTED_HOST_RESULT_RECOVERY_PENDING request_id=" + rid, flush=True)
+
+
 def publisher_loop(result_dir=None, runner=_gh, interval=15):
     failures = {}
     retry_at = {}
     while True:
         _WAKE.wait(interval)
         _WAKE.clear()
+        recover_accepted_host_results(result_dir)
         for request_id in pending_ids(result_dir):
             if time.monotonic() < retry_at.get(request_id, 0):
                 continue

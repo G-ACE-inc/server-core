@@ -134,3 +134,8 @@ Hostの `/run/gace` とReceiver内の同pathは名前だけでなく実device/in
 Source-reflect installerのunitは共有runtime directoryを保持する設定とする。既設system unitの更新は既存のroot admissionが必要であり、Source変更だけで稼働設定更新済みとは扱わない。上記Receiverの回復はこのroot更新を前提としない。
 
 既存要求の回復は、元ID・保存済みpayload・Writer ledger・失敗段階を確認して判断する。今回のようにWriter到達前の配送失敗なら、既存Admin replayで同一deliveryを再開し、event/request IDとSHAを維持する。実行済みなら同じIDで保存済み結果を復元し、新しいIDでコマンドを再実行しない。過去の失敗Actionsを成功へ書き換えず、回収後の結果URLを元Runに相関して残す。
+
+
+### Contabo accepted-mode Source change (2026-12-02; runtime not verified)
+
+The existing Contabo Receiver and UNIX Writer separate HTTP acceptance from the final Host result. The same registry, exact pins, fingerprint, execution lock and 90-second command bound apply. The Writer records RUNNING and a result-publication marker durably before returning the accepted receipt. The authenticated Receiver returns HTTP 202, not a terminal PASS. Live duplicates are acknowledged only after matching the original request; an orphan RUNNING record is never automatically rerun. The existing Result Sink adopts completed pending Writer records, using the original output ledger and existing publication contract; marker removal requires the same recorded result. No new service, credential, network listener or Host authority. Deploy the exact reviewed Writer and Sink before the matching Receiver image, preserve all ledgers, drain active work before any service restart, and roll back Receiver first. Source/CI evidence does not establish runtime acceptance.

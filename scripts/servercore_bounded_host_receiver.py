@@ -46,6 +46,7 @@ HOST_COMMAND_ADMISSION_ERRORS = frozenset({
     "HOST_COMMAND_INVALID", "HOST_SOURCE_PREFLIGHT_INVALID",
     "HOST_COMMAND_REPLAY_MODE_INVALID", "HOST_COMMAND_REPLAY_CONFLICT",
     "HOST_COMMAND_REPLAY_MISSING", "HOST_PARALLEL_RESOURCES_INVALID",
+    "HOST_COMMAND_ACCEPTED_MODE_INVALID",
     "REPOSITORY_INVALID", "TARGET_SHA_INVALID", "REQUEST_INVALID",
 })
 DOCKER_LOGS_SOCKET = "/run/gace/servercore-docker-logs.sock"
@@ -364,6 +365,7 @@ def dispatch_host_command(request, root, socket_path=DEPLOY_SOCKET):
         "repository": request["repository"], "target_sha": request["repo_sha"],
         "command": request["command"],
     }
+    writer_request["accepted_dispatcher_sha"] = request["expected_sha"]
     if request.get("source_preflight") is True:
         writer_request["source_preflight"] = True
     if "parallel_resources" in request:
@@ -391,6 +393,12 @@ def dispatch_host_command(request, root, socket_path=DEPLOY_SOCKET):
         if isinstance(error, str) and error in HOST_COMMAND_ADMISSION_ERRORS:
             fail(error, 422)
         fail("HOST_COMMAND_ADMISSION_DENIED", 422)
+    if reply.get("state") == "HOST_COMMAND_ACCEPTED":
+        if (reply.get("request_id") != request["id"]
+                or reply.get("execution_state") not in ("RUNNING", "COMPLETED")):
+            fail("HOST_COMMAND_RESULT_MISMATCH", 503)
+        return {"state": "HOST_COMMAND_ACCEPTED", "execution_state": reply["execution_state"],
+                "source_sha": sha, "read_only": False}
     if reply.get("state") == "HOST_COMMAND_DUPLICATE":
         result = reply.get("result")
         if not isinstance(result, dict):
@@ -777,6 +785,11 @@ def make_handler(contract, *, delivery_key=None, gserver_result_key=None, now_fn
                     result = dispatch_docker_operation(request, root)
                 elif request["command_id"] == "host.command":
                     result = dispatch_host_command(request, root)
+                    if result.get("state") == "HOST_COMMAND_ACCEPTED":
+                        self.send_json(202, {"ok": True, "request_id": request["id"],
+                                            "state": result["execution_state"],
+                                            "result_recorded": False}, accepted=True)
+                        return
                 elif request["command_id"] == "dev.job":
                     result = dispatch_dev_job(request, root)
                 else:

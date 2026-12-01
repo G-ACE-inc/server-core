@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import servercore_bounded_host_receiver as receiver
 import servercore_service_deploy_socket as writer
+import servercore_result_sink as sink
 
 RID = "req_" + "a" * 24
 OLD = "b" * 40
@@ -29,6 +30,69 @@ class ReplayTests(unittest.TestCase):
                       **writer.command_ingress_fingerprint(COMMAND),
                       "state": "HOST_COMMAND_PASS", "exit_code": 0,
                       "stdout": "completed", "stderr": ""}
+
+    def test_accepted_execution_has_durable_claim_and_result_only_recovery(self):
+        from types import SimpleNamespace
+        directory = self.root / "results"
+        request = {**self.writer_request, "accepted_dispatcher_sha": OLD}
+        acknowledgements = []
+        calls = []
+
+        def accepted(receipt):
+            self.assertEqual(writer.read_result(RID, directory)["state"], "RUNNING")
+            self.assertTrue(writer.publication_marker(RID, directory).is_file())
+            acknowledgements.append(receipt)
+
+        def execute(*args, **kwargs):
+            calls.append(args)
+            duplicate = writer.run_host_command(request, result_dir=directory,
+                                                on_accepted=acknowledgements.append)
+            self.assertEqual(duplicate["state"], "RUNNING")
+            return SimpleNamespace(returncode=0, stdout="completed", stderr="")
+
+        with patch.object(writer, "host_command_root", return_value=self.root), \
+             patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout=OLD)):
+            result = writer.run_host_command(request, result_dir=directory,
+                                             lock_path=self.root / "lock",
+                                             runner=execute, on_accepted=accepted)
+        self.assertEqual(result["state"], "HOST_COMMAND_PASS")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([x["execution_state"] for x in acknowledgements], ["RUNNING", "RUNNING"])
+        sink_dir = self.root / "sink"
+        with patch.object(sink, "accept_record", side_effect=OSError("test-only sink outage")):
+            sink.recover_accepted_host_results(sink_dir, directory)
+        self.assertTrue(writer.publication_marker(RID, directory).exists())
+        sink.recover_accepted_host_results(sink_dir, directory)
+        self.assertFalse(writer.publication_marker(RID, directory).exists())
+        self.assertEqual(sink.read_record(RID, sink_dir)["state"], "PASS")
+        self.assertEqual(writer.read_result(RID, directory), result)
+
+    def test_accepted_unknown_running_record_is_never_reexecuted(self):
+        directory = self.root / "results"
+        writer.write_result(RID, {**self.saved, "state": "RUNNING",
+                                  "accepted_dispatcher_sha": OLD}, directory)
+        writer.mark_publication_pending(RID, directory)
+        with patch("subprocess.run") as run:
+            with self.assertRaisesRegex(writer.AdmissionError, "HOST_COMMAND_REPLAY_INCOMPLETE"):
+                writer.run_host_command({**self.writer_request, "accepted_dispatcher_sha": OLD},
+                                        result_dir=directory, on_accepted=lambda receipt: self.fail("unknown accepted"))
+            run.assert_not_called()
+        sink.recover_accepted_host_results(self.root / "sink", directory)
+        self.assertTrue(writer.publication_marker(RID, directory).exists())
+        self.assertIsNone(sink.read_record(RID, self.root / "sink"))
+
+    def test_receiver_acceptance_is_not_terminal_success(self):
+        request = {"id": RID, "command_id": "host.command", "repository": REPO,
+                   "expected_sha": OLD, "repo_sha": OLD, "command": COMMAND}
+        with patch.object(receiver.bounded_host, "checked_root", return_value=self.root), \
+             patch.object(receiver.bounded_host, "head_sha", return_value=OLD), \
+             patch.object(receiver, "deploy_socket_call",
+                          return_value={"ok": True, "request_id": RID,
+                                        "state": "HOST_COMMAND_ACCEPTED", "execution_state": "RUNNING"}) as send:
+            result = receiver.dispatch_host_command(request, self.root)
+        self.assertEqual(result["state"], "HOST_COMMAND_ACCEPTED")
+        self.assertNotIn("exit_code", result)
+        self.assertEqual(send.call_args.args[0]["accepted_dispatcher_sha"], OLD)
 
     def test_writer_returns_only_exact_saved_command_without_execution(self):
         directory = self.root / "results"
