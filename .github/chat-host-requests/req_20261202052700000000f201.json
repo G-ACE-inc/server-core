@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7324228688",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\npython3 -B - <<'PY'\nimport pathlib,subprocess,json\nroot=pathlib.Path.cwd()\ntarget=\"0c2f6ee461aa9aedd187ae4339f4558bd86963f9\"\ndef git(*args):\n    return subprocess.check_output([\"git\",\"-C\",str(root),*args])\nhead=git(\"rev-parse\",\"HEAD\").decode().strip()\nassert head==\"5cf73359c98124916d98ac9ad12a0c24e8a82867\"\nassert git(\"branch\",\"--show-current\").decode().strip()==\"main\"\nassert git(\"remote\",\"get-url\",\"origin\").decode().strip() in {\"https://github.com/G-ACE-inc/server-core.git\",\"git@github.com:G-ACE-inc/server-core.git\"}\ndirty=set(git(\"diff\",\"--name-only\",\"--no-renames\",\"-z\",\"HEAD\").decode().split(\"\\x00\"))-{\"\"}\nassert dirty,\"HOST_DIRTY_STATE_CHANGED\"\nterminal={\"scripts/servercore_service_deploy_socket.py\",\"scripts/servercore_bounded_host_receiver.py\",\"scripts/servercore_result_sink.py\",\"scripts/servercore_terminal_parallel_scope.py\",\"Dockerfile.bounded-host\",\"compose.chat-host.yml\",\"operations/github-project-bounded-host.json\"}\nother=dirty-terminal\nhas_target=subprocess.run([\"git\",\"cat-file\",\"-e\",target+\"^{commit}\"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0\nreport={\"tracked_dirty\":len(dirty),\"terminal_dirty\":len(dirty&terminal),\"other_dirty\":len(other),\"target_object_present\":has_target}\nif has_target:\n    changed=set(git(\"diff\",\"--name-only\",\"--no-renames\",\"-z\",\"HEAD\",target).decode().split(\"\\x00\"))-{\"\"}\n    report[\"dirty_upstream_overlap\"]=len(dirty&changed)\n    report[\"dirty_disjoint\"]=len(dirty-changed)\n    report[\"fast_forward\"]=subprocess.run([\"git\",\"merge-base\",\"--is-ancestor\",head,target],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0\nelse:\n    report[\"dirty_upstream_overlap\"]=\"NOT_VERIFIED\"\nprint(json.dumps(report,sort_keys=True))\nprint(\"SOURCE_REFLECT_PREFLIGHT=TRACKED_WORKTREE_DIRTY\")\nPY"
+  }
+}
