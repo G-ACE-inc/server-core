@@ -379,10 +379,13 @@ def dispatch_host_command(request, root, socket_path=DEPLOY_SOCKET):
             # SOURCE_SHA_MISMATCH handler rather than hiding it behind an
             # opaque replay error. Never fall back to command execution.
             raise bounded_host.BoundaryError("SOURCE_SHA_MISMATCH")
-        if error in {"DEPLOY_LOCK_BUSY", "HOST_COMMAND_BUSY"}:
+        if error == "HOST_COMMAND_BUSY":
             # No execution claim exists for this conflicting delivery. Let
             # the existing Gateway throttle queue retry the same request ID.
             fail("HOST_COMMAND_BUSY", 429)
+        if error == "DEPLOY_LOCK_BUSY":
+            # Preserve the legacy writer response contract during rollout.
+            fail("HOST_COMMAND_BUSY", 503)
         if error == "HOST_COMMAND_REPLAY_INCOMPLETE":
             fail("HOST_COMMAND_REPLAY_INCOMPLETE", 503)
         if isinstance(error, str) and error in HOST_COMMAND_ADMISSION_ERRORS:

@@ -72,7 +72,7 @@ class ReplayTests(unittest.TestCase):
     def test_receiver_maps_writer_busy_to_gateway_throttle(self):
         request = {"id": RID, "command_id": "host.command", "repository": REPO,
                    "expected_sha": OLD, "repo_sha": OLD, "command": COMMAND}
-        for error in ("HOST_COMMAND_BUSY", "DEPLOY_LOCK_BUSY"):
+        for error, status in (("HOST_COMMAND_BUSY", 429), ("DEPLOY_LOCK_BUSY", 503)):
             with self.subTest(error=error), \
                  patch.object(receiver.bounded_host, "checked_root", return_value=self.root), \
                  patch.object(receiver.bounded_host, "head_sha", return_value=OLD), \
@@ -81,7 +81,7 @@ class ReplayTests(unittest.TestCase):
                 with self.assertRaises(receiver.ReceiverError) as raised:
                     receiver.dispatch_host_command(request, self.root)
                 self.assertEqual((raised.exception.code, raised.exception.status),
-                                 ("HOST_COMMAND_BUSY", 429))
+                                 ("HOST_COMMAND_BUSY", status))
                 send.assert_called_once()
 
     def test_receiver_stale_new_request_reports_source_sha_mismatch(self):
