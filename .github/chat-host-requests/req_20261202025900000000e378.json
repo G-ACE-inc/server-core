@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/378"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\nrevision=584fc158b485663cf69190b9b8ba4a718a57bbd6\ngit cat-file -e \"$revision^{commit}\" 2>/dev/null || git fetch --no-tags --no-write-fetch-head origin \"$revision\"\npython3 -B - <<'PY'\nimport os\nimport subprocess\nimport sys\nimport tempfile\nfrom pathlib import Path\nrevision = \"584fc158b485663cf69190b9b8ba4a718a57bbd6\"\nroot = Path.cwd()\ngitdir = subprocess.check_output([\"git\", \"rev-parse\", \"--absolute-git-dir\"], text=True).strip()\nwith tempfile.TemporaryDirectory(prefix=\"terminal-readback-\", dir=gitdir) as scratch:\n    with subprocess.Popen([\"git\", \"archive\", revision, \"scripts\"], stdout=subprocess.PIPE) as archive:\n        subprocess.run([\"tar\", \"-xf\", \"-\", \"-C\", scratch], stdin=archive.stdout, check=True)\n        archive.stdout.close()\n        if archive.wait() != 0:\n            raise RuntimeError(\"PINNED_SOURCE_ARCHIVE_FAILED\")\n    sys.path.insert(0, scratch)\n    from scripts.chat_host_observation_gh_restore import restore, continuation_checkpoint\n    from scripts.chat_cu_continuation import resume\n    record = restore(\"G-ACE-inc/server-core\", 46705945709, \"req_20261202024100000000dfb4\")\n    checkpoint = continuation_checkpoint(record, \"https://github.com/G-ACE-inc/server-core/issues/10\")\n    result = resume(checkpoint)\n    if result[\"observation\"] != \"CORRELATED_HOST_OPERATION_FAILED\":\n        raise RuntimeError(\"FAILED_OPERATION_CORRELATION_INVALID\")\n    if result[\"next_action\"] != \"RECOVER_HOST_LEDGER_PAYLOAD\":\n        raise RuntimeError(\"FAILED_OUTPUT_RECOVERY_ROUTE_NOT_SELECTED\")\n    if result[\"readback_conclusion\"] != \"failure\":\n        raise RuntimeError(\"FAILURE_OUTCOME_NOT_PRESERVED\")\n    print(\"TERMINAL_FAILED_OUTPUT_ROUTE=PASS\")\nPY"
+  }
+}
