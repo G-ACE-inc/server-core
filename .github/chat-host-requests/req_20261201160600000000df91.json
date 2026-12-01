@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7303622255",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport os\nfrom pathlib import Path\nfrom runtime.training_control import read_intent\nfrom runtime.training_owner import OwnerClient\nfrom runtime.qwen_distillation import digest\nroot=Path(\"/run/ai-core\");directory=root/\"training-owner\"\nbase={\"run_id\":\"dq-local-replay-20261201-v4\",\"dataset_version\":None,\"dev_digest\":None,\"model_key\":\"qwen35\",\"case_id\":\"sft-efficiency-001\"}\nclient=OwnerClient(root,os.geteuid())\nmatches=[]\nfor f in directory.glob(\"teacher-guidance-*.json\"):\n v=read_intent(f)\n if v.get(\"topic\")==\"orchestration\" and v.get(\"batch_id\")==\"teaching-batch-20261128-1553\":\n  gd=digest(v);assert f.name==\"teacher-guidance-\"+gd+\".json\";matches.append(gd)\nassert len(matches)==1\nreq={**base,\"guidance_digest\":matches[0]};prior=client.practice_status(req)\nassert prior[\"state\"]==\"RECORDED\" and prior[\"result\"][\"status\"]==\"LOCAL_GUIDED_INCOMPLETE\"\nretry={**req,\"retry_of\":prior[\"result\"][\"result_digest\"]}\nstate=client.practice_status(retry)\nprint(\"STUDENT_RETRY|\"+state[\"state\"]+\"|\"+state.get(\"result\",{}).get(\"status\",state.get(\"error\",\"NONE\")),flush=True)\nassert client.prepare_next_replay()=={\"state\":\"DISABLED\"}\nPY\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require(\"fs\"),path=require(\"path\"),assert=require(\"assert/strict\");\nconst root=\"/app/runtime/teaching-kb/candidates\";\nconst {assertRecordIntegrity}=require(\"/app/server/command-module/teaching-kb-store.js\");\nconst {classifyRecord}=require(\"/app/server/command-module/teaching-distill-adapter.js\");\nconst records=fs.readdirSync(root).filter(n=>n.endsWith(\".json\")).map(n=>JSON.parse(fs.readFileSync(path.join(root,n)))).filter(r=>r.historical_requalification?.source?.record_id===\"afd6e7ba-0bf4-44dd-9da2-aefcac7e8837\");\nassert.equal(records.length,1);const r=records[0];assertRecordIntegrity(r);\nassert(classifyRecord(r,{includeRow:true}).eligible);\nassert(r.historical_requalification.red_receipt.pass===false&&r.sandbox_evidence.verified_assertion_count===9);\nconsole.log(\"TEACHER_CANDIDATE|\"+r.registration.status+\"|\"+r.id+\"|\"+r.digest);\nJS\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport os\nfrom pathlib import Path\nfrom runtime.teacher_accounting import TeacherLedger,AccountingError\nroot=Path(\"/run/ai-core\")\nprint(\"TEACHER_AUTHORITY|\"+str(bool(os.environ.get(\"AI_CORE_TEACHER_AUTHORITY_SHA256\")))+\"|\"+str((root/\"teacher-owner\"/\"authority.py\").is_file()))\ntry:\n s=TeacherLedger(root).status();print(\"LEDGER|\"+str(s[\"closed\"] is not None)+\"|\"+str(s[\"remaining_units\"]>0))\nexcept (AccountingError,OSError,ValueError) as e:\n import re\n print(\"LEDGER|\"+(str(e) if re.fullmatch(\"[A-Z0-9_]{1,100}\",str(e)) else \"UNAVAILABLE\"))\nPY\n"
+  }
+}
