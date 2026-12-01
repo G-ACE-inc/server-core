@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport subprocess,socket,json,hashlib,re\nfrom urllib.error import HTTPError,URLError\nfrom tumblrkit.telegram_bridge_client import telegram_owner_from_env\nbridge=telegram_owner_from_env()\ndef run(*a):\n return subprocess.run(a,text=True,capture_output=True,timeout=12)\nx=run(\"docker\",\"exec\",\"deploy-gaybbs-1\",\"node\",\"-e\",'const f=require(\"fs\"),c=require(\"crypto\");try{const p=process.env.TUMBLR_BRIDGE_KEY_FILE||\"/run/secrets/tumblr_bridge_key\";const v=f.readFileSync(p,\"utf8\").trim();console.log(c.createHash(\"sha256\").update(v).digest(\"hex\"));}catch(e){console.log(\"UNREADABLE:\"+e.code)}')\nval=x.stdout.strip()\nprint(\"BOT_KEY_READABLE=\"+str(bool(re.fullmatch(\"[0-9a-f]{64}\",val))))\nprint(\"BOT_APP_KEY_MATCH=\"+str(bridge is not None and val==hashlib.sha256(bridge.token.encode()).hexdigest()))\ntry:\n with socket.create_connection((\"127.0.0.1\",8876),timeout=3):print(\"BRIDGE_LISTENER=OPEN\")\nexcept OSError as e:print(\"BRIDGE_LISTENER=\"+type(e).__name__)\nq=run(\"docker\",\"exec\",\"deploy-postgres-1\",\"psql\",\"-U\",\"gace\",\"-d\",\"gaybbs\",\"-At\",\"-c\",\"SELECT p.topic_id FROM posting_topics p JOIN targets t ON t.chat_id=p.chat_id WHERE p.purpose='announcement' AND p.enabled AND p.verified_at IS NOT NULL AND p.verified_by IS NOT NULL AND t.target_type='entry_group' ORDER BY p.topic_id LIMIT 1\")\ntopic=q.stdout.strip()\nif bridge and topic.isdecimal():\n try:\n  print(\"CAPABILITY=\"+str(bridge.campaign_capabilities(topic)))\n except HTTPError as e:\n  print(\"BRIDGE_HTTP=\"+str(e.code))\n  try:\n   code=json.loads(e.read(4096)).get(\"error\")\n   print(\"BRIDGE_ERROR=\"+(code if isinstance(code,str) and re.fullmatch(\"[A-Z0-9_]{1,80}\",code) else \"NONE\"))\n  except ValueError:pass\n except URLError as e:print(\"BRIDGE_NETWORK=\"+type(e.reason).__name__)\n except (OSError,ValueError) as e:print(\"BRIDGE_ERROR_CLASS=\"+type(e).__name__)\nlog=run(\"docker\",\"logs\",\"--tail\",\"300\",\"deploy-gaybbs-1\")\ncodes=set(re.findall(r\"(?:BRIDGE_[A-Z0-9_]+|EADDRINUSE|EACCES|ENOENT)\",log.stdout+log.stderr))\nprint(\"BOT_LOG_CODES=\"+\",\".join(sorted(codes)))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
