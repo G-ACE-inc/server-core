@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/383"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\ngit fetch --no-tags origin d1d8b52eb1edaee44923bb3b32f05abc9cbf0a9f\npython3 -B - <<'PY'\nimport tempfile,pathlib,subprocess\nwith tempfile.TemporaryDirectory(prefix=\"terminal-late-readback-\") as directory:\n    archive=pathlib.Path(directory)/\"source.tar\"\n    with archive.open(\"wb\") as f:\n        subprocess.run([\"git\",\"archive\",\"d1d8b52eb1edaee44923bb3b32f05abc9cbf0a9f\",\"scripts\"],stdout=f,check=True,timeout=30)\n    subprocess.run([\"tar\",\"-xf\",str(archive),\"-C\",directory],check=True,timeout=20)\n    probe=\"\"\"from scripts.chat_host_observation_gh_restore import restore,continuation_checkpoint\nfrom scripts.chat_cu_continuation import resume\nrid='req_20261202034700000000e388'\ncp=continuation_checkpoint(restore('G-ACE-inc/server-core',46718536159,rid),'https://github.com/G-ACE-inc/server-core/issues/10')\nassert cp['observation']=='HOST_RESULT_NOT_RETURNED'\nr=resume(cp)\nassert r['readback_conclusion']=='failure'\nassert r['observation']=='CORRELATED_LATE_HOST_SUCCESS'\nassert r['late_host_receipt']['result_verified'] is True\nassert r['late_host_receipt']['exit_code']==0\nassert r['late_host_receipt']['result_url']=='https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7321642904'\nassert r['next_action']=='RECOVER_HOST_LEDGER_PAYLOAD'\nassert r['late_host_receipt']['output_complete'] is False\nprint('TERMINAL_LATE_RESULT_READBACK=PASS')\n\"\"\"\n    subprocess.run([\"python3\",\"-B\",\"-c\",probe],cwd=directory,check=True,timeout=65)\nPY"
+  }
+}
