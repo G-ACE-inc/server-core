@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7301320751",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport os, json, re, fcntl\nfrom pathlib import Path\nfrom runtime.teacher_accounting import TeacherLedger, AccountingError\nroot=Path(\"/run/ai-core\")\ndirectory=root/\"training-owner\"\nrecords=[]\nfor p in sorted(directory.glob(\"student-practice-*.json\")):\n if p.is_symlink() or p.stat().st_size>1048576:continue\n try:\n  d=json.loads(p.read_bytes())\n  if d.get(\"schema\")==\"gace.ai-core.student-practice-result/v1\" and d.get(\"teacher_called\") is False and d.get(\"finish_reason\") in (\"stop\",\"length\") and d.get(\"binding\",{}).get(\"dataset_version\")==\"dq-local-replay-20261201-v4\":\n   records.append(d)\n except (OSError,ValueError):pass\np=directory/\"student-practice.lock\"\nlock=\"ABSENT\"\nif p.is_file() and not p.is_symlink():\n fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW)\n try:\n  try:fcntl.flock(fd,fcntl.LOCK_SH|fcntl.LOCK_NB);lock=\"IDLE\"\n  except BlockingIOError:lock=\"BUSY\"\n finally:os.close(fd)\nprint(\"PRACTICE|%d|%d|%d|%s\"%(len(records),sum(d[\"finish_reason\"]==\"stop\" for d in records),sum(d[\"binding\"].get(\"case_id\")==\"sft-efficiency-001\" for d in records),lock),flush=True)\nprint(\"TEACHER_PIN=\"+(\"YES\" if bool(os.environ.get(\"AI_CORE_TEACHER_AUTHORITY_SHA256\")) else \"NO\"),flush=True)\ntry:\n ledger=TeacherLedger(root);v=ledger.status()\n print(\"LEDGER|%s|%s|%s\"%(str(v[\"closed\"] is not None),str(v[\"remaining_units\"]>0),str(ledger.next_reconcilable_effect(include_legacy=True) is not None)),flush=True)\nexcept (AccountingError,OSError,ValueError) as e:\n code=str(e);print(\"LEDGER_ERROR=\"+(code if re.fullmatch(\"[A-Z0-9_]{1,80}\",code) else \"UNAVAILABLE\"),flush=True)\nPY\n"
+  }
+}
