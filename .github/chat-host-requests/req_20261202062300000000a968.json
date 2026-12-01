@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7325993812",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json, subprocess as s\nfrom pathlib import Path\n\ndef get(*a):\n    return s.check_output(a, text=True, timeout=8).strip()\n\ntarget='68a3fa4c5ba7e71daf562cac0b44bdd341555ebf'\nlabels='{{index .Config.Labels \"org.gace.ai-core.head\"}}'\ncontainers={}\nfor name in ('ai-core-model-gate','ai-core-training-owner'):\n    image=get('docker','inspect','--format','{{.Image}}',name)\n    containers[name]={'head':get('docker','image','inspect','--format',labels,image), 'running':get('docker','inspect','--format','{{.State.Running}}',name)=='true', 'state_volume':get('docker','inspect','--format','{{range .Mounts}}{{if eq .Destination \"/run/ai-core\"}}{{.Name}}{{end}}{{end}}',name)}\n    assert containers[name]['running'] and containers[name]['state_volume'], 'CORE_CONTAINER_NOT_READY'\nassert len({v['state_volume'] for v in containers.values()})==1, 'CORE_STATE_VOLUME_MISMATCH'\ncandidate=get('docker','image','inspect','--format',labels,'ai-core-model-gate:offline-68a3fa4')\nassert candidate==target, 'CORE_CANDIDATE_LABEL_MISMATCH'\nprobe='''import json,os\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nroot=Path('/run/ai-core'); w=writer_status(root)\nprint(json.dumps({'writer':w['state'],'dispatch_pending':w['dispatch'] is not None,'kernel_lock':w['kernel_lock'],'authority_file_present':(root/'teacher-owner'/'authority.py').is_file(),'ledger_present':(root/'teacher-accounting-v1.sqlite3').is_file(),'teacher_pin_configured':bool(os.environ.get('AI_CORE_TEACHER_AUTHORITY_SHA256'))},sort_keys=True))'''\nstate=json.loads(get('docker','exec','ai-core-model-gate','python3','-B','-c',probe))\nprint(json.dumps({'candidate_head':candidate,'gate_head':containers['ai-core-model-gate']['head'],'owner_head':containers['ai-core-training-owner']['head'],'shared_state_volume':True,'state':state},sort_keys=True),flush=True)\nPY\n"
+  }
+}
