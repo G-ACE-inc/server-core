@@ -167,6 +167,10 @@ def receive_delivery(headers, body, *, contract, delivery_key, root, result_dir,
         finally:
             os.close(directory)
 
+    # The shared transport owns scheduling metadata. The existing Gserver
+    # executor/preflight receive their unchanged strict command schema; the
+    # authenticated full request (including scope) still binds replay identity.
+    execution_request = {k: v for k, v in request.items() if k != "parallel_resources"}
     with execution_lock(lock_path, result_dir, request["id"], request.get("parallel_resources")):
         previous = read_result(request["id"], result_dir)
         if previous is not None:
@@ -180,9 +184,9 @@ def receive_delivery(headers, body, *, contract, delivery_key, root, result_dir,
             # request. A stale repository SHA must not become a durable RUNNING
             # receipt that can never produce a result.
             if preflight is not None:
-                preflight(request, root)
+                preflight(execution_request, root)
             persist({"state": "RUNNING", "request_fingerprint": fingerprint})
-            result = execute(request, root)
+            result = execute(execution_request, root)
             validate_result(result, request)
             persist({"state": "COMPLETED", "request_fingerprint": fingerprint, "result": result})
     if report(sink_record(result, request)) is not True:

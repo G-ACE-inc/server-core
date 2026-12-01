@@ -130,6 +130,28 @@ class DeliveryTests(unittest.TestCase):
         self.assertFalse((self.root / "writer").exists())
         self.assertEqual(self.executions, 0)
 
+    def test_scoped_delivery_preserves_strict_executor_schema_and_replay_binding(self):
+        scoped = dict(self.request, parallel_resources=["data:terminal-probe/a"])
+        preflights = []
+        def preflight(request, root):
+            self.assertEqual(request, self.request)
+            preflights.append(request)
+        def strict_execute(request, root):
+            self.assertEqual(request, self.request)
+            return self.execute(request, root)
+        kwargs = dict(contract=self.contract, delivery_key=self.key, root=self.root,
+                      result_dir=self.root / "writer", lock_path=self.root / "lock",
+                      execute=strict_execute, preflight=preflight, report=self.report, now=1000)
+        def receive(value):
+            return target.receive_delivery(self._headers(value), json.dumps(value).encode(), **kwargs)
+        first = receive(scoped)
+        self.assertEqual(receive(scoped), first)
+        self.assertEqual(self.executions, 1)
+        self.assertEqual(len(preflights), 1)
+        with self.assertRaisesRegex(target.GserverTargetError, "REPLAY_CONFLICT"):
+            receive(dict(scoped, parallel_resources=["data:terminal-probe/b"]))
+        self.assertEqual(self.executions, 1)
+
     def test_sink_rejects_tampered_evidence(self):
         record = target.sink_record(self.execute(self.request, self.root), self.request)
         for field in ("stdout_sha256", "dispatcher_sha"):
