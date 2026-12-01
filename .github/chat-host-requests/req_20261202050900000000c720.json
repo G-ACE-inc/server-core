@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json, subprocess\nrepo='seigo-gace/TGserver'\nrequest='req_20261202045500000000c71e'\nname='gace-host-output-'+request\nraw=subprocess.check_output(['gh','api','--paginate',f'repos/{repo}/actions/artifacts?name={name}&per_page=100','--jq','.artifacts[]|select(.expired==false)|{id,name,workflow_run}'],text=True)\nmatches=[json.loads(line) for line in raw.splitlines() if line.strip()]\nmatches=[item for item in matches if item['name']==name]\nassert len(matches)==1,'ARTIFACT_LOCATOR_NOT_UNIQUE'\nrow=matches[0]; aid=int(row['id']); run=int(row['workflow_run']['id'])\nbody=f'Private evidence for {request}: https://github.com/{repo}/actions/runs/{run}/artifacts/{aid}'\nsubprocess.run(['gh','pr','comment','1','-R','seigo-gace/tumblr-integration','--body',body],check=True,stdout=subprocess.DEVNULL)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
