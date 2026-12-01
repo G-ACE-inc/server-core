@@ -1,0 +1,24 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "ACT",
+    "profile": "GPT_CHAT",
+    "rule_plane_profile": "GPT_CHAT",
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7305160446",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/server-core\nprintf 'HOST_HEAD='; git rev-parse HEAD\nprintf 'TRAINING_OWNER='; docker inspect -f '{{.State.Status}}' ai-core-training-owner\nprintf 'CORE_CONTAINERS='; docker ps --format '{{.Names}}' | grep -E '^(ai-core|dq)' | sort | tr '\\n' ','; echo\n"
+  }
+}
