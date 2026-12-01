@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7320539812"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,subprocess as s,time\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\";data=root/\"data\"/\"learning\"\nassert s.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],timeout=15,text=True).strip()==\"7a67b4d4d0e07ffd91bf03fb189bfbb285465572\"\nassert not s.check_output([\"git\",\"-C\",str(repo),\"diff\",\"HEAD\",\"--name-only\"],timeout=15,text=True).strip()\nimport sys,re\nssh=Path(os.environ[\"WINDIR\"])/\"System32\"/\"OpenSSH\"/\"ssh.exe\"\ncode=r'''import json,os\nfrom dataclasses import asdict\nfrom pathlib import Path\nfrom runtime.training_owner_worker import run_paths,read_completed_batch\nfrom runtime.adapter_receipts import CandidateBinding\nfrom runtime.training_control import read_intent\nrun=\"dq-local-replay-20261201-v4\";case=\"sft-efficiency-001\"\nroot=run_paths(run,model_key=\"qwen35\")[0]\nbinding=CandidateBinding(**json.loads((root/\"trained-receipt.json\").read_bytes())[\"binding\"])\na=Path(\"/proc/1/cmdline\").read_bytes().decode().split(\"\\x00\")\nmodule=a[a.index(\"--authority-module\")+1];pin=a[a.index(\"--authority-sha256\")+1]\nreceipt=read_completed_batch(binding,module,pin)\nmatches=[]\nfor f in Path(\"/run/ai-core/training-owner\").glob(\"student-practice-*.json\"):\n r=read_intent(f);b=r.get(\"binding\",{})\n if b.get(\"run_id\")==run and b.get(\"case_id\")==case and r.get(\"finish_reason\")==\"stop\":\n  matches.append(b)\nassert len(matches)==1\nb=matches[0]\nprint(json.dumps({\"binding\":asdict(binding),\"consumption\":receipt[\"consumption_digest\"],\"asset\":b[\"asset_id\"],\"review\":b[\"review_sha256\"]},sort_keys=True))'''\nq=s.run([str(ssh),\"-T\",\"-o\",\"BatchMode=yes\",\"-o\",\"StrictHostKeyChecking=yes\",\"-o\",\"ConnectTimeout=8\",\"contabo\",\"docker exec -i ai-core-training-owner python3 -B -\"],input=code,text=True,capture_output=True,timeout=15)\nassert q.returncode==0,\"CORE_BASELINE_BINDING_READ_FAILED\"\nm=json.loads(q.stdout)\nps=r\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"\ntask=s.run([ps,\"-NoProfile\",\"-NonInteractive\",\"-Command\",r'''$t=Get-ScheduledTask -TaskPath '\\' -TaskName 'G-ACE-KB-TrainingOwnerTransport';if(@($t.Actions).Count -ne 1){throw 'TASK_SCOPE_CHANGED'};$t.Actions[0].Arguments'''],text=True,capture_output=True,timeout=10)\nassert task.returncode==0\npin=re.search(r'--authority-sha256\\s+[\"\\']?([a-f0-9]{64})',task.stdout)\nassert pin,\"KB_AUTHORITY_PIN_NOT_FOUND\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_core_transport import CoreSession,load_authority\nfrom learning_asset_contract import LearningAssetContractError\nsession=CoreSession(root,load_authority(root,pin.group(1)))\nb=m[\"binding\"]\nops=[(\"read_kb_consumption\",[b]),(\"read_consumed_student_practice\",[b[\"model\"],b[\"dataset_version\"],m[\"consumption\"]]),(\"read_teacher_case_input\",[b[\"model\"],m[\"asset\"],m[\"review\"]])]\nfor op,args in ops:\n try:\n  result=session.call(op,args)\n  if op==\"read_kb_consumption\":assert result[\"consumption_digest\"]==m[\"consumption\"]\n  elif op==\"read_consumed_student_practice\":assert any(x[\"asset_id\"]==m[\"asset\"] and x[\"review_sha256\"]==m[\"review\"] for x in result[\"exercises\"])\n  elif op==\"read_teacher_case_input\":assert result[\"paid_execution_authorized\"] is False\n  print(\"KB_CASE_CHECK|\"+op+\"|PASS\",flush=True)\n except Exception as exc:\n  reason=str(exc) if isinstance(exc,LearningAssetContractError) else type(exc).__name__\n  if not re.fullmatch(r\"[A-Za-z0-9_]{1,100}\",reason):reason=\"UNCLASSIFIED\"\n  print(\"KB_CASE_CHECK|\"+op+\"|\"+reason,flush=True)\n  raise SystemExit(4)\nPY\n"
+  }
+}
