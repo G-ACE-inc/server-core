@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/10"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport io,os,subprocess as s,tarfile,tempfile\ntarget=\"520c641bd32340c355899f3a97cfa86ed073f15b\"\ns.run([\"git\",\"fetch\",\"--no-tags\",\"origin\",\"refs/heads/feat/qwen35-gate-candidate-20261128\"],check=True,timeout=20)\nassert s.check_output([\"git\",\"rev-parse\",\"FETCH_HEAD\"],text=True).strip()==target\nwith tempfile.TemporaryDirectory(prefix=\"core-case-return-test-\") as d:\n with tarfile.open(fileobj=io.BytesIO(s.check_output([\"git\",\"archive\",target],timeout=15))) as ar:ar.extractall(d,filter=\"data\")\n result=s.run([\"/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\",\"-B\",\"-m\",\"unittest\",\"-v\",\"test_training_owner_worker\"],cwd=d,env=dict(os.environ,PYTHONPATH=d+\":\"+d+\"/tests\"),timeout=40)\n if result.returncode:raise SystemExit(result.returncode)\nprint(\"CASE_RETURN_WORKER_TEST_PASS\",target,flush=True)\nPY\n"
+  }
+}
