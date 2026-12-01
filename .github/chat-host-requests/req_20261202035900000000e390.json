@@ -1,0 +1,15 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "30357dffcbb972acd58cda2b54ff279294cee3ce",
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json,pathlib,hashlib\nroot=pathlib.Path(\"/home/gace/.local/state/gserver-terminal/results\")\nrecord=json.loads((root/\"req_20261202035600000000e389.json\").read_text())\nassert record[\"state\"]==\"COMPLETED\"\nresult=record[\"result\"]\nraw=result[\"stdout\"]\nassert hashlib.sha256(raw.encode()).hexdigest()==\"dd57225aec70e7928318c85015a9075f6040bfe0f1ec4fbb58f87a152dde2c99\"\nif \"GSERVER_PARALLEL_OVERLAP=YES\\n\" in raw:\n    print(\"GSERVER_PARALLEL_OVERLAP_VERIFIED\")\nelse:\n    assert \"GSERVER_PARALLEL_OVERLAP=NO\\n\" in raw\n    raise SystemExit(42)\nPY"
+  }
+}
