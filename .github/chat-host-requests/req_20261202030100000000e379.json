@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/378"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\npython3 -B - <<'PY'\nimport os, stat, subprocess, tempfile\nfrom pathlib import Path\nroot = Path.cwd()\nrev = \"584fc158b485663cf69190b9b8ba4a718a57bbd6\"\noldhead = \"5cf73359c98124916d98ac9ad12a0c24e8a82867\"\ndef git(*args, data=None):\n    return subprocess.check_output([\"git\", *args], input=data).strip()\ndef blob(data):\n    return git(\"hash-object\", \"--stdin\", data=data).decode()\nassert git(\"rev-parse\", \"HEAD\").decode() == oldhead, \"HEAD_CHANGED\"\npath = root / \"scripts/chat_cu_continuation.py\"\noldblob = \"39ba5693e778d80072a47c6c4c8b549298a26360\"\nnewblob = \"bb2bb919c3d78b3961682461d9aff1dca7654d0f\"\nassert path.is_file() and not path.is_symlink()\nfor rel, expected in [\n    (\"scripts/chat_host_observation_gh_restore.py\", \"90fb09e95ebb12e706cca2c19eadabe469bb7af6\"),\n    (\"scripts/servercore_host_output_artifact_assemble.py\", \"d21e335cb0812228e8149c3e8c446c02284139d8\")\n]:\n    dep = root / rel\n    assert dep.is_file() and not dep.is_symlink() and blob(dep.read_bytes()) == expected, \"DEPENDENCY_CHANGED\"\nnew = subprocess.check_output([\"git\", \"show\", rev + \":scripts/chat_cu_continuation.py\"])\nassert blob(new) == newblob, \"MERGED_BLOB_MISMATCH\"\nprior = path.read_bytes()\nassert blob(prior) in (oldblob, newblob), \"LOCAL_SOURCE_CHANGED\"\nmode = stat.S_IMODE(path.stat().st_mode)\ngitdir = Path(git(\"rev-parse\", \"--absolute-git-dir\").decode())\ndef atomic(data):\n    fd, name = tempfile.mkstemp(prefix=\".terminal-continuation-\", dir=path.parent)\n    try:\n        with os.fdopen(fd, \"wb\") as f:\n            os.fchmod(f.fileno(), mode)\n            f.write(data)\n            f.flush()\n            os.fsync(f.fileno())\n        os.replace(name, path)\n    finally:\n        if os.path.exists(name):\n            os.unlink(name)\nchanged = blob(prior) == oldblob\nif changed:\n    with tempfile.NamedTemporaryFile(prefix=\"terminal-continuation-before-\", dir=gitdir, delete=False) as backup:\n        backup.write(prior)\n        backup.flush()\n        os.fsync(backup.fileno())\n    assert not path.is_symlink() and path.read_bytes() == prior, \"CONCURRENT_CHANGE\"\n    atomic(new)\ntry:\n    assert blob(path.read_bytes()) == newblob, \"INSTALL_BLOB_MISMATCH\"\n    from scripts.chat_host_observation_gh_restore import restore, continuation_checkpoint\n    from scripts.chat_cu_continuation import resume\n    record = restore(\"G-ACE-inc/server-core\", 46705945709, \"req_20261202024100000000dfb4\")\n    checkpoint = continuation_checkpoint(record, \"https://github.com/G-ACE-inc/server-core/issues/10\")\n    result = resume(checkpoint)\n    assert result[\"observation\"] == \"CORRELATED_HOST_OPERATION_FAILED\"\n    assert result[\"next_action\"] == \"RECOVER_HOST_LEDGER_PAYLOAD\"\n    assert result[\"readback_conclusion\"] == \"failure\"\n    assert git(\"rev-parse\", \"HEAD\").decode() == oldhead\n    assert blob(path.read_bytes()) == newblob\nexcept BaseException:\n    if changed and not path.is_symlink() and path.read_bytes() == new:\n        atomic(prior)\n    raise\nprint(\"TERMINAL_CONTINUATION_LIVE_INSTALL=PASS\")\nPY"
+  }
+}
