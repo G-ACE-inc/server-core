@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7296642809",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,re,subprocess as s\nfor n in (\"ai-core-training-owner\",\"ai-core-model-gate\"):\n c=json.loads(s.check_output([\"docker\",\"inspect\",n],timeout=10))[0]\n label=json.loads(s.check_output([\"docker\",\"image\",\"inspect\",c[\"Image\"]],timeout=10))[0][\"Config\"].get(\"Labels\",{}).get(\"org.gace.ai-core.head\")\n print(\"CONTAINER\",n,c[\"State\"][\"Status\"],c[\"State\"][\"ExitCode\"],label,flush=True)\n r=s.run([\"docker\",\"logs\",\"--tail\",\"80\",n],capture_output=True,text=True,timeout=10)\n for line in (r.stdout+r.stderr).splitlines():\n  m=re.search(r\"(?:AdmissionError|RuntimeError|ValueError|ImportError|ModuleNotFoundError|TypeError|AttributeError|FileNotFoundError):\\s*([A-Z][A-Z0-9_]{2,100})(?:\\b|$)\",line)\n  if m:print(\"ERROR_CODE\",n,m.group(1),flush=True)\n  elif re.search(r\"^(?:Traceback|  File \\\"/app/runtime/)\",line):print(line[:200],flush=True)\n  elif re.search(r\"^(?:TypeError|AttributeError|ImportError|ModuleNotFoundError):\",line):\n   print(\"EXCEPTION_TYPE\",n,line.split(\":\",1)[0],flush=True)\ncode=r\"\"\"import json,os\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_owner import OwnerClient\nfolder=Path('/run/ai-core')\nw=writer_status(folder)\nprint('WRITER',w['state'],w['kernel_lock'],w['dispatch'] is None,flush=True)\np=folder/'training-owner.sock'\nprint('SOCKET',p.is_socket(),flush=True)\ntry:\n r=OwnerClient(folder,os.geteuid()).read('start','qwen35',{'request_id':'cutover-readback','run_id':'cutover-readback','expected_generation':0,'packet_digest':'a'*64,'approval_digest':'b'*64})\n print('OWNER_READBACK',r is None,flush=True)\nexcept Exception as e:print('OWNER_ERROR',getattr(e,'code',type(e).__name__),flush=True)\n\"\"\"\nr=s.run([\"docker\",\"exec\",\"ai-core-model-gate\",\"python3\",\"-B\",\"-c\",code],capture_output=True,text=True,timeout=15)\nprint(r.stdout,flush=True)\nif r.returncode:print(\"WRITER_READBACK_EXIT\",r.returncode,flush=True)\nPY\n"
+  }
+}
