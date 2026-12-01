@@ -562,7 +562,7 @@ class ReceiverResultTests(unittest.TestCase):
                     finished[value["id"]].set()
 
             def local_socket_call(payload, _socket, timeout=60):
-                return original_socket_call(payload, writer_socket, timeout=timeout)
+                return original_socket_call(payload, str(writer_socket), timeout=timeout)
 
             def payload(i, repo, resource):
                 return self.request(id=ids[i], command_id="host.command",
@@ -587,7 +587,7 @@ class ReceiverResultTests(unittest.TestCase):
                 stack.enter_context(patch.object(writer, "RESULT_DIR", writer_dir))
                 stack.enter_context(patch.object(writer, "HOST_COMMAND_MAX_SECONDS", 12))
                 stack.enter_context(patch.object(receiver, "deploy_socket_call", side_effect=local_socket_call))
-                stack.enter_context(patch.object(receiver, "RESULT_SOCKET", sink_socket))
+                stack.enter_context(patch.object(receiver, "RESULT_SOCKET", str(sink_socket)))
                 stack.enter_context(patch.object(sink, "RESULT_DIR", sink_dir))
                 local_writer = writer.Server(str(writer_socket), writer.Handler)
                 thread = threading.Thread(target=local_writer.serve_forever, daemon=True)
@@ -606,8 +606,8 @@ class ReceiverResultTests(unittest.TestCase):
                 try:
                     for request in (first, second):
                         status, body = self.post(port, request)
-                        self.assertEqual((status, body["state"], body["result_recorded"]),
-                                         (202, "RUNNING", False))
+                        self.assertEqual((status, body.get("state"), body.get("result_recorded")),
+                                         (202, "RUNNING", False), body)
                     await_started()
                     self.assertEqual(self.post(port, first)[0], 202)
                     status, body = self.post(port, conflict)
