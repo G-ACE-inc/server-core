@@ -68,6 +68,50 @@ class RecoverTests(unittest.TestCase):
             return "active"
         raise AssertionError(argv)
 
+    def test_read_only_preflight_reports_dirty_and_source_only_together(self):
+        self.dirty = True
+        registry = self.root / "operations/master-internal-repositories.json"
+        registry.write_text(json.dumps({"repositories": [{
+            "repository": "G-ACE-inc/server-core", "enabled": True, "revoked": False,
+            "delegation_mode": "MASTER_INTERNAL_PERSISTENT", "allow_production": True,
+            "allowed_operations": ["reflect", "host.command"],
+            "runtime_target": {"kind": "source_only"},
+        }]}))
+        before = registry.read_bytes()
+        with patch.object(m, "command", side_effect=self.fake_command):
+            out = m.maintenance_preflight(root=self.root)
+        self.assertEqual(out["state"], "FULL_TERMINAL_ROLLOUT_NOT_ADMITTED")
+        self.assertEqual(out["blockers"], ["TRACKED_WORKTREE_DIRTY", "RUNTIME_DEPLOY_NOT_REGISTERED"])
+        self.assertEqual(out["source_scope"], "REFLECT_REGISTERED_NOT_ADMITTED")
+        self.assertEqual(out["local_recovery_scope"], "RESULT_SINK_ONLY")
+        self.assertFalse(out["mutation_performed"])
+        self.assertEqual(registry.read_bytes(), before)
+        self.assertNotIn("scripts/other.py", json.dumps(out))
+        self.assertEqual(len(self.commands), 4)
+        self.assertTrue(all(call[:2] == ("git", "--no-optional-locks") for call in self.commands))
+        self.assertFalse(any(any(word in call for word in ("fetch", "merge", "restart", "docker"))
+                             for call in self.commands))
+
+    def test_clean_or_registered_never_implies_full_rollout_admitted(self):
+        registry = self.root / "operations/master-internal-repositories.json"
+        registry.write_text(json.dumps({"repositories": [{
+            "repository": "G-ACE-inc/server-core", "enabled": True, "revoked": False,
+            "delegation_mode": "MASTER_INTERNAL_PERSISTENT", "allow_production": True,
+            "allowed_operations": ["reflect", "deploy"],
+            "runtime_target": {"kind": "compose"},
+        }]}))
+        with patch.object(m, "command", side_effect=self.fake_command):
+            out = m.maintenance_preflight(root=self.root)
+        self.assertEqual(out["blockers"], ["RUNTIME_DEPLOY_REQUIRES_EXISTING_ADMISSION"])
+        self.assertEqual(out["active_runtime_parity"], "NOT_VERIFIED")
+        self.assertEqual(out["source_reflect_admission"], "NOT_VERIFIED")
+
+    def test_unverified_registry_never_authorizes_maintenance(self):
+        with patch.object(m, "command", side_effect=self.fake_command):
+            out = m.maintenance_preflight(root=self.root)
+        self.assertEqual(out["blockers"], ["REGISTRY_UNVERIFIED"])
+        self.assertFalse(out["mutation_performed"])
+
     def test_fast_forward_and_only_sink_restart(self):
         with patch.object(m, "command", side_effect=self.fake_command):
             out = m.recover(root=self.root)

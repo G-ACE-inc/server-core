@@ -5,6 +5,7 @@ Run locally as the existing admin1 user. This is not a new Terminal transport,
 a privileged daemon, or an authorization bypass. It reuses the installed
 source-reflect guard and restarts ONLY the existing result-sink user service.
 """
+import argparse
 import json
 import os
 from pathlib import Path
@@ -36,12 +37,86 @@ def command(*argv, root=ROOT, timeout=60, env=None):
     return result.stdout.strip()
 
 
-def recover(*, root=ROOT):
+def checked_local_root(root):
     root = Path(root)
     if (root.is_symlink() or not root.is_dir() or not (root / ".git").is_dir()
+            or (root / ".git").is_symlink()
             or root.resolve() != root or os.geteuid() == 0
             or os.geteuid() != root.stat().st_uid):
         raise RecoveryError("LOCAL_HOST_IDENTITY_DENIED")
+    return root
+
+
+def maintenance_preflight(*, root=ROOT):
+    """Read-only diagnosis; never grant authority or execute a rollout.
+
+    Distinguish the existing source-only delegation from the local Sink
+    recovery script. A clean checkout does not authorize runtime deployment.
+    No fetch, checkout, registry edit, restart, or Docker command is performed.
+    """
+    root = checked_local_root(root)
+    git = lambda *args: command("git", "--no-optional-locks", "-C", str(root), *args, root=root)
+    if git("remote", "get-url", "origin") not in ORIGINS:
+        raise RecoveryError("REMOTE_ORIGIN_DENIED")
+    if git("branch", "--show-current") != "main":
+        raise RecoveryError("BRANCH_NOT_MAIN")
+    before = git("rev-parse", "HEAD")
+    if not SHA.fullmatch(before):
+        raise RecoveryError("HOST_HEAD_INVALID")
+    # Only aggregate information is returned. Do not expose dirty paths or
+    # contents (including protected registry changes) via diagnostics.
+    dirty = bool(git("status", "--porcelain", "--untracked-files=no"))
+    blockers = []
+    if dirty:
+        blockers.append("TRACKED_WORKTREE_DIRTY")
+    try:
+        registry = json.loads((root / "operations/master-internal-repositories.json")
+                              .read_text(encoding="utf-8"))
+        entries = registry["repositories"]
+        if not isinstance(entries, list):
+            raise ValueError("registry")
+        matches = [e for e in entries if isinstance(e, dict)
+                   and e.get("repository") == "G-ACE-inc/server-core"]
+        if len(matches) != 1:
+            raise ValueError("registration")
+        entry = matches[0]
+        grants, runtime = entry["allowed_operations"], entry["runtime_target"]
+        if not isinstance(grants, list) or not isinstance(runtime, dict):
+            raise ValueError("registration")
+        if (entry.get("enabled") is not True or entry.get("revoked") is not False
+                or entry.get("delegation_mode") != "MASTER_INTERNAL_PERSISTENT"
+                or entry.get("allow_production") is not True):
+            source_scope = "DELEGATION_DENIED"
+            blockers.append("DELEGATION_DENIED")
+        elif "reflect" not in grants:
+            source_scope = "REFLECT_NOT_REGISTERED"
+            blockers.append("REFLECT_NOT_REGISTERED")
+        else:
+            source_scope = "REFLECT_REGISTERED_NOT_ADMITTED"
+        if "deploy" not in grants or runtime.get("kind") == "source_only":
+            deploy_scope = "RUNTIME_DEPLOY_NOT_REGISTERED"
+        else:
+            # Registration is not proof of authorized self-maintenance.
+            deploy_scope = "RUNTIME_DEPLOY_REQUIRES_EXISTING_ADMISSION"
+    except (OSError, ValueError, TypeError, KeyError):
+        source_scope = "REGISTRY_UNVERIFIED"
+        deploy_scope = "REGISTRY_UNVERIFIED"
+        blockers.append("REGISTRY_UNVERIFIED")
+    blockers.append(deploy_scope)
+    return {"state": "FULL_TERMINAL_ROLLOUT_NOT_ADMITTED",
+            "host_head": before, "tracked_worktree_dirty": dirty,
+            "source_scope": source_scope, "runtime_deploy_scope": deploy_scope,
+            "blockers": list(dict.fromkeys(blockers)),
+            "source_reflect_admission": "NOT_VERIFIED",
+            "remote_head": "NOT_VERIFIED",
+            "untracked_collision": "NOT_VERIFIED",
+            "active_runtime_parity": "NOT_VERIFIED",
+            "local_recovery_scope": "RESULT_SINK_ONLY",
+            "mutation_performed": False}
+
+
+def recover(*, root=ROOT):
+    root = checked_local_root(root)
     git = lambda *args: command("git", "-C", str(root), *args, root=root)
     if git("remote", "get-url", "origin") not in ORIGINS:
         raise RecoveryError("REMOTE_ORIGIN_DENIED")
@@ -87,11 +162,17 @@ def recover(*, root=ROOT):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--preflight", action="store_true",
+                        help="read-only full Terminal rollout blocker diagnosis; no deployment")
+    args = parser.parse_args()
     try:
-        outcome = recover()
+        outcome = maintenance_preflight() if args.preflight else recover()
     except RecoveryError as exc:
         outcome = {"state": "FAIL", "failure_class": str(exc)}
     print(json.dumps(outcome, sort_keys=True))
+    # A diagnostic report never returns deployment success. The owner still
+    # needs the actual existing source and runtime admission.
     return 0 if outcome["state"] == "SOURCE_AND_SINK_ACTIVE" else 1
 
 
