@@ -1,0 +1,15 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "30357dffcbb972acd58cda2b54ff279294cee3ce",
+    "command": "set -euo pipefail\ncd /home/gace/Project/Gserver/repository\ngit fetch --no-tags origin 540ea8167301a728700f567efc95e9499f03320b\npython3 -B - <<'PY'\nimport tempfile,pathlib,subprocess,json,hashlib\nrev=\"540ea8167301a728700f567efc95e9499f03320b\"\nwith tempfile.TemporaryDirectory(prefix=\"gserver-terminal-acceptance-test-\") as d:\n    archive=pathlib.Path(d)/\"test-source.tar\"\n    with archive.open(\"wb\") as f:\n        subprocess.run([\"git\",\"archive\",rev,\"scripts/gserver_terminal_host.py\",\"scripts/gserver_host_adapter.py\",\"tests/test_gserver_terminal_host.py\"],stdout=f,check=True,timeout=20)\n    subprocess.run([\"tar\",\"-xf\",str(archive),\"-C\",d],check=True,timeout=10)\n    subprocess.run([\"python3\",\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",\"test_gserver_terminal_host.py\",\"-q\"],cwd=d,check=True,timeout=45)\nprint(\"GSERVER_TERMINAL_ACCEPTANCE_TEST=PASS\")\nroot=pathlib.Path(\"/home/gace/.local/state/gserver-terminal/results\")\nspec={\"req_20261202041800000000e396\":\"96d91801074504dcfc7d498eb9ae0824dfc85d98ddc875cc25ae8087ca694318\",\"req_20261202041800000000e397\":\"759afde9f8169ded0590fcd02cdc493743db7fa5ba887224b409737ffdcbf305\"}\nitems=[]\nfor rid,digest in spec.items():\n    r=json.loads((root/(rid+\".json\")).read_text())\n    assert r[\"state\"]==\"COMPLETED\" and r[\"result\"][\"exit_code\"]==0\n    raw=r[\"result\"][\"stdout\"]\n    assert hashlib.sha256(raw.encode()).hexdigest()==digest\n    items.append(json.loads(raw))\nassert {x[\"lane\"] for x in items}=={\"a\",\"b\"}\noverlap=min(x[\"end\"] for x in items)-max(x[\"start\"] for x in items)\nassert overlap>0,\"GSERVER_EXECUTION_NOT_OVERLAPPING\"\nprint(\"GSERVER_PARALLEL_OVERLAP_VERIFIED\")\nPY"
+  }
+}
