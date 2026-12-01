@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7298307774",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec ai-core-training-owner python3 -B -c 'import json,os;from pathlib import Path;from runtime.training_control import read_intent;from runtime.qwen_distillation import digest\nd=Path(\"/run/ai-core/training-owner\")\nfor p in sorted(d.glob(\"student-practice-*.json\")):\n r=read_intent(p)\n if r.get(\"binding\",{}).get(\"run_id\")==\"dq-local-replay-20261201-v4\" and r[\"binding\"].get(\"case_id\")==\"sft-efficiency-001\":\n  assert r[\"result_digest\"]==digest({k:v for k,v in r.items() if k!=\"result_digest\"})\n  print(json.dumps({\"case_id\":r[\"binding\"][\"case_id\"],\"result_digest\":r[\"result_digest\"],\"finish_reason\":r[\"finish_reason\"],\"weight_status\":r[\"weight_identity\"][\"status\"],\"teacher_called\":r[\"teacher_called\"],\"quality_status\":r[\"quality_status\"]},sort_keys=True))\n'\ndocker exec ai-core-model-gate python3 -B -c 'import json,os,urllib.request\nh={\"Authorization\":\"Bearer \"+os.environ[\"AI_CORE_API_KEY\"]}\nwith urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:18181/internal/handoff/status\",headers=h),timeout=4) as r:b=json.load(r)\nprint(\"PRACTICE_GATE_ACTIVE\",json.dumps(b[\"active\"],sort_keys=True))\n'\n"
+  }
+}
