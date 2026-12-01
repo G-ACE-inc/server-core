@@ -6,11 +6,16 @@ not implement a command dispatcher, fixed command menu, network listener or
 credential store.
 """
 import hashlib
+import json
+import os
+from pathlib import Path
 import re
+import threading
+import time
 try:
-    from scripts.servercore_terminal_parallel_scope import execution_lock, normalize_resources
+    from scripts.servercore_terminal_parallel_scope import ExecutionBusy, execution_lock, normalize_resources
 except ModuleNotFoundError:
-    from servercore_terminal_parallel_scope import execution_lock, normalize_resources
+    from servercore_terminal_parallel_scope import ExecutionBusy, execution_lock, normalize_resources
 
 EVIDENCE_KEYS = {"host_target", "repository", "repo_sha", "dispatcher_sha",
                  "command_sha256", "stdout_sha256", "stderr_sha256"}
@@ -127,20 +132,194 @@ def sink_record(result, request):
     }
 
 
-def receive_delivery(headers, body, *, contract, delivery_key, root, result_dir,
-                     lock_path, execute, report, now=None, preflight=None):
-    """Trusted Host wiring for signed JSON delivery, not a new listener.
+def durable_result(request_id, value, result_dir):
+    """Keep the existing owner-private ledger and its crash ordering."""
+    from servercore_service_deploy_socket import write_result
+    write_result(request_id, value, result_dir)
+    with (Path(result_dir) / (request_id + ".json")).open("rb") as stream:
+        os.fsync(stream.fileno())
+    directory = os.open(result_dir, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
-    Paths, executor, key and reporter are supplied by Host deployment code,
-    never by the request. Reuse the common HMAC verifier and Writer ledger.
-    A persisted RUNNING receipt is intentionally not automatically rerun.
+
+def publication_context(request):
+    # Only correlation metadata is needed after a completed command. Never
+    # add a persistent queue of arbitrary command text or signed credentials.
+    return {key: request[key] for key in ("id", "expected_sha", "command_sha256")}
+
+
+class AcceptedResultPublisher:
+    """Result-only retry owner inside the existing Gserver Terminal process.
+
+    The authenticated execution path owns RUNNING/COMPLETED. This publisher
+    never runs commands; only explicitly pending, verified completed results
+    survive a process restart. Its active set is intentionally NOT restored.
     """
-    import json
-    import os
-    from pathlib import Path
-    from gace_internal_delivery_auth import verify_delivery
-    from servercore_service_deploy_socket import read_result, write_result
+    def __init__(self, result_dir, report):
+        self.result_dir = Path(result_dir).resolve()
+        self.report = report
+        self._cv = threading.Condition(threading.RLock())
+        self._active = {}
+        self._pending = {}
+        self._stopping = False
+        self._thread = None
 
+    def mark_live(self, rid, fingerprint):
+        with self._cv:
+            if rid in self._active:
+                raise GserverTargetError("GSERVER_REQUEST_ALREADY_ACTIVE")
+            self._active[rid] = fingerprint
+
+    def is_live(self, rid, fingerprint):
+        with self._cv:
+            return self._active.get(rid) == fingerprint
+
+    def clear_live(self, rid, fingerprint):
+        with self._cv:
+            if self._active.get(rid) == fingerprint:
+                self._active.pop(rid)
+
+    def notify(self, rid):
+        if not REQUEST_ID.fullmatch(rid):
+            raise GserverTargetError("GSERVER_REQUEST_ID_INVALID")
+        with self._cv:
+            self._pending.setdefault(rid, (time.monotonic(), 0))
+            self._cv.notify_all()
+
+    def adopt_completed(self, request, fingerprint):
+        """A signed duplicate may recover a legacy completed receipt too."""
+        from servercore_service_deploy_socket import read_result
+        rid = request["id"]
+        context = publication_context(request)
+        with self._cv:
+            record = read_result(rid, self.result_dir)
+            if (not record or record.get("state") != "COMPLETED"
+                    or record.get("request_fingerprint") != fingerprint):
+                raise GserverTargetError("GSERVER_REQUEST_REPLAY_CONFLICT")
+            result = record["result"]
+            sink_record(result, request)
+            pending = record.get("publication_pending")
+            if pending is not None and type(pending) is not bool:
+                raise GserverTargetError("GSERVER_PUBLICATION_RECORD_INVALID")
+            if pending is None:
+                record.update(publication_pending=True, publication_request=context)
+                durable_result(rid, record, self.result_dir)
+                pending = True
+            if record.get("publication_request") != context:
+                raise GserverTargetError("GSERVER_PUBLICATION_CONTEXT_MISMATCH")
+            if pending:
+                self.notify(rid)
+            return result
+
+    def recover_pending(self):
+        from servercore_service_deploy_socket import read_result
+        recovered = []
+        for path in self.result_dir.glob("req_*.json"):
+            rid = path.stem
+            if not REQUEST_ID.fullmatch(rid) or path.is_symlink():
+                continue
+            try:
+                record = read_result(rid, self.result_dir)
+            except (OSError, ValueError):
+                print("GSERVER_RESULT_LEDGER_UNREADABLE " + rid, flush=True)
+                continue
+            if (isinstance(record, dict) and record.get("state") == "COMPLETED"
+                    and record.get("publication_pending") is True):
+                self.notify(rid)
+                recovered.append(rid)
+        return recovered
+
+    def publish_one(self, rid):
+        from servercore_service_deploy_socket import read_result
+        with self._cv:
+            record = read_result(rid, self.result_dir)
+            if not isinstance(record, dict) or record.get("state") != "COMPLETED":
+                raise GserverTargetError("GSERVER_PUBLICATION_RECORD_INVALID")
+            if record.get("publication_pending") is False:
+                return True
+            context = record.get("publication_request")
+            if (record.get("publication_pending") is not True
+                    or not isinstance(context, dict)
+                    or set(context) != {"id", "expected_sha", "command_sha256"}
+                    or context.get("id") != rid):
+                raise GserverTargetError("GSERVER_PUBLICATION_CONTEXT_INVALID")
+            payload = sink_record(record["result"], context)
+        if self.report(payload) is not True:
+            return False
+        with self._cv:
+            current = read_result(rid, self.result_dir)
+            if current != record:
+                if current == {**record, "publication_pending": False}:
+                    return True
+                raise GserverTargetError("GSERVER_PUBLICATION_RECORD_CHANGED")
+            durable_result(rid, {**record, "publication_pending": False}, self.result_dir)
+        return True
+
+    def _loop(self):
+        while True:
+            with self._cv:
+                while not self._stopping:
+                    if not self._pending:
+                        self._cv.wait()
+                        continue
+                    rid, (due, attempt) = min(self._pending.items(), key=lambda item: item[1][0])
+                    delay = due - time.monotonic()
+                    if delay > 0:
+                        self._cv.wait(delay)
+                        continue
+                    self._pending.pop(rid)
+                    break
+                if self._stopping:
+                    return
+            try:
+                done = self.publish_one(rid)
+            except (ValueError, KeyError, TypeError):
+                # Preserve the durable evidence; do not flood the endpoint
+                # with a permanently invalid result or re-execute anything.
+                print("GSERVER_RESULT_PUBLICATION_INVALID " + rid, flush=True)
+                continue
+            except Exception:
+                done = False
+            if not done:
+                with self._cv:
+                    if not self._stopping:
+                        delay = min(60, 5 * 2 ** min(attempt, 4))
+                        self._pending[rid] = (time.monotonic() + delay, attempt + 1)
+
+    def start(self):
+        with self._cv:
+            if self._thread is not None:
+                raise GserverTargetError("GSERVER_RESULT_PUBLISHER_ALREADY_STARTED")
+            self.recover_pending()
+            self._thread = threading.Thread(target=self._loop, name="gserver-result-publisher", daemon=True)
+            self._thread.start()
+
+    def close(self):
+        with self._cv:
+            self._stopping = True
+            self._cv.notify_all()
+        if self._thread is not None:
+            self._thread.join(timeout=20)
+
+
+def receive_delivery(headers, body, *, contract, delivery_key, root, result_dir,
+                     lock_path, execute, report, now=None, preflight=None,
+                     runtime=None, on_accepted=None):
+    """Existing signed delivery; optionally acknowledge the durable live claim.
+
+    Legacy synchronous callers keep their behavior. An accepted-mode caller
+    MUST have the existing process's durable result-only publication owner.
+    """
+    from gace_internal_delivery_auth import verify_delivery
+    from servercore_service_deploy_socket import read_result
+
+    if (runtime is None) != (on_accepted is None):
+        raise GserverTargetError("GSERVER_ACCEPTED_MODE_INVALID")
+    if runtime is not None and runtime.result_dir != Path(result_dir).resolve():
+        raise GserverTargetError("GSERVER_ACCEPTED_LEDGER_MISMATCH")
     if not isinstance(body, bytes) or not 1 <= len(body) <= 1048576:
         raise GserverTargetError("GSERVER_DELIVERY_SIZE_INVALID")
     target = target_config(contract)
@@ -153,42 +332,76 @@ def receive_delivery(headers, body, *, contract, delivery_key, root, result_dir,
     root = Path(root)
     if root.is_symlink() or str(root.resolve(strict=True)) != target["canonical_host_root"]:
         raise GserverTargetError("GSERVER_HOST_ROOT_MISMATCH")
+    rid = request["id"]
     fingerprint = hashlib.sha256(json.dumps(request, sort_keys=True,
                                            separators=(",", ":")).encode()).hexdigest()
+    execution_request = {k: v for k, v in request.items() if k != "parallel_resources"}
 
     def persist(value):
-        write_result(request["id"], value, result_dir)
-        # A durable claim must precede execution even across a Host crash.
-        with (Path(result_dir) / (request["id"] + ".json")).open("rb") as stream:
-            os.fsync(stream.fileno())
-        directory = os.open(result_dir, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+        durable_result(rid, value, result_dir)
 
-    # The shared transport owns scheduling metadata. The existing Gserver
-    # executor/preflight receive their unchanged strict command schema; the
-    # authenticated full request (including scope) still binds replay identity.
-    execution_request = {k: v for k, v in request.items() if k != "parallel_resources"}
-    with execution_lock(lock_path, result_dir, request["id"], request.get("parallel_resources")):
-        previous = read_result(request["id"], result_dir)
+    def acknowledge(state):
+        if on_accepted is not None:
+            try:
+                on_accepted({"request_id": rid, "state": state})
+            except OSError:
+                # Client disconnected after the durable claim; preserve the
+                # original work, rather than leave a false unstarted claim.
+                pass
+
+    def existing(previous):
+        if previous.get("request_fingerprint") != fingerprint:
+            raise GserverTargetError("GSERVER_REQUEST_REPLAY_CONFLICT")
+        if previous.get("state") == "COMPLETED":
+            if runtime is not None:
+                result = runtime.adopt_completed(request, fingerprint)
+                acknowledge("COMPLETED")
+                return result
+            return previous["result"]
+        if (runtime is not None and previous.get("state") == "RUNNING"
+                and runtime.is_live(rid, fingerprint)):
+            acknowledge("RUNNING")
+            return {"request_id": rid, "state": "RUNNING"}
+        raise GserverTargetError("GSERVER_EXECUTION_OUTCOME_UNKNOWN")
+
+    # A duplicate live/complete accepted delivery need not wait for a
+    # conflicting resource lock. Authentication and replay binding precede it.
+    if runtime is not None:
+        previous = read_result(rid, result_dir)
         if previous is not None:
-            if previous.get("request_fingerprint") != fingerprint:
-                raise GserverTargetError("GSERVER_REQUEST_REPLAY_CONFLICT")
-            if previous.get("state") != "COMPLETED":
-                raise GserverTargetError("GSERVER_EXECUTION_OUTCOME_UNKNOWN")
-            result = previous["result"]
-        else:
-            # Validate target-owned execution preconditions before claiming the
-            # request. A stale repository SHA must not become a durable RUNNING
-            # receipt that can never produce a result.
-            if preflight is not None:
-                preflight(execution_request, root)
-            persist({"state": "RUNNING", "request_fingerprint": fingerprint})
-            result = execute(execution_request, root)
-            validate_result(result, request)
-            persist({"state": "COMPLETED", "request_fingerprint": fingerprint, "result": result})
-    if report(sink_record(result, request)) is not True:
+            return existing(previous)
+    try:
+        with execution_lock(lock_path, result_dir, rid, request.get("parallel_resources"),
+                            wait=runtime is None):
+            previous = read_result(rid, result_dir)
+            if previous is not None:
+                result = existing(previous)
+                if runtime is not None:
+                    return result
+            else:
+                if preflight is not None:
+                    preflight(execution_request, root)
+                persist({"state": "RUNNING", "request_fingerprint": fingerprint})
+                if runtime is not None:
+                    runtime.mark_live(rid, fingerprint)
+                try:
+                    acknowledge("RUNNING")
+                    result = execute(execution_request, root)
+                    validate_result(result, request)
+                    completed = {"state": "COMPLETED", "request_fingerprint": fingerprint, "result": result}
+                    if runtime is not None:
+                        completed.update(publication_pending=True,
+                                         publication_request=publication_context(request))
+                    persist(completed)
+                    if runtime is not None:
+                        runtime.notify(rid)
+                finally:
+                    if runtime is not None:
+                        runtime.clear_live(rid, fingerprint)
+    except ExecutionBusy:
+        # No claim/execution on a new conflicting delivery; Gateway keeps
+        # ownership of its retry queue instead of treating this as a timeout.
+        raise GserverTargetError("GSERVER_COMMAND_BUSY") from None
+    if runtime is None and report(sink_record(result, request)) is not True:
         raise GserverTargetError("GSERVER_RESULT_SINK_UNAVAILABLE")
     return result

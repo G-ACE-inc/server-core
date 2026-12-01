@@ -21,12 +21,19 @@ def normalize_resources(value):
     return sorted(value)
 
 
+class ExecutionBusy(RuntimeError):
+    """A new operation could not claim its existing execution resources."""
+
+
 @contextmanager
-def file_lock(path, mode):
+def file_lock(path, mode, *, wait=True):
     import fcntl
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w") as lock:
-        fcntl.flock(lock.fileno(), mode)
+        try:
+            fcntl.flock(lock.fileno(), mode | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            raise ExecutionBusy("HOST_COMMAND_BUSY") from None
         yield
 
 
@@ -45,7 +52,7 @@ def private_lock_root(result_dir):
 
 
 @contextmanager
-def bounded_slot(root):
+def bounded_slot(root, *, wait=True):
     import fcntl
     while True:
         for n in range(MAX_PARALLEL):
@@ -59,17 +66,19 @@ def bounded_slot(root):
                 return
             finally:
                 os.close(fd)
+        if not wait:
+            raise ExecutionBusy("HOST_COMMAND_BUSY")
         time.sleep(.05)
 
 
 @contextmanager
-def execution_lock(global_path, result_dir, request_id, resources=None, *, repository=None):
+def execution_lock(global_path, result_dir, request_id, resources=None, *, repository=None, wait=True):
     """Global exclusive compatibility; scoped locks are cooperative, not a sandbox."""
     import fcntl
     if not isinstance(request_id, str) or not REQUEST.fullmatch(request_id):
         raise ValueError("HOST_PARALLEL_REQUEST_INVALID")
     if resources is None:
-        with file_lock(global_path, fcntl.LOCK_EX):
+        with file_lock(global_path, fcntl.LOCK_EX, wait=wait):
             yield
         return
     keys = set(normalize_resources(resources))
@@ -78,12 +87,12 @@ def execution_lock(global_path, result_dir, request_id, resources=None, *, repos
         if not RESOURCE.fullmatch(key):
             raise ValueError("HOST_PARALLEL_REPOSITORY_INVALID")
         keys.add(key)
-    with file_lock(global_path, fcntl.LOCK_SH):
+    with file_lock(global_path, fcntl.LOCK_SH, wait=wait):
         root = private_lock_root(result_dir)
         with ExitStack() as stack:
-            stack.enter_context(file_lock(root / ("request-" + request_id), fcntl.LOCK_EX))
+            stack.enter_context(file_lock(root / ("request-" + request_id), fcntl.LOCK_EX, wait=wait))
             for key in sorted(keys):
                 digest = hashlib.sha256(key.encode()).hexdigest()
-                stack.enter_context(file_lock(root / ("resource-" + digest), fcntl.LOCK_EX))
-            stack.enter_context(bounded_slot(root))
+                stack.enter_context(file_lock(root / ("resource-" + digest), fcntl.LOCK_EX, wait=wait))
+            stack.enter_context(bounded_slot(root, wait=wait))
             yield
