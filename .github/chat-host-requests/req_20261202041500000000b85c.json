@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nimport subprocess,json,os,stat,hashlib\nfrom pathlib import Path\ndef read(*args):\n return subprocess.check_output(args,text=True,timeout=20)\ndef same(p,q):\n try:return p.read_bytes().strip()==q.read_bytes().strip()\n except OSError:return False\ndata=json.loads(read(\"docker\",\"inspect\",\"deploy-gaybbs-1\"))[0]\nmount=next((m for m in data[\"Mounts\"] if m[\"Destination\"]==\"/run/secrets/tumblr_bridge_key\"),None)\nprint(\"BRIDGE_MOUNT_PRESENT=\"+str(bool(mount)))\nprint(\"CONTAINER_USER=\"+str(data[\"Config\"][\"User\"]))\nprint(\"BRIDGE_ENV_PRESENT=\"+str(any(s.startswith(\"TUMBLR_BRIDGE_KEY_FILE=\") for s in data[\"Config\"][\"Env\"])))\ncompose=json.loads(read(\"docker\",\"compose\",\"-p\",\"deploy\",\"-f\",\"deploy/gserver-compose.yaml\",\"config\",\"--format\",\"json\"))\nservice=compose[\"services\"][\"gaybbs\"]\nsecret=compose.get(\"secrets\",{}).get(\"tumblr_bridge_key\",{})\nprint(\"COMPOSE_SECRET_DECLARED=\"+str(bool(secret)))\nprint(\"COMPOSE_SERVICE_SECRET=\"+str(any((s==\"tumblr_bridge_key\" if isinstance(s,str) else s.get(\"source\")==\"tumblr_bridge_key\") for s in service.get(\"secrets\",[]))))\napp=Path.home()/\".config/tgtumbler/bridge/owner-token\"\nif mount:\n p=Path(mount[\"Source\"]);print(\"MOUNT_SOURCE_EXISTS=\"+str(p.is_file()))\n if p.is_file():\n  st=p.stat();print(\"MOUNT_SOURCE_MODE=\"+oct(stat.S_IMODE(st.st_mode)));print(\"MOUNT_SOURCE_UID=\"+str(st.st_uid));print(\"MOUNT_APP_MATCH=\"+str(same(p,app)))\nif isinstance(secret.get(\"file\"),str):\n p=Path(secret[\"file\"]);print(\"DECLARED_FILE_EXISTS=\"+str(p.is_file()))\n if p.is_file():\n  st=p.stat();print(\"DECLARED_FILE_MODE=\"+oct(stat.S_IMODE(st.st_mode)));print(\"DECLARED_FILE_UID=\"+str(st.st_uid));print(\"DECLARED_APP_MATCH=\"+str(same(p,app)))\nx=subprocess.run([\"docker\",\"exec\",\"deploy-gaybbs-1\",\"node\",\"-e\",'const f=require(\"fs\");try{f.accessSync(process.env.TUMBLR_BRIDGE_KEY_FILE||\"/run/secrets/tumblr_bridge_key\",f.constants.R_OK);console.log(\"READABLE\")}catch(e){console.log(e.code)}'],capture_output=True,text=True)\nprint(\"CONTAINER_KEY_ACCESS=\"+x.stdout.strip())\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
