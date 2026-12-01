@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7301874993",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport os\nfrom pathlib import Path\nfrom runtime.training_owner import OwnerClient\nfrom runtime.training_control import read_intent,writer_status\nroot=Path(\"/run/ai-core\")\nrequest={\"run_id\":\"dq-local-replay-20261201-v4\",\"dataset_version\":None,\"dev_digest\":None,\"model_key\":\"qwen35\",\"case_id\":\"sft-efficiency-001\"}\nv=OwnerClient(root,os.geteuid()).practice_status(request)\nrecords=[read_intent(p) for p in (root/\"training-owner\").glob(\"student-practice-*.json\")]\nknown=[r for r in records if r.get(\"binding\",{}).get(\"case_id\")==\"sft-efficiency-001\"]\nassert len(known)==1\nif v[\"state\"]==\"RECORDED\":\n assert v[\"result\"][\"result_digest\"]==known[0][\"result_digest\"] and v[\"result\"][\"new_inference\"] is False and v[\"result\"][\"teacher_called\"] is False\nprint(\"OWNER_RECOVERY|%s|%d|%d\"%(v[\"state\"],len(records),sum(r[\"finish_reason\"]==\"stop\" for r in records)),flush=True)\nw=writer_status(root)\nprint(\"WRITER|%s|%s\"%(w[\"state\"],w[\"dispatch\"] is None),flush=True)\nPY\n"
+  }
+}
