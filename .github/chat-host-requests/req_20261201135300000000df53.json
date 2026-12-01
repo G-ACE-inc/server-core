@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7300004849",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s\nname=\"ai-core-training-owner\"\ndef inspect(n):return json.loads(s.check_output([\"docker\",\"inspect\",n],timeout=10))[0]\nc=inspect(name);assert c[\"State\"][\"Running\"]\nimage=inspect(c[\"Image\"])\nassert image[\"Config\"][\"Labels\"][\"org.gace.ai-core.head\"]==\"1062b2ae853fd9ee6334f9962e39e4685b716bef\"\nfor n in (\"independent-chat-20261128-debug-ai-1\",\"debug-ai-debug-ai-1\"):\n if inspect(n)[\"State\"][\"Running\"]:\n  s.run([\"docker\",\"exec\",n,\"node\",\"-e\",\"if(require('/app/server/command-module/teaching-coordinator.js').hasActiveUserWork({runtimeRoot:'/app/runtime'}))process.exit(3)\"],check=True,capture_output=True,timeout=10)\nargs=c[\"Config\"][\"Cmd\"]\npin=args[args.index(\"--authority-sha256\")+1];authority=args[args.index(\"--authority-module\")+1]\nassert authority==\"/run/ai-core/training-owner/authority.py\" and len(pin)==64\ncode=r'''import os,json\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent\nfrom runtime.training_owner_worker import read_completed_practice,record_student_practice,_practice_case_binding,_practice_result_summary\nfolder=Path(\"/run/ai-core\")\nw=writer_status(folder)\nassert w[\"state\"]==\"RELEASED\" and w[\"kernel_lock\"]==\"SHARED_AVAILABLE\" and w[\"dispatch\"] is None\nrun=w[\"record\"][\"run_id\"]\nassert w[\"record\"][\"epoch\"]==4 and run==\"dq-local-replay-20261201-v4\"\ndef read():return read_completed_practice(folder,run,\"qwen35\",os.environ[\"AI_CORE_TRAINING_AUTHORITY_MODULE\"],os.environ[\"AI_CORE_TRAINING_AUTHORITY_SHA256\"])\np=read()\nassert len(p[\"exercises\"])==18\nprior=\"sft-efficiency-001\"\nold,binding,_=_practice_case_binding(folder,run,prior,\"qwen35\",p)\nr=read_intent(old)\nprint(\"PREVIOUS_PRACTICE=\"+(_practice_result_summary(r,binding,False)[\"status\"] if r is not None else \"NO_DURABLE_RECEIPT\"),flush=True)\nfor e in p[\"exercises\"]:\n case=e[\"case_id\"]\n if case==prior:continue\n path,b,_=_practice_case_binding(folder,run,case,\"qwen35\",p)\n if read_intent(path) is not None:continue\n print(\"DISTINCT_KB_CASE_ADMITTED\",flush=True)\n result=record_student_practice(folder,run_id=run,case_id=case,model_key=\"qwen35\",read_practice=read)\n print(json.dumps(result,sort_keys=True),flush=True)\n break\nelse:print(\"NO_DISTINCT_PENDING_CASE\",flush=True)\n'''\ns.run([\"docker\",\"exec\",\"-e\",\"AI_CORE_TRAINING_AUTHORITY_MODULE=\"+authority,\"-e\",\"AI_CORE_TRAINING_AUTHORITY_SHA256=\"+pin,name,\"python3\",\"-B\",\"-c\",code],check=True)\nPY\n"
+  }
+}
