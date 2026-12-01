@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7320972406"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,subprocess as s,time\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\";data=root/\"data\"/\"learning\"\nassert s.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],timeout=15,text=True).strip()==\"7a67b4d4d0e07ffd91bf03fb189bfbb285465572\"\nassert not s.check_output([\"git\",\"-C\",str(repo),\"diff\",\"HEAD\",\"--name-only\"],timeout=15,text=True).strip()\nimport sys,re\nssh=Path(os.environ[\"WINDIR\"])/\"System32\"/\"OpenSSH\"/\"ssh.exe\"\ncode=r'''import json,os\nfrom dataclasses import asdict\nfrom pathlib import Path\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.training_owner_worker import read_completed_batch\nfrom runtime.adapter_receipts import CandidateBinding\nfrom runtime.training_control import read_intent\nrun=\"dq-local-replay-20261201-v4\";case=\"sft-efficiency-001\"\nroot=run_paths(run,model_key=\"qwen35\")[0]\nbinding=CandidateBinding(**json.loads((root/\"trained-receipt.json\").read_bytes())[\"binding\"])\na=Path(\"/proc/1/cmdline\").read_bytes().decode().split(\"\\x00\")\nmodule=a[a.index(\"--authority-module\")+1];pin=a[a.index(\"--authority-sha256\")+1]\nreceipt=read_completed_batch(binding,module,pin)\nmatches=[]\nfor f in Path(\"/run/ai-core/training-owner\").glob(\"student-practice-*.json\"):\n r=read_intent(f);b=r.get(\"binding\",{})\n if b.get(\"run_id\")==run and b.get(\"case_id\")==case and r.get(\"finish_reason\")==\"stop\":\n  matches.append(b)\nassert len(matches)==1\nb=matches[0]\nprint(json.dumps({\"binding\":asdict(binding),\"consumption\":receipt[\"consumption_digest\"],\"asset\":b[\"asset_id\"],\"review\":b[\"review_sha256\"]},sort_keys=True))'''\nq=s.run([str(ssh),\"-T\",\"-o\",\"BatchMode=yes\",\"-o\",\"StrictHostKeyChecking=yes\",\"-o\",\"ConnectTimeout=8\",\"contabo\",\"docker exec -i ai-core-training-owner python3 -B -\"],input=code,text=True,capture_output=True,timeout=15)\nif q.returncode!=0:\n print(\"CORE_BASELINE_BINDING_READ_FAILED|exit=\"+str(q.returncode),flush=True)\n print(\"CORE_DIAGNOSTIC|\"+str(q.stderr.splitlines()[-1] if q.stderr.splitlines() else \"NO_STDERR\")[:200],flush=True)\n raise SystemExit(4)\nm=json.loads(q.stdout)\nps=r\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"\ntask=s.run([ps,\"-NoProfile\",\"-NonInteractive\",\"-Command\",r'''$t=Get-ScheduledTask -TaskPath '\\' -TaskName 'G-ACE-KB-TrainingOwnerTransport';if(@($t.Actions).Count -ne 1){throw 'TASK_SCOPE_CHANGED'};$t.Actions[0].Arguments'''],text=True,capture_output=True,timeout=10)\nassert task.returncode==0\npin=re.search(r'--authority-sha256\\s+[\"\\']?([a-f0-9]{64})',task.stdout)\nassert pin,\"KB_AUTHORITY_PIN_NOT_FOUND\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_core_transport import CoreSession,load_authority\nfrom learning_asset_contract import LearningAssetContractError\nsession=CoreSession(root,load_authority(root,pin.group(1)))\nb=m[\"binding\"]\nops=[(\"read_kb_consumption\",[b]),(\"read_consumed_student_practice\",[b[\"model\"],b[\"dataset_version\"],m[\"consumption\"]]),(\"read_teacher_case_input\",[b[\"model\"],m[\"asset\"],m[\"review\"]])]\nimport ast\nfrom learning_asset_core_transport import pinned_source\n_,raw=pinned_source(root,pin.group(1))\ntree=ast.parse(raw)\nfor node in tree.body:\n if isinstance(node,ast.FunctionDef) and node.name in (\"read_rights\",\"_require\"):\n  for v in ast.walk(node):\n   if isinstance(v,ast.Constant) and isinstance(v.value,str) and not re.fullmatch(r\"[a-zA-Z_][a-zA-Z_0-9]{0,55}\",v.value):\n    v.value=\"<redacted>\"\n  print(\"OWNER_CALLBACK_AST|\"+ast.unparse(node),flush=True)\nfor op,args in ops[1:]:\n try:\n  session.call(op,args)\n  print(\"OWNER_RESULT|\"+op+\"|PASS\",flush=True)\n except Exception as exc:\n  tb=exc.__traceback__\n  while tb:\n   f=tb.tb_frame\n   if Path(f.f_code.co_filename).name==\"authority.py\" and f.f_code.co_name==\"read_rights\":\n    loc=f.f_locals\n    ds={k:v for k,v in loc.items() if isinstance(v,dict) and len(v)<40 and all(isinstance(a,str) for a in v)}\n    print(json.dumps({\"op\":op,\"line\":tb.tb_lineno,\"locals\":{k:sorted(v) for k,v in ds.items()},\"comparisons\":[{\"left\":k,\"right\":l,\"shared\":sorted(v.keys() & w.keys()),\"different\":sorted(a for a in v.keys() & w.keys() if v[a]!=w[a])} for k,v in ds.items() for l,w in ds.items() if k<l]},sort_keys=True),flush=True)\n   tb=tb.tb_next\nPY\n"
+  }
+}
