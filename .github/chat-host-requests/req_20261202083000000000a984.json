@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7329308004",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,hashlib,json,sys,subprocess\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\";p=root/\"data\"/\"learning\"/\"authority.py\"\nassert subprocess.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True,timeout=15).strip()==\"5c90508afbb574c94d7d97100758cb7429298d5d\"\nassert hashlib.sha256(p.read_bytes()).hexdigest()==\"99207ec5cee0ae2043ccbf3fe53b3cb85b184fcd3dcc37105f2f4b2713c2b1ad\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_store import read_original_rights_evidence_batch\naid=\"original-v2026.11.29.1:sft-003\"\nv=read_original_rights_evidence_batch(root,[aid],purpose=\"external_teacher_transmission\",target_model=\"Qwen/Qwen3.5-4B\",provider=\"deepseek/deepseek-v4.1-flash-1017\")\ne=v[\"entries\"][0]\nclaims=e[\"original_claims\"]\ntree=ast.parse(p.read_bytes())\nfunctions={n.name:n for n in tree.body if isinstance(n,ast.FunctionDef)}\n# Only summary of source type and existing callback structure, no content, credentials or raw authority.\nr=functions.get(\"read_rights\")\nprint(json.dumps({\"case\":aid,\"license\":claims.get(\"license\") if isinstance(claims.get(\"license\"),str) and len(claims[\"license\"])<100 else \"other\",\"source_url_count\":len(claims.get(\"source_urls\") or []),\"claims_complete\":e[\"source_claims_complete\"],\"source_evidence_sha256\":e[\"evidence_sha256\"],\"owner_read_rights\":r is not None,\"read_rights_parameters\":[a.arg for a in r.args.args] if r else [],\"read_rubric_exists\":\"read_case_rubric\" in functions,\"read_selection_exists\":\"read_selection\" in functions},sort_keys=True),flush=True)\nPY\n"
+  }
+}
