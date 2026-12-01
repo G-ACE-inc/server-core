@@ -227,6 +227,7 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
     parser = argparse.ArgumentParser()
     parser.add_argument("--repository", required=True)
     parser.add_argument("--issue", type=int, required=True)
+    parser.add_argument("--fallback-issue", type=int, action="append", default=[])
     parser.add_argument("--request-id", required=True)
     parser.add_argument("--command-id", required=True)
     parser.add_argument("--expected-sha", required=True)
@@ -240,15 +241,22 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
     if args.host_target and (not SHA.fullmatch(args.repo_sha or "") or
                             not re.fullmatch(r"[0-9a-f]{64}", args.command_sha256 or "")):
         parser.error("target result requires repository SHA and command digest")
+    if (args.issue < 1 or len(args.fallback_issue) > 8 or any(n < 1 for n in args.fallback_issue)
+            or len(set(args.fallback_issue)) != len(args.fallback_issue) or args.issue in args.fallback_issue):
+        parser.error("result Issue candidates invalid")
     if not 1 <= args.interval <= 60:
         parser.error("--interval must be between 1 and 60 seconds")
     if not REQ_ID.fullmatch(args.request_id) or not SHA.fullmatch(args.expected_sha):
         print("SERVERCORE_BOUNDED_HOST_RESULT=INPUT_INVALID")
         return 3
     since = (datetime.now(timezone.utc) - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    path = f"repos/{args.repository}/issues/{args.issue}/comments?per_page=100&since={since}"
+    def issue_path(issue):
+        return f"repos/{args.repository}/issues/{issue}/comments?per_page=100&since={since}"
+    path = issue_path(args.issue)
+    fallback_paths = [issue_path(issue) for issue in args.fallback_issue]
     started = clock()
     deadline = started + max(1, min(args.timeout, 600))
+    next_fallback = started + 30
     delay = args.interval
     max_delay = max(12, delay)
     api_failures = 0
@@ -267,6 +275,20 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
         except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
             api_failures += 1
             comment = record = None
+        # Prefer the original dispatch target. Only check registered standby
+        # targets during a prolonged wait (and once at deadline), covering a
+        # concurrent rollover without doubling ordinary fast-result reads.
+        if not record and fallback_paths and (clock() >= next_fallback or clock() >= deadline):
+            next_fallback = clock() + 30
+            for alternate in fallback_paths:
+                try:
+                    comment, record = find_result(fetch(alternate), args.request_id)
+                    successful_reads += 1
+                except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+                    api_failures += 1
+                    comment = record = None
+                if record:
+                    break
         if record:
             code, verdict = evaluate(record, args.request_id, args.command_id, args.expected_sha,
                                      host_target=args.host_target, repo_sha=args.repo_sha,

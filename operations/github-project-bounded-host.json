@@ -94,7 +94,10 @@
     "stream_limit_chars": 4000,
     "redaction": "secret-like keys, bearer/GitHub tokens, private keys and 48+ char opaque strings (sha256 digests kept)",
     "first_terminal_result_wins": true,
-    "retryable_results_not_published": true
+    "retryable_results_not_published": true,
+    "successor_issue_numbers": [
+      380
+    ]
   },
   "registered_files": [
     "README.md",

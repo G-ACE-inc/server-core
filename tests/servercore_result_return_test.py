@@ -115,7 +115,7 @@ class SinkTests(unittest.TestCase):
                 return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
             if "/comments?" in args[-1]:
                 return "[[]]"
-            return json.dumps({"comments": 9876})
+            return json.dumps({"comments": 0, "state": "open", "locked": False})
             return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
 
         found = sink.publish_record(RID, result_dir=self.dir, runner=runner)
@@ -199,7 +199,7 @@ class SinkTests(unittest.TestCase):
                 return json.dumps({"id": 88, "html_url": "https://github.com/x/y/issues/10#issuecomment-88"})
             if "/comments?" in args[-1]:
                 return "[[]]"
-            return json.dumps({"comments": 100})
+            return json.dumps({"comments": 100, "state": "open", "locked": False})
         found = sink.publish_record(RID, result_dir=self.dir, runner=runner,
                                     writer_dir=ledger)
         self.assertEqual(found["comment_id"], 88)
@@ -365,11 +365,33 @@ class SinkTests(unittest.TestCase):
                 return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
             if "/comments?" in args[-1]:
                 return "[[]]"
-            return json.dumps({"comments": 9876})
+            return json.dumps({"comments": 0, "state": "open", "locked": False})
             return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
 
         self.assertEqual(sink.publish_record(RID, result_dir=self.dir, runner=online)["comment_id"], 77)
         self.assertNotIn(RID, sink.pending_ids(self.dir))
+
+    def test_rollover_pins_before_post_and_recovers_unknown_response(self):
+        sink.accept_record(rec(), result_dir=self.dir)
+        posts = []
+        stored = []
+        def runner(args, stdin=None, timeout=40):
+            if args[:3] == ["api", "-X", "POST"]:
+                self.assertIn("/380/comments", args[3])
+                self.assertEqual(sink.read_record(RID, self.dir)["publication_issue"], 380)
+                posts.append(args[3])
+                stored.append({"id": 42, "html_url": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-42",
+                               "body": json.loads(stdin)["body"]})
+                raise sink.SinkError("UNKNOWN_POST_RESPONSE")
+            if "/comments?" in args[-1]:
+                return json.dumps([stored if "/380/" in args[-1] else []])
+            issue = int(args[-1].rsplit("/", 1)[1])
+            return json.dumps({"comments": 2400 if issue == 376 else 0,
+                               "state": "open", "locked": False})
+        with self.assertRaisesRegex(sink.SinkError, "UNKNOWN_POST_RESPONSE"):
+            sink.publish_record(RID, result_dir=self.dir, runner=runner)
+        self.assertEqual(sink.publish_record(RID, result_dir=self.dir, runner=runner)["comment_id"], 42)
+        self.assertEqual(len(posts), 1)
 
     def test_each_receipt_uses_one_fresh_target_without_restarting_sink(self):
         second_id = "req_" + "2" * 24
@@ -383,7 +405,7 @@ class SinkTests(unittest.TestCase):
                 return json.dumps({"id": len(paths), "html_url": "https://github.com/receipt"})
             if "/comments?" in args[-1]:
                 return "[[]]"
-            return json.dumps({"comments": 0})
+            return json.dumps({"comments": 0, "state": "open", "locked": False})
 
         original = sink.load_target()
         with patch.object(sink, "load_target", side_effect=[

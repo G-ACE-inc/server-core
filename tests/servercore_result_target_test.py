@@ -16,6 +16,7 @@ class ResultTargetTests(unittest.TestCase):
         self.assertEqual(value["repository"], target.OWNER)
         self.assertEqual(value["issue_number"], 376)
         self.assertEqual(value["dispatch_comment_ceiling"], 2400)
+        self.assertEqual([x["issue_number"] for x in target.candidate_targets(value)], [376, 380])
 
     def test_invalid_target_denied(self):
         value = target.load_target().copy()
@@ -58,6 +59,27 @@ class ResultTargetTests(unittest.TestCase):
 
         with self.assertRaisesRegex(target.ResultTargetError, "RESULT_TARGET_NOT_WRITABLE"):
             target.check_capacity(value, runner=closed_runner)
+
+    def test_pool_rollover_and_unknown_api_fail_closed(self):
+        value = target.load_target()
+        calls = []
+        def response(args, **_kwargs):
+            issue = int(args[-1].rsplit("/", 1)[1])
+            calls.append(issue)
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 2400 if issue == 376 else 0, "locked": False, "state": "open"}))
+        self.assertEqual(target.select_available_target(value, runner=response)["issue_number"], 380)
+        self.assertEqual(calls, [376, 380])
+        def unavailable(args, **_kwargs):
+            self.assertTrue(args[-1].endswith("/376"))
+            return SimpleNamespace(returncode=1, stdout="")
+        with self.assertRaisesRegex(target.ResultTargetError, "API_UNAVAILABLE"):
+            target.select_available_target(value, runner=unavailable)
+        def full(args, **_kwargs):
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 2400, "locked": False, "state": "open"}))
+        with self.assertRaisesRegex(target.ResultTargetError, "POOL_EXHAUSTED"):
+            target.select_available_target(value, runner=full)
 
     def test_workflow_checks_capacity_before_sender_and_polls_same_issue(self):
         workflow = (ROOT / ".github/workflows/chatgpt-live-api-verify.yml").read_text()

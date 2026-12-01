@@ -113,6 +113,7 @@ jobs:
           # accept another receipt. This also supplies the poll's target.
           result_issue="$(python3 scripts/servercore_result_target.py --repository "$GITHUB_REPOSITORY")"
           echo "BOUNDED_RESULT_ISSUE=$result_issue" >> "$GITHUB_ENV"
+          echo "BOUNDED_RESULT_ISSUES=$(python3 scripts/servercore_result_target.py --repository "$GITHUB_REPOSITORY" --candidate-issues)" >> "$GITHUB_ENV"
           command_id="$(jq -r '.bounded_host_request.command_id' "$target")"
           expected_sha="$(jq -r '.bounded_host_request.expected_sha' "$target")"
           if [[ "$expected_sha" == "GITHUB_WORKFLOW_SHA" ]]; then
@@ -164,6 +165,9 @@ jobs:
         run: |
           set -euo pipefail
           target_args=()
+          for issue in $BOUNDED_RESULT_ISSUES; do
+            if [[ "$issue" != "$BOUNDED_RESULT_ISSUE" ]]; then target_args+=(--fallback-issue "$issue"); fi
+          done
           if [[ -n "${BOUNDED_HOST_TARGET:-}" ]]; then
             target_args+=(--host-target "$BOUNDED_HOST_TARGET" --repo-sha "$BOUNDED_HOST_REPO_SHA" --command-sha256 "$BOUNDED_HOST_COMMAND_SHA")
           fi
