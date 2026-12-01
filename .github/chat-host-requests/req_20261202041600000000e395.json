@@ -1,0 +1,15 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "30357dffcbb972acd58cda2b54ff279294cee3ce",
+    "command": "set -euo pipefail\ncd /home/gace/server-core\ngit fetch --no-tags origin f3bacf3a7735f7db4cbcf8eb1a80ed6efa3cc98a\npython3 -B - <<'PY'\nimport json,os,pathlib,subprocess,tempfile,shutil\nroot=pathlib.Path.cwd()\nrev=\"f3bacf3a7735f7db4cbcf8eb1a80ed6efa3cc98a\"\nrid=\"req_20261202041600000000e395\"\ndef cmd(*a):return subprocess.check_output(a,text=True,timeout=30).strip()\nassert cmd(\"systemctl\",\"--user\",\"is-active\",\"gserver-terminal-host.service\")==\"active\"\ngitdir=pathlib.Path(cmd(\"git\",\"rev-parse\",\"--absolute-git-dir\"))\nprior=[p for p in gitdir.glob(\"terminal-parallel-gserver-*\") if json.loads((p/\"manifest.json\").read_text()).get(\"request_id\")==\"req_20261202034500000000e385\"]\nassert len(prior)==1 and (prior[0]/\"outcome\").read_text()==\"PASS\"\nstage=pathlib.Path(tempfile.mkdtemp(prefix=\"terminal-parallel-gserver-\",dir=gitdir))\nos.chmod(stage,0o700)\nrel=\"scripts/servercore_gserver_target.py\"\nlive=root/rel\nassert cmd(\"git\",\"hash-object\",str(live))==\"9e486aefca213a1b2f1a09504b3483f4d3572039\"\nassert cmd(\"git\",\"hash-object\",\"scripts/servercore_terminal_parallel_scope.py\")==\"08151ab60b454813309aed6d7ee6fa651c815ff3\"\nexpected=\"f66ddd67b68f8924320780a717f5e3c9d597dbaf\"\nassert cmd(\"git\",\"rev-parse\",rev+\":\"+rel)==expected\ndata=subprocess.check_output([\"git\",\"show\",rev+\":\"+rel])\ncompile(data,rel,\"exec\")\nshutil.copy2(live,stage/(\"old-\"+live.name))\n(stage/(\"new-\"+live.name)).write_bytes(data)\n(stage/\"manifest.json\").write_text(json.dumps({\"revision\":rev,\"request_id\":rid,\"files\":{rel:expected}}))\n# Reuse the previously successful, owner-private activation procedure.\nshutil.copy2(prior[0]/\"activate.py\",stage/\"activate.py\")\nsubprocess.run([\"systemd-run\",\"--user\",\"--collect\",\"--unit=gace-terminal-parallel-gserver-binding-20261202\",\"--property=RuntimeMaxSec=180\",\"/usr/bin/python3\",str(stage/\"activate.py\")],check=True,timeout=15)\nprint(\"GSERVER_PARALLEL_BINDING_STAGED\")\nPY"
+  }
+}
