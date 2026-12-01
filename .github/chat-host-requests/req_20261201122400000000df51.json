@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7298541868",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/server-core\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport json\nroot=Path.home()/\".local/state/gserver-terminal/results\"\nrid=\"req_20261201111100000000dacf\"\nprint(\"LEDGER_DIR_EXISTS=\"+str(int(root.is_dir())))\nmatches=sorted([p for p in root.glob(\"*\"+rid+\"*\") if p.is_file() and not p.is_symlink()])[:12] if root.is_dir() else []\nprint(\"MATCH_COUNT=\"+str(len(matches)))\nfor p in matches:\n print(\"ENTRY=\"+p.name+\"|BYTES=\"+str(p.stat().st_size))\n try:\n  v=json.loads(p.read_text())\n  if isinstance(v,dict):\n   for key in (\"request_id\",\"state\",\"exit_code\",\"status\",\"effect_state\"):\n    if key in v and isinstance(v[key],(str,int,bool,type(None))): print(key.upper()+\"=\"+str(v[key])[:100])\n except (ValueError,UnicodeError,OSError): print(\"PARSE=NON_JSON\")\nPY\n"
+  }
+}
