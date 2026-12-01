@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7320488156",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport subprocess as s,tempfile,tarfile,io,os\ntarget=\"de4baca088aaa8eae84afd99050df14462e41fc1\"\nwith tempfile.TemporaryDirectory(prefix=\"owner-import-regression-\") as d:\n with tarfile.open(fileobj=io.BytesIO(s.check_output([\"git\",\"archive\",target],timeout=8))) as a:a.extractall(d,filter=\"data\")\n env={**os.environ,\"PYTHONPATH\":d+\":\"+d+\"/tests\"}\n s.run([\"/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\",\"-B\",\"-m\",\"unittest\",\"-v\",\"test_training_owner.OwnerImportPreflightTests\"],cwd=d,env=env,check=True,timeout=20)\nPY\n"
+  }
+}
