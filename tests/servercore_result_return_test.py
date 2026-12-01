@@ -114,7 +114,7 @@ class SinkTests(unittest.TestCase):
             if args[:2] == ["api", "-X"]:
                 return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
             if "/comments?" in args[-1]:
-                return "[]"
+                return "[[]]"
             return json.dumps({"comments": 9876})
             return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
 
@@ -198,7 +198,7 @@ class SinkTests(unittest.TestCase):
             if args[:2] == ["api", "-X"]:
                 return json.dumps({"id": 88, "html_url": "https://github.com/x/y/issues/10#issuecomment-88"})
             if "/comments?" in args[-1]:
-                return "[]"
+                return "[[]]"
             return json.dumps({"comments": 100})
         found = sink.publish_record(RID, result_dir=self.dir, runner=runner,
                                     writer_dir=ledger)
@@ -300,8 +300,8 @@ class SinkTests(unittest.TestCase):
 
         def runner(args, stdin=None, timeout=40):
             if "/comments?" in args[-1]:
-                return json.dumps([{"id": 55, "html_url": "https://github.com/x/y/issues/10#issuecomment-55",
-                                    "body": "<!-- GACE_BOUNDED_HOST_RESULT request_id=" + RID + " -->"}])
+                return json.dumps([[{"id": 55, "html_url": "https://github.com/x/y/issues/10#issuecomment-55",
+                                    "body": "<!-- GACE_BOUNDED_HOST_RESULT request_id=" + RID + " -->"}]])
             if args == ["api", f"repos/{sink.RESULT_REPOSITORY}/issues/{sink.RESULT_ISSUE}"]:
                 return json.dumps({"comments": 1})
             raise AssertionError("must not post twice")
@@ -364,7 +364,7 @@ class SinkTests(unittest.TestCase):
             if args[:2] == ["api", "-X"]:
                 return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
             if "/comments?" in args[-1]:
-                return "[]"
+                return "[[]]"
             return json.dumps({"comments": 9876})
             return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
 
@@ -382,7 +382,7 @@ class SinkTests(unittest.TestCase):
                 paths.append(args[3])
                 return json.dumps({"id": len(paths), "html_url": "https://github.com/receipt"})
             if "/comments?" in args[-1]:
-                return "[]"
+                return "[[]]"
             return json.dumps({"comments": 0})
 
         original = sink.load_target()

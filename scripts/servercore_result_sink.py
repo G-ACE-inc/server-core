@@ -341,18 +341,28 @@ def _gh(args, stdin=None, timeout=40):
 
 
 def find_published(request_id, since, runner=_gh, *, target=None):
-    """Query only recent comments on the SAME target selected for this receipt."""
+    """Look for the exact marker over the receipt's entire publication window.
+
+    One filtered request in normal traffic. All matching pages are required
+    before concluding that a retry may safely publish; otherwise a previously
+    accepted POST could be duplicated during a busy period.
+    """
     target = target or current_publish_target()
     issue_path = f"repos/{target['repository']}/issues/{target['issue_number']}"
-    issue = json.loads(runner(["api", issue_path]))
-    count = int(issue.get("comments", 0))
-    last = max(1, (count + 99) // 100)
+    path = f"{issue_path}/comments?per_page=100&since={since}"
+    pages = json.loads(runner(["api", "--paginate", "--slurp", path]))
+    if not isinstance(pages, list) or not pages or any(
+            not isinstance(page, list) or any(not isinstance(item, dict) for item in page)
+            for page in pages):
+        raise SinkError("GH_COMMENT_PAGES_INVALID")
     needle = f"<!-- {MARKER} request_id={request_id} -->"
-    for page in range(last, max(0, last - 2), -1):
-        comments = json.loads(runner(["api", f"{issue_path}/comments?per_page=100&page={page}"]))
-        for item in reversed(comments):
-            if needle in str(item.get("body") or ""):
-                return {"comment_id": int(item["id"]), "url": str(item["html_url"])}
+    matches = [item for page in pages for item in page
+               if needle in str(item.get("body") or "")]
+    if len(matches) > 1:
+        raise SinkError("RESULT_PUBLICATION_AMBIGUOUS")
+    if matches:
+        item = matches[0]
+        return {"comment_id": int(item["id"]), "url": str(item["html_url"])}
     return None
 
 
