@@ -168,7 +168,17 @@ def accept_record(value, *, result_dir=None, now=None):
         existing = read_record(value["request_id"], result_dir)
         attempts = int(existing.get("attempts", 0)) + 1 if existing else 1
         if existing and existing.get("state") in TERMINAL:
-            # First terminal result wins; a duplicate delivery never rewrites or republishes.
+            # First terminal result wins. A separately authenticated Gserver
+            # result ACK retires its durable publication marker, so only an
+            # exact target-bound replay may receive a successful duplicate ACK.
+            if "target_evidence" in value or "target_evidence" in existing:
+                identity = ("request_id", "command_id", "state", "exit_code",
+                            "host_sha", "expected_sha", "target_evidence")
+                if (any(existing.get(key) != value.get(key) for key in identity)
+                        or existing.get("stdout") != stdout
+                        or existing.get("stderr") != stderr):
+                    raise SinkError("TARGET_RESULT_REPLAY_CONFLICT")
+            # Legacy unbound receipts retain first-terminal-wins semantics.
             return {"state": "DUPLICATE", "recorded_state": existing["state"], "attempts": attempts}
         record = {"request_id": value["request_id"], "command_id": value["command_id"],
                   "state": value["state"], "exit_code": value["exit_code"],

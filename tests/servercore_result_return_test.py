@@ -96,6 +96,44 @@ class SinkTests(unittest.TestCase):
         self.assertEqual(view["stdout_origin"], "GSERVER_VALIDATED_TARGET_RAW")
         self.assertEqual(view["stdout"], "")
 
+    def test_target_result_duplicate_ack_requires_exact_identity_and_raw_digests(self):
+        raw = "password=first"
+        evidence = {"host_target": "gserver", "repository": "seigo-gace/G-ACEserver",
+                    "repo_sha": SHA, "dispatcher_sha": SHA,
+                    "command_sha256": "b" * 64,
+                    "stdout_sha256": hashlib.sha256(raw.encode()).hexdigest(),
+                    "stderr_sha256": hashlib.sha256(b"").hexdigest()}
+        result = rec(command_id="host.command", stdout=raw, target_evidence=evidence)
+        sink.accept_record(result, result_dir=self.dir)
+        before = sink.read_record(RID, self.dir)
+        self.assertEqual(sink.accept_record(result, result_dir=self.dir)["state"], "DUPLICATE")
+        changed_raw = "password=second"
+        variants = [
+            {**result, "stdout": changed_raw, "target_evidence": {
+                **evidence, "stdout_sha256": hashlib.sha256(changed_raw.encode()).hexdigest()}},
+            {**result, "target_evidence": {**evidence, "command_sha256": "c" * 64}},
+            {**result, "state": "FAIL", "exit_code": 1},
+            rec(command_id="host.command", stdout=raw),
+        ]
+        for changed in variants:
+            with self.subTest(keys=list(changed)), self.assertRaisesRegex(
+                    sink.SinkError, "TARGET_RESULT_REPLAY_CONFLICT"):
+                sink.accept_record(changed, result_dir=self.dir)
+            self.assertEqual(sink.read_record(RID, self.dir), before)
+
+    def test_target_result_cannot_ack_against_an_unbound_terminal_receipt(self):
+        sink.accept_record(rec(command_id="host.command"), result_dir=self.dir)
+        before = sink.read_record(RID, self.dir)
+        evidence = {"host_target": "gserver", "repository": "seigo-gace/G-ACEserver",
+                    "repo_sha": SHA, "dispatcher_sha": SHA,
+                    "command_sha256": "b" * 64,
+                    "stdout_sha256": hashlib.sha256(b"{}").hexdigest(),
+                    "stderr_sha256": hashlib.sha256(b"").hexdigest()}
+        with self.assertRaisesRegex(sink.SinkError, "TARGET_RESULT_REPLAY_CONFLICT"):
+            sink.accept_record(rec(command_id="host.command", target_evidence=evidence),
+                               result_dir=self.dir)
+        self.assertEqual(sink.read_record(RID, self.dir), before)
+
     def test_first_terminal_wins_and_retryable_is_replaced(self):
         self.assertEqual(sink.accept_record(rec(state="RETRYABLE", exit_code=1), result_dir=self.dir)["state"], "RECORDED")
         self.assertEqual(sink.accept_record(rec(), result_dir=self.dir)["recorded_state"], "PASS")
