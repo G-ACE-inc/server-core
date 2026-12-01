@@ -520,6 +520,143 @@ class ReceiverResultTests(unittest.TestCase):
         base.update(kw)
         return base
 
+    def test_contabo_accepted_transport_parallel_contention_and_result_recovery(self):
+        """Real signed HTTP, UNIX Writer, child processes, ledger and Sink.
+        Only the registered-root mapping and socket paths point at a test fixture.
+        The result endpoint is absent during execution; no real GitHub POST.
+        """
+        import contextlib
+        import subprocess
+        import time
+        import servercore_service_deploy_socket as writer
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            roots = {}
+            for repo, name in (("G-ACE-inc/server-core", "a"), ("example/second", "b")):
+                checkout = root / name
+                checkout.mkdir()
+                subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+                subprocess.run(["git", "-C", str(checkout), "-c", "user.name=CI",
+                                "-c", "user.email=ci@example.invalid", "commit",
+                                "--allow-empty", "-qm", "fixture"], check=True)
+                roots[repo] = checkout
+            heads = {repo: subprocess.check_output(
+                ["git", "-C", str(checkout), "rev-parse", "HEAD"], text=True).strip()
+                     for repo, checkout in roots.items()}
+            dispatcher = heads["G-ACE-inc/server-core"]
+            writer_dir, sink_dir = root / "writer", root / "sink"
+            writer_socket, sink_socket = root / "writer.sock", root / "sink.sock"
+            ids = ["req_" + c * 24 for c in "abcd"]
+            command = ("printf x >> executions; "
+                       "while [ ! -f release ]; do sleep 0.02; done; printf completed")
+            original_run = writer.run_host_command
+            original_socket_call = receiver.deploy_socket_call
+            finished = {rid: threading.Event() for rid in ids}
+
+            def local_run(value, **kwargs):
+                try:
+                    return original_run(value, result_dir=writer_dir,
+                                        lock_path=root / "lock", **kwargs)
+                finally:
+                    finished[value["id"]].set()
+
+            def local_socket_call(payload, _socket, timeout=60):
+                return original_socket_call(payload, writer_socket, timeout=timeout)
+
+            def payload(i, repo, resource):
+                return self.request(id=ids[i], command_id="host.command",
+                                    expected_sha=dispatcher, repository=repo,
+                                    repo_sha=heads[repo], command=command,
+                                    parallel_resources=[resource])
+
+            first = payload(0, "G-ACE-inc/server-core", "data:fixture/a")
+            second = payload(1, "example/second", "data:fixture/b")
+            conflict = payload(2, "G-ACE-inc/server-core", "data:fixture/c")
+            def await_started():
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    if all((p / "executions").is_file() for p in roots.values()):
+                        return
+                    time.sleep(.02)
+                self.fail("independent child processes did not overlap")
+
+            with contextlib.ExitStack() as stack:
+                stack.enter_context(patch.object(writer, "host_command_root", side_effect=roots.__getitem__))
+                stack.enter_context(patch.object(writer, "run_host_command", side_effect=local_run))
+                stack.enter_context(patch.object(writer, "RESULT_DIR", writer_dir))
+                stack.enter_context(patch.object(writer, "HOST_COMMAND_MAX_SECONDS", 12))
+                stack.enter_context(patch.object(receiver, "deploy_socket_call", side_effect=local_socket_call))
+                stack.enter_context(patch.object(receiver, "RESULT_SOCKET", sink_socket))
+                stack.enter_context(patch.object(sink, "RESULT_DIR", sink_dir))
+                local_writer = writer.Server(str(writer_socket), writer.Handler)
+                thread = threading.Thread(target=local_writer.serve_forever, daemon=True)
+                thread.start()
+                stack.callback(local_writer.server_close)
+                stack.callback(local_writer.shutdown)
+                contract = {"request_schema": first["schema"],
+                            "allowed_command_ids": ["host.command"],
+                            "canonical_host_root": str(roots["G-ACE-inc/server-core"])}
+                handler = receiver.make_handler(contract, delivery_key=b"k", now_fn=lambda: 1700000000)
+                http = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+                threading.Thread(target=http.serve_forever, daemon=True).start()
+                stack.callback(http.server_close)
+                stack.callback(http.shutdown)
+                port = http.server_address[1]
+                try:
+                    for request in (first, second):
+                        status, body = self.post(port, request)
+                        self.assertEqual((status, body["state"], body["result_recorded"]),
+                                         (202, "RUNNING", False))
+                    await_started()
+                    self.assertEqual(self.post(port, first)[0], 202)
+                    status, body = self.post(port, conflict)
+                    self.assertEqual((status, body["error"]), (429, "HOST_COMMAND_BUSY"))
+                    self.assertIsNone(writer.read_result(ids[2], writer_dir))
+                    for rid in ids[:2]:
+                        self.assertEqual(writer.read_result(rid, writer_dir)["state"], "RUNNING")
+                        self.assertTrue(writer.publication_marker(rid, writer_dir).is_file())
+                        self.assertIsNone(sink.read_record(rid, sink_dir))
+                finally:
+                    for checkout in roots.values():
+                        (checkout / "release").touch()
+                # A duplicate request can set the event early; wait for the durable
+                # terminal records instead of equating socket completion with result.
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline:
+                    if all(writer.read_result(rid, writer_dir)["state"] == "HOST_COMMAND_PASS"
+                           for rid in ids[:2]):
+                        break
+                    time.sleep(.02)
+                for rid in ids[:2]:
+                    self.assertEqual(writer.read_result(rid, writer_dir)["state"], "HOST_COMMAND_PASS")
+                    self.assertIsNone(sink.read_record(rid, sink_dir))
+                    self.assertTrue(writer.publication_marker(rid, writer_dir).exists())
+                # Existing Sink's startup/periodic recovery adopts completed
+                # writer rows while leaving the original execution untouched.
+                sink.recover_accepted_host_results(sink_dir, writer_dir)
+                posts = []
+                def fake_gh(args, stdin=None):
+                    if args[:3] == ["api", "-X", "POST"]:
+                        posts.append(json.loads(stdin)["body"])
+                        return json.dumps({"id": len(posts),
+                            "html_url": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-" + str(len(posts))})
+                    if "/comments?" in args[-1]:
+                        return "[[]]"
+                    return json.dumps({"comments": 0, "state": "open", "locked": False})
+                for rid in ids[:2]:
+                    self.assertFalse(writer.publication_marker(rid, writer_dir).exists())
+                    self.assertEqual(sink.read_record(rid, sink_dir)["state"], "PASS")
+                    self.assertEqual(sink.read_record(rid, sink_dir)["stdout"], "completed")
+                    self.assertIsNotNone(sink.publish_record(rid, result_dir=sink_dir,
+                                             writer_dir=writer_dir, runner=fake_gh))
+                    self.assertIsNone(sink.publish_record(rid, result_dir=sink_dir,
+                                           writer_dir=writer_dir, runner=fake_gh))
+                sink.recover_accepted_host_results(sink_dir, writer_dir)
+                self.assertEqual(len(posts), 2)
+                self.assertEqual(sink.pending_ids(sink_dir), [])
+                self.assertTrue(all((p / "executions").read_text() == "x" for p in roots.values()))
+
     def test_gserver_result_uses_separate_auth_and_existing_sink(self):
         forwarded = []
         result = rec(command_id="host.command", target_evidence={
