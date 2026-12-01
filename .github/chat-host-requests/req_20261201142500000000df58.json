@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7244537443",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s\nfrom pathlib import Path\ndef inspect(n):return json.loads(s.check_output([\"docker\",\"inspect\",n],timeout=10))[0]\nfor name in (\"debug-ai-debug-ai-1\",\"independent-chat-20261128-debug-ai-1\"):\n c=inspect(name)\n mounts=[m for m in c[\"Mounts\"] if m[\"Destination\"]==\"/app/runtime\"]\n assert len(mounts)==1\n m=mounts[0]\n root=Path(m[\"Source\"]).resolve()\n d=root/\"teaching-batch-20261128-1553\"\n f=d/\"status.json\"\n if not f.is_file():\n  print(\"LEGACY_PRESENT|\"+name+\"|0\",flush=True);continue\n import hashlib,re\n st=json.loads(f.read_bytes())\n total=known=unknown=known_id=0\n for lesson in st[\"lessons\"]:\n  lid=lesson.get(\"id\")\n  if not isinstance(lid,str) or not re.fullmatch(\"[0-9a-f-]{36}\",lid,re.I):continue\n  p=d/(lid+\".json\")\n  if not p.is_file():continue\n  rec=json.loads(p.read_bytes())\n  for stage in rec[\"turns\"][0][\"teaching\"][\"stages\"]:\n   if stage.get(\"model\")!=\"deepseek\":continue\n   total+=1\n   if isinstance(stage.get(\"cost\"),(int,float)):known+=1;continue\n   if stage.get(\"dispatch_started\") is False:continue\n   unknown+=1\n   if any(isinstance(stage.get(k),str) and stage[k] for k in (\"generation_id\",\"provider_generation_id\",\"generation\",\"response_id\")):known_id+=1\n print(\"LEGACY|%s|%d|%d|%d|%d|%s\"%(name,total,known,unknown,known_id,st[\"cost_usd\"] is None),flush=True)\nPY\n"
+  }
+}
