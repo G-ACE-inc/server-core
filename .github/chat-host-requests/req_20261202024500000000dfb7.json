@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7319745016"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "python3 -B - <<'PY'\nimport subprocess as s,json,time,re\nn=\"ai-core-training-owner\"\nd=json.loads(s.check_output([\"docker\",\"inspect\",n],timeout=6))[0]\nassert not d[\"State\"][\"Running\"]\nm=[x for x in d[\"Mounts\"] if x[\"Destination\"]==\"/opt/ai-core-training-packages\"]\nassert len(m)==1 and m[0][\"Type\"]==\"bind\" and not m[0][\"RW\"]\nargs=[\"docker\",\"run\",\"--rm\",\"--pull\",\"never\",\"--network\",\"none\",\"--read-only\",\"--tmpfs\",\"/tmp:mode=1777,size=256m\",\"--cap-drop\",\"ALL\",\"--security-opt\",\"no-new-privileges\",\"--mount\",\"type=bind,source=\"+m[0][\"Source\"]+\",target=/opt/ai-core-training-packages,readonly\",\"-e\",\"PYTHONPATH=/opt/ai-core-training-packages:/app\",\"-e\",\"HOME=/tmp\",\"-e\",\"HF_HUB_OFFLINE=1\",\"-e\",\"TRANSFORMERS_OFFLINE=1\",\"--entrypoint\",\"python3\",d[\"Image\"],\"-B\",\"-c\", \"import importlib,time; start=time.monotonic();\\nfor n in ('torch','transformers','peft'):\\n t=time.monotonic(); print('IMPORT_START|'+n,flush=True); importlib.import_module(n); print('IMPORT_OK|'+n+'|'+str(round(time.monotonic()-t,2)),flush=True)\\nprint('IMPORT_TOTAL|'+str(round(time.monotonic()-start,2)),flush=True)\"]\ntry:\n q=s.run(args,capture_output=True,text=True,timeout=60)\n print(\"IMPORT_EXIT|\"+str(q.returncode),flush=True)\n for line in q.stdout.splitlines():\n  if re.fullmatch(r\"IMPORT_(?:START|OK|TOTAL)\\|[A-Za-z0-9_.|]+\",line):print(line,flush=True)\n for line in q.stderr.splitlines():\n  if re.match(r\"^(ModuleNotFoundError|ImportError|OSError|RuntimeError|AttributeError|ValueError):\",line): print(line[:350],flush=True)\nexcept s.TimeoutExpired as e:\n print(\"IMPORT_TIMEOUT|60\",flush=True)\n print((e.stdout or b\"\").decode(errors=\"replace\") if isinstance(e.stdout,bytes) else (e.stdout or \"\"),flush=True)\nPY\n"
+  }
+}
