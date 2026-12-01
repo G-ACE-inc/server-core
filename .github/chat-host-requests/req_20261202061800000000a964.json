@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "rule_plane_profile": "GPT_CHAT",
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7244014202",
+    "implementation_context": "existing_owner_readback",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "current_verified": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require(\"fs\"),path=require(\"path\"),crypto=require(\"crypto\");\nconst batch=\"teaching-batch-20261128-1553\",dir=path.join(\"/app/runtime\",batch);\nconst read=p=>{const st=fs.lstatSync(p);if(!st.isFile()||st.isSymbolicLink()||st.size>16777216)throw Error(\"LEGACY_SOURCE_INVALID\");const raw=fs.readFileSync(p);return {value:JSON.parse(raw),digest:crypto.createHash(\"sha256\").update(raw).digest(\"hex\")}};\nconst times=v=>Object.fromEntries(Object.entries(v||{}).filter(([k,val])=>/^(?:created|updated|started|finished|ended|completed|failed|requested|dispatched)_at$/.test(k)&&typeof val===\"string\"&&/^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(?:\\.\\d+)?(?:Z|[+-]\\d\\d:\\d\\d)$/.test(val)));\nconst status=read(path.join(dir,\"status.json\")),l=status.value.lessons.filter(x=>x.topic===\"quality\");\nif(l.length!==1||!/^[a-f0-9-]{36}$/i.test(l[0].id))throw Error(\"LEGACY_LESSON_NOT_UNIQUE\");\nconst file=read(path.join(dir,l[0].id+\".json\")),turn=file.value.turns?.[0];\nif(turn?.topic!==\"quality\")throw Error(\"LEGACY_LESSON_MISMATCH\");\nconst matches=turn.teaching.stages.filter(x=>x.phase===\"teacher_review_1\"&&x.model===\"deepseek\"&&x.state===\"failed\"&&x.cost===null);\nif(matches.length!==1)throw Error(\"LEGACY_STAGE_NOT_UNIQUE\");\nconst x=matches[0],ids=Object.fromEntries([\"effect_id\",\"request_id\",\"generation_id\",\"provider_generation_id\"].map(k=>[k,typeof x[k]===\"string\"&&/^[A-Za-z0-9._:-]{1,192}$/.test(x[k])?x[k]:null]));\nconsole.log(JSON.stringify({batch,topic:\"quality\",phase:\"teacher_review_1\",batch_sha256:status.digest,turn_sha256:file.digest,batch_times:times(status.value),lesson_times:times(l[0]),turn_times:times(turn),stage_times:times(x),ids,error:typeof x.error===\"string\"&&/^[A-Z0-9_]{1,100}$/.test(x.error)?x.error:null,dispatch_started:x.dispatch_started??null,charge:x.cost}));\nJS\n"
+  }
+}
