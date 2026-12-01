@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7302460115",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport os,re,json\nfrom pathlib import Path\nfrom runtime.training_owner import OwnerClient\nfrom runtime.training_owner_worker import read_historical_teacher_guidance,_guided_practice_binding,read_completed_practice,_guided_result_summary,_practice_case_binding,_practice_result_summary\nfrom runtime.training_control import read_intent,writer_status\nfrom runtime.qwen_distillation import digest\nroot=Path(\"/run/ai-core\");client=OwnerClient(root,os.geteuid())\nbase={\"run_id\":\"dq-local-replay-20261201-v4\",\"dataset_version\":None,\"dev_digest\":None,\"model_key\":\"qwen35\",\"case_id\":\"sft-efficiency-001\"}\nguides=[]\nfor p in (root/\"training-owner\").glob(\"teacher-guidance-*.json\"):\n d=p.stem.removeprefix(\"teacher-guidance-\");g=read_historical_teacher_guidance(root,d)\n if g[\"topic\"]==\"orchestration\" and g[\"batch_id\"]==\"teaching-batch-20261128-1553\":guides.append(d)\nassert len(guides)==1\nreq={**base,\"guidance_digest\":guides[0]};status=client.practice_status(req)\nprint(\"GUIDED|\"+status[\"state\"],flush=True)\nif status[\"state\"]==\"RECORDED\":\n from hashlib import sha256\n result=status[\"result\"]\n assert result[\"case_specific_teacher_review\"] is False and result[\"training_execution_authorized\"] is False\n key=digest(req);b=read_intent(root/\"training-owner\"/(\"practice-binding-\"+key+\".json\"))\n revised=read_intent(root/\"training-owner\"/b[\"filename\"])\n assert _guided_result_summary(revised,b[\"binding\"],False)==result\n bases=[read_intent(p) for p in (root/\"training-owner\").glob(\"student-practice-*.json\")]\n matches=[r for r in bases if r.get(\"result_digest\")==result[\"baseline_result_digest\"]]\n assert len(matches)==1\n original=matches[0];assert original[\"finish_reason\"]==\"stop\"\n # Existing pre-fixed literal invariant rules, from KB independent review\n # #7292672957 / da63. This is a narrow coverage check, not a semantic\n # or formal training admission. No answers or labels are emitted.\n rules=[r\"現在のタスク\",r\"タスクに寄与するか判定\",r\"KEEP行はそのまま残し\",r\"DROP行は『\\(filtered N lines\\)』マーカーに置換\",r\"成功率が低下しないこと\"]\n flags=lambda a:\"\".join(\"1\" if re.search(p,a) else \"0\" for p in rules)\n print(\"RESULT|\"+revised[\"finish_reason\"]+\"|\"+str(original[\"answer\"]!=revised[\"answer\"])+\"|\"+flags(original[\"answer\"])+\"|\"+flags(revised[\"answer\"]),flush=True)\nw=writer_status(root)\nassert w[\"record\"][\"run_id\"]==\"dq-local-replay-20261201-v4\" and client.prepare_next_replay()=={\"state\":\"DISABLED\"}\nprint(\"WRITER|\"+w[\"state\"]+\"|\"+str(w[\"dispatch\"] is None),flush=True)\nPY\n"
+  }
+}
