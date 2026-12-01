@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7324228688",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\npython3 -B - <<'PY'\nimport json,pathlib,hashlib\ndata=json.loads(pathlib.Path(\"operations/master-internal-repositories.json\").read_text())\nitems=[x for x in data[\"repositories\"] if x.get(\"repository\")==\"G-ACE-inc/server-core\"]\nassert len(items)==1\nentry=items[0]\nassert entry.get(\"enabled\") is True and entry.get(\"revoked\") is False\nassert entry.get(\"runtime_target\",{}).get(\"kind\")==\"source_only\"\nassert \"reflect\" in entry[\"allowed_operations\"] and \"deploy\" not in entry[\"allowed_operations\"]\nprint(\"CONTABO_REGISTERED_DEPLOY=SOURCE_ONLY\")\np=pathlib.Path(\"/home/admin1/logs/servercore-service-deploy/req_20261202052700000000f201.json\")\nassert p.is_file() and not p.is_symlink()\nrecord=json.loads(p.read_text())\nassert record[\"request_id\"]==\"req_20261202052700000000f201\"\nraw=record[\"stdout\"]\nassert hashlib.sha256(raw.encode()).hexdigest()==\"979d5ebcc76b71638d512aee541bf496f8135bfc7f8fa4b5b0fe9aef1dfe4ef4\"\nprint(raw,end=\"\")\nPY\npython3 scripts/servercore_host_output_private_artifact_publish.py req_20261202052700000000f201 --writer-ledger\n"
+  }
+}
