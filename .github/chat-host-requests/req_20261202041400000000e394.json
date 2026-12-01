@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/383"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\ngit fetch --no-tags origin d1d8b52eb1edaee44923bb3b32f05abc9cbf0a9f\npython3 -B - <<'PY'\nimport pathlib,subprocess,tempfile,shutil,os,stat\nroot=pathlib.Path.cwd()\nrev=\"d1d8b52eb1edaee44923bb3b32f05abc9cbf0a9f\"\nspecs=[\n(\"scripts/servercore_terminal_late_receipt.py\",None,\"aedac717c9293580cc6442e25ebbf1c73f23837c\"),\n(\"scripts/servercore_bounded_result_poll.py\",\"0094de2ff2feaeefd1a56ce35ebbc5f6ed0ce5fb\",\"ac314333fba3510355490b03a43f4d075a148e43\"),\n(\"scripts/chat_cu_continuation.py\",\"bb2bb919c3d78b3961682461d9aff1dca7654d0f\",\"6cd601d94553e774b8f4f0e50bf27c4246339730\")]\ndef cmd(*a):return subprocess.check_output(a,text=True,timeout=20).strip()\nassert cmd(\"git\",\"rev-parse\",\"HEAD\")==\"5cf73359c98124916d98ac9ad12a0c24e8a82867\"\nassert cmd(\"git\",\"hash-object\",\"scripts/chat_host_observation_gh_restore.py\")==\"90fb09e95ebb12e706cca2c19eadabe469bb7af6\"\nassert cmd(\"git\",\"hash-object\",\"scripts/chat_host_observation_artifact_readback.py\")==\"c20a7be1f7cc59a24cba57596c5fd9a036e7a558\"\nbackup=pathlib.Path(tempfile.mkdtemp(prefix=\"terminal-late-source-backup-\",dir=cmd(\"git\",\"rev-parse\",\"--absolute-git-dir\")))\npayload={}\nfor name,old,new in specs:\n    path=root/name\n    assert not path.is_symlink()\n    actual=cmd(\"git\",\"hash-object\",name) if path.exists() else None\n    assert actual in (old,new),name\n    assert cmd(\"git\",\"rev-parse\",rev+\":\"+name)==new,name\n    data=subprocess.check_output([\"git\",\"show\",rev+\":\"+name])\n    compile(data,name,\"exec\")\n    payload[name]=data\n    if path.exists():shutil.copy2(path,backup/path.name)\ndef install(path,data,mode):\n    fd,tmp=tempfile.mkstemp(prefix=\".terminal-source-\",dir=path.parent)\n    with os.fdopen(fd,\"wb\") as f:\n        f.write(data);f.flush();os.fsync(f.fileno())\n    os.chmod(tmp,mode);os.replace(tmp,path)\nchanged=[]\ntry:\n    for name,old,new in specs:\n        path=root/name\n        mode=stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644\n        install(path,payload[name],mode)\n        changed.append(name)\n        assert cmd(\"git\",\"hash-object\",name)==new\n    probe=\"\"\"from scripts.chat_host_observation_gh_restore import restore,continuation_checkpoint\nfrom scripts.chat_cu_continuation import resume\nrid='req_20261202034700000000e388'\ncp=continuation_checkpoint(restore('G-ACE-inc/server-core',46718536159,rid),'https://github.com/G-ACE-inc/server-core/issues/10')\nr=resume(cp)\nassert r['observation']=='CORRELATED_LATE_HOST_SUCCESS' and r['readback_conclusion']=='failure'\nassert r['late_host_receipt']['exit_code']==0 and r['next_action']=='RECOVER_HOST_LEDGER_PAYLOAD'\n\"\"\"\n    subprocess.run([\"python3\",\"-B\",\"-c\",probe],check=True,timeout=60)\nexcept BaseException:\n    for name in reversed(changed):\n        path=root/name;prev=backup/path.name\n        if prev.exists():install(path,prev.read_bytes(),stat.S_IMODE(prev.stat().st_mode))\n        else:path.unlink()\n    raise\nprint(\"TERMINAL_LATE_RECOVERY_SOURCE=PASS\")\nPY"
+  }
+}
