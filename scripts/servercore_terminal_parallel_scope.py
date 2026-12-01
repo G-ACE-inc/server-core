@@ -1,11 +1,9 @@
 """Scheduling only: preserve global exclusivity unless complete scope is declared."""
 from contextlib import contextmanager, ExitStack
-import fcntl
 import hashlib
 import os
 from pathlib import Path
 import re
-import stat
 import time
 
 RESOURCE = re.compile(r"[a-z][a-z0-9-]{0,23}:[a-z0-9][a-z0-9._/-]{0,127}\Z")
@@ -25,6 +23,7 @@ def normalize_resources(value):
 
 @contextmanager
 def file_lock(path, mode):
+    import fcntl
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w") as lock:
         fcntl.flock(lock.fileno(), mode)
@@ -47,6 +46,7 @@ def private_lock_root(result_dir):
 
 @contextmanager
 def bounded_slot(root):
+    import fcntl
     while True:
         for n in range(MAX_PARALLEL):
             fd = os.open(root / ("slot-" + str(n)), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
@@ -65,6 +65,7 @@ def bounded_slot(root):
 @contextmanager
 def execution_lock(global_path, result_dir, request_id, resources=None, *, repository=None):
     """Global exclusive compatibility; scoped locks are cooperative, not a sandbox."""
+    import fcntl
     if not isinstance(request_id, str) or not REQUEST.fullmatch(request_id):
         raise ValueError("HOST_PARALLEL_REQUEST_INVALID")
     if resources is None:
