@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_full_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17#issuecomment-7323240950",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command '$t=Get-ScheduledTask -TaskName \"G-ACE-KB-TrainingOwnerTransport\" -ErrorAction Stop; $t | Select-Object State | ConvertTo-Json -Compress; Get-ScheduledTaskInfo -TaskName $t.TaskName | Select-Object LastRunTime,LastTaskResult | ConvertTo-Json -Compress'\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,json,subprocess\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB'); repo=root/'repo'\nhead=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()\nassert head=='2faaefa0a7b262164acca0509cc98527ac68baa2'\na=ast.parse((root/'data'/'learning'/'authority.py').read_bytes())\nfunctions={n.name for n in a.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))}\nprint(json.dumps({'source_head':head,'authority_rubric_callback_present':'read_case_rubric' in functions,'authority_rights_callback_present':'read_rights' in functions,'staged_authority_retained':(root/'data'/'learning'/'authority-next-dq-local-replay-20261201-v5.py').is_file()}))\nPY\n"
+  }
+}
