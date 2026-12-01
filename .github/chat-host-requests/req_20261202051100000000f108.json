@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7322943130",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\npython3 -B - <<'PY'\nimport hashlib,json,pathlib\nrid=\"req_20261202050600000000f106\"\npath=pathlib.Path(\"/home/admin1/logs/servercore-service-deploy\")/(rid+\".json\")\nassert path.is_file() and not path.is_symlink()\nrecord=json.loads(path.read_text())\nassert record[\"request_id\"]==rid\nout=record[\"stdout\"]\nassert hashlib.sha256(out.encode()).hexdigest()==\"529639484184998f3974afab9e21b6ee3538cdffdc0e363788458bc65bbdf460\"\nrows=out.splitlines()\nexpected={\n\"scripts/servercore_service_deploy_socket.py\":\"351461dcebeacc62a4e4f116e6384d37bdf590b1\",\n\"scripts/servercore_bounded_host_receiver.py\":\"dfabc7993a3ae9b12ee303f62fb29d5a7e649fde\",\n\"scripts/servercore_result_sink.py\":\"2743cedbe3bb0b9ff670d77923bc922336fbcb51\"}\nblobs={x.split()[1]:x.split()[2] for x in rows if x.startswith(\"HOST_BLOB \")}\nimages={x.split()[1]:x.split()[2] for x in rows if x.startswith(\"IMAGE_BLOB \")}\nassert \"HOST_HEAD=5cf73359c98124916d98ac9ad12a0c24e8a82867\" in rows\nassert any(x.startswith(\"SCRIPT_DIRTY_COUNT=\") and int(x.split(\"=\")[1])>0 for x in rows)\nassert all(p in blobs and blobs[p]!=v for p,v in expected.items())\nassert images[\"servercore_bounded_host_receiver.py\"]!=expected[\"scripts/servercore_bounded_host_receiver.py\"]\nassert all(\"SERVICE \"+u+\" active\" in rows for u in [\"gace-servercore-service-deploy.service\",\"gace-servercore-result-sink.service\"])\nassert any(x.startswith(\"RECEIVER_IMAGE=\") and x.endswith(\"RECEIVER_STATE=running\") for x in rows)\nprint(\"CONTABO_SYNC_PREFLIGHT=DIRTY_CHECKOUT_WRITER_SINK_RECEIVER_NOT_CURRENT_SERVICES_RUNNING\")\nPY\n"
+  }
+}
