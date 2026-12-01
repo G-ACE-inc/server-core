@@ -379,8 +379,10 @@ def dispatch_host_command(request, root, socket_path=DEPLOY_SOCKET):
             # SOURCE_SHA_MISMATCH handler rather than hiding it behind an
             # opaque replay error. Never fall back to command execution.
             raise bounded_host.BoundaryError("SOURCE_SHA_MISMATCH")
-        if error == "DEPLOY_LOCK_BUSY":
-            fail("HOST_COMMAND_BUSY", 503)
+        if error in {"DEPLOY_LOCK_BUSY", "HOST_COMMAND_BUSY"}:
+            # No execution claim exists for this conflicting delivery. Let
+            # the existing Gateway throttle queue retry the same request ID.
+            fail("HOST_COMMAND_BUSY", 429)
         if error == "HOST_COMMAND_REPLAY_INCOMPLETE":
             fail("HOST_COMMAND_REPLAY_INCOMPLETE", 503)
         if isinstance(error, str) and error in HOST_COMMAND_ADMISSION_ERRORS:
@@ -825,7 +827,7 @@ def make_handler(contract, *, delivery_key=None, gserver_result_key=None, now_fn
             except DeliveryAuthError as exc:
                 self.send_json(exc.status, {"ok": False, "error": exc.code})
             except ReceiverError as exc:
-                if exc.code != "RESULT_SINK_UNAVAILABLE":
+                if exc.code not in {"RESULT_SINK_UNAVAILABLE", "HOST_COMMAND_BUSY"}:
                     record_failure(exc.code, "FAIL" if exc.status < 500 else "RETRYABLE")
                 self.send_json(exc.status, {"ok": False, "error": exc.code})
             except bounded_host.BoundaryError as exc:

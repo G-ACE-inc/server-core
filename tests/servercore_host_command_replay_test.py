@@ -56,6 +56,34 @@ class ReplayTests(unittest.TestCase):
             writer.run_host_command({**self.writer_request, "replay_only": True},
                                     result_dir=directory)
 
+    def test_writer_socket_maps_execution_contention_to_retryable_busy(self):
+        import io
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        handler = SimpleNamespace(connection=Mock(), rfile=io.BytesIO(
+            (writer.json.dumps(self.writer_request) + "\n").encode()),
+            wfile=io.BytesIO())
+        with patch.object(writer, "run_host_command",
+                          side_effect=writer.ExecutionBusy("HOST_COMMAND_BUSY")):
+            writer.Handler.handle(handler)
+        self.assertEqual(writer.json.loads(handler.wfile.getvalue()),
+                         {"ok": False, "error": "HOST_COMMAND_BUSY"})
+
+    def test_receiver_maps_writer_busy_to_gateway_throttle(self):
+        request = {"id": RID, "command_id": "host.command", "repository": REPO,
+                   "expected_sha": OLD, "repo_sha": OLD, "command": COMMAND}
+        for error in ("HOST_COMMAND_BUSY", "DEPLOY_LOCK_BUSY"):
+            with self.subTest(error=error), \
+                 patch.object(receiver.bounded_host, "checked_root", return_value=self.root), \
+                 patch.object(receiver.bounded_host, "head_sha", return_value=OLD), \
+                 patch.object(receiver, "deploy_socket_call",
+                              return_value={"ok": False, "error": error}) as send:
+                with self.assertRaises(receiver.ReceiverError) as raised:
+                    receiver.dispatch_host_command(request, self.root)
+                self.assertEqual((raised.exception.code, raised.exception.status),
+                                 ("HOST_COMMAND_BUSY", 429))
+                send.assert_called_once()
+
     def test_receiver_stale_new_request_reports_source_sha_mismatch(self):
         # A new request under a stale Dispatcher pin must not get silently
         # translated into an unhelpful missing-replay error. The caller's

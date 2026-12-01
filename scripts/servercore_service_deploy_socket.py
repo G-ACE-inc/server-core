@@ -25,7 +25,7 @@ import urllib.request
 from servercore_registered_service_deploy import command, deploy
 from servercore_service_deploy_admission import REGISTRY, AdmissionError as DeployAdmissionError, require_registered
 from servercore_registered_docker_ops import DockerOperationError, operate, OPS
-from servercore_terminal_parallel_scope import execution_lock, normalize_resources
+from servercore_terminal_parallel_scope import ExecutionBusy, execution_lock, normalize_resources
 
 SOCKET_PATH = Path("/run/gace/servercore-service-deploy.sock")
 LOCK_PATH = Path("/tmp/gace-servercore-service-deploy.lock")
@@ -377,7 +377,7 @@ def run_host_command(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, resu
             or not (str(root).startswith("/home/admin1/projects/") or str(root) == "/home/admin1/server-core"):
         raise AdmissionError("HOST_COMMAND_ROOT_INVALID")
     with execution_lock(lock_path, result_dir or RESULT_DIR, request_id, resources,
-                        repository=repository):
+                        repository=repository, wait=False):
         previous = read_result(request_id, result_dir)
         if previous is not None:
             return checked_duplicate(previous)
@@ -453,6 +453,8 @@ class Handler(socketserver.StreamRequestHandler):
                 reply = {"ok": True, **run_host_command(value)}
             else:
                 reply = {"ok": True, "request_id": value["id"], **accept_request(value)}
+        except ExecutionBusy:
+            reply = {"ok": False, "error": "HOST_COMMAND_BUSY"}
         except BlockingIOError:
             reply = {"ok": False, "error": "DEPLOY_LOCK_BUSY"}
         except (AdmissionError, DeployAdmissionError) as exc:
