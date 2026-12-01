@@ -293,6 +293,12 @@ def main():
     parser.add_argument("--contract", default=str(DEFAULT_CONTRACT))
     args = parser.parse_args()
     contract = load_contract(args.contract)
+    parallel_resources = None
+    if args.parallel_resources_json is not None:
+        try:
+            parallel_resources = normalize_resources(json.loads(args.parallel_resources_json))
+        except (ValueError, TypeError):
+            parser.error("HOST_PARALLEL_RESOURCES_INVALID")
     request = validate_cli(args.command_id, args.expected_sha, contract,
                            expected_before=args.expected_before,
                            reflect_repository=args.reflect_repository, reflect_branch=args.reflect_branch,
@@ -306,7 +312,7 @@ def main():
                            host_command=args.host_command,
                            source_preflight=args.source_preflight,
                            host_target=args.host_target,
-                           request_id=args.request_id)
+                           request_id=args.request_id, parallel_resources=parallel_resources)
     try:
         receipt = send(request, contract)
         print(json.dumps({"state": "QUEUED", "request_id": request["id"], "gateway": receipt}, sort_keys=True))

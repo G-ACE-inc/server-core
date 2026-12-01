@@ -91,6 +91,50 @@ class GatewaySendTests(unittest.TestCase):
         with self.assertRaisesRegex(sender.SendError, "HOST_REQUEST_ID_INVALID"):
             sender.validate_cli("project.git_head", "a" * 40, CONTRACT, request_id=file_id)
 
+    def test_cli_parallel_scope_reaches_actual_event_for_both_hosts(self):
+        import sys
+        contract = {**CONTRACT, "allowed_command_ids": ["host.command"],
+                    "host_targets": {"gserver": {
+                        "target_id": "gserver", "repository": "seigo-gace/G-ACEserver",
+                        "common_command_id": "host.command", "fixed_command_terminal": False,
+                        "status": "HOST_ADMITTED", "transport": {
+                            "destination_id": "gserver-bounded-host",
+                            "receiver_endpoint": "/internal/gserver-bounded-host"}}}}
+        resources = ["data:terminal-probe/b", "data:terminal-probe/a"]
+        for host in (None, "gserver"):
+            with self.subTest(host=host):
+                repo = "seigo-gace/G-ACEserver" if host else "G-ACE-inc/server-core"
+                argv = ["sender", "--command-id", "host.command", "--expected-sha", "a"*40,
+                        "--repository", repo, "--repo-sha", "a"*40, "--host-command", "printf ok",
+                        "--parallel-resources-json", json.dumps(resources)]
+                if host:
+                    argv += ["--host-target", host]
+                with patch.object(sys, "argv", argv), patch.object(sender, "load_contract", return_value=contract), \
+                     patch.object(sender, "send", return_value={"ok": True}) as send:
+                    self.assertEqual(sender.main(), 0)
+                req = send.call_args.args[0]
+                event = sender.build_event(req, contract)
+                self.assertEqual(event["data"]["parallel_resources"], sorted(resources))
+                if host:
+                    sender.servercore_gserver_target.validate_request(event["data"], contract)
+                    self.assertEqual(event["destinationId"], "gserver-bounded-host")
+                else:
+                    self.assertEqual(receiver.validate_request(event["data"], contract)["parallel_resources"],
+                                     sorted(resources))
+
+    def test_cli_invalid_parallel_scope_never_dispatches(self):
+        import sys
+        contract = {**CONTRACT, "allowed_command_ids": ["host.command"]}
+        for raw in ("null", "[]", "not-json", '["data:x","data:x"]'):
+            argv = ["sender", "--command-id", "host.command", "--expected-sha", "a"*40,
+                    "--repository", "G-ACE-inc/server-core", "--repo-sha", "a"*40,
+                    "--host-command", "printf ok", "--parallel-resources-json", raw]
+            with self.subTest(raw=raw), patch.object(sys, "argv", argv), \
+                 patch.object(sender, "load_contract", return_value=contract), \
+                 patch.object(sender, "send") as send, self.assertRaises(SystemExit):
+                sender.main()
+            send.assert_not_called()
+
     def test_cli_source_reflect_passes_repository_and_branch(self):
         from unittest.mock import patch
         import sys
