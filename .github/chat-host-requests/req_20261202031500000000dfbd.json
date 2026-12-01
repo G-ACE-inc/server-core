@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7320488156"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess as s,json\ndef raw(*a,timeout=10):return s.check_output(a,timeout=timeout)\nowner=json.loads(raw(\"docker\",\"inspect\",\"ai-core-training-owner\"))[0]\nassert owner[\"State\"][\"Running\"]\nassert raw(\"docker\",\"image\",\"inspect\",\"--format\",'{{index .Config.Labels \"org.gace.ai-core.head\"}}',owner[\"Image\"]).decode().strip()==\"de4baca088aaa8eae84afd99050df14462e41fc1\"\nargs=owner[\"Config\"][\"Cmd\"];authority=args[args.index(\"--authority-module\")+1];pin=args[args.index(\"--authority-sha256\")+1]\nassert authority==\"/run/ai-core/training-owner/authority.py\" and len(pin)==64\ncode=r\"\"\"from pathlib import Path\nimport sys\nfrom runtime.training_owner_worker import prepare_case_teacher_request,read_completed_practice\nfrom runtime.model_gate import AdmissionError\nroot=Path('/run/ai-core');run='dq-local-replay-20261201-v4';model='qwen35'\ntry:\n packet=prepare_case_teacher_request(root,run_id=run,case_id='sft-efficiency-001',model_key=model,\n   read_practice=lambda:read_completed_practice(root,run,model,sys.argv[1],sys.argv[2]))\nexcept AdmissionError as e:\n print('CASE_TEACHER_BLOCKED|'+e.code,flush=True)\n raise SystemExit(4)\nassert packet['paid_execution_authorized'] is False and packet['student_disclosure_authorized'] is False\nprint('CASE_TEACHER_PREPARED|'+packet['effect_id']+'|'+packet['request_digest'],flush=True)\n\"\"\"\nr=s.run([\"docker\",\"exec\",\"ai-core-training-owner\",\"python3\",\"-B\",\"-c\",code,authority,pin],timeout=30)\nraise SystemExit(r.returncode)\nPY\n"
+  }
+}
