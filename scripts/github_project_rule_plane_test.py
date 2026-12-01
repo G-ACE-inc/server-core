@@ -224,7 +224,8 @@ for obsolete in (
 ):
     assert obsolete not in routine, obsolete
 assert "Do not infer such a limit merely from elapsed thinking time" in routine
-assert "a large module/operation count" in routine
+assert "the size of the full Mission" in routine
+assert "a self-imposed work block" in routine
 assert "MASTER TERMINAL COMMAND CONTRACT" in command_contract
 assert "Fetch the COMPLETE canonical Issue #17 body" not in router
 assert "fetch complete Rule Plane #17 body" not in readme
