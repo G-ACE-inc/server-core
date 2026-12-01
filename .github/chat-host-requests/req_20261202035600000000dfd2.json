@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/actions/runs/46719238564"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess as s,json\ndef out(*a,timeout=15):return s.check_output(a,timeout=timeout).decode().strip()\nn=\"ai-core-training-owner\";g=\"ai-core-model-gate\"\nd=json.loads(out(\"docker\",\"inspect\",n))[0]\nassert d[\"State\"][\"Running\"]\ngate=json.loads(out(\"docker\",\"inspect\",g))[0]\nassert gate[\"State\"][\"Running\"] and out(\"docker\",\"image\",\"inspect\",\"--format\",'{{index .Config.Labels \"org.gace.ai-core.head\"}}',gate[\"Image\"])==\"3db15c9bcd3605898240981c06894a2f53704717\"\nassert out(\"docker\",\"image\",\"inspect\",\"--format\",'{{index .Config.Labels \"org.gace.ai-core.head\"}}',d[\"Image\"])==\"3db15c9bcd3605898240981c06894a2f53704717\"\ncode=r\"\"\"import os\nfrom pathlib import Path\nfrom runtime.training_owner import OwnerClient\nfrom runtime.training_owner_worker import configured_authority,prepare_case_teacher_request,read_case_teacher_guidance\nfrom runtime.training_control import writer_status\nroot=Path('/run/ai-core'); c=OwnerClient(root,os.geteuid())\nreq={'request_id':'owner-recovery-readback','run_id':'owner-recovery-readback','expected_generation':0,'packet_digest':'a'*64,'approval_digest':'b'*64}\nassert c.read('start','qwen35',req) is None\nassert c.prepare_next_replay()=={'state':'DISABLED'}\nr={'run_id':'dq-local-replay-20261201-v4','dataset_version':None,'dev_digest':None,'model_key':'qwen35','case_id':'sft-efficiency-001'}\nassert c.practice_status(r)['state']=='RECORDED'\nw=writer_status(root);assert w['state']=='RELEASED' and w['kernel_lock']=='SHARED_AVAILABLE' and w['dispatch'] is None\nfrom runtime.training_owner_worker import execute_case_teacher_request\nassert callable(execute_case_teacher_request) and callable(read_case_teacher_guidance)\nfrom runtime.training_kb_transport import call\np=call(root,os.geteuid(),'probe')\nprint('OWNER_READY|NORMAL_REPLAY_DISABLED|BASELINE_PRESERVED|WRITER_IDLE',flush=True)\nprint('KB_PROBE',p,flush=True)\n\"\"\"\ns.run([\"docker\",\"exec\",n,\"python3\",\"-B\",\"-c\",code],check=True,timeout=22)\nprint(\"OWNER_EXACT_IMAGE_VERIFIED\",flush=True)\nPY\n"
+  }
+}
