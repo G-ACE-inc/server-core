@@ -152,6 +152,86 @@ class DeliveryTests(unittest.TestCase):
             receive(dict(scoped, parallel_resources=["data:terminal-probe/b"]))
         self.assertEqual(self.executions, 1)
 
+    def test_durable_acceptance_and_restart_result_only_retry(self):
+        from servercore_service_deploy_socket import read_result
+        writer = self.root / "writer"
+        acks, reports = [], []
+        def report(payload):
+            reports.append(payload)
+            return len(reports) > 1
+        runtime = target.AcceptedResultPublisher(writer, report)
+        def accepted(value):
+            current = read_result(self.request["id"], writer)
+            self.assertEqual(current["state"], "RUNNING")
+            self.assertEqual(self.executions, 0)
+            acks.append(value)
+        result = target.receive_delivery(
+            self._headers(self.request), json.dumps(self.request).encode(),
+            contract=self.contract, delivery_key=self.key, root=self.root,
+            result_dir=writer, lock_path=self.root/"lock", execute=self.execute,
+            report=self.report, now=1000, runtime=runtime, on_accepted=accepted)
+        self.assertEqual(acks, [{"request_id": self.request["id"], "state": "RUNNING"}])
+        self.assertEqual(result["state"], "PASS")
+        self.assertEqual(reports, [])
+        record = read_result(self.request["id"], writer)
+        self.assertTrue(record["publication_pending"])
+        self.assertNotIn("command", record["publication_request"])
+        self.assertFalse(runtime.publish_one(self.request["id"]))
+        restarted = target.AcceptedResultPublisher(writer, report)
+        self.assertEqual(restarted.recover_pending(), [self.request["id"]])
+        self.assertTrue(restarted.publish_one(self.request["id"]))
+        self.assertFalse(read_result(self.request["id"], writer)["publication_pending"])
+        self.assertEqual(self.executions, 1)
+        self.assertEqual(len(reports), 2)
+
+    def test_live_duplicate_is_accepted_without_replay_but_unknown_is_not(self):
+        import concurrent.futures
+        import threading
+        writer = self.root/"writer"
+        entered, release = threading.Event(), threading.Event()
+        runtime = target.AcceptedResultPublisher(writer, self.report)
+        acks = []
+        def execute(req, root):
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError("TEST_TIMEOUT")
+            return self.execute(req, root)
+        def receive(rt):
+            return target.receive_delivery(
+                self._headers(self.request), json.dumps(self.request).encode(),
+                contract=self.contract, delivery_key=self.key, root=self.root,
+                result_dir=writer, lock_path=self.root/"lock", execute=execute,
+                report=self.report, now=1000, runtime=rt, on_accepted=acks.append)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            first = pool.submit(receive, runtime)
+            try:
+                self.assertTrue(entered.wait(3))
+                self.assertEqual(receive(runtime)["state"], "RUNNING")
+                with self.assertRaisesRegex(target.GserverTargetError, "OUTCOME_UNKNOWN"):
+                    receive(target.AcceptedResultPublisher(writer, self.report))
+                self.assertEqual(len(acks), 2)
+            finally:
+                release.set()
+            self.assertEqual(first.result(5)["state"], "PASS")
+        self.assertEqual(self.executions, 1)
+
+    def test_busy_accepted_delivery_has_no_claim_or_ack(self):
+        from servercore_terminal_parallel_scope import execution_lock
+        from servercore_service_deploy_socket import read_result
+        writer = self.root/"writer"
+        runtime = target.AcceptedResultPublisher(writer, self.report)
+        acks = []
+        with execution_lock(self.root/"lock", writer, "req_"+"b"*24):
+            with self.assertRaisesRegex(target.GserverTargetError, "GSERVER_COMMAND_BUSY"):
+                target.receive_delivery(
+                    self._headers(self.request), json.dumps(self.request).encode(),
+                    contract=self.contract, delivery_key=self.key, root=self.root,
+                    result_dir=writer, lock_path=self.root/"lock", execute=self.execute,
+                    report=self.report, now=1000, runtime=runtime, on_accepted=acks.append)
+        self.assertIsNone(read_result(self.request["id"], writer))
+        self.assertEqual(acks, [])
+        self.assertEqual(self.executions, 0)
+
     def test_sink_rejects_tampered_evidence(self):
         record = target.sink_record(self.execute(self.request, self.root), self.request)
         for field in ("stdout_sha256", "dispatcher_sha"):

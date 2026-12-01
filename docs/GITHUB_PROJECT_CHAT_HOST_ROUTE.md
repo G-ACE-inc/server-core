@@ -12,6 +12,10 @@
 
 実機で判明した接続漏れ（2026-12-02）: Sender CLIが `--parallel-resources-json` をparseしていたが `validate_cli` に渡しておらず、Host側の既存排他が選択されていた。正規化した資源指定を実際のEventへ引き継ぎ、空・不正JSON・重複を送信前に拒否する。CLIからEvent/Receiverまでの両対象の回帰を追加する。Gserverの既存executorは厳密な従来のcommand schemaを維持しているため、shared transportが資源指定を検証してロックとfingerprintに使用した後、executor/preflightには従来のcommand fieldsだけを渡す。元command・署名・再実行防止は変えない。Gatewayの30秒通信期限と40秒処理の衝突は別件として扱う。
 
+## 実行受付と結果返却の分離（2026-12-02 Master指示）
+
+実測: Gserverの40秒処理に対しGatewayの30秒通信期限が先に来て、2 requestで4 timeout/2 circuit-openが発生。既存の署名・固定root・request fingerprint・資源排他・実行前検査を維持したまま、Gserverは実行枠確保とRUNNING台帳のfsyncが完了した時点でHTTP 202/x-gace-acceptedを返す（実行成功ではない）。既存Gateway outboxを待ち行列として再利用し、資源が競合して実行枠を確保できない新requestは実行・台帳claimなしのHTTP 429で再配送を待つ。実行中の同一fingerprintは現プロセスでliveと確認できる場合だけ受付済みを返す。RUNNINGの結果不明は再実行せず、再起動でlive扱いしない。COMPLETED台帳に検証済み結果と公開待ちを永続化してから既存署名付きResult Sinkへ送る。既存Gserver Terminalプロセス内の結果返却担当だけが未返却結果を再送し、再起動後もCOMPLETED/publication_pendingのみを再開する。コマンド再実行・新規listener/credential/daemon・コマンド本文の追加永続化は行わない。旧同期API互換を維持。長時間動作中の強制停止は結果不明であり、成功とみなさない。共通SourceとGserver既存HTTP adapterの両方のCI/稼働反映後に利用する。Contaboの同等対応は別の既存Writer/Receiver責務で行い、この変更だけで両Host完成としない。
+
 ## 容量継続（2026-12-02 Master指示）
 
 既存の結果専用Issueを順序付きで登録する。主 #376、予備 #380。各2,400件のdispatch上限は変更しない。Actionsはopen/unlockedかつ上限未満の最初のIssueを選ぶ。登録候補がすべて満杯または閉鎖なら従来どおり送信前に停止し、API応答不明の場合は推測で切り替えない。Sinkは公開前に元request IDのmarkerを検査し、選択したIssue番号を保護台帳に永続化してからPOSTする。再起動・不明応答後は同じ番号でmarkerを照合し、既存結果を再利用する。pin先が物理上限・閉鎖に達したと確認でき、同一markerがないときのみ登録済み候補へ移す。元コマンドを実行し直さない。Actionsは最初の結果候補を優先し、長時間未着の場合に登録候補も読み、切替中の結果を取りこぼさない。旧受領記録を削除・改変せず、公開内容はmetadata-onlyのまま。新規service/token/Gateway経路は追加しない。予備追加は同一登録契約を更新し、Actionsと稼働Sinkの一致を確認する。無制限の容量ではない。

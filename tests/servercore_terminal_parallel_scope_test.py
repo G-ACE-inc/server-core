@@ -3,7 +3,7 @@ import tempfile
 import threading
 from pathlib import Path
 import unittest
-from scripts.servercore_terminal_parallel_scope import execution_lock, normalize_resources
+from scripts.servercore_terminal_parallel_scope import ExecutionBusy, execution_lock, normalize_resources
 
 class ScopedExecutionTests(unittest.TestCase):
     def test_resources_are_canonical_nonempty_and_distinct(self):
@@ -53,6 +53,18 @@ class ScopedExecutionTests(unittest.TestCase):
 
     def test_contabo_target_repo_is_implicitly_shared(self):
         self.exercise(["data:a/x"], ["data:b/y"], repository="Owner/Repo")
+
+    def test_nonblocking_conflict_releases_partial_claim(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            with execution_lock(root/"global", root/"ledger", "req_"+"a"*24, ["data:scope/a"]):
+                with self.assertRaises(ExecutionBusy):
+                    with execution_lock(root/"global", root/"ledger", "req_"+"b"*24,
+                                        ["data:scope/b","data:scope/a"], wait=False):
+                        self.fail("CONFLICT_ENTERED")
+                with execution_lock(root/"global", root/"ledger", "req_"+"c"*24,
+                                    ["data:scope/b"], wait=False):
+                    pass
 
     def test_fifth_scoped_execution_waits(self):
         with tempfile.TemporaryDirectory() as d:
