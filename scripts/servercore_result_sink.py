@@ -131,7 +131,14 @@ def _write(path, payload):
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as stream:
         json.dump(payload, stream, sort_keys=True, separators=(",", ":"))
+        stream.flush()
+        os.fsync(stream.fileno())
     os.replace(tmp, path)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def read_record(request_id, result_dir=None):
@@ -438,18 +445,45 @@ def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_
     return found
 
 
-def pending_ids(result_dir=None):
+def pending_ids(result_dir=None, *, settled=None):
+    """Scan the ledger, re-reading changed or unfinished receipts only.
+
+    The optional process-local cache is not authority: atomic replacement or
+    any file metadata change invalidates it, and restart scans all records.
+    Never cache pending, retryable, or unreadable records.
+    """
     base = Path(result_dir or RESULT_DIR)
     ids = []
+    seen = set()
     if base.is_dir():
         for path in sorted(base.glob("req_*.json")):
+            if not REQ_ID.fullmatch(path.stem):
+                continue
             try:
+                info = path.lstat()
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                stamp = (info.st_dev, info.st_ino, info.st_size,
+                         info.st_mtime_ns, info.st_ctime_ns)
+                key = str(path)
+                seen.add(key)
+                if settled is not None and settled.get(key) == stamp:
+                    continue
+                if settled is not None:
+                    settled.pop(key, None)
                 data = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if (data.get("state") in TERMINAL and not data.get("published")
-                    and not data.get("discarded") and REQ_ID.fullmatch(path.stem)):
-                ids.append(path.stem)
+            if not isinstance(data, dict) or data.get("request_id") != path.stem:
+                continue
+            if data.get("state") in TERMINAL:
+                if not data.get("published") and not data.get("discarded"):
+                    ids.append(path.stem)
+                elif settled is not None and len(settled) < 20000:
+                    settled[key] = stamp
+    if settled is not None:
+        for key in set(settled) - seen:
+            settled.pop(key, None)
     return ids
 
 
@@ -529,11 +563,12 @@ def recover_accepted_host_results(result_dir=None, writer_dir=HOST_WRITER_RESULT
 def publisher_loop(result_dir=None, runner=_gh, interval=15):
     failures = {}
     retry_at = {}
+    settled = {}
     while True:
         _WAKE.wait(interval)
         _WAKE.clear()
         recover_accepted_host_results(result_dir)
-        for request_id in pending_ids(result_dir):
+        for request_id in pending_ids(result_dir, settled=settled):
             if time.monotonic() < retry_at.get(request_id, 0):
                 continue
             try:
