@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import servercore_gserver_target
+from servercore_terminal_parallel_scope import normalize_resources
 
 DEFAULT_CONTRACT = Path(__file__).resolve().parents[1] / "operations" / "github-project-bounded-host.json"
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
@@ -94,7 +95,7 @@ def validate_cli(command_id, expected_sha, contract, expected_before=None, refle
                  service=None, deploy_request_id=None, path=None, offset=None, container=None, tail=None,
                  session=None, argv=None, timeout_s=None, fresh=None, repo_sha=None,
                  docker_operation=None, host_command=None, source_preflight=False, host_target=None,
-                 request_id=None):
+                 request_id=None, parallel_resources=None):
     allowed = contract.get("allowed_command_ids") or []
     if command_id not in allowed:
         raise SendError("COMMAND_NOT_REGISTERED")
@@ -155,6 +156,11 @@ def validate_cli(command_id, expected_sha, contract, expected_before=None, refle
             raise SendError("HOST_COMMAND_REPO_SHA_INVALID")
         request.update({"repository": repository, "repo_sha": repo_sha, "command": host_command,
                         "command_sha256": hashlib.sha256(host_command.encode("utf-8")).hexdigest()})
+        if parallel_resources is not None:
+            try:
+                request["parallel_resources"] = normalize_resources(parallel_resources)
+            except ValueError as exc:
+                raise SendError(str(exc)) from None
         if host_target is not None:
             if host_target != servercore_gserver_target.TARGET_ID:
                 raise SendError("HOST_TARGET_NOT_REGISTERED")
@@ -162,7 +168,7 @@ def validate_cli(command_id, expected_sha, contract, expected_before=None, refle
             servercore_gserver_target.validate_request(request, contract)
         if source_preflight is True:
             request["source_preflight"] = True
-    elif host_command is not None or source_preflight:
+    elif host_command is not None or source_preflight or parallel_resources is not None:
         raise SendError("UNEXPECTED_HOST_COMMAND")
     elif host_target is not None:
         raise SendError("UNEXPECTED_HOST_TARGET")
@@ -281,6 +287,7 @@ def main():
     parser.add_argument("--fresh", choices=("true", "false"))
     parser.add_argument("--repo-sha")
     parser.add_argument("--source-preflight", action="store_true")
+    parser.add_argument("--parallel-resources-json")
     parser.add_argument("--host-target")
     parser.add_argument("--request-id")
     parser.add_argument("--contract", default=str(DEFAULT_CONTRACT))

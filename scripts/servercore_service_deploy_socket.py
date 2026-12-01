@@ -25,6 +25,7 @@ import urllib.request
 from servercore_registered_service_deploy import command, deploy
 from servercore_service_deploy_admission import REGISTRY, AdmissionError as DeployAdmissionError, require_registered
 from servercore_registered_docker_ops import DockerOperationError, operate, OPS
+from servercore_terminal_parallel_scope import execution_lock, normalize_resources
 
 SOCKET_PATH = Path("/run/gace/servercore-service-deploy.sock")
 LOCK_PATH = Path("/tmp/gace-servercore-service-deploy.lock")
@@ -276,7 +277,7 @@ def run_docker_operation(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, 
 
 
 HOST_COMMAND_SCHEMA = "gace.servercore-host-command.request/v1"
-HOST_COMMAND_KEYS = {"schema", "id", "repository", "target_sha", "command", "source_preflight", "replay_only"}
+HOST_COMMAND_KEYS = {"schema", "id", "repository", "target_sha", "command", "source_preflight", "replay_only", "parallel_resources"}
 HOST_COMMAND_MAX_SECONDS = 90
 SOURCE_PREFLIGHT_OK = "__GACE_SOURCE_PREFLIGHT_OK__\n"
 SOURCE_FAILURE_MARKERS = {
@@ -320,7 +321,7 @@ def run_host_command(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, resu
     import subprocess
     if (not isinstance(value, dict) or
             set(value) - HOST_COMMAND_KEYS or
-            not (HOST_COMMAND_KEYS - {"source_preflight", "replay_only"}) <= set(value)
+            not (HOST_COMMAND_KEYS - {"source_preflight", "replay_only", "parallel_resources"}) <= set(value)
             or value.get("schema") != HOST_COMMAND_SCHEMA):
         raise AdmissionError("HOST_COMMAND_KEYS_INVALID")
     request_id = _req_id(value["id"])
@@ -336,10 +337,18 @@ def run_host_command(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, resu
     if type(value.get("replay_only", False)) is not bool:
         raise AdmissionError("HOST_COMMAND_REPLAY_MODE_INVALID")
 
+    resources = None
+    if "parallel_resources" in value:
+        try:
+            resources = normalize_resources(value["parallel_resources"])
+        except ValueError as exc:
+            raise AdmissionError(str(exc)) from None
+
     def checked_duplicate(previous):
         if (previous.get("repository") != repository
                 or previous.get("source_sha") != target_sha
                 or previous.get("source_preflight", False) != value.get("source_preflight", False)
+                or previous.get("parallel_resources") != resources
                 or any(previous.get(key) != fingerprint[key] for key in fingerprint)):
             raise AdmissionError("HOST_COMMAND_REPLAY_CONFLICT")
         if previous.get("state") not in {"HOST_COMMAND_PASS", "FAIL"}:
@@ -367,18 +376,19 @@ def run_host_command(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, resu
             or not (root / ".git").exists() or root.resolve() != root \
             or not (str(root).startswith("/home/admin1/projects/") or str(root) == "/home/admin1/server-core"):
         raise AdmissionError("HOST_COMMAND_ROOT_INVALID")
-    git = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
-                         capture_output=True, text=True, timeout=15)
-    if git.returncode or git.stdout.strip() != target_sha:
-        raise AdmissionError("HOST_COMMAND_SHA_MISMATCH")
-    fd = os.open(lock_path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "w") as lock:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+    with execution_lock(lock_path, result_dir or RESULT_DIR, request_id, resources,
+                        repository=repository):
         previous = read_result(request_id, result_dir)
         if previous is not None:
             return checked_duplicate(previous)
+        # Check after waiting for conflicting work, not against a stale pre-lock HEAD.
+        git = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
+                             capture_output=True, text=True, timeout=15)
+        if git.returncode or git.stdout.strip() != target_sha:
+            raise AdmissionError("HOST_COMMAND_SHA_MISMATCH")
         base = {"request_id": request_id, "repository": repository, "source_sha": target_sha,
                 "source_preflight": value.get("source_preflight", False),
+                **({"parallel_resources": resources} if resources is not None else {}),
                 # Hash only the admitted writer-side UTF-8 command; never log its text.
                 **fingerprint}
         write_result(request_id, {**base, "state": "RUNNING"}, result_dir)
