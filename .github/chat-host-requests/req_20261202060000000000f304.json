@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7322943130",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport collections,json,subprocess\np=subprocess.run([\"docker\",\"compose\",\"-f\",\"/home/admin1/projects/webhook-gateway/docker-compose.yml\",\"logs\",\"--no-color\",\"--no-log-prefix\",\"--since\",\"2026-12-01T20:57:00Z\",\"--until\",\"2026-12-01T20:59:15Z\",\"worker\"],capture_output=True,text=True,timeout=20)\nassert p.returncode==0,\"GATEWAY_WORKER_LOG_READ_FAILED\"\nevents={\"9d3806ab-14ff-4ab7-94a4-30acf233fe21\":\"A\",\"a2847dc5-7cea-440c-9389-77ede0b1a2e0\":\"B\"}\ncounts={eid:collections.Counter() for eid in events}\nfor line in (p.stdout+\"\\n\"+p.stderr).splitlines():\n    try:\n        row=json.loads(line)\n    except ValueError:\n        continue\n    if isinstance(row,dict) and row.get(\"eventId\") in counts and isinstance(row.get(\"event\"),str):\n        counts[row[\"eventId\"]][row[\"event\"]]+=1\nfor eid in events:\n    x=counts[eid]\n    assert x[\"delivery_delivered\"]==1 and x[\"delivery_timeout_unknown\"]==0 and x[\"delivery_circuit_open\"]==0 and x[\"delivery_security_blocked\"]==0\nprint(\"GATEWAY_CONFLICT_BOTH_DELIVERED_NO_TIMEOUT=PASS\")\nPY"
+  }
+}
