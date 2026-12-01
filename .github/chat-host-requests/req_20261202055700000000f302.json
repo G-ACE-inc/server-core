@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "data:terminal-probe/conflict-20261202"
+    ],
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json,time\nstart=time.time_ns()\ntime.sleep(35)\nend=time.time_ns()\nprint(json.dumps({\"lane\":\"b\",\"start\":start,\"end\":end}))\nPY"
+  }
+}
