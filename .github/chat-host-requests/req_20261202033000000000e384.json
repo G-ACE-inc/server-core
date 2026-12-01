@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/381"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\ntest \"$(git rev-parse HEAD)\" = 5cf73359c98124916d98ac9ad12a0c24e8a82867\ngit fetch --no-tags origin 91bdd339a824697406a015f6a832a865667049a0\npython3 -B - <<'PY'\nimport os, pathlib, subprocess, tempfile, shutil, stat, time, json\nroot=pathlib.Path(\"/home/admin1/server-core\")\nservice=\"gace-servercore-result-sink.service\"\nsha=\"91bdd339a824697406a015f6a832a865667049a0\"\nspecs={\"scripts/servercore_result_sink.py\":(\"fb51483dfc9c7e291bb23fc32cca8986f5007bc7\",\"5cdeaf6d7cee32097cc94b0ad49e6e97501a583d\"),\"scripts/servercore_result_target.py\":(\"2aceec10073b30c7e6971194ecc151d5c23377df\",\"e1e128046d0df98accac95745eca67ebba9920aa\")}\ncontract=\"operations/github-project-bounded-host.json\"\ndef cmd(*args): return subprocess.check_output(args,text=True).strip()\ndef source(rel): return subprocess.check_output([\"git\",\"show\",sha+\":\"+rel])\npayloads={}\nfor rel,(old,new) in specs.items():\n    assert cmd(\"git\",\"hash-object\",rel) in {old,new}, rel\n    assert cmd(\"git\",\"rev-parse\",sha+\":\"+rel)==new, rel\n    payloads[rel]=source(rel); compile(payloads[rel],rel,\"exec\")\ncurrent=json.loads((root/contract).read_bytes())\ndesired=json.loads(source(contract))[\"result_return\"]\nbefore=dict(desired); before.pop(\"successor_issue_numbers\")\nassert current[\"result_return\"] in (before,desired)\ncurrent[\"result_return\"]=desired\npayloads[contract]=(json.dumps(current,indent=2)+\"\\n\").encode()\nstandby=json.loads(cmd(\"gh\",\"api\",\"repos/G-ACE-inc/server-core/issues/380\"))\nassert standby[\"state\"]==\"open\" and not standby[\"locked\"] and standby[\"comments\"]<2400\nassert cmd(\"systemctl\",\"--user\",\"is-active\",service)==\"active\"\ngitdir=pathlib.Path(cmd(\"git\",\"rev-parse\",\"--absolute-git-dir\"))\nbackup=pathlib.Path(tempfile.mkdtemp(prefix=\"terminal-rollover-backup-\",dir=gitdir))\nfor rel in payloads:\n    target=backup/rel; target.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(root/rel,target)\ndef install(rel,data):\n    path=root/rel\n    fd,tmp=tempfile.mkstemp(prefix=\".terminal-rollover-\",dir=path.parent)\n    with os.fdopen(fd,\"wb\") as f:\n        f.write(data); f.flush(); os.fsync(f.fileno())\n    os.chmod(tmp,stat.S_IMODE((backup/rel).stat().st_mode)); os.replace(tmp,path)\ntry:\n    subprocess.run([\"systemctl\",\"--user\",\"stop\",service],check=True,timeout=35)\n    for rel,data in payloads.items(): install(rel,data)\n    for rel,(_,new) in specs.items(): assert cmd(\"git\",\"hash-object\",rel)==new\n    assert json.loads((root/contract).read_bytes())[\"result_return\"]==desired\n    from scripts.servercore_result_target import load_target,candidate_targets,select_available_target\n    assert [t[\"issue_number\"] for t in candidate_targets(load_target())]==[376,380]\n    assert select_available_target(load_target())[\"issue_number\"]==376\n    subprocess.run([\"systemctl\",\"--user\",\"start\",service],check=True,timeout=35)\n    from scripts.servercore_result_local_lookup import lookup\n    for _ in range(20):\n        try:\n            assert lookup(\"req_20261202032300000000e383\")[\"state\"]==\"PASS\"\n            assert cmd(\"systemctl\",\"--user\",\"is-active\",service)==\"active\"\n            break\n        except Exception: time.sleep(.5)\n    else: raise RuntimeError(\"TERMINAL_ROLLOVER_SINK_UNAVAILABLE\")\nexcept BaseException:\n    subprocess.run([\"systemctl\",\"--user\",\"stop\",service],check=False,timeout=35)\n    for rel in payloads: install(rel,(backup/rel).read_bytes())\n    subprocess.run([\"systemctl\",\"--user\",\"start\",service],check=True,timeout=35)\n    raise\nprint(\"TERMINAL_ROLLOVER_SOURCE_RUNTIME=PASS\")\nPY"
+  }
+}
