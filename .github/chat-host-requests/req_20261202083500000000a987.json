@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7329396232",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,hashlib,json,sys,subprocess\nfrom pathlib import Path\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\";p=root/\"data\"/\"learning\"/\"authority.py\"\nassert hashlib.sha256(p.read_bytes()).hexdigest()==\"99207ec5cee0ae2043ccbf3fe53b3cb85b184fcd3dcc37105f2f4b2713c2b1ad\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_store import read_original_rights_evidence_batch,get_candidate_batch\nfrom learning_asset_core_transport import load_authority\nfrom learning_asset_contract import rights_readback_binding\naid=\"original-v2026.11.29.1:sft-003\";model=\"Qwen/Qwen3.5-4B\";teacher=\"deepseek/deepseek-v4.1-flash-1017\"\nreader=load_authority(root,\"99207ec5cee0ae2043ccbf3fe53b3cb85b184fcd3dcc37105f2f4b2713c2b1ad\")\ntree=ast.parse(p.read_bytes())\nfns={n.name:n for n in tree.body if isinstance(n,ast.FunctionDef)}\nout={\"case\":aid,\"functions\":{},\"sources\":{}}\nfor name in (\"read_rights\",\"read_selection\",\"read_case_rubric\",\"read_verified_row\"):\n n=fns.get(name)\n if n:\n  out[\"functions\"][name]={\"arguments\":[a.arg for a in n.args.args],\"called_names\":sorted({x.func.id for x in ast.walk(n) if isinstance(x,ast.Call) and isinstance(x.func,ast.Name)}),\"global_reads\":sorted({x.id for x in ast.walk(n) if isinstance(x,ast.Name) and x.id.isupper()})}\nfor purpose in (\"local_learning\",\"external_teacher_transmission\"):\n v=read_original_rights_evidence_batch(root,[aid],purpose=purpose,target_model=model,provider=teacher if purpose.startswith(\"external\") else None)\n e=v[\"entries\"][0];result={\"evidence\":e[\"evidence_sha256\"],\"binding\":e[\"binding\"]}\n try:\n  receipt=reader[\"read_rights\"](e[\"binding\"])\n  result[\"decision\"]=receipt.get(\"decision\") if isinstance(receipt,dict) else \"INVALID\"\n except Exception as exc:\n  result[\"error\"]=type(exc).__name__\n  result[\"missing_exact_asset\"]=isinstance(exc,KeyError) and exc.args==(aid,)\n out[\"sources\"][purpose]=result\nprint(json.dumps(out,sort_keys=True),flush=True)\nPY\n"
+  }
+}
