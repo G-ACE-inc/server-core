@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -159,6 +160,110 @@ class RecoverTests(unittest.TestCase):
             result = m.recover(root=self.root)
         self.assertNotEqual(result["result_publication"], "VERIFIED")
 
+
+
+class ReconciliationTests(unittest.TestCase):
+    """Actual Git checkout and stash; no production service is touched."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve() / "checkout"
+        self.root.mkdir()
+        if self.root.stat().st_uid == 0:
+            self.skipTest("A non-root CI user is required by the real Host contract")
+        self.remote = self.root.parent / "remote.git"
+        subprocess.run(["git", "init", "--bare", str(self.remote)],
+                       check=True, capture_output=True)
+        self.git("init", "-b", "main")
+        self.git("config", "user.email", "reconcile-test@example.invalid")
+        self.git("config", "user.name", "Reconcile Test")
+        self.git("remote", "add", "origin", str(self.remote))
+        self.path = "scripts/chat_cu_continuation.py"
+        (self.root / "scripts").mkdir()
+        (self.root / self.path).write_text("old\n")
+        (self.root / "other.txt").write_text("preserve\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "before")
+        self.before = self.git("rev-parse", "HEAD")
+        (self.root / self.path).write_text("adopted\n")
+        self.git("add", self.path)
+        self.git("commit", "-m", "adopted target")
+        self.target = self.git("rev-parse", "HEAD")
+        self.git("push", "origin", "main")
+        self.git("reset", "--hard", self.before)
+        (self.root / self.path).write_text("adopted\n")
+        self.real_command = m.command
+        self.reflected = False
+        self.fail = False
+        origins = patch.object(m, "ORIGINS", frozenset((str(self.remote),)))
+        origins.start()
+        self.addCleanup(origins.stop)
+        spec_reflect = importlib.util.spec_from_file_location(
+            "reflect_for_test", SCRIPTS / "servercore_source_reflect.py")
+        self.reflect_module = importlib.util.module_from_spec(spec_reflect)
+        spec_reflect.loader.exec_module(self.reflect_module)
+        local = patch.object(self.reflect_module, "CANONICAL_ROOT", self.root)
+        local.start()
+        self.addCleanup(local.stop)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.root), *args],
+                              capture_output=True, text=True,
+                              check=True).stdout.strip()
+
+    def execute(self, *args, **kwargs):
+        if any(x == "scripts/servercore_source_reflect.py" for x in args):
+            self.reflected = True
+            if self.fail:
+                raise m.RecoveryError("TEST_REFLECT_FAILED")
+            self.reflect_module.reflect(self.root, self.before, self.target,
+                                        allowed_origins=m.ORIGINS)
+            return ""
+        self.assertNotIn("restart", args)
+        self.assertNotIn("docker", args)
+        return self.real_command(*args, **kwargs)
+
+    def run_reconcile(self):
+        with patch.object(m, "command", side_effect=self.execute):
+            return m.reconcile_source(self.before, self.target, root=self.root)
+
+    def test_actual_reconcile_preserves_backup_and_uses_original_guard(self):
+        out = self.run_reconcile()
+        self.assertEqual(out["state"], "SOURCE_RECONCILED")
+        self.assertTrue(self.reflected)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.target)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertEqual(self.git("rev-parse", "refs/stash"), out["backup_sha"])
+        self.assertEqual(self.git("show", out["backup_sha"] + ":" + self.path), "adopted")
+        self.assertEqual(out["runtime_deploy"], "NOT_EXECUTED")
+
+    def test_unknown_content_and_extra_path_never_discarded(self):
+        (self.root / self.path).write_text("unknown\n")
+        with self.assertRaisesRegex(m.RecoveryError, "UNKNOWN_LOCAL_CONTENT_DENIED"):
+            self.run_reconcile()
+        self.assertEqual((self.root / self.path).read_text(), "unknown\n")
+        (self.root / self.path).write_text("adopted\n")
+        (self.root / "other.txt").write_text("unknown other\n")
+        with self.assertRaisesRegex(m.RecoveryError, "UNRECOGNIZED_TRACKED_CHANGE"):
+            self.run_reconcile()
+        self.assertFalse(self.reflected)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.before)
+
+    def test_staged_change_never_discarded(self):
+        self.git("add", self.path)
+        with self.assertRaisesRegex(m.RecoveryError, "STAGED_CHANGE_DENIED"):
+            self.run_reconcile()
+        self.assertFalse(self.reflected)
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), self.path)
+
+    def test_reflection_failure_restores_exact_original_and_retains_backup(self):
+        self.fail = True
+        out = self.run_reconcile()
+        self.assertEqual(out["state"], "FAIL")
+        self.assertEqual(out["rollback"], "ORIGINAL_FILES_RESTORED_BACKUP_RETAINED")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.before)
+        self.assertEqual((self.root / self.path).read_text(), "adopted\n")
+        self.assertEqual(self.git("rev-parse", "refs/stash"), out["backup_sha"])
 
 if __name__ == "__main__":
     unittest.main()
