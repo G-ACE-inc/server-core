@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7298091978",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport hashlib,json,subprocess as s\ndef inspect(n):return json.loads(s.check_output([\"docker\",\"inspect\",n],timeout=10))[0]\ndef out(*a,timeout=10):return s.check_output(a,timeout=timeout,text=True).strip()\ngate=inspect(\"ai-core-model-gate\");owner=inspect(\"ai-core-training-owner\")\nassert gate[\"State\"][\"Running\"] and owner[\"State\"][\"Running\"],\"LIVE_SERVICE_NOT_RUNNING\"\ntag=\"ai-core-model-gate:offline-0de6866\"\nimage=inspect(tag)\nassert image[\"Config\"][\"Labels\"][\"org.gace.ai-core.head\"]==\"0de686610dd9dad30b46a0ebb8f016e110ff5924\"\nfor n,c in ((\"gate\",gate),(\"owner\",owner)):\n print(n,\"image\",inspect(c[\"Image\"])[\"Config\"].get(\"Labels\",{}).get(\"org.gace.ai-core.head\"),flush=True)\n # Only library import, no checkpoint load or model allocation.\n if n==\"owner\":\n  mounts=[m for m in c[\"Mounts\"] if m[\"Destination\"]==\"/opt/ai-core-training-packages\"]\n  assert len(mounts)==1 and mounts[0][\"Type\"]==\"bind\" and not mounts[0][\"RW\"]\n  r=s.run([\"docker\",\"run\",\"--rm\",\"--pull\",\"never\",\"--network\",\"none\",\"--read-only\",\"--cap-drop\",\"ALL\",\"--security-opt\",\"no-new-privileges\",\"--memory\",\"1g\",\"--cpus\",\"1\",\"-e\",\"PYTHONPATH=/opt/ai-core-training-packages:/app\",\"--mount\",\"type=bind,source=\"+mounts[0][\"Source\"]+\",target=/opt/ai-core-training-packages,readonly\",\"--entrypoint\",\"python3\",tag,\"-B\",\"-c\",\"import torch,transformers,peft; import runtime.training_owner_worker; print('CANDIDATE_IMPORTS_PASS')\"],capture_output=True,text=True,timeout=40)\n  if r.returncode:\n   print(\"CANDIDATE_IMPORT_FAILED\",r.returncode,flush=True)\n  else:print(r.stdout.strip(),flush=True)\n  live=s.run([\"docker\",\"exec\",\"ai-core-training-owner\",\"python3\",\"-B\",\"-c\",\"import torch,transformers,peft; print('LIVE_IMPORTS_PASS')\"],capture_output=True,text=True,timeout=40)\n  print(\"LIVE_IMPORT_RESULT\",live.returncode,flush=True)\n  assert r.returncode==0 and live.returncode==0\ncode=r\"\"\"import os,json,urllib.request\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nw=writer_status(Path('/run/ai-core'))\nprint('WRITER',w['state'],w['kernel_lock'],w['dispatch'] is None,flush=True)\nh={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']}\nfor p in ('/internal/handoff/status','/internal/resources/status'):\n with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18181'+p,headers=h),timeout=5) as r:\n  b=json.load(r)\n print('GATE_IDLE',p,b.get('active'),b.get('queued'),b.get('transitioning'),b.get('recovery_pending'),b.get('handoff'),flush=True)\n\"\"\"\ns.run([\"docker\",\"exec\",\"ai-core-model-gate\",\"python3\",\"-B\",\"-c\",code],check=True,timeout=20)\nPY\n"
+  }
+}
