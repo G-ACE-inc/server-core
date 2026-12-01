@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7301832921",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s\nvolume=\"debug-ai_debug_ai_runtime\"\nv=s.run([\"docker\",\"volume\",\"inspect\",volume],capture_output=True,text=True,timeout=5)\nif v.returncode:\n print(\"LEGACY_VOLUME_NOT_FOUND\",flush=True);raise SystemExit(0)\nm=json.loads(v.stdout)[0]\nassert m[\"Name\"]==volume and m[\"Driver\"]==\"local\"\nc=json.loads(s.check_output([\"docker\",\"inspect\",\"independent-chat-20261128-debug-ai-1\"],timeout=5))[0]\nimage=c[\"Image\"]\ncode=r'''\nconst fs=require(\"fs\"),path=require(\"path\");\nconst dir=\"/legacy/teaching-batch-20261128-1553\",f=path.join(dir,\"status.json\");\nif(!fs.existsSync(f)){console.log(\"LEGACY_BATCH_ABSENT\");process.exit(0);}\nconst st=JSON.parse(fs.readFileSync(f));\nlet byTopic={};\nfor(const l of st.lessons){\n if(typeof l.id!==\"string\"||!/^[0-9a-f-]{36}$/i.test(l.id))continue;\n const p=path.join(dir,l.id+\".json\");if(!fs.existsSync(p))continue;\n const rec=JSON.parse(fs.readFileSync(p)),t=rec.turns[0];\n const stages=t.teaching.stages;\n byTopic[l.topic]={lesson:stages.some(x=>x.model===\"deepseek\"&&x.state===\"complete\"&&/^teacher_lesson/.test(x.phase)&&typeof x.cost===\"number\"&&x.output),review:stages.some(x=>x.model===\"deepseek\"&&x.state===\"complete\"&&/^teacher_review_/.test(x.phase)&&typeof x.cost===\"number\"&&x.output),sandbox:stages.some(x=>x.model===\"sandbox\"&&x.state===\"complete\"&&x.output?.pass===true),unknown:stages.some(x=>x.model===\"deepseek\"&&x.dispatch_started!==false&&typeof x.cost!==\"number\")};\n}\nfor(const t of [\"requirements\",\"architecture\",\"orchestration\",\"debugging\",\"recovery\",\"quality\",\"kb\",\"javascript\"]){\n const a=byTopic[t];console.log(t+\"|\"+(a?[a.lesson,a.review,a.sandbox,a.unknown].map(Number).join(\"|\"):\"ABSENT\"));\n}\n'''\ns.run([\"docker\",\"run\",\"--rm\",\"--pull\",\"never\",\"--network\",\"none\",\"--read-only\",\"--cap-drop\",\"ALL\",\"--security-opt\",\"no-new-privileges\",\"--user\",\"1000:1000\",\"--memory\",\"128m\",\"--cpus\",\"0.5\",\"--mount\",\"type=volume,source=\"+volume+\",target=/legacy,readonly\",\"--entrypoint\",\"node\",image,\"-e\",code],check=True,timeout=15)\nPY\n"
+  }
+}
