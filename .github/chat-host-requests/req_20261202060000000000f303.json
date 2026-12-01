@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "data:terminal-probe/conflict-evidence-20261202"
+    ],
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json,pathlib,hashlib\nroot=pathlib.Path(\"/home/gace/.local/state/gserver-terminal/results\")\nspec={\"req_20261202055700000000f301\":(\"a\",\"45c6fc2f15d43af58048a17e4d6c303baedd261b2ef9cbe73402e3d6c3208ddb\"),\"req_20261202055700000000f302\":(\"b\",\"34c5dd424ae5e827fde3f3ce5a3614861f5bc94c2108ed4dbdf042541ecfa48b\")}\nitems=[]\nfor rid,(lane,digest) in spec.items():\n    row=json.loads((root/(rid+\".json\")).read_text())\n    assert row[\"state\"]==\"COMPLETED\" and row[\"result\"][\"exit_code\"]==0\n    assert row[\"publication_pending\"] is False and row[\"publication_request\"][\"id\"]==rid\n    out=row[\"result\"][\"stdout\"]\n    assert hashlib.sha256(out.encode()).hexdigest()==digest\n    item=json.loads(out)\n    assert item[\"lane\"]==lane and item[\"end\"]-item[\"start\"]>=35000000000\n    items.append(item)\nassert items[1][\"start\"]>=items[0][\"end\"],\"GSERVER_RESOURCE_OVERLAP\"\nprint(\"GSERVER_CONFLICT_SERIALIZED=PASS\")\nprint(\"GSERVER_BOTH_RESULTS_PUBLISHED=PASS\")\nPY"
+  }
+}
