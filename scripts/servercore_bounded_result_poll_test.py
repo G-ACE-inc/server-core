@@ -237,7 +237,7 @@ class GserverFreeTerminalCorrelationTests(unittest.TestCase):
 class PendingRequestTests(unittest.TestCase):
     """Exercise the real CLI loop without network calls or wall-clock sleeps."""
 
-    def run_pending(self, fetch_result, timeout=240, interval=6, fallback=None):
+    def run_pending(self, fetch_result, timeout=240, interval=6, fallback=None, grace=0):
         now = [0.0]
         calls, sleeps = [], []
 
@@ -257,7 +257,7 @@ class PendingRequestTests(unittest.TestCase):
                 "--request-id", "req_" + "a" * 24,
                 "--command-id", "host.command", "--expected-sha", "b" * 40,
                 "--timeout", str(timeout), "--interval", str(interval),
-            ] + (["--fallback-issue", str(fallback)] if fallback else []), fetch=fetch, sleep=sleep, clock=lambda: now[0])
+            ] + (["--fallback-issue", str(fallback)] if fallback else []) + ["--late-grace", str(grace)], fetch=fetch, sleep=sleep, clock=lambda: now[0])
         return code, output.getvalue(), calls, sleeps
 
     def result(self, **overrides):
@@ -323,6 +323,26 @@ class PendingRequestTests(unittest.TestCase):
         self.assertEqual([t for t, _ in calls], [0, 6, 18, 30, 30])
         self.assertIn("/issues/380/comments?", calls[-1][1])
         self.assertIn("RESULT=RETURNED", output)
+
+    def test_late_result_is_read_after_normal_deadline(self):
+        code, output, calls, sleeps = self.run_pending(
+            lambda n: self.result() if n == 3 else [], timeout=6, grace=30)
+        self.assertEqual(code, 0)
+        self.assertEqual([t for t, _ in calls], [0, 6, 12])
+        self.assertIn("LATE_GRACE=ENTERED", output)
+
+    def test_grace_once_and_no_extension_for_final_api_failure(self):
+        code, output, calls, sleeps = self.run_pending(lambda _: [], timeout=6, grace=12)
+        self.assertEqual(code, 2)
+        self.assertEqual(calls[-1][0], 18)
+        self.assertEqual(output.count("LATE_GRACE=ENTERED"), 1)
+        def offline(n):
+            if n > 1: raise RuntimeError("API_OFFLINE")
+            return []
+        code, output, calls, sleeps = self.run_pending(offline, timeout=6, grace=30)
+        self.assertEqual(code, 2)
+        self.assertEqual(calls[-1][0], 6)
+        self.assertNotIn("LATE_GRACE=ENTERED", output)
 
     def test_invalid_interval_cannot_create_busy_loop(self):
         for interval in (0, -1, 61):

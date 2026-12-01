@@ -179,7 +179,7 @@ jobs:
             --request-id "$BOUNDED_HOST_REQUEST_ID" \
             --command-id "$BOUNDED_HOST_COMMAND_ID" \
             --expected-sha "$BOUNDED_HOST_EXPECTED_SHA" \
-            --observation-json /tmp/gace-chat-host-observation.json "${target_args[@]}"
+            --observation-json /tmp/gace-chat-host-observation.json --late-grace 30 "${target_args[@]}"
 
 
       - name: Persist CHAT host observation for cross-chat recovery

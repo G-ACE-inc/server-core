@@ -21,6 +21,68 @@ BASE = {
 }
 
 
+class LateReceiptTests(unittest.TestCase):
+    def test_late_result_read_from_original_dispatch_and_source(self):
+        import base64
+        from scripts import servercore_terminal_late_receipt as late
+        rid, sha = BASE["request_id"], BASE["source_sha"]
+        cp = {**BASE, "observation":"HOST_RESULT_NOT_RETURNED", "result_verified":False,
+              "next_action":"RECHECK_EXISTING_RUN_AND_HOST_RESULT"}
+        run = {"id":123, "head_sha":sha, "status":"completed", "conclusion":"failure",
+               "path":late.WORKFLOW, "repository":{"full_name":late.OWNER},
+               "created_at":"2026-12-01T18:45:00Z"}
+        job = {"id":9, "name":"live-dogfood", "conclusion":"failure",
+               "steps":[{"name":late.DISPATCH,"conclusion":"success"},
+                        {"name":late.RESULT,"conclusion":"failure"}]}
+        request={"bounded_host_request":{"enabled":True,"command_id":"host.command",
+            "expected_sha":"c"*40,"repository":"seigo-gace/G-ACEserver",
+            "host_target":"gserver","repo_sha":"d"*40,"command":"echo probe\n"}}
+        contract={"result_return":{"repository":late.OWNER,"kind":"github_issue_comment",
+            "marker":"GACE_BOUNDED_HOST_RESULT","issue_number":376,"successor_issue_numbers":[380]}}
+        digest=hashlib.sha256(b"").hexdigest()
+        record={"request_id":rid,"command_id":"host.command","expected_sha":"c"*40,
+            "host_sha":"d"*40,"state":"PASS","exit_code":0,
+            "stdout_bytes":0,"stderr_bytes":0,"stdout_chars":0,"stderr_chars":0,
+            "stdout_sha256":digest,"stderr_sha256":digest,
+            "target_evidence":{"host_target":"gserver","repository":"seigo-gace/G-ACEserver",
+                "dispatcher_sha":"c"*40,"repo_sha":"d"*40,
+                "command_sha256":hashlib.sha256(b"echo probe").hexdigest(),
+                "stdout_sha256":digest,"stderr_sha256":digest}}
+        def comment():
+            return {"id":55,"created_at":"2026-12-01T18:50:15Z",
+                "html_url":"https://github.com/"+late.OWNER+"/issues/376#issuecomment-55",
+                "body":"<!-- GACE_BOUNDED_HOST_RESULT request_id="+rid+" -->\n```json\n"+json.dumps(record)+"\n```"}
+        def blob(path,value):
+            data=json.dumps(value).encode()
+            return {"path":path,"encoding":"base64","content":base64.b64encode(data).decode(),
+                "sha":hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()}
+        duplicate=False
+        def api(path):
+            if "/actions/runs/123/jobs?" in path: return {"total_count":1,"jobs":[job]}
+            if path.endswith("/actions/runs/123"): return run
+            if "/contents/" in path:
+                rel=path.split("/contents/",1)[1].split("?",1)[0]
+                self.assertTrue(path.endswith("?ref="+sha))
+                return blob(rel, request if rel.endswith(rid+".json") else contract)
+            if "/issues/376/comments?" in path: return [comment(),comment()] if duplicate else [comment()]
+            if "/issues/380/comments?" in path: return []
+            self.fail(path)
+        result=resume(cp,api=api)
+        self.assertEqual(result["readback_conclusion"],"failure")
+        self.assertEqual(result["observation"],"CORRELATED_LATE_HOST_SUCCESS")
+        self.assertEqual(result["next_action"],"RECOVER_HOST_LEDGER_PAYLOAD")
+        self.assertTrue(result["late_host_receipt"]["result_verified"])
+        self.assertFalse(result["late_host_receipt"]["output_complete"])
+        record["target_evidence"]["command_sha256"]="e"*64
+        with self.assertRaisesRegex(ValueError,"CORRELATION_FAILED"): resume(cp,api=api)
+        record["target_evidence"]["command_sha256"]=hashlib.sha256(b"echo probe").hexdigest()
+        duplicate=True
+        with self.assertRaisesRegex(ValueError,"AMBIGUOUS"): resume(cp,api=api)
+        duplicate=False
+        job["steps"].append({"name":"unrelated step","conclusion":"failure"})
+        self.assertIsNone(resume(cp,api=api)["late_host_receipt"])
+
+
 class ContinuationTests(unittest.TestCase):
     def private_checkpoint(self):
         expected = {name: {"bytes": 0, "chars": 0, "sha256": hashlib.sha256(b"").hexdigest()}
