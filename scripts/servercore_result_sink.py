@@ -484,8 +484,14 @@ def recover_accepted_host_results(result_dir=None, writer_dir=HOST_WRITER_RESULT
     markers = list(Path(writer_dir).glob("req_*.publish-pending"))
     if not markers:
         return
-    from servercore_service_deploy_socket import (
-        accepted_host_result_record, read_result, sync_result_directory)
+    try:
+        from servercore_service_deploy_socket import (
+            accepted_host_result_record, read_result, sync_result_directory)
+    except ImportError:
+        # During a partial rollback retain the pending markers and keep
+        # ordinary Sink publication running; do not attempt command recovery.
+        print("ACCEPTED_HOST_RESULT_READER_UNAVAILABLE", flush=True)
+        return
     for marker in markers:
         rid = marker.stem
         if not REQ_ID.fullmatch(rid) or marker.is_symlink() or not marker.is_file():

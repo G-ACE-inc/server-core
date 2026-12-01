@@ -79,14 +79,19 @@ def result_path(request_id, result_dir=None):
     return Path(result_dir or RESULT_DIR) / (_req_id(request_id) + ".json")
 
 
-def write_result(request_id, payload, result_dir=None):
+def write_result(request_id, payload, result_dir=None, *, durable=False):
     path = result_path(request_id, result_dir)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(path.parent, 0o700)  # mkdir mode is masked by the service UMask=0117 (no x bit)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(payload, sort_keys=True, separators=(",", ":")), encoding="utf-8")
     os.chmod(tmp, 0o600)
+    if durable:
+        with tmp.open("rb") as stream:
+            os.fsync(stream.fileno())
     os.replace(tmp, path)
+    if durable:
+        sync_result_directory(path.parent)
 
 
 def read_result(request_id, result_dir=None):
@@ -314,11 +319,7 @@ def command_ingress_fingerprint(command_text):
 
 
 def durable_command_result(request_id, payload, result_dir=None):
-    write_result(request_id, payload, result_dir)
-    path = result_path(request_id, result_dir)
-    with path.open("rb") as stream:
-        os.fsync(stream.fileno())
-    sync_result_directory(path.parent)
+    write_result(request_id, payload, result_dir, durable=True)
 
 
 def sync_result_directory(directory):

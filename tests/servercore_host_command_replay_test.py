@@ -81,6 +81,28 @@ class ReplayTests(unittest.TestCase):
         self.assertTrue(writer.publication_marker(RID, directory).exists())
         self.assertIsNone(sink.read_record(RID, self.root / "sink"))
 
+    def test_http_accepted_receipt_never_records_a_terminal_result(self):
+        import io
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        request = {"id": RID, "command_id": "host.command", "expected_sha": OLD}
+        body = json.dumps(request).encode()
+        handler = SimpleNamespace(path=receiver.RECEIVER_PATH,
+                                  headers={"content-length": str(len(body))},
+                                  rfile=io.BytesIO(body), send_json=Mock())
+        handler_type = receiver.make_handler({"canonical_host_root": str(self.root)})
+        with patch.object(receiver, "verify_delivery"), \
+             patch.object(receiver, "validate_request", return_value=request), \
+             patch.object(receiver, "dispatch_host_command",
+                          return_value={"state": "HOST_COMMAND_ACCEPTED", "execution_state": "RUNNING"}), \
+             patch.object(receiver, "report_result") as report:
+            handler_type.do_POST(handler)
+        handler.send_json.assert_called_once_with(
+            202, {"ok": True, "request_id": RID, "state": "RUNNING", "result_recorded": False},
+            accepted=True)
+        report.assert_not_called()
+
     def test_receiver_acceptance_is_not_terminal_success(self):
         request = {"id": RID, "command_id": "host.command", "repository": REPO,
                    "expected_sha": OLD, "repo_sha": OLD, "command": COMMAND}
