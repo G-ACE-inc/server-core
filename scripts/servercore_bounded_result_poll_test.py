@@ -237,7 +237,7 @@ class GserverFreeTerminalCorrelationTests(unittest.TestCase):
 class PendingRequestTests(unittest.TestCase):
     """Exercise the real CLI loop without network calls or wall-clock sleeps."""
 
-    def run_pending(self, fetch_result, timeout=240, interval=6):
+    def run_pending(self, fetch_result, timeout=240, interval=6, fallback=None):
         now = [0.0]
         calls, sleeps = [], []
 
@@ -257,7 +257,7 @@ class PendingRequestTests(unittest.TestCase):
                 "--request-id", "req_" + "a" * 24,
                 "--command-id", "host.command", "--expected-sha", "b" * 40,
                 "--timeout", str(timeout), "--interval", str(interval),
-            ], fetch=fetch, sleep=sleep, clock=lambda: now[0])
+            ] + (["--fallback-issue", str(fallback)] if fallback else []), fetch=fetch, sleep=sleep, clock=lambda: now[0])
         return code, output.getvalue(), calls, sleeps
 
     def result(self, **overrides):
@@ -315,6 +315,14 @@ class PendingRequestTests(unittest.TestCase):
         self.assertEqual(sleeps, [2])
         self.assertIn("FAILURE_CLASS=ISSUE_API_UNAVAILABLE", output)
         self.assertIn("FAILED_LOOKUPS=2", output)
+
+    def test_rollover_fallback_checks_at_deadline_without_early_extra_reads(self):
+        code, output, calls, sleeps = self.run_pending(
+            lambda n: self.result() if n == 5 else [], timeout=30, fallback=380)
+        self.assertEqual(code, 0)
+        self.assertEqual([t for t, _ in calls], [0, 6, 18, 30, 30])
+        self.assertIn("/issues/380/comments?", calls[-1][1])
+        self.assertIn("RESULT=RETURNED", output)
 
     def test_invalid_interval_cannot_create_busy_loop(self):
         for interval in (0, -1, 61):

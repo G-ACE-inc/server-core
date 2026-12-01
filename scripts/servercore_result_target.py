@@ -31,7 +31,30 @@ def load_target(path=CONTRACT):
             or target.get("marker") != "GACE_BOUNDED_HOST_RESULT"
             or type(ceiling) is not int or not 1 <= ceiling < GITHUB_COMMENT_LIMIT):
         raise ResultTargetError("RESULT_TARGET_CONTRACT_INVALID")
+    successors = target.get("successor_issue_numbers", [])
+    if (not isinstance(successors, list) or len(successors) > 8
+            or any(type(n) is not int or n < 1 for n in successors)
+            or len(set([issue, *successors])) != 1 + len(successors)):
+        raise ResultTargetError("RESULT_TARGET_CONTRACT_INVALID")
     return target
+
+
+def candidate_targets(target):
+    return [{**target, "issue_number": n} for n in
+            [target["issue_number"], *target.get("successor_issue_numbers", [])]]
+
+
+def select_available_target(target, runner=subprocess.run, *, excluded=()):
+    for candidate in candidate_targets(target):
+        if candidate["issue_number"] in excluded:
+            continue
+        try:
+            check_capacity(candidate, runner=runner)
+            return candidate
+        except ResultTargetError as exc:
+            if str(exc) not in ("RESULT_TARGET_CAPACITY_EXHAUSTED", "RESULT_TARGET_NOT_WRITABLE"):
+                raise
+    raise ResultTargetError("RESULT_TARGET_POOL_EXHAUSTED")
 
 
 def check_capacity(target, runner=subprocess.run):
@@ -56,12 +79,16 @@ def check_capacity(target, runner=subprocess.run):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
+    parser.add_argument("--candidate-issues", action="store_true")
     args = parser.parse_args(argv)
     try:
         target = load_target()
         if args.repository != target["repository"]:
             raise ResultTargetError("RESULT_TARGET_REPOSITORY_MISMATCH")
-        check_capacity(target)
+        if args.candidate_issues:
+            print(" ".join(str(t["issue_number"]) for t in candidate_targets(target)))
+            return 0
+        target = select_available_target(target)
     except ResultTargetError as exc:
         print("RESULT_SINK_CAPACITY=" + str(exc), file=sys.stderr)
         return 48

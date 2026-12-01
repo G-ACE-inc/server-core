@@ -21,7 +21,9 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from servercore_result_target import load_target, ResultTargetError
+from servercore_result_target import (load_target, ResultTargetError, candidate_targets,
+                                      select_available_target, check_capacity, GITHUB_COMMENT_LIMIT)
+from types import SimpleNamespace
 
 SOCKET_PATH = Path("/run/gace/servercore-result.sock")
 RESULT_DIR = Path("/home/admin1/logs/servercore-bounded-results")
@@ -382,14 +384,48 @@ def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_
     record = read_record(request_id, result_dir)
     if not record or record.get("state") not in TERMINAL or record.get("published") or record.get("discarded"):
         return None
-    # The Source may have fast-forwarded since this process started. Read the
-    # canonical contract per receipt, so an Issue rotation does not require a
-    # Result Sink restart merely to refresh a module-level constant.
-    target = current_publish_target()
+    # The canonical source controls the candidate set. A receipt pin is
+    # written BEFORE any POST, so a crash/unknown response cannot silently
+    # move that request to a new Issue and create duplicate receipts.
+    contract = current_publish_target()
+    targets = {t["issue_number"]: t for t in candidate_targets(contract)}
     recorded = datetime.strptime(record["recorded_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     since = (recorded - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    pinned = record.get("publication_issue")
+    if pinned is not None and (type(pinned) is not int or pinned not in targets):
+        raise SinkError("RESULT_PUBLICATION_PIN_NOT_REGISTERED")
+    target = targets[pinned] if pinned is not None else contract
     found = find_published(request_id, since, runner, target=target)
+    if not found and len(targets) > 1:
+        def capacity_runner(args, **_kwargs):
+            return SimpleNamespace(returncode=0, stdout=runner(args[1:]))
+        try:
+            if pinned is None:
+                chosen = select_available_target(contract, runner=capacity_runner)
+            else:
+                # Already admitted receipts can consume the reserve above the
+                # dispatch ceiling. Repin only after verified absence and
+                # confirmed physical exhaustion or closure, not API failure.
+                try:
+                    check_capacity({**target, "dispatch_comment_ceiling": GITHUB_COMMENT_LIMIT},
+                                   runner=capacity_runner)
+                    chosen = target
+                except ResultTargetError as exc:
+                    if str(exc) not in ("RESULT_TARGET_CAPACITY_EXHAUSTED", "RESULT_TARGET_NOT_WRITABLE"):
+                        raise
+                    chosen = select_available_target(contract, runner=capacity_runner, excluded=(pinned,))
+        except ResultTargetError as exc:
+            raise SinkError(str(exc)) from None
+        if chosen["issue_number"] != target["issue_number"]:
+            target = chosen
+            found = find_published(request_id, since, runner, target=target)
     if not found:
+        with _LOCK:
+            current = read_record(request_id, result_dir)
+            if current.get("published"):
+                return current["published"]
+            current["publication_issue"] = target["issue_number"]
+            _write(record_path(request_id, result_dir), current)
         payload = json.dumps({"body": comment_body(record, writer_dir=writer_dir)})
         out = runner(["api", "-X", "POST", f"repos/{target['repository']}/issues/{target['issue_number']}/comments",
                       "--input", "-"], stdin=payload)
