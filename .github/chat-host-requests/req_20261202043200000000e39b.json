@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "30357dffcbb972acd58cda2b54ff279294cee3ce",
+    "parallel_resources": [
+      "data:terminal-probe/long-45s"
+    ],
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport pathlib,subprocess,json,time\ncore=\"/home/gace/server-core\"\ngs=\"/home/gace/Project/Gserver/repository\"\ndef git(root,*args):return subprocess.check_output([\"git\",\"-C\",root,*args],text=True).strip()\nstage=pathlib.Path(git(core,\"rev-parse\",\"--absolute-git-dir\"))\nmatches=[p for p in stage.glob(\"terminal-acceptance-gserver-*\") if json.loads((p/\"manifest.json\").read_text()).get(\"request_id\")==\"req_20261202043000000000e39a\"]\nassert len(matches)==1 and (matches[0]/\"outcome\").read_text()==\"PASS\"\nassert git(core,\"hash-object\",\"scripts/servercore_gserver_target.py\")==\"1072de7078dd668b2780322601dc46580e74eca4\"\nassert git(core,\"hash-object\",\"scripts/servercore_terminal_parallel_scope.py\")==\"27ea91bb4f64604066718da8bc3bcd3f5879effa\"\nassert git(gs,\"hash-object\",\"scripts/gserver_terminal_host.py\")==\"660cf185616bf2379d3825d624e32be0b50131f5\"\nrecord=pathlib.Path(\"/home/gace/.local/state/gserver-terminal/results/req_20261202043200000000e39b.json\")\nassert json.loads(record.read_text())[\"state\"]==\"RUNNING\"\nstart=time.monotonic()\ntime.sleep(45)\nassert time.monotonic()-start>=45\nprint(\"GSERVER_LONG_COMMAND_45S=PASS\")\nPY"
+  }
+}
