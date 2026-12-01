@@ -52,7 +52,7 @@ jobs:
           python3 -m unittest scripts.chat_cu_continuation_test scripts.chat_host_observation_artifact_readback_test scripts.chat_host_observation_gh_restore_test -v
           python3 -m unittest discover -s scripts -p 'chat_notion*_test.py' -v
           python3 -m unittest scripts.servercore_host_output_artifact_assemble_test -v
-          python3 -m unittest scripts.servercore_bounded_result_poll_test -v
+          python3 -m unittest scripts.servercore_bounded_result_poll_test scripts.servercore_bounded_issue_poll_test scripts.servercore_result_sink_bounded_poll_test -v
       - name: Server-core independent bounded Host unit tests
         if: steps.scope.outputs.remote_chat == 'true'
         run: |
