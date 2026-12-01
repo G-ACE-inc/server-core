@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17#issuecomment-7327861574",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,subprocess as s,sys,time,re\nfrom pathlib import Path\nfrom collections import Counter\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\"\nassert s.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True,timeout=15).strip()==\"bca8b14e29dd626a3d6bc0f5539bc24a860b9a17\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_core_transport import load_authority\nfrom learning_asset_store import get_candidate_batch\nfrom learning_asset_contract import rights_readback_binding,validate_rights_readback_shape,LearningAssetContractError\nreaders=load_authority(root,\"99207ec5cee0ae2043ccbf3fe53b3cb85b184fcd3dcc37105f2f4b2713c2b1ad\")\nids=[\"original-v2026.11.29.1:sft-003\",\"original-v2026.11.29.1:sft-005\",\"original-v2026.11.29.1:sft-007\",\"original-v2026.11.29.1:sft-010\",\"original-v2026.11.29.1:sft-011\",\"original-v2026.11.29.1:sft-013\",\"original-v2026.11.29.1:sft-014\",\"original-v2026.11.29.1:sft-015\",\"original-v2026.11.29.1:sft-018\",\"original-v2026.11.29.1:sft-019\",\"original-v2026.11.29.1:sft-020\",\"original-v2026.11.29.1:sft-022\",\"original-v2026.11.29.1:sft-026\",\"original-v2026.11.29.1:sft-028\",\"original-v2026.11.29.1:sft-033\",\"original-v2026.11.29.1:rec-002\",\"original-v2026.11.29.1:rec-005\",\"original-v2026.11.29.7:rec-wrong-hypothesis\",\"original-v2026.11.29.7:rec-loop-detection\",\"original-v2026.11.29.7:rec-partial-failure\",\"original-v2026.11.29.7:rec-context-overflow\",\"original-v2026.11.29.7:sft-orch-001\",\"original-v2026.11.29.7:sft-orch-002\",\"original-v2026.11.29.7:sft-debug-001\",\"original-v2026.11.29.7:sft-debug-002\",\"original-v2026.11.29.7:sft-efficiency-001\",\"original-v2026.11.29.7:sft-hallucination-001\",\"original-v2026.11.29.7:sft-tool-001\",\"original-v2026.11.29.7:sft-requirements-001\"]\nrows=get_candidate_batch(root,ids)\nassert len(rows)==len(ids)\nmodel=\"Qwen/Qwen3.5-4B\";teacher=\"deepseek/deepseek-v4.1-flash-1017\"\nstats={p:Counter() for p in (\"local_learning\",\"external_teacher_transmission\")}\nready=[]\nfor row,aid in zip(rows,ids):\n record=row[\"metadata\"]\n assert record[\"learning_asset_id\"]==aid\n ok=[]\n for purpose in stats:\n  provider=teacher if purpose==\"external_teacher_transmission\" else None\n  binding=rights_readback_binding(record,purpose=purpose,target_model=model,provider=provider)\n  try:\n   receipt=readers[\"read_rights\"](binding)\n   validate_rights_readback_shape(record,receipt,purpose=purpose,target_model=model,provider=provider,now=int(time.time()))\n   ok.append(purpose);stats[purpose][\"ALLOWED\"]+=1\n  except LearningAssetContractError as exc:\n   code=str(exc)\n   stats[purpose][code if re.fullmatch(r\"LEARNING_[A-Z0-9_]{1,100}\",code) else \"OWNER_REJECTED\"]+=1\n  except (KeyError,ValueError,TypeError) as exc:\n   stats[purpose][type(exc).__name__]+=1\n if len(ok)==2:ready.append(aid)\nprint(json.dumps({\"examined\":len(rows),\"rights\":stats,\"both_authorized\":ready},sort_keys=True),flush=True)\nPY\n"
+  }
+}
