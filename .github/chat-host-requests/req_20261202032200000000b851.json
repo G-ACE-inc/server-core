@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "0000000000000000000000000000000000000000",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json, subprocess\nfrom pathlib import Path\nfrom urllib.request import urlopen\nwith urlopen(\"http://127.0.0.1:8081/healthz\",timeout=5) as response:\n data=json.load(response)\n print(\"TUMBLR_LIVE_COMMIT=\"+str(data.get(\"commit\",\"unknown\")))\n print(\"TUMBLR_LIVE_SERVICE=\"+str(data.get(\"service\",\"unknown\")))\nroots=set()\nfor p in Path(\"/proc\").iterdir():\n if not p.name.isdecimal():continue\n try:\n  args=(p/\"cmdline\").read_bytes().split(b\"\\0\")\n  if b\"tumblrkit.appserve\" in args and b\"serve\" in args:\n   root=(p/\"cwd\").resolve()\n   if (root/\"scripts/tumblr_release.py\").is_file():roots.add(root)\n except (OSError,ValueError):continue\nif len(roots)!=1:raise SystemExit(\"TUMBLR_OWNER_CHECKOUT_NOT_UNIQUE\")\nroot=roots.pop()\nprint(\"TUMBLR_ROOT=\"+str(root))\nfor args,label in [([\"rev-parse\",\"HEAD\"],\"HEAD\"),([\"branch\",\"--show-current\"],\"BRANCH\"),([\"status\",\"--porcelain\"],\"DIRTY\")]:\n result=subprocess.check_output([\"git\",\"-C\",str(root),*args],text=True).strip()\n print(\"TUMBLR_\"+label+\"=\"+(str(bool(result)) if label==\"DIRTY\" else result))\nprint(\"TUMBLR_KEY_FILE=\"+str((Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\").is_file()))\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
