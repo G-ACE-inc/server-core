@@ -1,6 +1,9 @@
 """Retry publication must not lose a receipt behind concurrent comments."""
 import json
 import unittest
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from scripts import servercore_result_sink as sink
 
 
