@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "data:terminal-probe/source-inventory"
+    ],
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport pathlib,subprocess,json\nroots={\"shared\":pathlib.Path(\"/home/gace/server-core\"),\"gserver\":pathlib.Path(\"/home/gace/Project/Gserver/repository\")}\npaths={\"shared\":[\"scripts/servercore_gserver_target.py\",\"scripts/servercore_terminal_parallel_scope.py\",\"scripts/servercore_service_deploy_socket.py\",\"scripts/gace_internal_delivery_auth.py\",\"operations/github-project-bounded-host.json\"],\"gserver\":[\"scripts/gserver_terminal_host.py\",\"scripts/gserver_host_adapter.py\"]}\nreport={}\nfor key,root in roots.items():\n    assert root.is_dir() and not root.is_symlink() and root.resolve()==root\n    def git(*args):\n        return subprocess.check_output([\"git\",\"-C\",str(root),*args],timeout=15).decode().strip()\n    dirty=git(\"diff\",\"--name-only\",\"--no-renames\",\"HEAD\").splitlines()\n    item={\"head\":git(\"rev-parse\",\"HEAD\"),\"branch\":git(\"branch\",\"--show-current\"),\"tracked_dirty_count\":len(dirty),\"terminal_dirty_count\":len(set(dirty)&set(paths[key])),\"blobs\":{}}\n    for name in paths[key]:\n        p=root/name\n        item[\"blobs\"][name]=git(\"hash-object\",\"--no-filters\",\"--\",name) if p.is_file() and not p.is_symlink() else \"MISSING\"\n    report[key]=item\nreport[\"service\"]=subprocess.check_output([\"systemctl\",\"--user\",\"is-active\",\"gserver-terminal-host.service\"],text=True,timeout=10).strip()\nassert report[\"service\"]==\"active\"\nprint(json.dumps(report,sort_keys=True))\nPY"
+  }
+}
