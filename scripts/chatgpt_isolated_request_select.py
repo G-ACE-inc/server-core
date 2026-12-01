@@ -10,8 +10,10 @@ from pathlib import Path, PurePosixPath
 
 try:
     from scripts.chat_host_command_prepare import validate_command
+    from scripts.servercore_terminal_parallel_scope import normalize_resources
 except ModuleNotFoundError:
     from chat_host_command_prepare import validate_command
+    from servercore_terminal_parallel_scope import normalize_resources
 
 PREFIX = ".github/chat-host-requests/"
 REQUEST = re.compile(r"^[.]github/chat-host-requests/req_[a-f0-9]{24}[.]json$")
@@ -158,6 +160,10 @@ def prepare_data(data, *, command_diagnostics=None):
     if data.get("server_command_id") or data.get("run_id"):
         raise ValueError("OTHER_COMMAND_DENIED")
     bounded = data["bounded_host_request"]
+    if "parallel_resources" in bounded:
+        if bounded.get("command_id") != "host.command":
+            raise ValueError("HOST_PARALLEL_RESOURCES_INVALID")
+        bounded["parallel_resources"] = normalize_resources(bounded["parallel_resources"])
     free_gserver = (bounded.get("command_id") == "host.command"
                     and bounded.get("host_target") == "gserver")
     if free_gserver:

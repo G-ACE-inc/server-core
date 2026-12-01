@@ -7,6 +7,10 @@ credential store.
 """
 import hashlib
 import re
+try:
+    from scripts.servercore_terminal_parallel_scope import execution_lock, normalize_resources
+except ModuleNotFoundError:
+    from servercore_terminal_parallel_scope import execution_lock, normalize_resources
 
 EVIDENCE_KEYS = {"host_target", "repository", "repo_sha", "dispatcher_sha",
                  "command_sha256", "stdout_sha256", "stderr_sha256"}
@@ -47,8 +51,13 @@ def validate_request(request, contract):
         raise GserverTargetError("GSERVER_REQUEST_INVALID")
     required = {"schema", "id", "command_id", "expected_sha", "repository", "repo_sha",
                 "command", "command_sha256", "host_target"}
-    if set(request) != required:
+    if not required <= set(request) or set(request) - required - {"parallel_resources"}:
         raise GserverTargetError("GSERVER_REQUEST_KEYS_INVALID")
+    if "parallel_resources" in request:
+        try:
+            normalize_resources(request["parallel_resources"])
+        except ValueError as exc:
+            raise GserverTargetError(str(exc)) from None
     if request["schema"] != contract.get("request_schema"):
         raise GserverTargetError("GSERVER_REQUEST_SCHEMA_INVALID")
     if not isinstance(request["id"], str) or not REQUEST_ID.fullmatch(request["id"]):
@@ -126,7 +135,6 @@ def receive_delivery(headers, body, *, contract, delivery_key, root, result_dir,
     never by the request. Reuse the common HMAC verifier and Writer ledger.
     A persisted RUNNING receipt is intentionally not automatically rerun.
     """
-    import fcntl
     import json
     import os
     from pathlib import Path
@@ -159,9 +167,7 @@ def receive_delivery(headers, body, *, contract, delivery_key, root, result_dir,
         finally:
             os.close(directory)
 
-    fd = os.open(lock_path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "w") as lock:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+    with execution_lock(lock_path, result_dir, request["id"], request.get("parallel_resources")):
         previous = read_result(request["id"], result_dir)
         if previous is not None:
             if previous.get("request_fingerprint") != fingerprint:

@@ -17,6 +17,8 @@ def main():
     gserver_result = (ROOT / "docker-compose.gserver-result.yml").read_text(encoding="utf-8")
 
     require(dockerfile, "servercore_bounded_host_receiver.py", "dockerfile")
+    require(dockerfile, "servercore_terminal_parallel_scope.py", "dockerfile")
+    require(ignore, "!scripts/servercore_terminal_parallel_scope.py", "dockerignore")
     require(dockerfile, "USER 65532:65532", "dockerfile")
     require(dockerfile, 'ENTRYPOINT ["python3", "/app/scripts/servercore_bounded_host_receiver.py"]', "dockerfile")
     require(compose, "server-core-bounded-host:", "compose")

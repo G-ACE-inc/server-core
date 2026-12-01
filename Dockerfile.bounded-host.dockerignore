@@ -5,3 +5,4 @@
 !scripts/servercore_bounded_host.py
 !scripts/gace_internal_delivery_auth.py
 !scripts/servercore_bounded_host_receiver.py
+!scripts/servercore_terminal_parallel_scope.py

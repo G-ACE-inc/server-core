@@ -15,6 +15,7 @@ from pathlib import Path
 from gace_internal_delivery_auth import DeliveryAuthError, read_delivery_key, verify_delivery
 
 import servercore_bounded_host as bounded_host
+from servercore_terminal_parallel_scope import normalize_resources
 
 RECEIVER_PATH = "/internal/servercore-bounded-host"
 HEALTH_PATH = "/healthz"
@@ -44,7 +45,7 @@ HOST_COMMAND_ADMISSION_ERRORS = frozenset({
     "HOST_COMMAND_SHA_MISMATCH", "HOST_COMMAND_KEYS_INVALID",
     "HOST_COMMAND_INVALID", "HOST_SOURCE_PREFLIGHT_INVALID",
     "HOST_COMMAND_REPLAY_MODE_INVALID", "HOST_COMMAND_REPLAY_CONFLICT",
-    "HOST_COMMAND_REPLAY_MISSING",
+    "HOST_COMMAND_REPLAY_MISSING", "HOST_PARALLEL_RESOURCES_INVALID",
     "REPOSITORY_INVALID", "TARGET_SHA_INVALID", "REQUEST_INVALID",
 })
 DOCKER_LOGS_SOCKET = "/run/gace/servercore-docker-logs.sock"
@@ -154,7 +155,7 @@ def validate_request(value, contract):
                 "argv": argv, "tail": tail}
     if command_id == "host.command":
         required = {"schema", "id", "command_id", "expected_sha", "repository", "repo_sha", "command"}
-        if not required <= set(value) or set(value) - required - {"source_preflight", "command_sha256"}:
+        if not required <= set(value) or set(value) - required - {"source_preflight", "command_sha256", "parallel_resources"}:
             fail("HOST_COMMAND_KEYS_INVALID", 422)
         repository, command = value["repository"], value["command"]
         repo_sha = value["repo_sha"]
@@ -172,9 +173,15 @@ def validate_request(value, contract):
                 fail("HOST_COMMAND_DIGEST_INVALID", 422)
             if hashlib.sha256(command.encode("utf-8")).hexdigest() != digest:
                 fail("HOST_COMMAND_TRANSPORT_CHANGED", 422)
+        normalized = {}
+        if "parallel_resources" in value:
+            try:
+                normalized["parallel_resources"] = normalize_resources(value["parallel_resources"])
+            except ValueError:
+                fail("HOST_PARALLEL_RESOURCES_INVALID", 422)
         return {"id": req_id, "command_id": command_id, "expected_sha": expected_sha,
                 "repository": repository, "repo_sha": repo_sha, "command": command,
-                "source_preflight": value.get("source_preflight") is True}
+                "source_preflight": value.get("source_preflight") is True, **normalized}
     if command_id == "docker.logs":
         if set(value) != {"schema", "id", "command_id", "expected_sha", "container", "tail"}:
             fail("DOCKER_LOGS_KEYS_INVALID", 422)
@@ -359,6 +366,8 @@ def dispatch_host_command(request, root, socket_path=DEPLOY_SOCKET):
     }
     if request.get("source_preflight") is True:
         writer_request["source_preflight"] = True
+    if "parallel_resources" in request:
+        writer_request["parallel_resources"] = request["parallel_resources"]
     if replay_only:
         writer_request["replay_only"] = True
     reply = deploy_socket_call(writer_request, socket_path, timeout=120)

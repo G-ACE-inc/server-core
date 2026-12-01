@@ -6,6 +6,10 @@
 
 切替前には新規依頼を止め、旧Issueの未公開結果とHost台帳をrequest IDごとに突き合わせる。実行済みPASSは結果だけを回収し、実行前エラーは再送しない。Host Sinkに保存された未公開FAILを廃棄する場合は、Sink publisherを停止してから `scripts/servercore_result_discard.py --result-dir <保護された結果ディレクトリ> --request-id <正確なID>` でDRY_RUNを確認し、同じ引数に `--apply` を付ける。元JSONは削除せず `discarded.reason` と時刻を追記し、publisherは以後そのIDを公開再試行しない。成功・公開済み・未知状態は拒否する。対象IDと理由は所有Currentにも残し、Host実行やGateway replayは行わない。稼働中サービスの停止・Source反映・再起動は別の本番変更として事前確認する。切替後はSink・Actions・Issue #376の一致と新規requestの相関を読戻してから通常運用へ戻す。障害時は新規送信を止め、保護台帳を維持して原因を確認する。満杯の #351/#10 へ契約を戻しても投稿は回復しない。公開Issueには結果本文やSecretを貼らない。
 
+## 独立処理の並列化（2026-12-02 Master指示）
+
+通常の自由 `host.command` は従来どおりHost共通排他。実行内容から触れる全資源をマッピングでき、相互に独立すると判断できる場合だけ、既存のbounded_host_requestに任意の `parallel_resources`（小文字の正規資源識別子の配列、1～8件）を付ける。例: repo:owner/project、service:owner/project-service、data:owner/project-store。これは認証済み実行者のスケジューリング宣言であり、権限付与・Shellの隔離・副作用の自動証明ではない。不明、共有Host変更、複数資源を完全に列挙できない操作は宣言しない。Contaboは対象repoも自動的にロック集合へ加える。GserverではwireのG-ACEserverはルーティング先なので、実際の対象資源を必ず宣言する。資源キーは正規化・重複拒否し、同じ資源、同じrequest ID、従来の未宣言コマンドと競合する。既存のHostロックを共有/排他で利用し、保護台帳内の資源ロックを一定順序で取得、最大4実行枠。既存service.deploy/docker操作の排他を維持する。宣言を元requestのfingerprint/ledgerと結び、再配送時の宣言変更は拒否する。既存HMAC認証・登録・Source検査・RUNNINGの不明結果非再実行は変更しない。Actions/Sender/Receiver/Host両対象のコードと稼働状態が一致してから、並列利用を開始する。
+
 ## 容量継続（2026-12-02 Master指示）
 
 既存の結果専用Issueを順序付きで登録する。主 #376、予備 #380。各2,400件のdispatch上限は変更しない。Actionsはopen/unlockedかつ上限未満の最初のIssueを選ぶ。登録候補がすべて満杯または閉鎖なら従来どおり送信前に停止し、API応答不明の場合は推測で切り替えない。Sinkは公開前に元request IDのmarkerを検査し、選択したIssue番号を保護台帳に永続化してからPOSTする。再起動・不明応答後は同じ番号でmarkerを照合し、既存結果を再利用する。pin先が物理上限・閉鎖に達したと確認でき、同一markerがないときのみ登録済み候補へ移す。元コマンドを実行し直さない。Actionsは最初の結果候補を優先し、長時間未着の場合に登録候補も読み、切替中の結果を取りこぼさない。旧受領記録を削除・改変せず、公開内容はmetadata-onlyのまま。新規service/token/Gateway経路は追加しない。予備追加は同一登録契約を更新し、Actionsと稼働Sinkの一致を確認する。無制限の容量ではない。
