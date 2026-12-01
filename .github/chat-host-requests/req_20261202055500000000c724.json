@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nfrom scripts.tumblr_release import source_token,request\nfrom pathlib import Path\nimport json\nfrom urllib.request import Request,build_opener,HTTPRedirectHandler\nfrom urllib.error import HTTPError,URLError\nfrom tumblrkit.account_runtime import OwnerOAuth,load_owner_blog\nfrom tumblrkit.tumblr_read import TumblrReadAdapter\nkey=Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"\nstatus,raw=request(8081,\"/healthz\")\nprint(\"LOCAL_HEALTH_HTTP=\"+str(status))\nprint(\"LOCAL_SOURCE=\"+str(json.loads(raw).get(\"commit\",\"unknown\")))\nstatus,raw=request(8081,\"/oauth/status\",source_token(key))\ndata=json.loads(raw) if status==200 else {}\nprint(\"OWNER_OAUTH_CONFIGURED=\"+str(data.get(\"configured\") is True))\nprint(\"OWNER_OAUTH_CONNECTED=\"+str(data.get(\"connected\") is True))\nclass NoRedirect(HTTPRedirectHandler):\n    def redirect_request(self,*args,**kwargs): return None\ntry:\n    with build_opener(NoRedirect()).open(Request(\"https://tumblr.hentaigay.org/healthz\"),timeout=8) as response:\n        print(\"HTTPS_HEALTH_HTTP=\"+str(response.status))\n        if response.status==200:\n            try:\n                print(\"HTTPS_SOURCE_MATCH=\"+str(json.loads(response.read(65536)).get(\"commit\")==json.loads(request(8081,\"/healthz\")[1]).get(\"commit\")))\n            except (ValueError,TypeError):\n                print(\"HTTPS_SOURCE_MATCH=UNKNOWN\")\nexcept HTTPError as exc:\n    print(\"HTTPS_HEALTH_HTTP=\"+str(exc.code))\nexcept (URLError,TimeoutError,OSError):\n    print(\"HTTPS_HEALTH_HTTP=UNREACHABLE\")\n# Read-only actual OAuth field availability, no follow action, no identity output.\ntry:\n    folder=Path.home()/\".config/tgtumbler/tumblr-oauth\"\n    blog=load_owner_blog(folder)\n    if not blog: raise ValueError(\"owner_blog_unavailable\")\n    oauth=OwnerOAuth(folder,blog)\n    reader=TumblrReadAdapter(blog,oauth.store.access,token_provider=oauth.refresh_if_needed)\n    reader.transport.budget.reserve(2)\n    bearer=oauth.refresh_if_needed()\n    from urllib.parse import urlencode\n    identity=reader.transport.get(\"/v2/user/info\",bearer)\n    blogs=identity.get(\"response\",{}).get(\"user\",{}).get(\"blogs\",[])\n    primary=[b for b in blogs if isinstance(b,dict) and b.get(\"primary\") is True]\n    print(\"TUMBLR_REAL_PRIMARY_UUID=\"+str(len(primary)==1 and isinstance(primary[0].get(\"uuid\"),str)))\n    response=reader.transport.get(\"/v2/blog/\"+blog+\".tumblr.com/info?\"+urlencode({\"fields[blogs]\":\"name,followed,?duration_following_blog\"}),bearer)\n    fields=response.get(\"response\",{}).get(\"blog\",{})\n    print(\"TUMBLR_REAL_FOLLOWED_BOOLEAN=\"+str(type(fields.get(\"followed\")) is bool))\n    print(\"TUMBLR_REAL_DURATION_INTEGER=\"+str(type(fields.get(\"duration_following_blog\")) is int))\nexcept (OSError,ValueError,TypeError,KeyError):\n    print(\"TUMBLR_REAL_FIELDS=NOT_VERIFIED\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
