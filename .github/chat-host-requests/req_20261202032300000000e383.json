@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/379"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\ntest \"$(git rev-parse HEAD)\" = 5cf73359c98124916d98ac9ad12a0c24e8a82867\ntest \"$(git hash-object scripts/servercore_result_target.py)\" = 2aceec10073b30c7e6971194ecc151d5c23377df\ntest \"$(git hash-object scripts/servercore_host_output_cipher_inbox.py)\" = 1c708c0919792e22dc222a35469513175ef6e07e\ngh api --paginate --slurp 'repos/G-ACE-inc/server-core/issues/376/comments?per_page=100&since=2026-12-01T18:00:00Z' | python3 -c 'import json,sys; p=json.load(sys.stdin); assert isinstance(p,list) and p and all(isinstance(x,list) for x in p)'\ngit fetch --no-tags origin 96fbe807c794adc38b4763f1ae0117fb151737f5\npython3 -B - <<'PY'\nimport os, pathlib, subprocess, tempfile, shutil, stat, time\nroot=pathlib.Path(\"/home/admin1/server-core\")\npath=root/\"scripts/servercore_result_sink.py\"\nservice=\"gace-servercore-result-sink.service\"\nsha=\"96fbe807c794adc38b4763f1ae0117fb151737f5\"\nexpected=\"fb51483dfc9c7e291bb23fc32cca8986f5007bc7\"\ndef cmd(*args):\n    return subprocess.check_output(args,text=True).strip()\nassert cmd(\"git\",\"hash-object\",str(path)) in {\"a8b91514c38ffe3fd1332756412d00785d84ede9\",\"ed3075695d9957743154afcc22e6217390f1b858\",expected}\nassert cmd(\"git\",\"rev-parse\",sha+\":scripts/servercore_result_sink.py\")==expected\nassert cmd(\"systemctl\",\"--user\",\"is-active\",service)==\"active\"\ngitdir=pathlib.Path(cmd(\"git\",\"rev-parse\",\"--absolute-git-dir\"))\nbackupdir=pathlib.Path(tempfile.mkdtemp(prefix=\"terminal-sink-backup-\",dir=gitdir))\nbackup=backupdir/path.name\nshutil.copy2(path,backup)\ndata=subprocess.check_output([\"git\",\"show\",sha+\":scripts/servercore_result_sink.py\"])\ncompile(data,str(path),\"exec\")\ndef install(payload):\n    fd,tmp=tempfile.mkstemp(prefix=\".terminal-sink-\",dir=path.parent)\n    with os.fdopen(fd,\"wb\") as f:\n        f.write(payload); f.flush(); os.fsync(f.fileno())\n    os.chmod(tmp,stat.S_IMODE(backup.stat().st_mode))\n    os.replace(tmp,path)\ntry:\n    install(data)\n    assert cmd(\"git\",\"hash-object\",str(path))==expected\n    subprocess.run([\"systemctl\",\"--user\",\"restart\",service],check=True,timeout=35)\n    from scripts.servercore_result_local_lookup import lookup\n    for _ in range(20):\n        try:\n            receipt=lookup(\"req_20261202030700000000e381\")\n            assert receipt[\"status\"]==\"RECORDED\" and receipt[\"state\"]==\"PASS\"\n            assert cmd(\"systemctl\",\"--user\",\"is-active\",service)==\"active\"\n            break\n        except Exception:\n            time.sleep(.5)\n    else: raise RuntimeError(\"TERMINAL_SINK_READBACK_FAILED\")\nexcept BaseException:\n    install(backup.read_bytes())\n    subprocess.run([\"systemctl\",\"--user\",\"restart\",service],check=True,timeout=35)\n    raise\nprint(\"TERMINAL_SINK_SOURCE_AND_RUNTIME=PASS\")\nPY"
+  }
+}
