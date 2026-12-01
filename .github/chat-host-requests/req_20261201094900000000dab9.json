@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7296707663",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess as s,json,time\ndef run(*args,timeout=10):return s.check_output(args,timeout=timeout,text=True).strip()\ndef inspect(n):return json.loads(run(\"docker\",\"inspect\",n))[0]\nowner=\"ai-core-training-owner\";gate=\"ai-core-model-gate\"\no=inspect(owner);g=inspect(gate)\nassert g[\"State\"][\"Running\"],\"GATE_NOT_RUNNING\"\nassert o[\"Image\"]==run(\"docker\",\"image\",\"inspect\",\"--format\",\"{{.Id}}\",\"ai-core-model-gate:offline-41b0958\"),\"OWNER_IMAGE_CHANGED\"\nprobe=\"\"\"import os\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_owner import OwnerClient\np=Path('/run/ai-core'); w=writer_status(p)\nassert w['state']=='RELEASED' and w['kernel_lock']=='SHARED_AVAILABLE' and w['dispatch'] is None\nassert OwnerClient(p,os.geteuid()).read('start','qwen35',{'request_id':'restore-readback','run_id':'restore-readback','expected_generation':0,'packet_digest':'a'*64,'approval_digest':'b'*64}) is None\n\"\"\"\nguard=\"\"\"from runtime.training_control import writer_status\nw=writer_status('/run/ai-core')\nassert w['state']=='RELEASED' and w['kernel_lock']=='SHARED_AVAILABLE' and w['dispatch'] is None\n\"\"\"\ns.run([\"docker\",\"exec\",gate,\"python3\",\"-B\",\"-c\",guard],check=True,timeout=10,capture_output=True)\nif not o[\"State\"][\"Running\"]:\n s.run([\"docker\",\"start\",owner],check=True,timeout=12,capture_output=True)\nfor i in range(38):\n x=inspect(owner)\n if not x[\"State\"][\"Running\"]:\n  print(\"OWNER_RESTART_FAILED\",x[\"State\"][\"ExitCode\"],flush=True)\n  raise SystemExit(1)\n r=s.run([\"docker\",\"exec\",gate,\"python3\",\"-B\",\"-c\",probe],capture_output=True,timeout=5)\n if r.returncode==0:\n  assert inspect(gate)[\"Id\"]==g[\"Id\"] and inspect(owner)[\"Id\"]==o[\"Id\"]\n  print(\"EXISTING_OWNER_RESTORED\",flush=True)\n  raise SystemExit(0)\n time.sleep(1)\nraise RuntimeError(\"OWNER_NOT_READY\")\nPY\n"
+  }
+}
