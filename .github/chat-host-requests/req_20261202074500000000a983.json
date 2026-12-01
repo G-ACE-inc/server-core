@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/215166cbfffe8384c476b39eb68f0f9e2a285be0",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport io,os,subprocess as s,tarfile,tempfile,hashlib\ntarget=\"215166cbfffe8384c476b39eb68f0f9e2a285be0\"\nold=\"9cd00cc9c08ee56aa668b2b506760894e3e6bd70\"\nbranch=\"refs/heads/feat/qwen35-gate-candidate-20261128\"\nbase=\"ai-core-model-gate:offline-9cd00cc\"\ntag=\"ai-core-model-gate:offline-215166c\"\ndef raw(*a,timeout=20):return s.check_output(a,timeout=timeout)\ndef out(*a):return raw(*a).decode().strip()\ns.run([\"git\",\"fetch\",\"--no-tags\",\"origin\",branch],check=True,capture_output=True,timeout=15)\nassert out(\"git\",\"rev-parse\",\"FETCH_HEAD\")==target\nassert out(\"docker\",\"image\",\"inspect\",\"--format\",\"{{index .Config.Labels \\\"org.gace.ai-core.head\\\"}}\",base)==old\nwith tempfile.TemporaryDirectory(prefix=\"core-teacher-reconcile-\") as d:\n with tarfile.open(fileobj=io.BytesIO(raw(\"git\",\"archive\",target))) as archive:archive.extractall(d,filter=\"data\")\n for p in (\"runtime/training_owner_worker.py\",\"tests/test_training_owner_worker.py\"):\n  compile(open(d+\"/\"+p,encoding=\"utf-8\").read(),p,\"exec\")\n env=dict(os.environ,PYTHONPATH=d+\":\"+d+\"/tests\")\n result=s.run([\"/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\",\"-B\",\"-m\",\"unittest\",\"-v\",\"test_training_owner_worker\"],cwd=d,env=env,capture_output=True,text=True,timeout=40)\n print(result.stderr,flush=True)\n assert result.returncode==0,\"SELECTED_PRACTICE_REGRESSION_FAILED\"\n s.run([\"docker\",\"build\",\"--network=none\",\"--pull=false\",\"-f\",d+\"/Dockerfile.gate.refresh\",\"--target\",\"full-refresh\",\"--build-arg\",\"GATE_BASE_IMAGE=\"+base,\"--label\",\"org.gace.ai-core.head=\"+target,\"-t\",tag,d],check=True,capture_output=True,timeout=75)\nexpected={p:hashlib.sha256(raw(\"git\",\"show\",target+\":\"+p)).hexdigest() for p in out(\"git\",\"ls-tree\",\"-r\",\"--name-only\",target,\"runtime\",\"compose.runtime.yml\").splitlines()}\ncode=\"import hashlib,pathlib; expected=\"+repr(expected)+\"; actual={str(p.relative_to('/app')):hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('/app/runtime').rglob('*') if p.is_file()}; actual['compose.runtime.yml']=hashlib.sha256(pathlib.Path('/app/compose.runtime.yml').read_bytes()).hexdigest(); assert actual==expected\"\ns.run([\"docker\",\"run\",\"--rm\",\"--pull\",\"never\",\"--network\",\"none\",\"--read-only\",\"--cap-drop\",\"ALL\",\"--security-opt\",\"no-new-privileges\",\"--memory\",\"256m\",\"--cpus\",\"1\",\"--entrypoint\",\"python3\",tag,\"-B\",\"-c\",code],check=True,timeout=10)\nprint(\"TEACHER_CASE_TO_TRAINING_DISPATCH_QUALIFIED\",target,flush=True)\nPY\n"
+  }
+}
