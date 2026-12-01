@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7324718720",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\npython3 -B - <<'PY'\nimport pathlib,subprocess,json\nroot=pathlib.Path.cwd()\ntarget=\"6fe93577814922df4fbd239d3957b9a9cfcb827a\"\ndef git(*args):\n    return subprocess.check_output([\"git\",\"-C\",str(root),*args],timeout=20)\nassert git(\"rev-parse\",\"HEAD\").decode().strip()==\"5cf73359c98124916d98ac9ad12a0c24e8a82867\"\nassert git(\"branch\",\"--show-current\").decode().strip()==\"main\"\nassert git(\"remote\",\"get-url\",\"origin\").decode().strip() in {\"https://github.com/G-ACE-inc/server-core.git\",\"git@github.com:G-ACE-inc/server-core.git\"}\ndirty=sorted(set(git(\"diff\",\"--name-only\",\"--no-renames\",\"-z\",\"HEAD\").decode().split(\"\\x00\"))-{\"\"})\nremote=json.loads(subprocess.check_output([\"gh\",\"api\",\"repos/G-ACE-inc/server-core/git/trees/\"+target+\"?recursive=1\"],timeout=25))\nassert remote.get(\"sha\")==target and remote.get(\"truncated\") is False\nblobs={x[\"path\"]:(x[\"mode\"],x[\"sha\"]) for x in remote[\"tree\"] if x[\"type\"]==\"blob\"}\nrows=[]\nfor name in dirty:\n    p=root/name\n    old=git(\"ls-tree\",\"HEAD\",\"--\",name).decode().strip()\n    new=blobs.get(name)\n    local=None\n    if p.is_file() and not p.is_symlink() and p.resolve()==p:\n        local=git(\"hash-object\",\"--no-filters\",\"--\",name).decode().strip()\n    before=old.split()[2] if old else None\n    target_blob=new[1] if new else None\n    if local and target_blob and local==target_blob:\n        kind=\"EXACT_ADOPTED_BLOB\"\n    elif before and target_blob==before:\n        kind=\"HOST_LOCAL_CHANGE_ONLY\"\n    else:\n        kind=\"RECONCILIATION_REQUIRED\"\n    rows.append({\"path\":name,\"before\":before,\"local\":local,\"target\":target_blob,\"classification\":kind})\nprint(json.dumps({\"target\":target,\"dirty_paths\":rows,\"source_mutated\":False},sort_keys=True))\nPY"
+  }
+}
