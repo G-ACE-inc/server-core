@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\n# Only artifact locators, not private Host stdout/stderr, are recorded in the owning PR.\npython3 -B - <<'PY'\nimport json, subprocess\nrepo='seigo-gace/TGserver'\nlines=[]\nfor request in ('req_20261202042600000000b85f','req_20261202044200000000c71a'):\n name='gace-host-output-'+request\n raw=subprocess.check_output(['gh','api','--paginate',f'repos/{repo}/actions/artifacts?name={name}&per_page=100','--jq','.artifacts[]|select(.expired==false)|{id,name,workflow_run}'],text=True)\n matches=[json.loads(line) for line in raw.splitlines() if line.strip()]\n matches=[item for item in matches if item['name']==name]\n assert len(matches)==1,'ARTIFACT_LOCATOR_NOT_UNIQUE'\n row=matches[0]; aid=int(row['id']); run=int(row['workflow_run']['id'])\n lines.append(f'- `{request}`: https://github.com/{repo}/actions/runs/{run}/artifacts/{aid}')\nbody='Recovered private failure evidence locators (metadata only; original operations not replayed):\\n'+'\\n'.join(lines)\nsubprocess.run(['gh','pr','comment','1','-R','seigo-gace/tumblr-integration','--body',body],check=True,stdout=subprocess.DEVNULL)\nPY\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ncurl -fsS --max-time 8 http://127.0.0.1:8081/healthz | python3 -c 'import json,sys; assert json.load(sys.stdin)[\"commit\"]==\"f80a7cfe29316cf2c42e2dfbe5f509a6f548d2a9\"'\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nsystemctl --user is-active --quiet gace-userbot-verify.service\npython3 -B scripts/userbot_test_client.py health\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
