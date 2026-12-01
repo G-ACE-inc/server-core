@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7265256403",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os\nfrom pathlib import Path\nfrom runtime.teacher_accounting import TeacherLedger\nroot=Path(\"/run/ai-core\")\nprint(\"TEACHER_OWNER\",bool(os.environ.get(\"AI_CORE_TEACHER_AUTHORITY_SHA256\")),(root/\"teacher-owner\"/\"authority.py\").is_file(),(root/TeacherLedger.NAME).is_file(),flush=True)\nif (root/TeacherLedger.NAME).is_file():\n print(\"TEACHER_ACCOUNTING\",json.dumps(TeacherLedger(root).status(),sort_keys=True),flush=True)\nPY\npython3 -B - <<'PY'\nimport json,subprocess as s\ncode=r\"\"\"const fs=require('fs'),path=require('path'),crypto=require('crypto');const root='/app/runtime';const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');let a=[];for(const ent of fs.readdirSync(root,{withFileTypes:true})){if(!ent.isDirectory()||!ent.name.startsWith('teaching-'))continue;const dir=path.join(root,ent.name),p=path.join(dir,'status.json');if(!fs.existsSync(p))continue;const v=JSON.parse(fs.readFileSync(p));let stages=[];for(const lesson of v.lessons||[]){if(typeof lesson.id!=='string'||!/^[a-f0-9-]{36}$/i.test(lesson.id))continue;const f=path.join(dir,lesson.id+'.json');if(!fs.existsSync(f))continue;const t=JSON.parse(fs.readFileSync(f));for(const x of t.turns?.[0]?.teaching?.stages||[]){if(typeof x.model!=='string'||!x.model.toLowerCase().includes('deepseek'))continue;stages.push({stage_state:x.state,cost:typeof x.cost==='number'?x.cost:null,dispatch_started:typeof x.dispatch_started==='boolean'?x.dispatch_started:null,has_provider_generation:typeof(x.generation_id||x.provider_generation_id||x.output?.generation_id)==='string',turn_sha256:hash(f)});}}a.push({batch:ent.name,status:v.status,cost_usd:typeof v.cost_usd==='number'?v.cost_usd:null,lesson_count:(v.lessons||[]).length,status_sha256:hash(p),teacher_stages:stages});}console.log(JSON.stringify(a));\"\"\"\nfor name in (\"debug-ai-debug-ai-1\",\"independent-chat-20261128-debug-ai-1\"):\n r=s.run([\"docker\",\"exec\",name,\"node\",\"-e\",code],capture_output=True,text=True,timeout=15)\n if r.returncode==0:\n  rows=json.loads(r.stdout)\n  print(json.dumps({\"runtime\":name,\"batches\":rows},sort_keys=True),flush=True)\n else:print(\"TEACHER_HISTORY_READ_FAILED\",name,r.returncode,flush=True)\nPY\n"
+  }
+}
