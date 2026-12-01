@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nprintf 'GATE_CHECKOUT='; git rev-parse HEAD\nprintf 'GATE_DIRTY='; git status --porcelain | wc -l\nprintf 'GATE_RUNNING='; docker inspect -f '{{.State.Running}}' deploy-gaybbs-1\nprintf 'GATE_BUNDLE='; docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1\nprintf 'GATE_LOCAL_IMAGE_MATCH='; test \"$(docker inspect -f '{{.Image}}' deploy-gaybbs-1)\" = \"$(docker image inspect -f '{{.Id}}' gace-tgtumbler-gaybbs:local)\" && echo yes\nprintf 'DB_RUNNING='; docker inspect -f '{{.State.Running}}' deploy-postgres-1\nprintf 'USERBOT_RUNNING='; systemctl --user is-active gace-userbot-verify.service\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nprintf 'TUMBLR_LIVE='; curl -fsS http://127.0.0.1:8081/healthz\nprintf '\\n'\nprintf 'TUMBLR_RELEASE_CONFIG='; if test \"${TUMBLR_AI_LIVE_ENABLED:-0}\" = 1; then echo enabled; else echo disabled; fi\nprintf 'TUMBLR_OPENROUTER_ENV='; if test -n \"${TUMBLR_OPENROUTER_API_KEY:-}\"; then echo present; else echo absent; fi\nprintf 'TUMBLR_QUOTA_ENV='; if test -n \"${TUMBLR_AI_QUOTA_DB:-}\"; then echo present; else echo absent; fi\nprintf 'TUMBLR_CONFIG_FILE_NAMES=\\n'; find \"$HOME/.config/tgtumbler/tumblr-operation-app\" -maxdepth 1 -type f -printf '%f\\n' | sort\nprintf 'FFMPEG='; command -v ffmpeg || true\nprintf 'FFPROBE='; command -v ffprobe || true\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
