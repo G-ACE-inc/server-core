@@ -481,9 +481,12 @@ def publisher_retry_seconds(failure_count, interval=15):
 
 def recover_accepted_host_results(result_dir=None, writer_dir=HOST_WRITER_RESULT_DIR):
     """Recover result-only pending markers, never execute or replay commands."""
+    markers = list(Path(writer_dir).glob("req_*.publish-pending"))
+    if not markers:
+        return
     from servercore_service_deploy_socket import (
         accepted_host_result_record, read_result, sync_result_directory)
-    for marker in Path(writer_dir).glob("req_*.publish-pending"):
+    for marker in markers:
         rid = marker.stem
         if not REQ_ID.fullmatch(rid) or marker.is_symlink() or not marker.is_file():
             continue
@@ -503,6 +506,12 @@ def recover_accepted_host_results(result_dir=None, writer_dir=HOST_WRITER_RESULT
             if (not saved or any(saved.get(k) != value[k] for k in keys)
                     or any(saved.get(k) != redact(value[k]) for k in ("stdout", "stderr"))):
                 raise SinkError("ACCEPTED_RESULT_CORRELATION_MISMATCH")
+            # Do not retire the recovery marker until the Sink's own
+            # durable receipt survives a process/Host restart.
+            saved_path = record_path(rid, result_dir)
+            with saved_path.open("rb") as stream:
+                os.fsync(stream.fileno())
+            sync_result_directory(saved_path.parent)
             marker.unlink(missing_ok=True)
             sync_result_directory(marker.parent)
         except Exception:
