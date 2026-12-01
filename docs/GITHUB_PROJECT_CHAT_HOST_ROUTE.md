@@ -6,6 +6,10 @@
 
 切替前には新規依頼を止め、旧Issueの未公開結果とHost台帳をrequest IDごとに突き合わせる。実行済みPASSは結果だけを回収し、実行前エラーは再送しない。Host Sinkに保存された未公開FAILを廃棄する場合は、Sink publisherを停止してから `scripts/servercore_result_discard.py --result-dir <保護された結果ディレクトリ> --request-id <正確なID>` でDRY_RUNを確認し、同じ引数に `--apply` を付ける。元JSONは削除せず `discarded.reason` と時刻を追記し、publisherは以後そのIDを公開再試行しない。成功・公開済み・未知状態は拒否する。対象IDと理由は所有Currentにも残し、Host実行やGateway replayは行わない。稼働中サービスの停止・Source反映・再起動は別の本番変更として事前確認する。切替後はSink・Actions・Issue #376の一致と新規requestの相関を読戻してから通常運用へ戻す。障害時は新規送信を止め、保護台帳を維持して原因を確認する。満杯の #351/#10 へ契約を戻しても投稿は回復しない。公開Issueには結果本文やSecretを貼らない。
 
+## 容量継続（2026-12-02 Master指示）
+
+既存の結果専用Issueを順序付きで登録する。主 #376、予備 #380。各2,400件のdispatch上限は変更しない。Actionsはopen/unlockedかつ上限未満の最初のIssueを選ぶ。登録候補がすべて満杯または閉鎖なら従来どおり送信前に停止し、API応答不明の場合は推測で切り替えない。Sinkは公開前に元request IDのmarkerを検査し、選択したIssue番号を保護台帳に永続化してからPOSTする。再起動・不明応答後は同じ番号でmarkerを照合し、既存結果を再利用する。pin先が物理上限・閉鎖に達したと確認でき、同一markerがないときのみ登録済み候補へ移す。元コマンドを実行し直さない。Actionsは最初の結果候補を優先し、長時間未着の場合に登録候補も読み、切替中の結果を取りこぼさない。旧受領記録を削除・改変せず、公開内容はmetadata-onlyのまま。新規service/token/Gateway経路は追加しない。予備追加は同一登録契約を更新し、Actionsと稼働Sinkの一致を確認する。無制限の容量ではない。
+
 ## 結果検索の効率化（2026-12-02）
 
 Actionsはdispatch直後の検索から既存Issueの `since` を実際に利用し、該当期間だけをページ取得する。通常100件以内ではIssue metadata＋末尾2ページの最大3 HTTP readを1 readに減らす。100件超では全該当ページを取得し、ページ取得失敗は未着ではなくAPI障害として扱う。初期待機3秒、最大間隔12秒、元の240秒の期限は維持する。独立したSinkの再公開確認も元recorded_atから検索し、末尾200件より古くなった同一markerを取りこぼさない。複数markerは再公開せず異常とする。Git checkoutはcommit-local selectorに必要なHEADと親の深さ2とし、認可・Source gate・元request再実行禁止は維持する。Source変更と稼働Sinkへの反映は別に実証する。
