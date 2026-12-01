@@ -1,0 +1,15 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "30357dffcbb972acd58cda2b54ff279294cee3ce",
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport pathlib,json,hashlib\nroot=pathlib.Path(\"/home/gace/.local/state/gserver-terminal/results\")\nspec={\"req_20261202041800000000e396\":\"96d91801074504dcfc7d498eb9ae0824dfc85d98ddc875cc25ae8087ca694318\",\"req_20261202041800000000e397\":\"759afde9f8169ded0590fcd02cdc493743db7fa5ba887224b409737ffdcbf305\"}\nitems=[]\nfor rid,digest in spec.items():\n    record=json.loads((root/(rid+\".json\")).read_text())\n    assert record[\"state\"]==\"COMPLETED\"\n    result=record[\"result\"]\n    assert result[\"state\"]==\"PASS\" and result[\"exit_code\"]==0\n    raw=result[\"stdout\"]\n    assert hashlib.sha256(raw.encode()).hexdigest()==digest\n    item=json.loads(raw)\n    assert item[\"end\"]-item[\"start\"]>=22*1000000000\n    items.append(item)\nassert {x[\"lane\"] for x in items}=={\"a\",\"b\"}\noverlap=min(x[\"end\"] for x in items)-max(x[\"start\"] for x in items)\nassert overlap>0,\"GSERVER_EXECUTION_NOT_OVERLAPPING\"\nprint(\"GSERVER_PARALLEL_OVERLAP_VERIFIED\")\nPY"
+  }
+}
