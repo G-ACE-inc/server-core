@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nfor p in \"$HOME/Project/Gserver/projects/server-core\" \"$HOME/Project/Gserver/server-core\" \"$HOME/server-core\" \"$HOME/Project/Gserver/projects/G-ACEserver/server-core\"; do\n if test -f \"$p/scripts/servercore_host_output_private_artifact_publish.py\"; then cd \"$p\"; break; fi\ndone\ntest -f scripts/servercore_host_output_private_artifact_publish.py\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261202045500000000c71e --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\na=\"$(gh api --paginate 'repos/seigo-gace/TGserver/actions/artifacts?name=gace-host-output-req_20261202045500000000c71e&per_page=100' --jq '.artifacts[]|select(.expired==false)|[.workflow_run.id,.id]|@tsv' | head -n1)\"\ntest -n \"$a\"\nread -r run id <<< \"$a\"\ngh pr comment 1 -R seigo-gace/tumblr-integration --body \"Private evidence for req_20261202045500000000c71e: https://github.com/seigo-gace/TGserver/actions/runs/$run/artifacts/$id (raw output restricted; no completion claim).\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
