@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7277825577",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess as s,json\nold=\"debug-ai-debug-ai-1\";new=\"independent-chat-20261128-debug-ai-1\"\nreader=r\"\"\"const fs=require('fs'),path=require('path');const root='/app/runtime';let records=[];for(const ent of fs.readdirSync(root,{withFileTypes:true})){if(!ent.isDirectory()||!ent.name.startsWith('teaching-'))continue;const dir=path.join(root,ent.name),p=path.join(dir,'status.json');if(!fs.existsSync(p))continue;const v=JSON.parse(fs.readFileSync(p));for(const lesson of v.lessons||[]){if(typeof lesson.id!=='string'||!/^[a-f0-9-]{36}$/i.test(lesson.id))continue;const f=path.join(dir,lesson.id+'.json');if(!fs.existsSync(f))continue;const t=JSON.parse(fs.readFileSync(f)).turns?.[0];if(t?.mode!=='teaching'||t.topic!==lesson.topic||t.teaching?.schema!=='debugai.interactive-teaching/v1')continue;records.push({batchId:v.id||ent.name,chatId:lesson.id,topic:lesson.topic,result:t.teaching});}}process.stdout.write(JSON.stringify(records));\"\"\"\nprocessor=r\"\"\"const fs=require('fs'),path=require('path');const {buildRecord,persistTeachingCandidate}=require('/app/server/command-module/teaching-kb-store.js');const {classifyRecord}=require('/app/server/command-module/teaching-distill-adapter.js');const {hasActiveUserWork}=require('/app/server/command-module/teaching-coordinator.js');const {exportRows}=require('/app/server/command-module/teaching-kb-export-distill.cjs');const root='/app/runtime',records=JSON.parse(fs.readFileSync(0,'utf8'));(async()=>{if(hasActiveUserWork({runtimeRoot:root}))throw Error('EXISTING_USER_WORK');const seen=new Set(),rejected={};let count=0,qualified=0;for(const item of records){let record,gate;try{record=buildRecord(item);gate=classifyRecord(record);}catch(e){gate={eligible:false,reason:e.code||'HISTORICAL_RECORD_INVALID'};}if(!gate.eligible){rejected[gate.reason]=(rejected[gate.reason]||0)+1;continue;}if(seen.has(record.digest))continue;seen.add(record.digest);qualified++;if(hasActiveUserWork({runtimeRoot:root}))throw Error('EXISTING_USER_WORK');const v=await persistTeachingCandidate({runtimeRoot:root,tgserver:null,...item});if(v.kb_training_eligible!==true)throw Error('QUALIFICATION_CHANGED');count++;}let snapshot=null;const dir=path.join(root,'teaching-kb','candidates');if(fs.existsSync(dir)&&fs.readdirSync(dir).some(x=>x.endsWith('.json'))){const accepted=path.join(root,'teaching-kb','export','requalified-sft-candidates.jsonl');if(hasActiveUserWork({runtimeRoot:root}))throw Error('EXISTING_USER_WORK');const m=exportRows(root,accepted,{fullAudit:true});snapshot={rows:m.candidate_snapshot.rows,sha256:m.candidate_snapshot.sha256,status:m.candidate_snapshot.status,training_execution_authorized:m.training_execution_authorized};}console.log(JSON.stringify({historical_records:records.length,qualified,stored:count,rejected,snapshot,teacher_calls:0,old_runtime_mutation:false}));})().catch(e=>{console.error(e.code||e.message);process.exitCode=1;});\"\"\"\nr=s.run([\"docker\",\"exec\",old,\"node\",\"-e\",reader],capture_output=True,timeout=15)\nassert r.returncode==0 and len(r.stdout)<32*1024*1024,\"HISTORICAL_SOURCE_READ_FAILED\"\nv=s.run([\"docker\",\"exec\",\"-i\",new,\"node\",\"-e\",processor],input=r.stdout,capture_output=True,timeout=30)\nif v.returncode:print(\"CANDIDATE_REQUALIFICATION_FAILED\",v.stderr.decode(errors=\"replace\")[:150],flush=True)\nassert v.returncode==0\nprint(v.stdout.decode().strip(),flush=True)\nPY\n"
+  }
+}
