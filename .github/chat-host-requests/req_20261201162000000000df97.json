@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7303622255",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s\nfrom pathlib import Path\ndef inspect(n):return json.loads(s.check_output([\"docker\",\"inspect\",n],timeout=8))[0]\ndq=\"independent-chat-20261128-debug-ai-1\";owner=\"ai-core-training-owner\"\nassert inspect(dq)[\"Config\"][\"Labels\"][\"org.gace.dq.head\"]==\"f04825519e09d4ce9e7149fd0c389807fcf5e998\"\nassert inspect(owner)[\"Config\"][\"Labels\"][\"org.gace.ai-core.head\"]==\"0a472abaef1c24f7c349e5f89fee2ecab5825597\"\ncode=r'''\nconst fs=require(\"fs\"),path=require(\"path\"),crypto=require(\"crypto\"),assert=require(\"assert/strict\");\nconst root=\"/app/runtime/teaching-kb/candidates\";\nconst {assertRecordIntegrity}=require(\"/app/server/command-module/teaching-kb-store.js\");\nconst {classifyRecord}=require(\"/app/server/command-module/teaching-distill-adapter.js\");\nconst found=[];\nfor(const n of fs.readdirSync(root).filter(n=>n.endsWith(\".json\"))){\n const f=path.join(root,n),st=fs.lstatSync(f);assert(st.isFile()&&!st.isSymbolicLink()&&st.size<=2*1024*1024);\n const raw=fs.readFileSync(f,\"utf8\"),r=JSON.parse(raw);\n if(r.historical_requalification?.source?.record_id!==\"afd6e7ba-0bf4-44dd-9da2-aefcac7e8837\")continue;\n assertRecordIntegrity(r);const g=classifyRecord(r,{includeRow:true});\n assert(g.eligible&&g.row.training_execution_allowed===false&&r.sandbox_evidence.verified_assertion_count===9&&r.historical_requalification.red_receipt.pass===false);\n assert(fs.readFileSync(f,\"utf8\")===raw);\n found.push({schema:\"gace.dq.teacher-candidate-return/v1\",record_json:raw,record_sha256:crypto.createHash(\"sha256\").update(raw,\"utf8\").digest(\"hex\"),row:g.row});\n}\nassert.equal(found.length,1);\nprocess.stdout.write(JSON.stringify(found[0]));\n'''\npacket=s.check_output([\"docker\",\"exec\",dq,\"node\",\"-e\",code],timeout=15)\nassert 0<len(packet)<65536\nowner_code=r'''\nimport os,json,sys,hashlib\nfrom pathlib import Path\nfrom runtime.training_owner import OwnerClient,LIMIT\nfrom runtime.training_kb_transport import call\nfrom runtime.training_control import writer_status\nroot=Path(\"/run/ai-core\")\nw=writer_status(root);assert w[\"state\"]==\"RELEASED\" and w[\"dispatch\"] is None and w[\"kernel_lock\"]==\"SHARED_AVAILABLE\"\nassert OwnerClient(root,os.geteuid()).prepare_next_replay()=={\"state\":\"DISABLED\"}\np=json.loads(sys.stdin.buffer.read(65537));assert hashlib.sha256(p[\"record_json\"].encode()).hexdigest()==p[\"record_sha256\"]\nassert len(json.dumps({\"op\":\"kb_call\",\"operation\":\"register_teacher_candidate\",\"args\":[p]},sort_keys=True,separators=(\",\",\":\"),allow_nan=False).encode())+1<=LIMIT,\"TEACHER_RETURN_OWNER_FRAME_LIMIT\"\ncaps=call(root,os.geteuid(),\"probe\");assert \"register_teacher_candidate\" in caps[\"operations\"],\"KB_TEACHER_RETURN_NOT_CONNECTED\"\nr=call(root,os.geteuid(),\"register_teacher_candidate\",p)\nassert r[\"schema\"]==\"gace.kb.teacher-candidate-return/v1\" and r[\"status\"] in (\"REGISTERED\",\"ALREADY_REGISTERED\")\nassert r[\"source_id\"]==p[\"row\"][\"source_id\"] and r[\"source_digest\"]==p[\"row\"][\"source_digest\"]\nassert r[\"training_execution_authorized\"] is False and r[\"external_transmission_authorized\"] is False\nassert isinstance(r[\"registration_receipt\"],dict) and r[\"asset_id\"].endswith(\":\"+p[\"row\"][\"case_id\"])\nprint(\"REAL_TEACHER_CANDIDATE_KB_RETURN_VERIFIED|\"+r[\"status\"],flush=True)\n'''\nr=s.run([\"docker\",\"exec\",\"-i\",owner,\"python3\",\"-B\",\"-c\",owner_code],input=packet,capture_output=True,timeout=145)\nif r.returncode:\n import re\n codes=re.findall(rb'\\b(?:LEARNING|TRAINING|KB|TEACHER)_[A-Z0-9_]{2,100}\\b',r.stderr)\n print(\"RETURN_ERROR|\"+(codes[-1].decode() if codes else \"OWNER_CALL_FAILED\"),flush=True)\n raise SystemExit(1)\nassert r.stdout in (b\"REAL_TEACHER_CANDIDATE_KB_RETURN_VERIFIED|REGISTERED\\n\",b\"REAL_TEACHER_CANDIDATE_KB_RETURN_VERIFIED|ALREADY_REGISTERED\\n\")\nprint(r.stdout.decode().strip(),flush=True)\nPY\n"
+  }
+}
