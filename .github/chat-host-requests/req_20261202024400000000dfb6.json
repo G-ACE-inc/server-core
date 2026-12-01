@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7319706699"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "python3 -B - <<'PY'\nimport subprocess as s,json,re\ndef run(args,timeout=8):\n return s.run(args,capture_output=True,text=True,timeout=timeout)\nn=\"ai-core-training-owner\"\nd=json.loads(run([\"docker\",\"inspect\",n]).stdout)[0]\nst=d[\"State\"]\nprint(\"OWNER_STATE|\"+st[\"Status\"]+\"|EXIT|\"+str(st[\"ExitCode\"])+\"|PID_PRESENT|\"+str(st[\"Pid\"]>0),flush=True)\nlogs=run([\"docker\",\"logs\",\"--tail\",\"35\",n]);codes=sorted(set(re.findall(r\"\\b(?:TRAINING|MODEL|GATE|LEARNING|AI_CORE)_[A-Z0-9_]{3,100}\\b\",logs.stdout+\"\\n\"+logs.stderr)))\nprint(\"OWNER_LOG_CODES|\"+\",\".join(codes),flush=True)\nif st[\"Running\"]:\n code=r\"\"\"from pathlib import Path\nfrom runtime.training_owner import OwnerClient\nimport os\nc=OwnerClient(Path('/run/ai-core'),os.geteuid())\nreq={'request_id':'owner-recovery-readback','run_id':'owner-recovery-readback','expected_generation':0,'packet_digest':'a'*64,'approval_digest':'b'*64}\nprint(\"OWNER_RPC|\"+str(c.read(\"start\",\"qwen35\",req) is None)+\"|REPLAY|\"+str(c.prepare_next_replay()=={\"state\":\"DISABLED\"}))\n\"\"\"\n x=run([\"docker\",\"exec\",n,\"python3\",\"-B\",\"-c\",code],12)\n print(\"RPC_EXIT|\"+str(x.returncode),flush=True)\n if x.returncode==0: print(x.stdout.strip(),flush=True)\n else: print(\"RPC_CODES|\"+\",\".join(sorted(set(re.findall(r\"\\bTRAINING_[A-Z0-9_]{3,100}\\b\",x.stderr)))),flush=True)\nPY\n"
+  }
+}
