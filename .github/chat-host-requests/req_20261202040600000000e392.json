@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/382"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport subprocess,json,re\nids={\"db1c3687-aa9c-4182-aae4-585941f579d4\",\"f577df28-c8f5-4bda-895d-7f6e5e1994b1\",\"req_20261202034700000000e387\",\"req_20261202034700000000e388\"}\nnames=subprocess.check_output([\"docker\",\"ps\",\"--format\",\"{{.Names}}\"],text=True).splitlines()\nworkers=[name for name in names if \"gateway\" in name.lower() and \"worker\" in name.lower()]\nassert len(workers)==1,\"GATEWAY_WORKER_NAME_AMBIGUOUS\"\nname=workers[0]\np=subprocess.run([\"docker\",\"logs\",\"--timestamps\",\"--since\",\"2026-12-01T18:45:00Z\",\"--until\",\"2026-12-01T18:51:00Z\",name],capture_output=True,text=True,timeout=30,check=True)\nfor line in (p.stdout+\"\\n\"+p.stderr).splitlines():\n    if not any(value in line for value in ids):continue\n    start=line.find(\"{\")\n    if start<0:continue\n    try: obj=json.loads(line[start:])\n    except ValueError:continue\n    # Only fixed metadata keys from matching Terminal events; no body, config or raw log text.\n    safe={k:v for k,v in obj.items() if k in (\"event\",\"eventId\",\"deliveryId\",\"destinationId\",\"attempt\",\"status\",\"durationMs\",\"timestamp\",\"time\") and isinstance(v,(int,str))}\n    safe[\"time_prefix\"]=line[:start].strip().split(\" \")[0]\n    print(json.dumps(safe,sort_keys=True))\nprint(\"TERMINAL_GATEWAY_TRACE_READ=PASS\")\nPY"
+  }
+}
