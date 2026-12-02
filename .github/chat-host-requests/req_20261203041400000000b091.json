@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntest \"$(gh api repos/seigo-gace/GateApp-Bot/pulls/84 --jq .head.sha)\" = \"af2e6d5e06f90bc8ff5ca827d53fc887e744bffd\"\nstage=deploy/state/spoiler-userbot-af2e6d5\ntest ! -e \"$stage\"\nmkdir -m 700 \"$stage\"\nmkdir -m 700 \"$stage/scripts\"\nfor f in userbot_resident_ipc.py userbot_test_client.py; do\n  cp -p \"scripts/$f\" \"$stage/scripts/$f\"\ndone\ngit fetch --no-tags origin af2e6d5e06f90bc8ff5ca827d53fc887e744bffd\ntest \"$(git rev-parse FETCH_HEAD)\" = \"af2e6d5e06f90bc8ff5ca827d53fc887e744bffd\"\ngit diff --binary 4e837a19a49c4b010ed2fcdcd27dc4d1dcf7154d af2e6d5e06f90bc8ff5ca827d53fc887e744bffd -- scripts/userbot_resident_ipc.py scripts/userbot_test_client.py scripts/userbot_spoiler_acceptance.py scripts/test_userbot_spoiler_acceptance.py > \"$stage/acceptance.patch\"\ngit apply --check --directory=\"$stage\" \"$stage/acceptance.patch\"\ngit apply --directory=\"$stage\" \"$stage/acceptance.patch\"\ntest \"$(git hash-object \"$stage/scripts/userbot_spoiler_acceptance.py\")\" = ac6997dabdd34332f06157b237fab2cadce558aa\ntest \"$(git hash-object \"$stage/scripts/test_userbot_spoiler_acceptance.py\")\" = 68e8edff2d70976c3ac55407dd6c71e63a0ba97f\nPYTHONPATH=\"$PWD/$stage/scripts:$PWD/scripts\" deploy/.userbot-venv/bin/python -B -m unittest discover -s \"$stage/scripts\" -p 'test_userbot_spoiler_acceptance.py'\ndeploy/.userbot-venv/bin/python -B -m py_compile \"$stage/scripts/userbot_resident_ipc.py\" \"$stage/scripts/userbot_test_client.py\" \"$stage/scripts/userbot_spoiler_acceptance.py\"\necho SPOILER_STAGED_TESTS_PASS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
