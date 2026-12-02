@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core\nfor id in req_20261203075900000000e738 req_20261203080000000000e739; do\n  python3 -B scripts/servercore_host_output_private_artifact_publish.py \"$id\" --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\" &\ndone\nfailed=0\nfor job in $(jobs -p); do wait \"$job\" || failed=1; done\nexit \"$failed\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
