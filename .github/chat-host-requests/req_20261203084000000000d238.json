@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7362163458",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s\nOLD='198e83b64daa418ddde5f8888da43c6ec49858d1';NEW='6b93dad62a59f41dbe9ba40cbd868ebc0c03ffc5'\ndef inspect(kind,name):\n r=s.run(['docker',kind,'inspect',name],capture_output=True,text=True,timeout=8)\n if r.returncode:\n  if 'No such' in r.stderr:return None\n  raise RuntimeError('DOCKER_INSPECT_FAILED')\n return json.loads(r.stdout)[0]\ndef main():\n for svc,prefix in [('debug-ai','dq-orchestrator-qual:'),('sandbox-runner','dq-sandbox-qual:')]:\n  live=inspect('container','independent-chat-20261128-'+svc+'-1')\n  image=inspect('image',prefix+NEW[:7])\n  print(json.dumps({'service':svc,'live_running':bool(live and live['State']['Running']),'live_head':live['Config']['Labels'].get('org.gace.dq.head') if live else None,'new_image_exists':image is not None,'new_image_head':(image['Config'].get('Labels') or {}).get('org.gace.dq.head') if image else None}),flush=True)\n legacy=inspect('container','debug-ai-debug-ai-1');print('LEGACY_RUNNING',bool(legacy and legacy['State']['Running']),flush=True)\nif __name__=='__main__':main()\nPY\n"
+  }
+}
