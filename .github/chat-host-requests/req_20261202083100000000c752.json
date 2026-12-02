@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json, urllib.request, http.cookiejar\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\nopener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))\ndef call(path, payload=None):\n    headers={\"Accept\":\"application/json\"}\n    body=None\n    if payload is not None:\n        body=json.dumps(payload,ensure_ascii=False).encode()\n        headers.update({\"Content-Type\":\"application/json\",\"Origin\":base})\n    with opener.open(urllib.request.Request(base+path,data=body,headers=headers),timeout=10) as response:\n        raw=response.read()\n        return response.status,json.loads(raw) if raw else {}\nstatus,health=call(\"/healthz\")\nassert status==200 and health.get(\"commit\")==\"f504d801c0acde1f9ff265c59c8d283271c7ed77\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\nstatus,_=call(\"/session\",{\"token\":token})\nassert status==204\nstatus,ai=call(\"/ai/status\")\nassert status==200\nfor key in (\"configured\",\"live_enabled\",\"quota_configured\",\"provider_verified\"):\n    value=ai.get(key)\n    if type(value) is bool: print(\"AI_\"+key.upper()+\"=\"+str(value))\nif ai.get(\"live_enabled\") is not False:\n    print(\"LOCAL_ASSISTANT_ACCEPTANCE=NOT_RUN_PROVIDER_BOUNDARY\")\n    raise SystemExit(0)\ncases=[\n    (\"account.01\",\"接続状態を見る\",None),\n    (\"account.04\",\"操作権限を見る\",None),\n    (\"account.05\",\"設定を確認する\",None),\n    (\"library.01\",\"投稿一覧を見る\",\"library_page\"),\n    (\"media.01\",\"保存候補を見る\",\"library_page\"),\n    (\"media.04\",\"保存状況を見る\",\"media_history\"),\n    (\"media.07\",\"容量を確認\",\"records\"),\n    (\"engagement.06\",\"交流履歴を見る\",\"records\"),\n]\nok=0\nfor expected,message,kind in cases:\n    try:\n        status,result=call(\"/assistant\",{\"message\":message})\n        passed=status==200 and result.get(\"state\")==\"completed\" and result.get(\"action\")==expected and result.get(\"executed\") is False\n        if kind is not None: passed=passed and result.get(\"view\",{}).get(\"kind\")==kind and result[\"view\"].get(\"status\")==\"connected\"\n        print(\"LOCAL_OPERATION=\"+expected+\" \"+(\"PASS\" if passed else \"NOT_VERIFIED\"))\n        ok+=bool(passed)\n        if not passed:\n            print(\"LOCAL_OPERATION_STATE=\"+str(result.get(\"state\"))[:40] if result.get(\"state\") in (\"failed\",\"not_connected\",\"input_required\",\"confirmation_required\",\"unlisted\",\"completed\") else \"LOCAL_OPERATION_STATE=OTHER\")\n            call(\"/assistant\",{\"abort\":True})\n    except Exception as exc:\n        print(\"LOCAL_OPERATION=\"+expected+\" NOT_VERIFIED_\"+type(exc).__name__)\n        break\nprint(\"LOCAL_ASSISTANT_READ_ONLY=\"+str(ok)+\"/\"+str(len(cases)))\nprint(\"PROVIDER_LIVE_ACCEPTANCE=NOT_TESTED\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
