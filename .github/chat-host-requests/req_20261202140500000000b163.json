@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7335482666",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,hashlib,sys,re,subprocess as s,urllib.request,urllib.parse\nfrom pathlib import Path\nfrom concurrent.futures import ThreadPoolExecutor\nroot=Path(r\"F:\\deep-qwen-public-datasets\");kb=Path(r\"F:\\G-ACE-KB\");repo=kb/\"repo\"\nassert root.is_dir() and s.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True,timeout=10).strip()==\"82ffab792f0a99ecb94937d1d2dd2e3de048bfb0\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_public_intake import prepare,original_train_file,file_sha,SOURCES\nfrom learning_asset_store import register_original_manifest\nfrom learning_asset_contract import LearningAssetContractError\ndatasets={\"toolace\":\"toolace\",\"owl-sft\":\"owl\",\"context-compaction\":\"compaction\"}\ndef prepare_one(key):\n public_repo,license_id,_,_=SOURCES[key]\n result={\"dataset\":key,\"status\":\"UNVERIFIED\"}\n try:\n  dirs=[d for d in root.iterdir() if d.is_dir() and datasets[key] in d.name.lower()]\n  if not dirs:\n   return {**result,\"status\":\"LOCAL_DATASET_DIRECTORY_NOT_FOUND\"}\n  url=\"https://huggingface.co/api/datasets/\"+public_repo+\"?blobs=true\"\n  with urllib.request.urlopen(url,timeout=12) as f:\n   raw=f.read(2*1024*1024+1)\n  assert len(raw)<=2*1024*1024\n  meta=json.loads(raw)\n  rev=meta.get(\"sha\")\n  assert isinstance(rev,str) and re.fullmatch(\"[a-f0-9]{40}\",rev)\n  if (meta.get(\"cardData\") or {}).get(\"license\")!=license_id and \"license:\"+license_id not in meta.get(\"tags\",[]):\n   return {**result,\"status\":\"PUBLIC_LICENSE_CLAIM_MISMATCH\"}\n  targets=[]\n  for item in meta.get(\"siblings\",[]):\n   name=item.get(\"rfilename\")\n   try:original_train_file(key,name)\n   except LearningAssetContractError:continue\n   targets.append(item)\n  if not targets:\n   return {**result,\"status\":\"PUBLIC_TRAIN_FILE_LAYOUT_UNSUPPORTED\",\"revision\":rev}\n  prepared=[];missing=[]\n  for item in targets:\n   name=item[\"rfilename\"];size=item.get(\"size\");lfs=item.get(\"lfs\") or {};expected=lfs.get(\"sha256\")\n   if not isinstance(expected,str) or not re.fullmatch(\"[a-f0-9]{64}\",expected):\n    missing.append({\"file\":name,\"reason\":\"PINNED_SHA256_MISSING\"});continue\n   matches=[p for d in dirs for p in d.rglob(Path(name).name) if p.is_file() and not p.is_symlink() and p.stat().st_size==size]\n   file=next((p for p in matches if file_sha(p)==expected),None)\n   if file is None:\n    missing.append({\"file\":name,\"reason\":\"EXACT_LOCAL_FILE_NOT_FOUND\"});continue\n   v=prepare(file,root/\"_derived-kb\",dataset=key,revision=rev,expected_sha=expected,source_file=name,start=0,limit=100)\n   prepared.append(v)\n  return {**result,\"status\":\"PREPARED\" if prepared else \"NO_MATCHING_ORIGINAL\",\"revision\":rev,\"prepared\":prepared,\"missing\":missing}\n except LearningAssetContractError as e:\n  code=str(e)\n  return {**result,\"status\":code if re.fullmatch(\"[A-Z0-9_]{1,100}\",code) else \"INTAKE_CONTRACT_ERROR\"}\n except Exception as e:\n  return {**result,\"status\":type(e).__name__}\nwith ThreadPoolExecutor(max_workers=3) as pool:\n results=list(pool.map(prepare_one,datasets))\nfor result in results:\n output={k:v for k,v in result.items() if k!=\"prepared\"};output[\"batches\"]=[]\n for v in result.get(\"prepared\",[]):\n  try:\n   receipt=register_original_manifest(kb,Path(v[\"manifest\"]),v[\"manifest_sha256\"])\n   output[\"batches\"].append({\"version\":v[\"version\"],\"rows\":v[\"rows\"],\"next_index\":v[\"next_index\"],\"source_sha256\":v[\"source_sha256\"],\"status\":receipt[\"status\"]})\n  except LearningAssetContractError as e:\n   code=str(e);output[\"batches\"].append({\"version\":v[\"version\"],\"status\":code if re.fullmatch(\"[A-Z0-9_]{1,100}\",code) else \"REGISTRATION_CONTRACT_ERROR\"})\n print(json.dumps(output,sort_keys=True),flush=True)\nPY\n"
+  }
+}
