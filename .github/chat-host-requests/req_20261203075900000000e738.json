@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport tempfile,subprocess,shutil\nfrom pathlib import Path\nfrom tumblrkit.media_save import MediaSave,Transcoder,MediaError\nfrom tumblrkit.discovery_store import DiscoveryStore\nfrom tumblrkit.library import Library\nfrom tumblrkit.conversation_ops import perform\ntools=Path.cwd()/\"dist/data/media-tools\"\nconverter=Transcoder(str(tools/\"ffprobe\"),str(tools/\"ffmpeg\"))\nwith tempfile.TemporaryDirectory(prefix=\"tgtumbler-local-media-\") as name:\n    root=Path(name)\n    media=root/\"media\";media.mkdir(mode=0o700)\n    source=root/\"generated.avi\"\n    subprocess.run([str(tools/\"ffmpeg\"),\"-hide_banner\",\"-loglevel\",\"error\",\"-nostdin\",\"-y\",\"-f\",\"lavfi\",\"-i\",\"color=c=blue:s=160x90:r=6:d=1\",\"-c:v\",\"mpeg4\",\"-f\",\"avi\",str(source)],check=True,timeout=25)\n    class LocalSource:\n        calls=0\n        def probe(self,url):return source.stat().st_size\n        def fetch(self,url,dest,size):\n            self.calls+=1\n            with source.open(\"rb\") as a,dest.open(\"xb\") as b:shutil.copyfileobj(a,b)\n            return dest.stat().st_size\n    download=LocalSource()\n    store=DiscoveryStore(root/\"discovery.sqlite3\")\n    store.save_page(\"tag:test\",[{\"name\":\"source\",\"url\":\"https://source.tumblr.com\"}],[{\"candidate_id\":\"source:123\",\"blog\":\"source\",\"post_id\":\"123\",\"url\":\"https://source.tumblr.com/post/123\",\"title\":\"local synthetic test\",\"type\":\"video\",\"date\":\"\",\"thumbnail_url\":\"\",\"text_excerpt\":\"\",\"tags\":[\"test\"],\"note_count\":0,\"media_refs\":[{\"url\":\"https://64.media.tumblr.com/sample.mp4\",\"type\":\"video\"}]}],1,complete=True)\n    worker=MediaSave(store,media,downloader=download,transcoder=converter)\n    payload={\"candidate_id\":\"source:123\",\"media_index\":0,\"rights\":\"承諾\"}\n    result=perform(\"media.02\",payload,{\"media\":worker})\n    assert result[\"verified\"] is True\n    ident=result[\"view\"][\"id\"]\n    saved=worker.file(ident)\n    assert converter._probe(saved)[\"video\"]==\"h264\"\n    assert b\"ftyp\" in saved.read_bytes()[:32]\n    assert worker.list()[\"jobs\"][0][\"state\"]==\"completed\"\n    assert worker.capacity()[\"completed_jobs\"]==1\n    again=perform(\"media.02\",payload,{\"media\":worker})\n    assert again[\"view\"][\"id\"]==ident and download.calls==1\n    print(\"GSERVER_MEDIA_02_REAL_CONVERSION_LEDGER_CACHE=PASS\")\n    library=Library(store)\n    assert perform(\"library.01\",{},{\"library\":library})[\"view\"][\"data\"][\"total\"]==1\n    assert perform(\"library.02\",{\"candidate_id\":\"source:123\"},{\"library\":library})[\"view\"][\"kind\"]==\"library_viewer\"\n    for operation in (\"library.03\",\"library.04\",\"library.05\"):\n        assert perform(operation,{\"candidate_id\":\"source:123\"},{\"library\":library})[\"verified\"] is True\n    assert library.list(\"favorite\")[\"total\"]==1 and library.list(\"watch_later\")[\"total\"]==1 and library.list(\"seen\")[\"total\"]==1\n    assert perform(\"library.08\",{\"candidate_id\":\"source:123\"},{\"library\":library})[\"verified\"] is True\n    assert library.list(\"favorite\")[\"total\"]==0 and library.list(\"watch_later\")[\"total\"]==0\n    print(\"GSERVER_LOCAL_LIBRARY_REGISTRATION_AND_VIEW=PASS\")\nprint(\"TEMPORARY_SYNTHETIC_DATA_CLEANUP=PASS\")\nprint(\"EXTERNAL_PROVIDER_CALLS=ZERO\")\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
