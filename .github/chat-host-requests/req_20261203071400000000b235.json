@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/c355a927f8b78f45a8878d026bd7c8a7c0d69008",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport importlib.util,importlib.metadata,json,sys\nfrom pathlib import Path\nrepo=Path(r\"F:\\G-ACE-KB\\repo\")\nspec=importlib.util.find_spec(\"pyarrow\")\nversion=None\nif spec is not None:\n try:version=importlib.metadata.version(\"pyarrow\")\n except importlib.metadata.PackageNotFoundError:pass\nrequirements=(repo/\"config\"/\"learning-public-intake-requirements.txt\").read_text().splitlines()\npin=next((r for r in requirements if r.startswith(\"pyarrow==\")),None)\nprint(json.dumps({\"python\":list(sys.version_info[:3]),\"pyarrow_available\":spec is not None,\"installed_version\":version,\"required_version\":pin.removeprefix(\"pyarrow==\") if pin else None,\"version_matches\":bool(pin and version==pin.removeprefix(\"pyarrow==\")),\"no_install\":True},sort_keys=True),flush=True)\nPY\n"
+  }
+}
