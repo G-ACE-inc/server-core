@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/ba19012a373e083bdb73fc0c18aa8e213734a00a",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s\ndef out(*a):return s.check_output(a,text=True,timeout=12).strip()\nprobe=\"\"\"import ast,json,os\nfrom pathlib import Path\nroot=Path('/run/ai-core')\ndef capabilities(path):\n if not path.is_file():return {'present':False,'explicit_functions':[]}\n names={n.name for n in ast.parse(path.read_bytes()).body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))}\n return {'present':True,'explicit_functions':sorted(n for n in names if n in ('read_approved','read_job','read_verified_batch','read_dev_holdout','read_teacher_approval','read_teacher_accounting','read_teacher_paid_approval','read_teacher_rights','read_teacher_request','read_teacher_effect','read_teacher_budget'))}\nprint(json.dumps({'training_pin_configured':bool(os.environ.get('AI_CORE_TRAINING_AUTHORITY_SHA256')),'teacher_pin_configured':bool(os.environ.get('AI_CORE_TEACHER_AUTHORITY_SHA256')),'training_owner':capabilities(root/'training-owner'/'authority.py'),'teacher_owner':capabilities(root/'teacher-owner'/'authority.py'),'ledger_present':(root/'teacher-accounting-v1.sqlite3').is_file()},sort_keys=True))\"\"\"\nresult={}\nfor name in ('ai-core-model-gate','ai-core-training-owner'):\n image=out('docker','inspect','--format','{{.Image}}',name)\n head=out('docker','image','inspect','--format','{{index .Config.Labels \"org.gace.ai-core.head\"}}',image)\n result[name]={'head':head,'capabilities':json.loads(out('docker','exec',name,'python3','-B','-c',probe))}\nprint(json.dumps(result,sort_keys=True),flush=True)\nPY\n"
+  }
+}
