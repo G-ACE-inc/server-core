@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/2b5ee2aa7954de7e77e3f407e342ea13d1ac9200",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s\ndef out(*a):return s.check_output(a,text=True,timeout=8).strip()\nrunning=set(out('docker','ps','--format','{{.Names}}').splitlines())\nmodels={n:('ai-'+n in running) for n in ('granite','qwen3','ministral','coder','qwen35')}\ndef label(name,key):\n    return out('docker','inspect','--format','{{index .Config.Labels \"'+key+'\"}}',name)\ngate='ai-core-model-gate'\nowner='ai-core-training-owner'\nassert gate in running and owner in running\nproject=label(gate,'com.docker.compose.project')\nassert project==label(owner,'com.docker.compose.project')\nassert project=='ai-core-gate'\nfiles=label(gate,'com.docker.compose.project.config_files')\nassert files==label(owner,'com.docker.compose.project.config_files')\nprint(json.dumps({'running_models':models,'gate_owner_shared_project':True,'gate_owner_same_compose_files':True,'compose_file_count':len(files.split(','))},sort_keys=True),flush=True)\nPY\n"
+  }
+}
