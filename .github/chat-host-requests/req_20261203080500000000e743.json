@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport sqlite3,time,datetime\nfrom pathlib import Path\nfrom contextlib import closing\nfrom tumblrkit.api_safety import TumblrReadBudget\npath=Path.home()/\".config/tgtumbler/tumblr-oauth/tumblr-api-budget.sqlite3\"\nassert path.is_file() and not path.is_symlink()\nnow=int(time.time())\nstart=int(datetime.datetime.fromisoformat(\"2026-12-02T22:58:00+00:00\").timestamp())\nend=int(datetime.datetime.fromisoformat(\"2026-12-02T22:59:00+00:00\").timestamp())\nwith closing(sqlite3.connect(path.as_uri()+\"?mode=ro\",uri=True)) as db:\n    row=db.execute(\"SELECT last_attempt,blocked_until FROM tumblr_api_read_control WHERE id=1\").fetchone()\n    assert row\n    old=db.execute(\"SELECT calls FROM tumblr_api_read_budget WHERE period='hour' AND bucket=?\",(start//3600,)).fetchone()\n    current=db.execute(\"SELECT calls FROM tumblr_api_read_budget WHERE period='hour' AND bucket=?\",(now//3600,)).fetchone()\n    day=db.execute(\"SELECT calls FROM tumblr_api_read_budget WHERE period='day' AND bucket=?\",(now//86400,)).fetchone()\n    print(\"E741_HOUR_CALLS=\"+str(old[0] if old else 0))\n    print(\"E741_PROVIDER_ATTEMPT_WINDOW=\"+str(start<=row[0]<end))\n    print(\"CURRENT_HOUR_CALLS=\"+str(current[0] if current else 0))\n    print(\"CURRENT_DAY_CALLS=\"+str(day[0] if day else 0))\n    print(\"CURRENT_RATE_PAUSED=\"+str(now<row[1]))\n    print(\"CURRENT_MIN_GAP_READY=\"+str(now-row[0]>=TumblrReadBudget.MIN_OPERATION_GAP))\nprint(\"PROVIDER_CALLS=ZERO\")\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
