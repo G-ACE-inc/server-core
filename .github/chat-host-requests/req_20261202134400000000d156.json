@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7334826099",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,urllib.request\nrid='run_mx3wkwy0_1e284ec8ec'\nwith urllib.request.urlopen('http://127.0.0.1:18787/v1/status/'+rid,timeout=10) as f:\n v=json.load(f)\nassert v['run_id']==rid and v['project_id']=='dq-practical-20261201-01'\nd=v['durable']; c=d['workflow_cursor']; failure=d.get('last_execution_failure') or {}\nprint(json.dumps({'run_id':rid,'generation':d['generation'],'epoch':d['execution_epoch'],'status':d['job_status'],'step':c['step_id'],'phase':c['step_phase'],'active':d['active_in_process'],'failure':failure.get('code'),'failure_role':failure.get('role')},sort_keys=True),flush=True)\nPY\n"
+  }
+}
