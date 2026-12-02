@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json, re, urllib.request\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,method=\"GET\",data=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),method=method,headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=8) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"438a9723ff6093b7abd550e2cd5a03e13726ee1a\"\nmarker=\"TGtumbler isolated local draft test e726\"\nids=[]\ndef ident(result):\n    v=result[\"draft_id\"]\n    assert re.fullmatch(r\"[0-9a-f]{32}\",v)\n    return v\ndef operation(action,fields):\n    result=call(\"/assistant\",\"POST\",{\"catalog_action\":action,\"catalog_payload\":fields})\n    assert result[\"state\"]==\"completed\" and result[\"action\"]==action and result[\"executed\"] is False\n    return result\ntry:\n    first=operation(\"publisher.01\",{\"text\":marker})\n    a=ident(first[\"catalog_result\"]);ids.append(a)\n    assert call(\"/drafts/\"+a+\"/preview\")[\"text\"]==marker\n    print(\"PUBLISHER_01_LOCAL_CREATE=PASS\",flush=True)\n    revised=operation(\"publisher.02\",{\"draft_id\":a,\"text\":marker+\" revised\",\"expected_text\":marker})\n    assert ident(revised[\"catalog_result\"])==a and call(\"/drafts/\"+a+\"/preview\")[\"text\"]==marker+\" revised\"\n    print(\"PUBLISHER_02_LOCAL_EDIT=PASS\",flush=True)\n    reused=operation(\"publisher.03\",{\"draft_id\":a})\n    b=ident(reused[\"catalog_result\"]);assert b!=a;ids.append(b)\n    assert b in reused[\"text\"] and call(\"/drafts/\"+b+\"/preview\")[\"text\"]==marker+\" revised\"\n    print(\"PUBLISHER_03_LOCAL_REUSE_ID=PASS\",flush=True)\nfinally:\n    for ident_ in reversed(ids):\n        assert call(\"/drafts/\"+ident_,\"DELETE\").get(\"deleted\") is True\n    print(\"LOCAL_TEST_DRAFT_CLEANUP=PASS\",flush=True)\nprint(\"PUBLICATION_REQUESTS=ZERO\")\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
