@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17#issuecomment-7334416209",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,subprocess as s,sys,time,re\nfrom pathlib import Path\nfrom collections import Counter\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\"\nassert s.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True,timeout=15).strip()==\"b17cab05142309e0864f4c9ba685c590f19130a7\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_store import read_original_rights_evidence_batch\nids=[\"original-v2026.11.29.1:sft-003\",\"original-v2026.11.29.1:sft-005\",\"original-v2026.11.29.1:sft-007\",\"original-v2026.11.29.1:sft-010\",\"original-v2026.11.29.1:sft-011\",\"original-v2026.11.29.1:sft-013\",\"original-v2026.11.29.1:sft-014\",\"original-v2026.11.29.1:sft-015\",\"original-v2026.11.29.1:sft-018\",\"original-v2026.11.29.1:sft-019\",\"original-v2026.11.29.1:sft-020\",\"original-v2026.11.29.1:sft-022\",\"original-v2026.11.29.1:sft-026\",\"original-v2026.11.29.1:sft-028\",\"original-v2026.11.29.1:sft-033\",\"original-v2026.11.29.1:rec-002\",\"original-v2026.11.29.1:rec-005\",\"original-v2026.11.29.7:rec-wrong-hypothesis\",\"original-v2026.11.29.7:rec-loop-detection\",\"original-v2026.11.29.7:rec-partial-failure\",\"original-v2026.11.29.7:rec-context-overflow\",\"original-v2026.11.29.7:sft-orch-001\",\"original-v2026.11.29.7:sft-orch-002\",\"original-v2026.11.29.7:sft-debug-001\",\"original-v2026.11.29.7:sft-debug-002\",\"original-v2026.11.29.7:sft-efficiency-001\",\"original-v2026.11.29.7:sft-hallucination-001\",\"original-v2026.11.29.7:sft-tool-001\",\"original-v2026.11.29.7:sft-requirements-001\"]\nmodel=\"Qwen/Qwen3.5-4B\";teacher=\"deepseek/deepseek-v4.1-flash-1017\"\nresult={}\nfor purpose,provider in ((\"local_learning\",None),(\"external_teacher_transmission\",teacher)):\n evidence=read_original_rights_evidence_batch(root,ids,purpose=purpose,target_model=model,provider=provider)\n assert len(evidence[\"entries\"])==len(ids) and evidence[\"execution_authorized\"] is False\n entries=[]\n for v in evidence[\"entries\"]:\n  assert v[\"owner_authenticated\"] is False and v[\"rights_verified\"] is False and v[\"execution_authorized\"] is False\n  entries.append({\"asset_id\":v[\"binding\"][\"asset_id\"],\"evidence_sha256\":v[\"evidence_sha256\"],\"source_claims_complete\":v[\"source_claims_complete\"],\"source_references\":len(v[\"source_references\"]),\"unmatched_source_urls\":len(v[\"unmatched_source_urls\"]),\"source_urls_valid\":v[\"source_urls_valid\"]})\n result[purpose]={\"batch_sha256\":evidence[\"evidence_batch_sha256\"],\"entries\":entries,\"complete_claims\":sum(v[\"source_claims_complete\"] for v in entries),\"matched_references\":sum(v[\"source_references\"] for v in entries),\"unmatched_urls\":sum(v[\"unmatched_source_urls\"] for v in entries)}\nprint(json.dumps(result,sort_keys=True),flush=True)\nPY\n"
+  }
+}
