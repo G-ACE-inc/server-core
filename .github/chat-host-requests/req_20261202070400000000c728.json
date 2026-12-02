@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport http.client,json\nfrom scripts.tumblr_release import source_token,request\nfrom pathlib import Path\ntoken=source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\nstatus,body=request(8081,\"/healthz\")\nassert status==200 and json.loads(body).get(\"commit\")==\"f399dd17de197d0d7f32e998e515862a13fcccfd\"\nstatus,body=request(8081,\"/oauth/status\",token)\ndata=json.loads(body) if status==200 else {}\nprint(\"SAVED_OWNER_GRANT=\"+str(data.get(\"connected\") is True))\nif data.get(\"connected\") is not True:\n    print(\"OFFICIAL_OWNER_SNAPSHOT=BLOCKED_NO_SAVED_GRANT\")\nelse:\n    conn=http.client.HTTPConnection(\"127.0.0.1\",8081,timeout=40)\n    try:\n        conn.request(\"POST\",\"/analytics/followers\",json.dumps({\"action\":\"snapshot\"}),{\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n        res=conn.getresponse()\n        code=res.status\n        data=json.loads(res.read(65536))\n    finally:\n        conn.close()\n    print(\"SNAPSHOT_HTTP=\"+str(code))\n    if code==200 and data.get(\"verified\") is True and data.get(\"basis\")==\"official_owner_oauth_user_info\":\n        print(\"OFFICIAL_OWNER_SNAPSHOT=PASS\")\n        status,body=request(8081,\"/analytics/followers\",token)\n        history=json.loads(body) if status==200 else {}\n        print(\"PRIVATE_ANALYTICS_READBACK=\"+str(any(x.get(\"observed_at\")==data.get(\"observed_at\") and x.get(\"followers\")==data.get(\"followers\") for x in history.get(\"rows\",[]))))\n    else:\n        error=data.get(\"error\")\n        allowed={\"analytics_oauth_not_connected\",\"analytics_owner_readback_invalid\",\"analytics_owner_not_verified\",\"analytics_followers_not_reported\",\"analytics_snapshot_unavailable\",\"analytics_store_unavailable\"}\n        print(\"OFFICIAL_OWNER_SNAPSHOT=\"+(error if error in allowed else \"NOT_VERIFIED\"))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
