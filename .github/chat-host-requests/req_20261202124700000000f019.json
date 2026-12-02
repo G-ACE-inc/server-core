@@ -1,0 +1,16 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "implementation_context": "Read actual F drive partial data and the exact native OpenRCA transfer job progress; no duplicate launch"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport subprocess,json\nfrom pathlib import Path\nroot=Path('F:/deep-qwen-public-datasets/OpenRCA-mirror-cdreetz')\nrev='7a29a7c3600cc07b7760a6c5097d36ac8573f039'\ndest=root/rev\nm=json.loads((root/(rev+'.source-metadata.json')).read_bytes())\nassert m['sha']==rev and len(m['siblings'])==203\ncomplete=[f for f in m['siblings'] if (dest/f['rfilename']).is_file() and (dest/f['rfilename']).stat().st_size==f['size']]\nprint('COMPLETE_FILES_AND_SIZE|'+str(len(complete))+'|'+str(sum(f['size'] for f in complete)),flush=True)\nprint('PARTIAL_BYTES|'+str(sum(p.stat().st_size for p in dest.rglob('*.part') if p.is_file())),flush=True)\ns=r\"\"\"$ErrorActionPreference='Stop'; Import-Module BitsTransfer; $j=Get-BitsTransfer | Where-Object {$_.JobId -eq '1da02d01-d7cd-46cb-8f4f-f5666f8b3674'}; if(-not $j){throw 'OPENRCA_JOB_MISSING'}; $j | Select-Object DisplayName,JobId,@{Name='State';Expression={$_.JobState.ToString()}},FilesTotal,FilesTransferred,BytesTotal,BytesTransferred,ErrorDescription,ErrorCode | ConvertTo-Json -Compress\"\"\"\np=subprocess.run([r'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe','-NoProfile','-NonInteractive','-Command',s],check=False)\nraise SystemExit(p.returncode)\nPY\n"
+  }
+}
