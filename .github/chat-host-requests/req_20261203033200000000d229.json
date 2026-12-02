@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7342925341",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,urllib.request\nrid='run_mx3wkwy0_1e284ec8ec'\nwith urllib.request.urlopen('http://127.0.0.1:18787/v1/inspect/'+rid,timeout=10) as f:\n v=json.load(f)\nassert v['run']['run_id']==rid and v['run']['project_id']=='dq-practical-20261201-01'\na=v.get('artifacts') or {}; d=v.get('durable') or {}\nfields=('code','role','model','timeout_class','attempts','retryable','upstream_http_status','upstream_reported_code','dispatch_mode','failed_at','failure_code','step','phase','status','input_tokens','output_tokens','runtime_context_tokens','max_tokens','context_limit')\ndef project(x):\n if not isinstance(x,dict):return {}\n out={k:x[k] for k in fields if k in x and (x[k] is None or type(x[k]) in (int,bool) or isinstance(x[k],str) and len(x[k])<=100 and all(c.isalnum() or c in '-_./:' for c in x[k]))}\n for k in ('telemetry','input_reservation','input_shadow','progress'):\n  if isinstance(x.get(k),dict):out[k]=project(x[k])\n return out\nprint(json.dumps({'run_id':rid,'generation':d.get('generation'),'job_status':d.get('job_status'),'artifact_types':sorted(a),'evidence':{k:project((a.get(k) or {}).get('payload')) for k in ('execution_failure','ai_invocation','workflow_progress')}},sort_keys=True),flush=True)\nPY\n"
+  }
+}
