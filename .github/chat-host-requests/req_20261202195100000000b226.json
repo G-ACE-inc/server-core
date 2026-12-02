@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7342942415",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,sys,subprocess as s,time,re,hashlib\nfrom pathlib import Path\nfrom collections import Counter\nroot=Path(r\"F:\\G-ACE-KB\");repo=root/\"repo\"\nassert s.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True,timeout=15).strip()==\"dd634292d6675954f3cba1cd372794973524da1a\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_core_transport import load_authority\nfrom learning_asset_store import get_candidate_batch\nfrom learning_asset_contract import rights_readback_binding,validate_rights_readback_shape,LearningAssetContractError\nfrom learning_asset_public_intake import encoded,sha\nreaders=load_authority(root,\"99207ec5cee0ae2043ccbf3fe53b3cb85b184fcd3dcc37105f2f4b2713c2b1ad\")\ndataset=\"toolace\";revision=\"6bda777c88d21e5a204703c1ee45597a8fa4f734\";source_sha=\"ba12c083fca7e8da48c67ad5b895e495447da7c66e39a2e19742c082e6cb537e\"\nversion=\"1.20261202.\"+str(int(sha(encoded([dataset,revision,source_sha,\"data.json\",0,100]))[:24],16))\nids=[\"original-v\"+version+\":\"+dataset+\"-\"+sha(encoded([\"Team-ACE/ToolACE\",revision,source_sha,\"data.json\",i])) for i in (0,49,99)]\nrows=get_candidate_batch(root,ids)\nassert len(rows)==len(ids)\nmodel=\"Qwen/Qwen3.5-4B\";teacher=\"deepseek/deepseek-v4.1-flash-1017\"\nstats={p:Counter() for p in (\"local_learning\",\"external_teacher_transmission\")};ready=0\nfor row,aid in zip(rows,ids):\n assert row[\"learning_asset_id\"]==aid\n ok=0\n for purpose in stats:\n  provider=teacher if purpose==\"external_teacher_transmission\" else None\n  binding=rights_readback_binding(row,purpose=purpose,target_model=model,provider=provider)\n  try:\n   receipt=readers[\"read_rights\"](binding)\n   validate_rights_readback_shape(row,receipt,purpose=purpose,target_model=model,provider=provider,now=int(time.time()))\n   ok+=1;stats[purpose][\"ALLOWED\"]+=1\n  except LearningAssetContractError as exc:\n   code=str(exc)\n   stats[purpose][code if re.fullmatch(r\"LEARNING_[A-Z0-9_]{1,100}\",code) else \"OWNER_REJECTED\"]+=1\n  except (KeyError,ValueError,TypeError) as exc:\n   stats[purpose][type(exc).__name__]+=1\n if ok==2:ready+=1\nprint(json.dumps({\"dataset\":dataset,\"examined\":len(rows),\"rights\":stats,\"both_authorized\":ready,\"execution_authorized\":False},sort_keys=True),flush=True)\nPY\n"
+  }
+}
