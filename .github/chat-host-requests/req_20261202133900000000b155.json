@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17#issuecomment-7334869366",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json\nfrom pathlib import Path\nfrom collections import Counter\nroot=Path(r'F:\\deep-qwen-public-datasets')\nassert root.is_dir(), 'dataset root not found'\nfor d in sorted(root.iterdir()):\n if not d.is_dir(): continue\n count=Counter(); total=0; partial=0; samples=[]\n for p in d.rglob('*'):\n  if not p.is_file(): continue\n  n=p.stat().st_size; total+=n; count[p.suffix.lower()]+=1\n  if n==0 or p.suffix.lower() in ('.part','.tmp','.incomplete'): partial+=1\n  elif len(samples)<4: samples.append({'file':str(p.relative_to(d)),'bytes':n})\n print(json.dumps({'dataset':d.name,'files':sum(count.values()),'bytes':total,'partial_or_empty':partial,'formats':dict(count),'sample_files':samples},ensure_ascii=True),flush=True)\nPY\n"
+  }
+}
