@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7360854825",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport ast,json,subprocess as s\nfrom pathlib import Path\nPATHS=('runtime/model_gate.py','runtime/qwen_distillation.py','runtime/remote_model_gate.py','tests/test_remote_model_gate.py')\nHEAD='40bb3460dec7ef90ae459dbc9e12d1fcea93be1d'\nTARGET='eacce536815e91875a9368f626d02e2eb1d7d6b8'\ndef definitions(raw):\n    tree=ast.parse(raw); result={}\n    def walk(body,prefix=''):\n        for node in body:\n            if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):\n                name=prefix+node.name\n                if name in result:raise ValueError('DUPLICATE_DEFINITION')\n                if isinstance(node,ast.ClassDef):\n                    clone=ast.ClassDef(name=node.name,bases=node.bases,keywords=node.keywords,body=[n for n in node.body if not isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef))],decorator_list=node.decorator_list,type_params=getattr(node,'type_params',[]))\n                    result[name]=ast.dump(clone,include_attributes=False)\n                    walk(node.body,name+'.')\n                else:result[name]=ast.dump(node,include_attributes=False)\n    walk(tree.body)\n    result['<module>']=ast.dump(ast.Module(body=[n for n in tree.body if not isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef))],type_ignores=[]),include_attributes=False)\n    return result\ndef compare(base,local,target):\n    a,b,c=map(definitions,(base,local,target)); changes=[]\n    for name in sorted(set(a)|set(b)):\n        if a.get(name)==b.get(name):continue\n        if b.get(name)==c.get(name):state='EXACT_LOCAL_CHANGE_IN_TARGET'\n        elif a.get(name)==c.get(name):state='LOCAL_CHANGE_NOT_IN_TARGET'\n        elif name not in c:state='TARGET_REMOVED_OR_RENAMED'\n        else:state='TARGET_EVOLVED_REVIEW_REQUIRED'\n        changes.append([name,state])\n    return changes\ndef inspect(root):\n    def git(*a):return s.check_output(['git','-C',str(root),*a],timeout=15)\n    assert git('rev-parse','HEAD').decode().strip()==HEAD\n    assert git('rev-parse',TARGET+'^{commit}').decode().strip()==TARGET\n    out={}\n    for name in PATHS:\n        p=root/name;assert p.is_file() and not p.is_symlink()\n        out[name]=compare(git('show',HEAD+':'+name),p.read_bytes(),git('show',TARGET+':'+name))\n    return {'head':HEAD,'target':TARGET,'definitions':out,'worktree_write':False}\nif __name__=='__main__':print(json.dumps(inspect(Path.cwd()),sort_keys=True),flush=True)\nPY\n"
+  }
+}
