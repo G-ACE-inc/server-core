@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "446edf1692040dd20b76f37ca581b5f919e0a2f5",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nif deploy/.userbot-venv/bin/python scripts/userbot_test_client.py --help | grep -qi spoiler; then\n  echo SPOILER_TEST_CLIENT_PRESENT\n  exit 0\nfi\nif grep -qi spoiler scripts/userbot_resident_ipc.py; then\n  echo SPOILER_RESIDENT_REFERENCE_PRESENT_CLIENT_ABSENT\n  exit 4\nfi\necho SPOILER_RESIDENT_ACTION_NOT_IMPLEMENTED\nexit 3\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
