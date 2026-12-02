@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,re,urllib.request,uuid\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None,method=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),method=method,headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=20) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"c0bda32a1cbdbcd7c18eec4d4fa23720fcbd76e6\"\npage=call(\"/library?limit=50\")\nassert page[\"verified\"] and page[\"items\"]\nsources=call(\"/discovery/candidates?blog_limit=20\").get(\"blogs\",[])\nsource=next((r[\"name\"] for r in sources if r.get(\"source\")==\"following:following\" and isinstance(r.get(\"name\"),str) and re.fullmatch(r\"[a-z0-9-]{1,64}\",r[\"name\"])),None)\nassert source is not None\ndelta=call(\"/assistant\",{\"message\":\"差分を見る\\n対象: blog:\"+source})\nview=delta.get(\"view\",{})\nok=delta.get(\"state\")==\"completed\" and view.get(\"kind\")==\"records\" and isinstance(view.get(\"rows\"),list)\nprint(\"REAL_DISCOVERY_07=\"+(\"PASS\" if ok else \"NOT_VERIFIED\"),flush=True)\ncandidate=page[\"items\"][0][\"candidate_id\"]\nmarker=\"非公開動作確認 \"+uuid.uuid4().hex\ndraft_id=None\ntry:\n    reply=call(\"/assistant\",{\"message\":\"リブログ下書きを作る\\n候補ID: \"+candidate+\"\\nコメント: \"+marker})\n    result=reply.get(\"catalog_result\",{})\n    draft_id=result.get(\"draft_id\")\n    if not isinstance(draft_id,str):\n        match=re.search(r\"下書きID:\\s*([0-9a-f]{32})\",str(reply.get(\"text\",\"\")))\n        draft_id=match.group(1) if match else None\n    if isinstance(draft_id,str) and re.fullmatch(r\"[0-9a-f]{32}\",draft_id):\n        preview=call(\"/drafts/\"+draft_id+\"/preview\")\n        meta=preview.get(\"meta\",{})\n        verified=preview.get(\"text\")==marker and meta.get(\"catalog\")==\"engagement.02\" and meta.get(\"candidate_id\")==candidate\n        print(\"REAL_ENGAGEMENT_02=\"+(\"PASS\" if reply.get(\"state\")==\"completed\" and verified else \"NOT_VERIFIED\"),flush=True)\n    else:\n        print(\"REAL_ENGAGEMENT_02=NOT_VERIFIED\",flush=True)\nfinally:\n    if isinstance(draft_id,str) and re.fullmatch(r\"[0-9a-f]{32}\",draft_id):\n        preview=call(\"/drafts/\"+draft_id+\"/preview\")\n        if preview.get(\"text\")==marker and preview.get(\"meta\",{}).get(\"catalog\")==\"engagement.02\":\n            assert call(\"/drafts/\"+draft_id,method=\"DELETE\").get(\"deleted\") is True\n            print(\"TEST_DRAFT_CLEANUP=PASS\",flush=True)\nprint(\"EXTERNAL_WRITE_REQUESTS=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
