@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nPYTHONPATH=. python3 -B - <<'PY'\nimport json\nfrom concurrent.futures import ThreadPoolExecutor\nfrom scripts.tumblr_release import request, source_token\nfrom pathlib import Path\nstatus, data = request(8081, \"/healthz\")\nassert status == 200 and json.loads(data).get(\"commit\") == \"f2268503ea2a93df94ac802a39cf8c37fa8a5213\"\n# Use the existing owner release helper and established authentication only.\n# Report just readiness booleans; no tokens, account identity, records or provider requests.\ntoken = source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef ready(item):\n    path, fields = item\n    status, body = request(8081, path, token)\n    if status != 200:\n        return {\"endpoint\":path,\"http\":status}\n    value=json.loads(body)\n    return {\"endpoint\":path,\"http\":status,**{k:value.get(k) is True for k in fields}}\nwith ThreadPoolExecutor(max_workers=2) as pool:\n    for report in pool.map(ready,[(\"/ai/status\",(\"configured\",\"live_enabled\",\"quota_configured\",\"provider_verified\")),(\"/oauth/status\",(\"configured\",\"connected\",\"can_publish\",\"provider_verified\"))]):\n        print(json.dumps(report,sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
