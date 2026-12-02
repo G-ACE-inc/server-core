@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json, os, urllib.request\nfrom pathlib import Path\nfrom concurrent.futures import ThreadPoolExecutor\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef read(path):\n    headers={\"Accept\":\"application/json\",\"Authorization\":\"Bearer \"+token}\n    with urllib.request.urlopen(urllib.request.Request(base+path,headers=headers),timeout=8) as response:\n        assert response.status==200\n        return json.loads(response.read())\nassert read(\"/healthz\").get(\"commit\")==\"ae11b2910e1be802af6069d1604ce58abb8efc57\"\nroutes={\"ai\":\"/ai/status\",\"oauth\":\"/oauth/status\",\"library\":\"/library?limit=1\",\"media\":\"/media/jobs?limit=1\",\"campaign\":\"/campaigns\",\"draft\":\"/drafts?limit=1\"}\nwith ThreadPoolExecutor(max_workers=5) as pool:\n    futures={k:pool.submit(read,v) for k,v in routes.items()}\n    result={}\n    for k,f in futures.items():\n        try:result[k]=f.result()\n        except Exception as exc:print(k.upper()+\"_READ=FAIL_\"+type(exc).__name__)\nfor k in (\"configured\",\"live_enabled\",\"quota_configured\",\"provider_verified\"):\n    print(\"AI_\"+k.upper()+\"=\"+str(result.get(\"ai\",{}).get(k) is True))\nfor k in (\"configured\",\"connected\",\"can_publish\",\"provider_verified\"):\n    print(\"OAUTH_\"+k.upper()+\"=\"+str(result.get(\"oauth\",{}).get(k) is True))\nprint(\"RELEASE_ENV_OPENROUTER_CONFIGURED=\"+str(bool(os.environ.get(\"TUMBLR_OPENROUTER_API_KEY\"))))\nprint(\"RELEASE_ENV_LIVE_OPT_IN=\"+str(os.environ.get(\"TUMBLR_AI_LIVE_ENABLED\")==\"1\"))\nfor k in (\"library\",\"media\",\"draft\"):\n    if k in result:print(k.upper()+\"_RECORDS_PRESENT=\"+str(result[k].get(\"total\",0)>0))\nif \"library\" in result:print(\"LIBRARY_RESUME_PRESENT=\"+str(result[\"library\"].get(\"resume_item\") is not None))\nif \"campaign\" in result:print(\"CAMPAIGN_RECORDS_PRESENT=\"+str(bool(result[\"campaign\"].get(\"campaigns\"))))\nprint(\"GATE_OWNER_FILE_PRESENT=\"+str((Path.home()/\".config/tgtumbler/bridge/owner-token\").is_file() or bool(os.environ.get(\"TUMBLR_BRIDGE_KEY_FILE\"))))\nprint(\"EXTERNAL_PROVIDER_CALLS=ZERO\")\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
