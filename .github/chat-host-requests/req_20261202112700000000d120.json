@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7332783237",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s,urllib.request,urllib.parse\napp=\"independent-chat-20261128-debug-ai-1\"\nrepo=\"/workspace/debug-ai/.worktrees/dq-practical-20261201-01\"\ncode=\"\"\"const fs=require('fs'),path=require('path'),dir='/app/runtime/authority/durable/run',repo=process.argv[1];const matches=fs.readdirSync(dir).filter(n=>n.endsWith('.json')).map(n=>JSON.parse(fs.readFileSync(path.join(dir,n),'utf8'))).filter(v=>v.project_dir===repo&&v.project_id==='dq-practical-20261201-01');console.log(JSON.stringify(matches.map(v=>v.run_id)));\"\"\"\nids=json.loads(s.check_output([\"docker\",\"exec\",app,\"node\",\"-e\",code,repo],text=True,timeout=15))\nassert len(ids)==1,\"PRACTICAL_RUN_ID_NOT_UNIQUE\"\ntarget=\"dc9ced06ed880206fe6c1a23d6a6c572c66cecde\"\nfor name in (app,\"independent-chat-20261128-sandbox-runner-1\"):\n label=s.check_output([\"docker\",\"inspect\",\"--format\",'{{index .Config.Labels \"org.gace.dq.head\"}}',name],text=True,timeout=10).strip()\n assert label==target,\"DQ_SOURCE_NOT_REFLECTED\"\ndef read_status():\n with urllib.request.urlopen(\"http://127.0.0.1:18787/v1/status/\"+urllib.parse.quote(ids[0],safe=\"\"),timeout=10) as f:\n  v=json.load(f)\n assert v[\"run_id\"]==ids[0] and v[\"project_dir\"]==repo and v[\"project_id\"]==\"dq-practical-20261201-01\"\n return v[\"durable\"]\nd=read_status();c=d[\"workflow_cursor\"];failure=d.get(\"last_execution_failure\") or {}\nassert d[\"job_status\"]==\"BLOCKED\" and c[\"step_id\"]==\"DETERMINISTIC_VERIFY\" and c[\"step_phase\"]==\"BLOCKED\" and d[\"active_in_process\"] is False,\"PRACTICAL_STATE_CHANGED\"\nassert failure.get(\"code\")==\"SCOUT_INPUT_CONTEXT_BINDING_MISMATCH\" and all(failure.get(k) is None for k in (\"role\",\"upstream_http_status\",\"dispatch_mode\",\"upstream_reported_code\")),\"PRACTICAL_FAILURE_SCOPE_CHANGED\"\ncode=\"from pathlib import Path;from runtime.training_control import writer_status;s=writer_status(Path('/run/ai-core'));print('IDLE' if s['state']=='RELEASED' and s['kernel_lock']=='SHARED_AVAILABLE' and s['dispatch'] is None else 'BUSY')\"\nassert s.check_output([\"docker\",\"exec\",\"ai-core-training-owner\",\"python3\",\"-B\",\"-c\",code],text=True,timeout=10).strip()==\"IDLE\",\"TRAINING_ACTIVE_OR_PENDING\"\npayload={\"runId\":ids[0],\"recovery\":{\"expected_generation\":d[\"generation\"],\"expected_step\":\"DETERMINISTIC_VERIFY\",\"failure_code\":\"SCOUT_INPUT_CONTEXT_BINDING_MISMATCH\"}}\nreq=urllib.request.Request(\"http://127.0.0.1:18787/v1/runs/resume\",data=json.dumps(payload).encode(),headers={\"Content-Type\":\"application/json\"},method=\"POST\")\nwith urllib.request.urlopen(req,timeout=15) as f:\n assert f.status==202,\"PRACTICAL_RESUME_NOT_ACCEPTED\"\n response=json.load(f)\nafter=read_status()\nassert after[\"generation\"]>d[\"generation\"] and after[\"execution_epoch\"]==d[\"execution_epoch\"]+1,\"PRACTICAL_RECOVERY_EPOCH_NOT_ADVANCED\"\nassert after[\"job_status\"] in (\"QUEUED\",\"RUNNING\",\"RETRY_WAIT\",\"PAUSED\",\"DONE\",\"BLOCKED\",\"FAILED\"),\"PRACTICAL_RESUME_STATUS_UNKNOWN\"\nprint(\"DQ_SOURCE_REFLECTED|\"+target,flush=True)\nprint(\"DQ_SAME_RUN_RESUME_ACCEPTED|\"+after[\"job_status\"]+\"|\"+str(after[\"active_in_process\"]),flush=True)\nPY\n"
+  }
+}
