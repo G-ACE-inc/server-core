@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nstage=deploy/state/spoiler-userbot-69e4267-r2\ntest -f \"$stage/ACTIVATED_PASS\"\nfor f in userbot_resident_ipc.py userbot_test_client.py userbot_spoiler_acceptance.py; do\n  cmp -s \"scripts/$f\" \"$stage/scripts/$f\"\ndone\nunit=gace-userbot-verify.service\nsession=deploy/secrets/userbot_verify.session\ncheck_state() {\n  test \"$(systemctl --user is-active \"$unit\")\" = active &&\n  test \"$(systemctl --user is-enabled \"$unit\")\" = enabled &&\n  test \"$(loginctl show-user \"$USER\" -p Linger --value)\" = yes &&\n  test -f \"$session\" && test ! -L \"$session\" &&\n  test \"$(stat -c %a \"$session\")\" = 600 &&\n  test -S deploy/secrets/userbot_verify.sock &&\n  deploy/.userbot-venv/bin/python -B scripts/userbot_test_client.py health\n}\ncheck_state\ninode=$(stat -c '%d:%i' \"$session\")\nstart=$(date --iso-8601=seconds)\nrc=0\ndeploy/.userbot-venv/bin/python -B scripts/userbot_test_client.py spoiler_expiry_begin || rc=$?\ncheck_state\ntest \"$(stat -c '%d:%i' \"$session\")\" = \"$inode\"\ntest \"$rc\" = 0\nsleep 120\ncheck_state\nrc=0\ndeploy/.userbot-venv/bin/python -B scripts/userbot_test_client.py spoiler_expiry_observe || rc=$?\ncheck_state\ntest \"$(stat -c '%d:%i' \"$session\")\" = \"$inode\"\nif journalctl --user -u \"$unit\" --since \"$start\" --no-pager | grep -q USERBOT_AUTHORIZATION_REVOKED_NO_AUTOMATIC_LOGIN; then exit 1; fi\necho SPOILER_EXPIRY_POST_STATE=PASS\nexit \"$rc\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
