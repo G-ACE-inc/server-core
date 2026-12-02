@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport os, stat, sqlite3\nfrom pathlib import Path\nfrom contextlib import closing\nroot=Path.cwd().resolve()\nfolder=root/\"dist\"/\"data\"\ninfo=folder.lstat()\nassert stat.S_ISDIR(info.st_mode) and info.st_uid==os.getuid()\nassert folder.resolve()==folder and not info.st_mode & 0o077\npath=folder/\"ai-quota.sqlite3\"\ntry:\n    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)\nexcept FileExistsError:\n    print(\"AI_QUOTA_FILE=EXISTING\")\nelse:\n    os.close(fd)\n    print(\"AI_QUOTA_FILE=CREATED\")\ninfo=path.lstat()\nassert stat.S_ISREG(info.st_mode) and info.st_uid==os.getuid() and not info.st_mode & 0o077\nwith closing(sqlite3.connect(path.as_uri()+\"?mode=rw\",uri=True,timeout=3)) as db:\n    with db:\n        db.execute(\"CREATE TABLE IF NOT EXISTS ai_request_budget (day INTEGER NOT NULL, provider TEXT NOT NULL, count INTEGER NOT NULL, last_attempt INTEGER NOT NULL, PRIMARY KEY(day,provider))\")\n    assert db.execute(\"PRAGMA quick_check\").fetchone()==(\"ok\",)\nprint(\"AI_QUOTA_PERSISTENT_PRIVATE_SCHEMA=PASS\")\nprint(\"AI_PROVIDER_ENABLEMENT=UNCHANGED\")\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
