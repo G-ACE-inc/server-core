@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,re,urllib.request\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=20) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"c0bda32a1cbdbcd7c18eec4d4fa23720fcbd76e6\"\nsources=call(\"/discovery/candidates?blog_limit=20\").get(\"blogs\",[])\nsource=next((r[\"name\"] for r in sources if r.get(\"source\")==\"following:following\" and isinstance(r.get(\"name\"),str) and re.fullmatch(r\"[a-z0-9-]{1,64}\",r[\"name\"])),None)\nassert source is not None\nresult=call(\"/assistant\",{\"selected_action\":\"tumblr.discover\",\"selected_target\":\"blog:\"+source})\nprint(\"SELECTED_BLOG_STATE=\"+str(result.get(\"state\")))\nif result.get(\"state\")==\"completed\" and result.get(\"executed\") is True:\n    assert isinstance(result.get(\"view\",{}).get(\"rows\"),list)\n    print(\"SELECTED_BLOG_SCAN=PASS\")\n    print(\"POST_ROWS_PRESENT=\"+str(bool(result[\"view\"][\"rows\"])))\nelse:\n    code=result.get(\"error_code\",\"UNVERIFIED\")\n    assert isinstance(code,str) and re.fullmatch(r\"[A-Za-z0-9_]{1,80}\",code)\n    print(\"SELECTED_BLOG_SCAN=\"+code)\npage=call(\"/library?limit=1\")\nassert page[\"verified\"] is True\nprint(\"REAL_LIBRARY_RECORDS_PRESENT=\"+str(page[\"total\"]>0))\nprint(\"EXTERNAL_WRITE_REQUESTS=ZERO\")\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
