@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(curl -fsS --max-time 8 http://127.0.0.1:8081/healthz | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"commit\"])')\" = f504d801c0acde1f9ff265c59c8d283271c7ed77\nwork=$(mktemp -d)\ntrap 'rm -rf -- \"$work\"' EXIT\nif ! python3 -B -c 'import shutil,sys;sys.exit(0 if shutil.disk_usage(sys.argv[1]).free>=2*1024**3 else 1)' \"$work\"; then echo PRODUCTION_CHROMIUM=NOT_VERIFIED_TEMP_STORAGE; exit 0; fi\nif ! python3 -m venv \"$work/venv\" >\"$work/setup.log\" 2>&1; then echo PRODUCTION_CHROMIUM=NOT_VERIFIED_PRIVATE_VENV; exit 0; fi\nif ! timeout 60 \"$work/venv/bin/python\" -m pip install --disable-pip-version-check --no-input --timeout 15 --retries 1 playwright==1.51.0 >\"$work/pip.log\" 2>&1; then echo PRODUCTION_CHROMIUM=NOT_VERIFIED_PRIVATE_PACKAGE; exit 0; fi\nexport PLAYWRIGHT_BROWSERS_PATH=\"$work/browsers\"\nif ! timeout 75 \"$work/venv/bin/python\" -m playwright install chromium >\"$work/browser.log\" 2>&1; then echo PRODUCTION_CHROMIUM=NOT_VERIFIED_PRIVATE_BROWSER_DOWNLOAD; exit 0; fi\n\"$work/venv/bin/python\" -B - <<'PY'\nfrom pathlib import Path\nfrom playwright.sync_api import sync_playwright, expect\nfrom scripts.tumblr_release import source_token\nbase=\"https://tumblr.hentaigay.org\"\ntry:\n    with sync_playwright() as pw:\n        browser=pw.chromium.launch()\n        try:\n            page=browser.new_page(viewport={\"width\":1280,\"height\":900})\n            page.set_default_timeout(8000)\n            page.route(\"**/*\",lambda route:route.continue_() if route.request.url.startswith(base+\"/\") else route.abort())\n            response=page.goto(base+\"/login\",wait_until=\"domcontentloaded\",timeout=15000)\n            if response is None or response.status!=200 or page.url!=base+\"/login\":\n                print(\"PRODUCTION_CHROMIUM=NOT_VERIFIED_LOGIN_ROUTE\")\n                raise SystemExit(0)\n            token=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\n            page.locator(\"#token\").fill(token)\n            page.get_by_role(\"button\",name=\"ログイン\").click()\n            expect(page.locator(\"#chat-form\")).to_be_visible()\n            expect(page.locator(\"#goal-grid button\")).to_have_count(6)\n            if not page.url.startswith(base+\"/\"):\n                raise RuntimeError(\"unexpected_origin\")\n            with page.expect_response(lambda res: res.url.startswith(base+\"/library?\")) as lib:\n                page.locator(\"#show-library\").click()\n            assert lib.value.status==200 and lib.value.json()[\"verified\"] is True\n            expect(page.locator(\".library-panel\").first).to_be_visible()\n            print(\"PRODUCTION_HTTPS_CHROMIUM_LOGIN_LIBRARY_GOALS=PASS\")\n        finally:\n            browser.close()\nexcept Exception as exc:\n    print(\"PRODUCTION_CHROMIUM=NOT_VERIFIED_\"+type(exc).__name__)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
