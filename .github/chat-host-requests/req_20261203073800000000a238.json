@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7360765317",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport json,subprocess as s\nfrom pathlib import Path\nPATHS=('runtime/model-policy.yaml','runtime/model_gate.py','runtime/qwen_distillation.py','runtime/remote_model_gate.py','tests/test_model_gate.py','tests/test_remote_model_gate.py')\nHEAD='40bb3460dec7ef90ae459dbc9e12d1fcea93be1d'\nTARGET='eacce536815e91875a9368f626d02e2eb1d7d6b8'\ndef collect(root,head,target):\n    def git(*args):return s.check_output(['git','-C',str(root),*args],timeout=15)\n    assert Path(git('rev-parse','--show-toplevel').decode().strip())==root\n    assert git('rev-parse','HEAD').decode().strip()==head\n    assert git('rev-parse',target+'^{commit}').decode().strip()==target\n    result=[]\n    for name in PATHS:\n        f=root/name\n        assert f.is_file() and not f.is_symlink()\n        raw=git('diff','--no-ext-diff','--no-textconv','--no-renames','--unified=2',head,'--',name)\n        assert len(raw)<=128*1024 and b'GIT binary patch' not in raw and b'Binary files ' not in raw\n        result.append({'path':name,'patch':raw.decode('utf-8')})\n    return {'head':head,'target':target,'source_delta':result,'worktree_write':False}\nif __name__=='__main__':print(json.dumps(collect(Path.cwd(),HEAD,TARGET),ensure_ascii=True,sort_keys=True),flush=True)\nPY\n"
+  }
+}
