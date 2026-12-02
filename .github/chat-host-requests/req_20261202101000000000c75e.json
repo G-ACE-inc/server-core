@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nwork=$(mktemp -d)\ntrap 'rm -rf -- \"$work\"' EXIT\nexport PLAYWRIGHT_BROWSERS_PATH=\"$work/browsers\"\nif ! python3 -m venv \"$work/venv\" >/dev/null 2>&1; then echo VENV_FAILED; exit 0; fi\nif ! timeout 60 \"$work/venv/bin/python\" -m pip install --disable-pip-version-check --no-input --timeout 15 --retries 1 playwright==1.51.0 >/dev/null 2>&1; then echo PACKAGE_FAILED; exit 0; fi\nif ! timeout 75 \"$work/venv/bin/python\" -m playwright install --only-shell chromium >/dev/null 2>&1; then echo DOWNLOAD_FAILED; exit 0; fi\nexport WORK=\"$work\"\n\"$work/venv/bin/python\" -B - <<'PY'\nimport os, pathlib, subprocess, re, shlex\nroot=pathlib.Path(os.environ[\"WORK\"])\ndef run(args, timeout=30, cwd=None):\n    return subprocess.run(args,cwd=cwd,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=timeout)\ntry:\n    dry=run([\"python\", \"-m\",\"playwright\",\"install-deps\",\"--dry-run\",\"chromium\"])\n    cmd=dry.stdout+dry.stderr\n    # Only package names from the pinned Playwright dependency list.\n    match=re.search(r\"apt-get install -y --no-install-recommends ([a-zA-Z0-9.+ :_-]+)\",cmd)\n    if not match: raise ValueError(\"dependency_list_unavailable\")\n    pkgs=match.group(1).split()\n    if not pkgs or any(not re.fullmatch(r\"[a-z0-9][a-z0-9.+:-]*\",p) for p in pkgs):raise ValueError(\"dependency_list_invalid\")\n    sim=run([\"apt-get\",\"-s\",\"install\",\"--no-install-recommends\",*pkgs])\n    if sim.returncode: raise ValueError(\"package_simulation_failed\")\n    install=[]\n    for line in sim.stdout.splitlines():\n        if line.startswith(\"Remv \"):raise ValueError(\"removal_required\")\n        if line.startswith(\"Inst \"):\n            p=line.split()[1]\n            if not re.fullmatch(r\"[a-z0-9][a-z0-9.+:-]*\",p):raise ValueError(\"package_name_invalid\")\n            if run([\"dpkg-query\",\"-W\",\"-f=${db:Status-Status}\",p]).stdout.strip()==\"installed\":raise ValueError(\"upgrade_required\")\n            install.append(p)\n    if len(install)>100:raise ValueError(\"package_count_limit\")\n    if install:\n        dest=root/\"packages\";dest.mkdir()\n        if run([\"apt-get\",\"download\",*install],timeout=120,cwd=dest).returncode:raise ValueError(\"download_failed\")\n        for p in dest.glob(\"*.deb\"):\n            if run([\"dpkg-deb\",\"-x\",str(p),str(root/\"libs\")]).returncode:raise ValueError(\"extract_failed\")\n    paths=[str(p) for p in (root/\"libs\").glob(\"**/*-linux-gnu\") if p.is_dir()]\n    env=dict(os.environ)\n    if paths:env[\"LD_LIBRARY_PATH\"]=\":\".join(paths)\n    print(\"TEMP_BROWSER_DEPS=PASS\",flush=True)\nexcept Exception as exc:\n    print(\"TEMP_BROWSER_DEPS=NOT_VERIFIED_\"+str(exc) if isinstance(exc,ValueError) else \"TEMP_BROWSER_DEPS=NOT_VERIFIED_\"+type(exc).__name__)\n    raise SystemExit(0)\nos.environ.update(env)\nfrom playwright.sync_api import sync_playwright, expect\nbase=\"https://tumblr.hentaigay.org\";stage=\"launch\"\ntry:\n    with sync_playwright() as pw:\n        browser=pw.chromium.launch()\n        print(\"BROWSER_LAUNCH=PASS\",flush=True)\n        try:\n            stage=\"login_route\";page=browser.new_page()\n            page.set_default_timeout(8000)\n            page.route(\"**/*\",lambda r:r.continue_() if r.request.url.startswith(base+\"/\") else r.abort())\n            response=page.goto(base+\"/login\",wait_until=\"domcontentloaded\",timeout=15000)\n            if response is None or response.status!=200 or page.url!=base+\"/login\":raise ValueError(\"login_route_unverified\")\n            expect(page.locator(\"#token\")).to_be_visible()\n            print(\"PRODUCTION_HTTPS_CHROMIUM_LOGIN_ROUTE=PASS\")\n        finally:browser.close()\nexcept Exception as exc:\n    print(\"BROWSER_FAILURE_STAGE=\"+stage+\" REASON=\"+type(exc).__name__)\n    print(\"PRODUCTION_CHROMIUM=NOT_VERIFIED\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
