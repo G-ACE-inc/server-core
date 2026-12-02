@@ -1,0 +1,22 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "mutation_scope": "existing_private_result_recovery",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/actions/runs/46800483204",
+    "implementation_context": "Recover existing download evidence without rerun; metadata only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ncd \"$HOME/server-core\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261202120500000000b410 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261202121000000000b411 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\n"
+  }
+}
