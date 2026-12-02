@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7335530848",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,sys,re,subprocess as s\nfrom pathlib import Path\nroot=Path(r\"F:\\deep-qwen-public-datasets\");kb=Path(r\"F:\\G-ACE-KB\");repo=kb/\"repo\"\nassert s.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True,timeout=10).strip()==\"82ffab792f0a99ecb94937d1d2dd2e3de048bfb0\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_public_intake import prepare,file_sha\nfrom learning_asset_store import register_original_manifest\nsha=\"ba12c083fca7e8da48c67ad5b895e495447da7c66e39a2e19742c082e6cb537e\"\nrev=\"6bda777c88d21e5a204703c1ee45597a8fa4f734\"\npaths=[p for d in root.iterdir() if d.is_dir() and \"toolace\" in d.name.lower() for p in d.rglob(\"data.json\") if p.is_file() and not p.is_symlink()]\nsource=next(p for p in paths if file_sha(p)==sha)\nwith source.open(encoding=\"utf-8\") as f:total=len(json.load(f))\nstart=100\nassert total>=start\nwhile start<total:\n v=prepare(source,root/\"_derived-kb\",dataset=\"toolace\",revision=rev,expected_sha=sha,source_file=\"data.json\",start=start,limit=min(total-start,1000))\n receipt=register_original_manifest(kb,Path(v[\"manifest\"]),v[\"manifest_sha256\"])\n assert receipt[\"status\"] in (\"REGISTERED\",\"ALREADY_REGISTERED\")\n print(json.dumps({\"dataset\":\"toolace\",\"version\":v[\"version\"],\"rows\":v[\"rows\"],\"next_index\":v[\"next_index\"],\"total\":total,\"status\":receipt[\"status\"]},sort_keys=True),flush=True)\n start=v[\"next_index\"]\nprint(json.dumps({\"dataset\":\"toolace\",\"processed\":start,\"total\":total,\"complete\":start==total},sort_keys=True),flush=True)\nPY\n"
+  }
+}
