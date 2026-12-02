@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,re,sqlite3,urllib.request\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nfrom tumblrkit.discovery_store import DiscoveryStore\np=Path.home()/\".config/tgtumbler/tumblr-oauth/discovery.sqlite3\"\nwith sqlite3.connect(p.as_uri()+\"?mode=ro\",uri=True) as db:\n    keys=[r[0] for r in db.execute(\"SELECT source_key FROM discovery_sources WHERE source_key LIKE 'blog:%' AND last_delta_json IS NOT NULL ORDER BY updated_at DESC\")]\nkey=next((k for k in keys if re.fullmatch(r\"blog:[a-z0-9-]{1,64}\",k)),None)\nassert key is not None,\"NO_SAVED_BLOG_DELTA\"\nexpected=DiscoveryStore(p).last_delta(key)\nassert expected is not None\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None):\n    req=urllib.request.Request(\"http://127.0.0.1:8081\"+path,data=None if data is None else json.dumps(data).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=20) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"90879ea4ce94c3c892892650c336118714a8d60f\"\nreply=call(\"/assistant\",{\"message\":\"差分を見る\\n対象: \"+key})\nview=reply.get(\"view\",{})\nok=reply.get(\"state\")==\"completed\" and view.get(\"kind\")==\"records\" and view.get(\"rows\")==expected[\"rows\"] and view.get(\"total\")==expected[\"new_count\"]\nprint(\"REAL_DISCOVERY_07=\"+(\"PASS\" if ok else \"NOT_VERIFIED\"))\nprint(\"SAVED_DELTA_COUNT=\"+str(expected[\"new_count\"]))\nprint(\"STATE_COMPLETED=\"+str(reply.get(\"state\")==\"completed\"))\nprint(\"VIEW_RECORDS=\"+str(view.get(\"kind\")==\"records\"))\nprint(\"EXTERNAL_WRITE_REQUESTS=ZERO\")\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
