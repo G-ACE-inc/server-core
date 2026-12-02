@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7338555326",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,subprocess as s,hashlib\nfrom pathlib import Path\nrepo=Path(r\"F:\\G-ACE-KB\\repo\")\ndata=repo.parent/\"data\"/\"learning\"\ndef git(*args):return s.check_output([\"git\",\"-C\",str(repo),*args],timeout=20).decode().strip()\nhead=git(\"rev-parse\",\"HEAD\")\nprint(json.dumps({\"head\":head,\"branch\":git(\"branch\",\"--show-current\"),\"tracked_clean\":not bool(git(\"diff\",\"HEAD\",\"--name-only\")),\"index_lock\":(repo/\".git\"/\"index.lock\").exists(),\"authority_matches_previous\":hashlib.sha256((data/\"authority.py\").read_bytes()).hexdigest()==\"99207ec5cee0ae2043ccbf3fe53b3cb85b184fcd3dcc37105f2f4b2713c2b1ad\",\"v5_authority_exists\":(data/\"authority-next-dq-local-replay-20261201-v5.py\").exists()},sort_keys=True),flush=True)\nPY\n"
+  }
+}
