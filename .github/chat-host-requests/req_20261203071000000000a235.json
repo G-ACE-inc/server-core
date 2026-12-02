@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/eacce536815e91875a9368f626d02e2eb1d7d6b8",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport json,subprocess as s\nfrom pathlib import Path\ndef git(*args):return s.check_output([\"git\",*args],timeout=15)\nroot=Path.cwd()\nassert Path(git(\"rev-parse\",\"--show-toplevel\").decode().strip())==root\ntarget=\"eacce536815e91875a9368f626d02e2eb1d7d6b8\"\nhead=git(\"rev-parse\",\"HEAD\").decode().strip()\npaths=git(\"diff\",\"HEAD\",\"--name-only\",\"-z\").split(b\"\\0\")\npaths=[p.decode() for p in paths if p]\nexists=s.run([\"git\",\"cat-file\",\"-e\",target+\"^{commit}\"],capture_output=True).returncode==0\nmatched=0;different=0;unavailable=0\nif exists:\n for name in paths:\n  f=root/name\n  if not f.is_file() or f.is_symlink():\n   unavailable+=1\n   continue\n  result=s.run([\"git\",\"show\",target+\":\"+name],capture_output=True,timeout=15)\n  if result.returncode:unavailable+=1\n  elif f.read_bytes()==result.stdout:matched+=1\n  else:different+=1\nprint(json.dumps({\"head\":head,\"target_available\":exists,\"tracked_changes\":len(paths),\"target_matches\":matched,\"target_differs\":different,\"comparison_unavailable\":unavailable,\"staged_changes\":bool(git(\"diff\",\"--cached\",\"--name-only\")),\"untracked_count\":len([p for p in git(\"ls-files\",\"--others\",\"--exclude-standard\",\"-z\").split(b\"\\0\") if p])},sort_keys=True),flush=True)\nPY\n"
+  }
+}
