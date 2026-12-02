@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport http.client, ssl\nfor path in (\"/login\",\"/oauth/callback\",\"/participate\"):\n    for name,conn in ((\"LOCAL\",http.client.HTTPConnection(\"127.0.0.1\",8081,timeout=8)),(\"HTTPS\",http.client.HTTPSConnection(\"tumblr.hentaigay.org\",timeout=10,context=ssl.create_default_context()))):\n        try:\n            conn.request(\"GET\",path)\n            response=conn.getresponse()\n            print(name,path,\"HTTP=\"+str(response.status),\"CLOUDFLARE=\"+str(\"cloudflare\" in (response.getheader(\"Server\") or \"\").lower()),\"CF_RAY_PRESENT=\"+str(bool(response.getheader(\"CF-Ray\"))))\n        except (OSError,http.client.HTTPException):\n            print(name,path,\"CONNECTION_FAILED\")\n        finally:\n            conn.close()\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
