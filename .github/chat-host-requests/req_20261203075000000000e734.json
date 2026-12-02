@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,urllib.request,subprocess,sys\nfrom pathlib import Path\nfrom concurrent.futures import ThreadPoolExecutor\nfrom scripts.tumblr_release import source_token\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\nbase=\"http://127.0.0.1:8081\"\ndef get(path):\n    with urllib.request.urlopen(urllib.request.Request(base+path,headers={\"Authorization\":\"Bearer \"+token}),timeout=8) as r:return json.load(r)\ndef check_storage():\n    assert get(\"/healthz\")[\"commit\"]==\"438a9723ff6093b7abd550e2cd5a03e13726ee1a\"\n    capacity=get(\"/media/capacity\")\n    assert capacity[\"verified\"] is True and capacity[\"disk_free_bytes\"]>0\n    print(\"PRODUCTION_MEDIA_CAPACITY=PASS\",flush=True)\n    print(\"PRODUCTION_MEDIA_SAFE_TO_BEGIN=\"+str(capacity[\"safe_to_begin\"]),flush=True)\n    data=get(\"/discovery/candidates?blog_limit=1\")\n    print(\"PRODUCTION_DISCOVERY_BLOG_ROWS_PRESENT=\"+str(bool(data.get(\"blogs\"))),flush=True)\n    jobs=get(\"/media/jobs?limit=1\")\n    assert jobs[\"verified\"] is True\n    print(\"PRODUCTION_MEDIA_HISTORY=PASS\",flush=True)\ndef check_conversion():\n    import unittest\n    from tests.test_media_save import MediaSaveTests\n    suite=unittest.TestSuite([MediaSaveTests(\"test_real_offline_ffmpeg_probe_and_h264_mp4_conversion\")])\n    result=unittest.TextTestRunner(verbosity=1).run(suite)\n    assert result.wasSuccessful() and len(result.skipped)==0\n    print(\"GSERVER_REAL_FFMPEG_H264_MP4=PASS\",flush=True)\nwith ThreadPoolExecutor(max_workers=2) as pool:\n    jobs=[pool.submit(check_storage),pool.submit(check_conversion)]\n    for job in jobs:job.result()\nprint(\"EXTERNAL_PROVIDER_CALLS=ZERO\",flush=True)\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
