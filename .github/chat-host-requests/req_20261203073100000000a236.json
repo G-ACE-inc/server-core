@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/eacce536815e91875a9368f626d02e2eb1d7d6b8",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport json, subprocess as s, tempfile\nfrom pathlib import Path\n\ndef inspect(root, target):\n    def git(*args):\n        return s.check_output(['git','-C',str(root),*args],timeout=15)\n    assert Path(git('rev-parse','--show-toplevel').decode().strip()) == root\n    head=git('rev-parse','HEAD').decode().strip()\n    assert s.run(['git','-C',str(root),'merge-base','--is-ancestor',head,target],capture_output=True,timeout=15).returncode==0\n    def blob(rev,name):\n        r=s.run(['git','-C',str(root),'show',rev+':'+name],capture_output=True,timeout=15)\n        return r.stdout if r.returncode==0 else None\n    entries=[]\n    for p in git('diff','HEAD','--name-only','-z').split(b'\\0'):\n        if not p:continue\n        name=p.decode(); f=root/name\n        if not (name.startswith(('runtime/','tests/','scripts/')) or name.startswith('compose.')):\n            entries.append({'classification':'OUTSIDE_KNOWN_SOURCE'});continue\n        base=blob(head,name); incoming=blob(target,name)\n        if not f.is_file() or f.is_symlink() or base is None or incoming is None:\n            entries.append({'path':name,'classification':'SPECIAL_CASE'});continue\n        local=f.read_bytes()\n        if local==incoming: kind='ALREADY_IN_TARGET'\n        elif base==incoming: kind='LOCAL_ONLY'\n        else:\n            with tempfile.TemporaryDirectory() as tmp:\n                files=[Path(tmp)/n for n in ('local','base','incoming')]\n                for dest,raw in zip(files,(local,base,incoming)):dest.write_bytes(raw)\n                r=s.run(['git','merge-file','-p',*map(str,files)],capture_output=True,timeout=15)\n                kind='TEXT_MERGE_CLEAN' if r.returncode==0 else 'CONFLICT_OR_BINARY'\n        entries.append({'path':name,'classification':kind})\n    return {'head':head,'target':target,'entries':entries,'untracked_count':len([p for p in git('ls-files','--others','--exclude-standard','-z').split(b'\\0') if p]),'worktree_write':False}\n\nif __name__=='__main__':\n    print(json.dumps(inspect(Path.cwd(),'eacce536815e91875a9368f626d02e2eb1d7d6b8'),sort_keys=True),flush=True)\nPY\n"
+  }
+}
