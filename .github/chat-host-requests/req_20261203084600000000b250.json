@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/b6bcaf4a44127db7c0673637a84c1a160cc652d0",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,os,subprocess as s\nfrom pathlib import Path\n\ndef reflect(repo,old,new,branch,allowed):\n    os.environ['GIT_TERMINAL_PROMPT']='0'\n    def git(*a):return s.check_output(['git','-C',str(repo),*a],timeout=60)\n    def clean():return not git('status','--porcelain','--untracked-files=no').strip() and not (repo/'.git'/'index.lock').exists()\n    assert git('branch','--show-current').decode().strip()==branch and clean()\n    assert git('rev-parse','HEAD').decode().strip()==old\n    git('fetch','--no-tags','origin','refs/heads/'+branch)\n    assert git('rev-parse','FETCH_HEAD').decode().strip()==new\n    assert set(git('diff','--name-only',old,new).decode().splitlines())==allowed\n    assert clean() and git('rev-parse','HEAD').decode().strip()==old\n    git('merge','--ff-only',new)\n    assert clean() and git('rev-parse','HEAD').decode().strip()==new\n    for p in allowed:assert (repo/p).read_bytes().replace(b'\\r\\n',b'\\n')==git('show',new+':'+p).replace(b'\\r\\n',b'\\n')\n    return {'head':new,'source_verified':True,'changed_paths':sorted(allowed),'service_restart':False,'intake_executed':False}\nif __name__=='__main__':\n    print(json.dumps(reflect(Path(r'F:\\G-ACE-KB\\repo'),'9b4fc6f3dfd89a9311523dfdd49c6fb0cd783fab','b6bcaf4a44127db7c0673637a84c1a160cc652d0','codex/main/dev-kb-learning-20261128',{'scripts/learning_asset_public_intake.py','tests/test_learning_asset_public_intake.py'}),sort_keys=True),flush=True)\nPY\n"
+  }
+}
