@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7333120948",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ndocker exec independent-chat-20261128-debug-ai-1 node -e 'const fs=require(\"fs\"),path=require(\"path\");const rid=\"run_mx3wkwy0_1e284ec8ec\";const root=\"/app/runtime\";const p=path.join(root,rid);if(!fs.existsSync(p)){console.log(JSON.stringify({found:false}));process.exit(0)}const names=fs.readdirSync(p).filter(n=>/^[0-9]+-[a-f0-9-]+-[A-Za-z0-9_-]+\\.json$/.test(n)).sort().reverse().slice(0,128);const out=[];for(const n of names){const f=path.join(p,n);const s=fs.lstatSync(f);if(!s.isFile()||s.size>2097152)continue;const r=JSON.parse(fs.readFileSync(f,\"utf8\"));if(r.run_id!==rid)continue;const v=r.payload||{};if(v.role!==\"code_scout\"&&v.role!==\"causal_scout\")continue;const t=v.telemetry||{};out.push({type:r.type,created_at:r.created_at,role:v.role,phase:v.phase||null,failure_code:v.failure_code||null,timeout_class:v.timeout_class||null,dispatch_attempt:v.dispatch_attempt||null,queue_wait_ms:t.queue_wait_ms??null,upstream_request_wall_ms:t.upstream_request_wall_ms??null,role_wall_ms:t.role_wall_ms??null,request_bytes:t.request_bytes??null});if(out.length>=12)break;}console.log(JSON.stringify({found:true,events:out}));'\n"
+  }
+}
