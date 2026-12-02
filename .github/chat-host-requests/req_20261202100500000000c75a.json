@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\n# Only use a disposable test container. No app/container/OS configuration change.\nimage=mcr.microsoft.com/playwright/python:v1.51.0-noble\nif ! docker image inspect \"$image\" >/dev/null 2>&1; then\n  echo BROWSER_CONTAINER=NOT_CACHED\n  exit 0\nfi\nwork=$(mktemp -d)\ntrap 'rm -rf -- \"$work\"' EXIT\ncat > \"$work/probe.py\" <<'PY'\nfrom playwright.sync_api import sync_playwright, expect\nbase=\"https://tumblr.hentaigay.org\"\nstage=\"launch\"\ntry:\n    with sync_playwright() as pw:\n        browser=pw.chromium.launch()\n        print(\"BROWSER_LAUNCH=PASS\")\n        try:\n            stage=\"login_route\"\n            page=browser.new_page(viewport={\"width\":1280,\"height\":900})\n            page.set_default_timeout(8000)\n            page.route(\"**/*\",lambda route:route.continue_() if route.request.url.startswith(base+\"/\") else route.abort())\n            response=page.goto(base+\"/login\",wait_until=\"domcontentloaded\",timeout=15000)\n            if response is None or response.status!=200 or page.url!=base+\"/login\":\n                print(\"BROWSER_LOGIN_ROUTE=NOT_VERIFIED\")\n            else:\n                expect(page.locator(\"#token\")).to_be_visible()\n                print(\"PRODUCTION_HTTPS_CHROMIUM_LOGIN_ROUTE=PASS\")\n        finally:\n            browser.close()\nexcept Exception as exc:\n    print(\"BROWSER_FAILURE_STAGE=\"+stage+\" REASON=\"+type(exc).__name__)\n    print(\"PRODUCTION_CHROMIUM=NOT_VERIFIED\")\nPY\nchmod 644 \"$work/probe.py\"\ntimeout 90 docker run --rm --network bridge --memory 768m --cpus 1 --cap-drop ALL --security-opt no-new-privileges --mount \"type=bind,source=$work/probe.py,target=/tmp/probe.py,readonly\" \"$image\" bash -c 'python -c \"import playwright\" >/dev/null 2>&1 || { echo BROWSER_PACKAGE=NOT_INSTALLED; exit 0; }; python -B /tmp/probe.py'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
