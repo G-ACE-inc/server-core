@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7358360240",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport subprocess as s\nfrom pathlib import Path\nroot=Path.cwd()\nnew='9b0741fa209ba9887f5cffb21b96a879d9cf4ed3'\nbranch='feat/qwen35-gate-candidate-20261128'\ndef git(*args):return s.check_output(['git',*args],timeout=30)\nassert git('rev-parse','--show-toplevel').decode().strip()==str(root)\nassert git('branch','--show-current').decode().strip()==branch\nassert git('rev-parse',new+'^{commit}').decode().strip()==new\nold=git('rev-parse','HEAD').decode().strip()\nassert not git('status','--porcelain','--untracked-files=all').strip()\nassert s.run(['git','merge-base','--is-ancestor',old,new],capture_output=True).returncode==0\nassert not git('diff','--name-only',old,new,'--',':!runtime',':!tests',':!scripts',':!compose.yaml',':!compose.training.yaml',':!Dockerfile',':!README.md',':!docs',':!config',':!.github').strip()\nif old!=new:\n s.run(['git','merge','--ff-only',new],check=True,capture_output=True,timeout=30)\nassert git('rev-parse','HEAD').decode().strip()==new\nassert not git('status','--porcelain','--untracked-files=all').strip()\nprint('CORE_SOURCE_PREPARED',new,'NO_RUNTIME_CHANGE',flush=True)\nPY\n"
+  }
+}
