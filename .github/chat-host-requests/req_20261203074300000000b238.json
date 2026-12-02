@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7354770868",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport sqlite3,json\nfrom pathlib import Path\nSOURCES=('public-toolace','public-owl-sft','public-context-compaction','public-opencoder-stage2')\ndef inspect(db_path):\n    assert db_path.is_file() and not db_path.is_symlink()\n    with sqlite3.connect(db_path.resolve().as_uri()+'?mode=ro',uri=True,timeout=10) as db:\n        db.execute('PRAGMA query_only=ON')\n        result={}\n        for source in SOURCES:\n            rows=db.execute(\"SELECT split,json_extract(metadata,'$.verification_state'),count(*),count(DISTINCT version) FROM assets WHERE json_extract(metadata,'$.provenance.source_id')=? GROUP BY split,json_extract(metadata,'$.verification_state') ORDER BY split,2\",(source,)).fetchall()\n            result[source]=[{'split':r[0],'state':r[1],'rows':r[2],'versions':r[3]} for r in rows]\n        return {'registered':result,'read_only':True}\nif __name__=='__main__':\n    print(json.dumps(inspect(Path(r'F:\\G-ACE-KB\\data\\learning\\learning-assets.sqlite3')),sort_keys=True),flush=True)\nPY\n"
+  }
+}
