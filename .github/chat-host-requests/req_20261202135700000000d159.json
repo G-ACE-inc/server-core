@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7335194730",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,urllib.request\nrid='run_mx3wkwy0_1e284ec8ec'\nwith urllib.request.urlopen('http://127.0.0.1:18787/v1/status/'+rid,timeout=10) as f:\n v=json.load(f)\nassert v['run_id']==rid and v['project_id']=='dq-practical-20261201-01'\nd=v['durable']; failure=d.get('last_execution_failure') or {}\nassert d['generation']>=43\ndef limited(x):\n if not isinstance(x,dict): return {}\n return {k:v for k,v in x.items() if k in ('status','http_status','code','upstream_reported_code','role','dispatch_mode','attempts','admission_wait_requested_ms','timeout_class') and (type(v) in (int,bool) or isinstance(v,str) and len(v)<120)}\nprint(json.dumps({'generation':d['generation'],'failure':limited(failure),'metadata':{k:limited(failure.get(k)) for k in ('meta','details','metadata','error','error_meta')},'failure_keys':sorted(failure)},sort_keys=True),flush=True)\nPY\n"
+  }
+}
