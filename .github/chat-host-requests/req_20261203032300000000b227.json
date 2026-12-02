@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17#issuecomment-7338684144",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,sys,hashlib,subprocess as s\nfrom pathlib import Path\nroot=Path(r\"F:\\deep-qwen-public-datasets\");kb=Path(r\"F:\\G-ACE-KB\");repo=kb/\"repo\"\nassert s.check_output([\"git\",\"-C\",str(repo),\"rev-parse\",\"HEAD\"],text=True,timeout=15).strip()==\"dd634292d6675954f3cba1cd372794973524da1a\"\nsys.path.insert(0,str(repo/\"scripts\"))\nfrom learning_asset_public_intake import prepare,file_sha\nfrom learning_asset_store import register_original_manifest\ntry:\n import pyarrow.parquet as pq\nexcept ImportError:\n print(\"PUBLIC_INTAKE_PARQUET_READER_MISSING\",flush=True)\n raise SystemExit(2)\nfor dataset,source_repo in ((\"owl-sft\",\"camel-ai/OWL-SFT\"),(\"context-compaction\",\"davanstrien/context-compaction-poc\")):\n try:\n  d=root/source_repo.replace(\"/\",\"--\")\n  metas=list(d.glob(\"*.source-metadata.json\"))\n  assert len(metas)==1,\"SOURCE_METADATA_NOT_UNIQUE\"\n  meta=json.loads(metas[0].read_bytes());rev=meta[\"sha\"]\n  assert metas[0].name==rev+\".source-metadata.json\" and meta.get(\"id\")==source_repo\n  files=[f for f in meta[\"siblings\"] if f[\"rfilename\"].startswith(\"data/train-\") and f[\"rfilename\"].endswith(\".parquet\")]\n  assert files,\"SOURCE_TRAIN_FILES_NOT_FOUND\"\n  for f in files:\n   rel=f[\"rfilename\"];p=d/rev/rel\n   assert p.resolve().is_relative_to(d.resolve()) and not p.is_symlink() and p.is_file()\n   assert p.stat().st_size==f[\"size\"] and p.stat().st_size>0\n   h=file_sha(p)\n   if f.get(\"lfs\",{}).get(\"sha256\"):\n    assert h==f[\"lfs\"][\"sha256\"],\"SOURCE_HASH_MISMATCH\"\n   else:\n    b=hashlib.sha1((\"blob \"+str(f[\"size\"])+\"\\0\").encode())\n    with p.open(\"rb\") as stream:\n     for chunk in iter(lambda:stream.read(1048576),b\"\"):b.update(chunk)\n    assert b.hexdigest()==f[\"blobId\"],\"SOURCE_HASH_MISMATCH\"\n   with pq.ParquetFile(p) as reader:total=reader.metadata.num_rows\n   start=0\n   while start<total:\n    v=prepare(p,root/\"_derived-kb\",dataset=dataset,revision=rev,expected_sha=h,source_file=rel,start=start,limit=min(total-start,1000))\n    receipt=register_original_manifest(kb,Path(v[\"manifest\"]),v[\"manifest_sha256\"])\n    assert receipt[\"status\"] in (\"REGISTERED\",\"ALREADY_REGISTERED\")\n    print(json.dumps({\"dataset\":dataset,\"version\":v[\"version\"],\"rows\":v[\"rows\"],\"next_index\":v[\"next_index\"],\"total\":total,\"status\":receipt[\"status\"],\"candidate_only\":True},sort_keys=True),flush=True)\n    start=v[\"next_index\"]\n   print(json.dumps({\"dataset\":dataset,\"revision\":rev,\"source_sha256\":h,\"rows\":total,\"complete\":True},sort_keys=True),flush=True)\n except Exception as e:\n  print(json.dumps({\"dataset\":dataset,\"complete\":False,\"error_type\":type(e).__name__},sort_keys=True),flush=True)\nPY\n"
+  }
+}
