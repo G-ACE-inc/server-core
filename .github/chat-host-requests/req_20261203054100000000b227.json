@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/ec00a82272c542841b0d11f517e1151d7d60fa7f",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,os,subprocess as s\nfrom pathlib import Path\nrepo=Path(r\"F:\\G-ACE-KB\\repo\")\nold=\"dd634292d6675954f3cba1cd372794973524da1a\"\nnew=\"ec00a82272c542841b0d11f517e1151d7d60fa7f\"\nbranch=\"codex/main/dev-kb-learning-20261128\"\nallowed={\"scripts/learning_asset_core_transport.py\",\"scripts/learning_asset_store.py\",\"tests/test_learning_asset_core_transport.py\",\"tests/test_learning_asset_original_intake.py\"}\nos.environ[\"GIT_TERMINAL_PROMPT\"]=\"0\"\ndef git(*a):return s.check_output([\"git\",\"-C\",str(repo),*a],timeout=60)\ndef clean():return not git(\"status\",\"--porcelain\",\"--untracked-files=no\").strip() and not (repo/\".git\"/\"index.lock\").exists()\nassert git(\"branch\",\"--show-current\").decode().strip()==branch and clean()\nassert git(\"rev-parse\",\"HEAD\").decode().strip()==old\ngit(\"fetch\",\"--no-tags\",\"origin\",\"refs/heads/\"+branch)\nassert git(\"rev-parse\",\"FETCH_HEAD\").decode().strip()==new\nassert set(git(\"diff\",\"--name-only\",old,new).decode().splitlines())==allowed\nassert clean() and git(\"rev-parse\",\"HEAD\").decode().strip()==old\ngit(\"merge\",\"--ff-only\",new)\nassert clean() and git(\"rev-parse\",\"HEAD\").decode().strip()==new\nfor p in allowed:assert (repo/p).read_bytes().replace(b\"\\r\\n\",b\"\\n\")==git(\"show\",new+\":\"+p).replace(b\"\\r\\n\",b\"\\n\")\nprint(json.dumps({\"head\":new,\"source_verified\":True,\"changed_paths\":sorted(allowed),\"service_restart\":False,\"intake_executed\":False}),flush=True)\nPY\n"
+  }
+}
