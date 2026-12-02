@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/22b423447c9869b8468c00b54e5dae31f7b19d8b",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess as s\nfrom pathlib import Path\ndef out(*a):return s.check_output(a,text=True,timeout=8).strip()\ndef label(name,key):return out('docker','inspect','--format','{{index .Config.Labels \"'+key+'\"}}',name)\ng='ai-core-model-gate';o='ai-core-training-owner'\nfiles=label(g,'com.docker.compose.project.config_files')\nassert files==label(o,'com.docker.compose.project.config_files')\npaths=files.split(',')\nassert len(paths)==3\nstate=\"ALL_FILES_PRESENT\" if all(Path(p).is_file() for p in paths) else \"STDIN_OVERRIDE\" if any(p in (\"-\",\"/dev/stdin\") for p in paths) else \"MISSING_CONFIG_FILE\"\nprint(\"CORE_EXISTING_COMPOSE=\"+state,flush=True)\nPY\n"
+  }
+}
