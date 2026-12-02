@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261203042700000000b095 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nimport ast\nfrom pathlib import Path\nfor file,fn in [(\"scripts/userbot_resident_ipc.py\",\"serve_resident\"),(\"scripts/userbot_test_client.py\",\"invoke\")]:\n    s=Path(file).read_text()\n    t=ast.parse(s)\n    node=next(n for n in t.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name==fn)\n    print(file,fn)\n    for n in ast.walk(node):\n        if isinstance(n,ast.Call) and (\"wait_for\" in ast.unparse(n.func) or ast.unparse(n.func)==\"process_request\"):\n            print(n.lineno,ast.get_source_segment(s,n))\n        if isinstance(n,(ast.Assign,ast.AnnAssign)) and any(x in ast.unparse(n) for x in (\"timeout\",\"deadline\")):\n            print(n.lineno,ast.get_source_segment(s,n))\n    print(\"function boundary\",node.lineno,node.end_lineno)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
