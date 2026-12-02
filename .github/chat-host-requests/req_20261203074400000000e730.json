@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,urllib.request,struct,zlib,base64\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,method=\"GET\",data=None,raw=False):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),method=method,headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=8) as res:return res.read() if raw else json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"438a9723ff6093b7abd550e2cd5a03e13726ee1a\"\ndef chunk(name,data):\n    return struct.pack(\">I\",len(data))+name+data+struct.pack(\">I\",zlib.crc32(name+data)&0xffffffff)\npng=b\"\\x89PNG\\r\\n\\x1a\\n\"+chunk(b\"IHDR\",struct.pack(\">IIBBBBB\",1,1,8,2,0,0,0))+chunk(b\"IDAT\",zlib.compress(b\"\\x00\\x80\\x80\\x80\"))+chunk(b\"IEND\",b\"\")\ndraft=None\nattachment=None\ntry:\n    draft=call(\"/drafts\",\"POST\",{\"text\":\"TGtumbler local attachment test e730\"})[\"id\"]\n    attachment=call(\"/attachments\",\"POST\",{\"name\":\"test-e730.png\",\"data\":base64.b64encode(png).decode()})[\"id\"]\n    assert call(\"/attachments/\"+attachment,raw=True)==png\n    result=call(\"/assistant\",\"POST\",{\"catalog_action\":\"publisher.04\",\"catalog_payload\":{\"draft_id\":draft,\"attachment_ids\":[attachment],\"media_job_ids\":[]}})\n    assert result[\"state\"]==\"completed\" and result[\"action\"]==\"publisher.04\" and result[\"executed\"] is False\n    preview=call(\"/drafts/\"+draft+\"/preview\")\n    assert preview[\"attachment_ids\"]==[attachment] and preview[\"external_publication\"] is False\n    print(\"PUBLISHER_04_IMAGE_ATTACHMENT_READBACK=PASS\",flush=True)\n    result=call(\"/catalog-operations\",\"POST\",{\"action\":\"publisher.05\",\"draft_id\":draft})\n    assert result[\"verified\"] is True and isinstance(result[\"suggestions\"],list) and result[\"published\"] is False\n    print(\"PUBLISHER_05_TAG_SUGGESTION=PASS\",flush=True)\n    print(\"TAG_SUGGESTIONS_PRESENT=\"+str(bool(result[\"suggestions\"])),flush=True)\nfinally:\n    if draft:assert call(\"/drafts/\"+draft,\"DELETE\")[\"deleted\"] is True\n    if attachment:assert call(\"/attachments/\"+attachment,\"DELETE\")[\"deleted\"] is True\n    print(\"LOCAL_ATTACHMENT_TEST_CLEANUP=PASS\",flush=True)\nprint(\"EXTERNAL_PROVIDER_CALLS=ZERO\")\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
