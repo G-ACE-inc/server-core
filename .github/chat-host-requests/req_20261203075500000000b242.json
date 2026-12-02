@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7361217113",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B - 'F:\\deep-qwen-public-datasets\\Coder'; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,importlib.util,json,sys\nfrom pathlib import Path\nSOURCE='OpenCoder-LLM/opc-sft-stage2'\ndef inspect(root):\n    assert root.is_dir() and not root.is_symlink()\n    rows=[]\n    for p in sorted(root.rglob('*.source-metadata.json')):\n        if p.is_symlink() or not p.is_file() or p.stat().st_size>1024*1024:continue\n        m=json.loads(p.read_text(encoding='utf-8-sig'))\n        if m.get('id')!=SOURCE:continue\n        rev=m['sha'];assert len(rev)==40 and all(c in '0123456789abcdef' for c in rev)\n        assert p.name==rev+'.source-metadata.json'\n        for f in m['siblings']:\n            rel=f['rfilename']\n            if not rel.startswith('educational_instruct/train-') or not rel.endswith('.parquet'):continue\n            q=p.parent/rev/rel\n            assert q.resolve().is_relative_to(root.resolve()) and not q.is_symlink() and q.is_file()\n            size=q.stat().st_size;assert size==f['size'] and size>0\n            with q.open('rb') as stream:actual=hashlib.file_digest(stream,'sha256').hexdigest()\n            expected=(f.get('lfs') or {}).get('sha256')\n            if expected is not None:assert actual==expected\n            else:\n                git=hashlib.sha1(('blob '+str(size)+'\\0').encode())\n                with q.open('rb') as stream:\n                    for block in iter(lambda:stream.read(1024*1024),b''):git.update(block)\n                assert git.hexdigest()==f['blobId']\n            rows.append({'source':q.relative_to(root).as_posix(),'revision':rev,'source_file':rel,'size':size,'sha256':actual})\n    assert rows,'OPENCODER_SOURCE_MISSING'\n    return rows\nif __name__=='__main__':\n    root=Path(sys.argv[1]);result={'sources':inspect(root),'python':list(sys.version_info[:3]),'parquet_reader':importlib.util.find_spec('pyarrow') is not None}\n    if result['parquet_reader']:\n        import pyarrow.parquet as pq\n        for row in result['sources']:\n            with pq.ParquetFile(root/row['source']) as f:row['rows']=f.metadata.num_rows\n    print(json.dumps(result,sort_keys=True),flush=True)\nPY\n"
+  }
+}
