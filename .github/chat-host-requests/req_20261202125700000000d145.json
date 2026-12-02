@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/TGserver/actions/runs/46805708515",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport io,os,subprocess as s,tarfile,tempfile,hashlib,pathlib\ntarget=\"680251755f906b5143c6eaa4600fcc08a4e00ad9\"\nwanted=\"c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539\"\nroots=[pathlib.Path(\"/home/admin1/projects/ai-core/models\"),pathlib.Path(\"/home/admin1/.cache/huggingface/hub/models--Qwen--Qwen2.5-Coder-7B-Instruct\")]\npaths=sorted({p.parent.resolve() for root in roots if root.is_dir() for p in root.rglob(\"tokenizer.json\") if p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()==wanted})\nassert paths,\"PINNED_CODER_TOKENIZER_NOT_FOUND\"\ns.run([\"git\",\"fetch\",\"--no-tags\",\"--no-write-fetch-head\",\"origin\",target],check=True,capture_output=True,timeout=20)\nassert s.check_output([\"git\",\"rev-parse\",target],text=True).strip()==target\nwith tempfile.TemporaryDirectory(prefix=\"core-coder-direct-\") as d:\n    with tarfile.open(fileobj=io.BytesIO(s.check_output([\"git\",\"archive\",target],timeout=20))) as archive:\n        archive.extractall(d,filter=\"data\")\n    env=dict(os.environ,PYTHONPATH=d+\":\"+d+\"/tests\",GACE_CODER_TOKENIZER=str(paths[0]),HF_HUB_OFFLINE=\"1\",TRANSFORMERS_OFFLINE=\"1\")\n    result=s.run([\"/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\",\"-B\",\"-m\",\"unittest\",\"-v\",\"test_coder_distillation\"],cwd=d,env=env,capture_output=True,text=True,timeout=100)\n    print(result.stderr,flush=True)\n    assert result.returncode==0,\"DIRECT_CODER_REGRESSION_FAILED\"\nprint(\"DIRECT_CODER_REGRESSION_PASS\",target,flush=True)\nPY"
+  }
+}
