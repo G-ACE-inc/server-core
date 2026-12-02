@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,re,sqlite3,urllib.request,datetime\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,method=None):\n    req=urllib.request.Request(base+path,method=method,headers={\"Authorization\":\"Bearer \"+token})\n    with urllib.request.urlopen(req,timeout=15) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"c0bda32a1cbdbcd7c18eec4d4fa23720fcbd76e6\"\np=Path(\"dist/data/drafts.sqlite3\").resolve(strict=True)\nassert p.is_file()\nstart=int(datetime.datetime.fromisoformat(\"2026-12-02T23:43:05+00:00\").timestamp())\nend=int(datetime.datetime.fromisoformat(\"2026-12-02T23:43:15+00:00\").timestamp())\nwith sqlite3.connect(p.as_uri()+\"?mode=ro\",uri=True) as db:\n    rows=db.execute(\"SELECT id,text,meta FROM operation_drafts WHERE updated BETWEEN ? AND ? AND text LIKE ?\",(start,end,\"非公開動作確認 %\")).fetchall()\nmatches=[]\nfor ident,body,raw in rows:\n    meta=json.loads(raw)\n    if re.fullmatch(r\"[0-9a-f]{32}\",ident) and re.fullmatch(r\"非公開動作確認 [0-9a-f]{32}\",body) and meta.get(\"catalog\")==\"engagement.02\" and isinstance(meta.get(\"candidate_id\"),str):\n        matches.append((ident,body))\nif len(matches)==1:\n    ident,body=matches[0]\n    view=call(\"/drafts/\"+ident+\"/preview\")\n    assert view[\"verified\"] and view[\"text\"]==body and view[\"locked\"] is False and view[\"external_publication\"] is False\n    print(\"ORIGINAL_REBLOG_DRAFT_PERSISTENCE=PASS\",flush=True)\n    assert call(\"/drafts/\"+ident,method=\"DELETE\").get(\"deleted\") is True\n    with sqlite3.connect(p.as_uri()+\"?mode=ro\",uri=True) as db:\n        assert db.execute(\"SELECT 1 FROM operation_drafts WHERE id=?\",(ident,)).fetchone() is None\n    print(\"ORIGINAL_TEST_DRAFT_CLEANUP=PASS\",flush=True)\nelif not matches:\n    print(\"ORIGINAL_TEST_DRAFT=NOT_FOUND\",flush=True)\nelse:\n    print(\"ORIGINAL_TEST_DRAFT=AMBIGUOUS_NO_MUTATION\",flush=True)\nprint(\"EXTERNAL_WRITE_REQUESTS=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
