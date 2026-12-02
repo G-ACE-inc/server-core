@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/eacce536815e91875a9368f626d02e2eb1d7d6b8",
+    "implementation_context": "existing_owner_readback"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s\nprobe=\"\"\"import ast,hashlib,json,os\nfrom pathlib import Path\nroot=Path('/run/ai-core')\ndef capability(name):\n p=root/name/'authority.py'\n if not p.is_file() or p.is_symlink():return {'present':False}\n raw=p.read_bytes()\n names={n.name for n in ast.parse(raw).body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))}\n return {'present':True,'authorize_paid_teacher_explicit':'authorize_paid_teacher' in names,'read_case_disclosure_explicit':'read_case_disclosure' in names,'read_dev_holdout_explicit':'read_dev_holdout' in names,'training_env_pin_matches':hashlib.sha256(raw).hexdigest()==os.environ.get('AI_CORE_TRAINING_AUTHORITY_SHA256'),'teacher_env_pin_matches':hashlib.sha256(raw).hexdigest()==os.environ.get('AI_CORE_TEACHER_AUTHORITY_SHA256')}\nprint(json.dumps({'training':capability('training-owner'),'teacher':capability('teacher-owner'),'ledger_present':(root/'teacher-accounting-v1.sqlite3').is_file()},sort_keys=True))\"\"\"\nresult={}\nfor name in ('ai-core-model-gate','ai-core-training-owner'):\n result[name]=json.loads(s.check_output(['docker','exec',name,'python3','-B','-c',probe],text=True,timeout=12))\nprint(json.dumps(result,sort_keys=True),flush=True)\nPY\n"
+  }
+}
