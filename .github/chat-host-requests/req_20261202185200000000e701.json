@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ngit fetch origin feat/initial-modular-core\ntest \"$(git rev-parse FETCH_HEAD)\" = \"52ef9cca5e534f7d6f2637e434eb197bd27dbd2e\"\npython3 -B - <<'PY'\nimport concurrent.futures, os, pathlib, subprocess, tempfile\nsha=\"52ef9cca5e534f7d6f2637e434eb197bd27dbd2e\"\nwith tempfile.TemporaryDirectory(prefix=\"tumblr-source-regression-\") as folder:\n    root=pathlib.Path(folder)\n    source=root/\"source\"\n    source.mkdir()\n    archive=root/\"source.tar\"\n    with archive.open(\"wb\") as output:\n        subprocess.run([\"git\",\"archive\",sha],stdout=output,check=True)\n    subprocess.run([\"tar\",\"-xf\",str(archive),\"-C\",str(source)],check=True)\n    def run(name):\n        home=root/name\n        home.mkdir()\n        env=dict(os.environ,HOME=str(home),PYTHONPATH=str(source),TUMBLR_AI_LIVE_ENABLED=\"0\")\n        result=subprocess.run([\"python3\",\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",name+\".py\"],cwd=source,env=env,capture_output=True,text=True,timeout=100)\n        return name,result.returncode,result.stdout,result.stderr\n    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:\n        results=list(executor.map(run,[\"test_conversation\",\"test_campaign_channels\",\"test_gate_entry_runtime\"]))\n    for name,code,stdout,stderr in results:\n        print(name+\" EXIT=\"+str(code),flush=True)\n        print(stdout+stderr,flush=True)\n    if any(code for _,code,_,_ in results):\n        raise SystemExit(1)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
