@@ -1,0 +1,16 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "implementation_context": "Master-selected F drive; use existing native Windows Python path to copy and verify original bytes; no deletion or training"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport os,hashlib,shutil\nfrom pathlib import Path\nsrc=Path(r'C:\\Users\\Owner\\Downloads\\deep-qwen-public-datasets')\ndrive=Path('F:/')\nassert drive.is_dir() and os.path.ismount(drive),'WINDOWS_F_DRIVE_NOT_AVAILABLE'\nassert src.is_dir() and not src.is_symlink(),'SOURCE_NOT_FOUND'\ndest=drive/'deep-qwen-public-datasets'\nassert not dest.is_symlink()\ndest.mkdir(exist_ok=True)\nfiles=sorted(p for p in src.rglob('*') if p.is_file() and not p.is_symlink())\nassert all(not p.is_symlink() for p in src.rglob('*'))\ntotal=sum(p.stat().st_size for p in files)\nprint('SOURCE_FILES|'+str(len(files))+'|'+str(total),flush=True)\nprint('F_FREE_BYTES|'+str(shutil.disk_usage(drive).free),flush=True)\nassert shutil.disk_usage(drive).free>=sum(p.stat().st_size for p in files if not (dest/p.relative_to(src)).exists())+1073741824,'INSUFFICIENT_F_SPACE'\ndef sha(p):\n    with p.open('rb') as r:return hashlib.file_digest(r,'sha256').hexdigest()\nn=0;bytes_copied=0\nfor p in files:\n    rel=p.relative_to(src);target=dest/rel\n    assert target.resolve().is_relative_to(dest.resolve()) and not target.is_symlink()\n    target.parent.mkdir(parents=True,exist_ok=True)\n    before=p.stat();expected=sha(p)\n    if target.exists():\n        assert target.stat().st_size==before.st_size and sha(target)==expected,'F_DESTINATION_CONFLICT'\n    else:\n        temp=target.with_name(target.name+'.f-transfer')\n        assert not temp.exists() and not temp.is_symlink()\n        with p.open('rb') as r,temp.open('xb') as w:shutil.copyfileobj(r,w,1048576)\n        assert temp.stat().st_size==before.st_size and sha(temp)==expected,'COPY_HASH_MISMATCH'\n        after=p.stat()\n        assert (before.st_size,before.st_mtime_ns)==(after.st_size,after.st_mtime_ns),'SOURCE_CHANGED_DURING_COPY'\n        temp.rename(target)\n    n+=1;bytes_copied+=before.st_size\nprint('F_COPY_VERIFIED|'+str(n)+'|'+str(bytes_copied),flush=True)\nprint('F_FREE_AFTER|'+str(shutil.disk_usage(drive).free),flush=True)\nprint('C_ORIGINALS_RETAINED|YES',flush=True)\nPY\n"
+  }
+}
