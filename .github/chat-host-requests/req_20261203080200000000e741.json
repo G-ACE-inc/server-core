@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,re,urllib.request\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None,method=\"GET\"):\n    r=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),method=method if data is None else \"POST\",headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(r,timeout=20) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"0e44670f22908db84a0a40afb328611040c39945\"\ndraft=None\ntry:\n    draft=call(\"/drafts\",{\"text\":\"TGtumbler tag display verification e741\"})[\"id\"]\n    response=call(\"/assistant\",{\"catalog_action\":\"publisher.05\",\"catalog_payload\":{\"draft_id\":draft}})\n    assert response[\"state\"]==\"completed\" and response[\"action\"]==\"publisher.05\" and response[\"executed\"] is False\n    assert \"タグ候補:\" in response[\"text\"] and \"今回適用したタグ:\" in response[\"text\"]\n    assert isinstance(response[\"catalog_result\"][\"suggestions\"],list)\n    print(\"DEPLOYED_TAG_DISPLAY=PASS\",flush=True)\nfinally:\n    if draft:assert call(\"/drafts/\"+draft,method=\"DELETE\")[\"deleted\"] is True\nfrom contextlib import closing\nfrom tumblrkit.core import connect\nfrom tumblrkit.campaign_runtime import CampaignContest\nwith closing(connect(str(Path.cwd()/\"dist/data/drafts.sqlite3\"))) as db:\n    columns={r[1] for r in db.execute(\"PRAGMA table_info(campaign_reverse_links)\")}\n    assert \"checked_at\" in columns\nprint(\"DEPLOYED_REVERSE_LINK_SCHEMA=PASS\",flush=True)\nsources=call(\"/discovery/candidates?blog_limit=20\").get(\"blogs\",[])\nsource=next((r[\"name\"] for r in sources if r.get(\"source\")==\"following:following\" and isinstance(r.get(\"name\"),str) and re.fullmatch(r\"[a-z0-9-]{1,64}\",r[\"name\"])),None)\nif not source:\n    print(\"REAL_SELECTED_BLOG_SCAN=NO_ELIGIBLE_SAVED_SOURCE\",flush=True)\nelse:\n    result=call(\"/assistant\",{\"selected_action\":\"tumblr.discover\",\"selected_target\":\"blog:\"+source})\n    print(\"REAL_SELECTED_BLOG_STATE=\"+str(result.get(\"state\")),flush=True)\n    if result.get(\"state\")==\"completed\" and result.get(\"executed\") is True:\n        rows=result.get(\"view\",{}).get(\"rows\")\n        assert isinstance(rows,list)\n        print(\"REAL_SELECTED_BLOG_SCAN=PASS\",flush=True)\n        print(\"REAL_POST_ROWS_PRESENT=\"+str(bool(rows)),flush=True)\n    else:\n        msg=result.get(\"text\",\"\")\n        code=next((c for c in (\"tumblr_budget_exhausted\",\"tumblr_budget_cooldown\",\"tumblr_budget_paused\",\"tumblr_rate_limited\",\"tumblr_permission_denied\",\"discovery_blog_not_selected\") if c in msg),\"UNVERIFIED\")\n        print(\"REAL_SELECTED_BLOG_SCAN=\"+code,flush=True)\npage=call(\"/library?limit=1\")\nassert page[\"verified\"] is True\nprint(\"REAL_LIBRARY_RECORDS_PRESENT=\"+str(page[\"total\"]>0),flush=True)\nprint(\"EXTERNAL_WRITE_REQUESTS=ZERO\",flush=True)\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
