@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "446edf1692040dd20b76f37ca581b5f919e0a2f5",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\nmapfile -t candidates < <(find \"$HOME/Project/Gserver\" -maxdepth 6 -type f -path '*/scripts/servercore_host_output_private_artifact_publish.py' -print)\nmatches=()\nfor p in \"${candidates[@]}\"; do\n  root=\"$(dirname \"$(dirname \"$p\")\")\"\n  remote=\"$(git -C \"$root\" remote get-url origin 2>/dev/null || true)\"\n  case \"$remote\" in *G-ACE-inc/server-core|*G-ACE-inc/server-core.git) matches+=(\"$root\");; esac\ndone\ntest \"${#matches[@]}\" = 1\ncd \"${matches[0]}\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261202102300000000b087 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
