@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7335552899"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport subprocess as s\ndef out(*a):return s.check_output(a,text=True,timeout=10).strip()\nname=\"independent-chat-20261128-debug-ai-1\"\nassert out(\"docker\",\"inspect\",\"--format\", '{{index .Config.Labels \"org.gace.dq.head\"}}',name)==\"f14824cf0098174e4c53e6a764c0ec86b73634b0\"\ncode=\"from pathlib import Path;from runtime.training_control import writer_status;s=writer_status(Path('/run/ai-core'));print('IDLE' if s['state']=='RELEASED' and s['kernel_lock']=='SHARED_AVAILABLE' and s['dispatch'] is None else 'BUSY')\"\nif out(\"docker\",\"exec\",\"ai-core-training-owner\",\"python3\",\"-B\",\"-c\",code)!=\"IDLE\":\n print(\"QWEN_AB_DEFERRED_TRAINING\",flush=True);raise SystemExit(4)\njs=r'''\nconst {createAiCoreAdapter}=require(\"/app/server/adapters/ai-core.js\");\nconst {hasActiveUserWork}=require(\"/app/server/command-module/teaching-coordinator.js\");\nconst m=require(\"/app/server/control/skill-effect-benchmark.js\");\nconst {benchmarkUser}=require(\"/app/server/control/model-ab-benchmark.js\");\nconst config=JSON.parse(process.env.DEBUG_AI_COMMAND_MODEL_GATES||\"{}\");\nconst q=config.qwen35;\nif(!q||process.env.DEBUG_AI_COMMAND_EXTERNAL_QUALIFICATION!==\"false\")throw Error(\"LOCAL_AB_CONFIG_INVALID\");\nconst ai=createAiCoreAdapter({runtimeContextTokens:Number(process.env.DEBUG_AI_CORE_CONTEXT_TOKENS),requireRuntimeContextQualification:true,dispatchMode:process.env.DEBUG_AI_CORE_GATE_DISPATCH_MODE,modelGateBaseUrls:{coder:process.env.DEBUG_AI_CORE_GATE_CODER_URL,qwen3:process.env.DEBUG_AI_CORE_GATE_QWEN3_URL,granite:process.env.DEBUG_AI_CORE_GATE_GRANITE_URL,ministral:process.env.DEBUG_AI_CORE_GATE_MINISTRAL_URL},commandModelGates:{qwen35:q},commandExternalQualification:false});\n(async()=>{\n const test=m.CASES.find(x=>x.id===\"false_completion\"),system=m.buildSystems().on,user=benchmarkUser(test),maxTokens=Math.min(768,q.max_output_tokens);\n const results=[];\n for(const thinkingOverride of [false,true]){\n   if(hasActiveUserWork({runtimeRoot:\"/app/runtime\"}))throw Error(\"AB_DEFERRED_ACTIVE_USER_WORK\");\n   const start=Date.now();\n   try{\n     const r=await ai.callCommandModel(\"qwen35\",{system,user,maxTokens,deadlineAt:Date.now()+45000,dataClass:\"LOCAL_ONLY\",thinkingOverride});\n     const score=m.scoreCase(test,m.parseJson(r.content));\n     results.push({thinking:thinkingOverride,score:score.score,max_score:score.max_score,telemetry:r.telemetry,weight_identity:r.weight_identity??null,elapsed_ms:Date.now()-start});\n   }catch(e){results.push({thinking:thinkingOverride,error:e.code??\"AB_FAILED\",elapsed_ms:Date.now()-start});}\n }\n console.log(JSON.stringify({case:test.id,max_tokens:maxTokens,results,promotion_authorized:false}));\n})().then(()=>process.exit(0),e=>{console.log(JSON.stringify({error:e.code??e.message}));process.exit(1)});\n'''\nresult=s.run([\"docker\",\"exec\",name,\"node\",\"-e\",js],timeout=105,capture_output=True,text=True)\nprint(result.stdout,flush=True)\nassert result.returncode==0,\"QWEN_AB_SMOKE_FAILED\"\nPY\n"
+  }
+}
