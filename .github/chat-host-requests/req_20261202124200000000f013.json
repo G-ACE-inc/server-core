@@ -1,0 +1,16 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "implementation_context": "Check existing native Windows BITS download capability for long-running public data acquisition; no service configuration change"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; Import-Module BitsTransfer; Get-Command Start-BitsTransfer,Add-BitsFile,Get-BitsTransfer,Complete-BitsTransfer | Select-Object -ExpandProperty Name; Get-BitsTransfer | Where-Object {$_.DisplayName -like \"GACE-OpenRCA-*\"} | Select-Object DisplayName,JobId,JobState,FilesTotal,FilesTransferred,BytesTotal,BytesTransferred | ConvertTo-Json -Compress'\n"
+  }
+}
