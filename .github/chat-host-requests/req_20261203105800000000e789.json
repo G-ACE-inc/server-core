@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,re,urllib.request,sqlite3\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=35) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"96aae7e619c3e009cb6e9f1489ae551882d044b6\"\nsource=\"10370914cbd8491a9be68d1f7933e704\"\nmarker=\"TGtumbler 接続検証用の投稿です（2026-12-03 e785）。検証終了後に削除します。\"\nrevision=marker+\" 編集機能の確認済み。\"\np=Path(\"dist/data/drafts.sqlite3\").resolve()\nwith sqlite3.connect(p.as_uri()+\"?mode=ro\",uri=True) as db:\n    row=db.execute(\"SELECT d.text,p.state,p.post_id FROM operation_drafts d JOIN tumblr_publish_receipts p ON p.draft_id=d.id WHERE d.id=?\",(source,)).fetchone()\n    assert row==(marker,\"verified\",\"834942007646601216\")\n    existing=db.execute(\"SELECT id FROM operation_drafts WHERE text=?\",(revision,)).fetchall()\nif existing:\n    print(\"PUBLIC_EDIT_EXISTING_REVISION_NO_REPLAY\");raise SystemExit(0)\nident=call(\"/drafts\",{\"text\":revision})[\"id\"]\nassert re.fullmatch(r\"[0-9a-f]{32}\",ident)\nprint(\"TEST_REVISION_ID=\"+ident,flush=True)\nproposal=call(\"/assistant\",{\"selected_action\":\"tumblr.edit_post\",\"selected_target\":source+\":\"+ident})\nassert proposal[\"state\"]==\"confirmation_required\" and marker in proposal[\"text\"] and revision in proposal[\"text\"] and \"834942007646601216\" in proposal[\"text\"]\nprint(\"PUBLIC_EDIT_EXACT_PREVIEW=PASS\",flush=True)\nresult=call(\"/assistant\",{\"confirm\":True,\"request_id\":proposal[\"request_id\"]})\nwith sqlite3.connect(p.as_uri()+\"?mode=ro\",uri=True) as db:\n    row=db.execute(\"SELECT state,post_id FROM tumblr_post_mutations WHERE source_draft_id=? AND revision_draft_id=? AND action='edit'\",(source,ident)).fetchone()\nprint(\"PUBLIC_EDIT_PROVIDER_READBACK=\"+(\"PASS\" if row==(\"verified\",\"834942007646601216\") and result.get(\"state\")==\"completed\" and result.get(\"executed\") is True else \"NOT_VERIFIED\"),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
