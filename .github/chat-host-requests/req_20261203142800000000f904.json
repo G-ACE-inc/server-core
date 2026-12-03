@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,time,urllib.request,urllib.error\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nfrom tumblrkit.appserve import FOLLOWER_SNAPSHOT_ERRORS\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    try:\n        with urllib.request.urlopen(req,timeout=18) as response:return response.status,json.load(response)\n    except urllib.error.HTTPError as e:\n        try:return e.code,json.load(e)\n        except (ValueError,OSError):return e.code,{}\nassert call(\"/healthz\")[1][\"commit\"]==\"caf45239002056692dca0fc3feadb17e0927f0a1\"\nstatus,before=call(\"/oauth/status\")\nassert status==200\nexp=before.get(\"expires_at\")\nif before.get(\"connected\") is not True or type(exp) is not int or exp<=0:\n    print(\"RENEWAL_DIAGNOSIS=NO_SAVED_EXPIRING_GRANT\")\nelif exp>time.time()+120:\n    print(\"RENEWAL_DIAGNOSIS=EXPIRY_NOW_VALID_PRIOR_REFRESH_NOT_PROVEN\")\nelse:\n    status,result=call(\"/analytics/followers\",{\"action\":\"snapshot\"})\n    after=call(\"/oauth/status\")[1]\n    updated=type(after.get(\"expires_at\")) is int and after[\"expires_at\"]>exp\n    code=result.get(\"error\")\n    print(\"RENEWAL_DIAGNOSIS=\"+(code if code in FOLLOWER_SNAPSHOT_ERRORS else (\"OWNER_READBACK_VERIFIED\" if status==200 and result.get(\"verified\") is True else \"UNCLASSIFIED\")))\n    print(\"OAUTH_EXPIRY_ADVANCED=\"+str(updated))\n    print(\"OWNER_HTTP_STATUS=\"+str(status))\n    print(\"OAUTH_SAVED_WRITE_GRANT=\"+str(after.get(\"can_publish\") is True))\nprint(\"PROVIDER_POST_AND_RECIPIENT_WRITES=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
