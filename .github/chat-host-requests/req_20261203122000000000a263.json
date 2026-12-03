@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/10",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core\npython3 -B - <<'PY'\nimport json, os, subprocess as s\nfrom pathlib import Path\nroot=Path('/home/admin1/projects/ai-core')\nmodel=root/'models/Qwen3.5-4B-hf-851bf6e8'\nmanifest=model.with_name(model.name+'.manifest.json')\nstate=Path('/proc/meminfo').read_text().splitlines()\nprint(json.dumps({'checkpoint':model.is_dir(),'manifest':manifest.is_file(),'memory':[x for x in state if x.startswith(('MemTotal:','MemAvailable:'))],'existing_runs':sorted(p.name for p in (root/'.ai-core/runs').glob('qwen35-formal-*') if p.is_dir())[-10:]},sort_keys=True),flush=True)\nr=s.run(['docker','exec','-i','ai-core-training-owner','python3','-B','-'],input=\"\"\"import os,json\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_kb_transport import call\nw=writer_status(Path('/run/ai-core'))\np=call(Path('/run/ai-core'),os.geteuid(),'probe')\nprint(json.dumps({'writer_state':w['state'],'kernel_lock':w['kernel_lock'],'dispatch_present':w['dispatch'] is not None,'owner_state':p['state'],'operations':p['operations']},sort_keys=True))\n\"\"\",text=True,capture_output=True,timeout=30)\nprint(r.stdout,r.stderr,sep='',flush=True)\nr.check_returncode()\nPY\n"
+  }
+}
