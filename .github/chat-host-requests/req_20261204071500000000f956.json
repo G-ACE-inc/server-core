@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/3"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport urllib.request,urllib.error,json,time\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\nbase=\"http://127.0.0.1:8081\"\ndef get(path):\n    with urllib.request.urlopen(urllib.request.Request(base+path,headers={\"Authorization\":\"Bearer \"+token}),timeout=10) as r:return json.load(r)\nassert get(\"/healthz\")[\"commit\"]==\"10ee2a6cf7f11c05869ef4cc1f7a00fe5f2c49be\"\ns=get(\"/ai/status\")\nprint(\"AI_CONFIG\",json.dumps({k:s.get(k) for k in (\"routing_mode\",\"live_enabled\",\"quota_configured\",\"providers\",\"configuration_error\",\"configured\",\"provider_verified\")}))\no=get(\"/oauth/status\")\nprint(\"OAUTH\",json.dumps({k:o.get(k) for k in (\"connected\",\"can_publish\")}),\"unexpired\",o.get(\"expires_at\",0)>time.time()+120)\n# This probe does not issue a provider call or create a post.\nfor p in (\"/healthz\",\"/login\",\"/\"):\n    try:\n        with urllib.request.urlopen(\"https://tumblr.hentaigay.org\"+p,timeout=8) as r:\n            print(\"PUBLIC\",p,r.status,\"REVISION=\"+str(json.load(r).get(\"commit\")) if p==\"/healthz\" else \"\")\n    except urllib.error.HTTPError as e:print(\"PUBLIC\",p,e.code)\n    except Exception as e:print(\"PUBLIC\",p,type(e).__name__)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/tumblr-operation-app",
+      "data:seigo-gace/tumblr-owner-oauth"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
