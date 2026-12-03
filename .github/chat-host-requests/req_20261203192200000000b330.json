@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/pull/18",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 - <<'PY'\nimport collections,datetime,json,subprocess\nu='gserver-terminal-cloudflared.service'\nr=subprocess.run(['journalctl','--user','-u',u,'--since','2026-12-03 08:30:00 UTC','--until','2026-12-03 10:15:00 UTC','-o','json','--no-pager','-q'],capture_output=True,text=True,timeout=20)\nassert r.returncode==0,'journal_read_failed'\npatterns={'registered':('registered tunnel connection',),'connection_lost':('connection terminated','connection closed','failed to serve tunnel connection','serve tunnel error','failed to accept quic stream'),'retry':('retrying connection',),'dns_failure':('dns lookup','failed to resolve','lookup failed'),'transport_timeout':('timeout','no recent network activity'),'network_unreachable':('network is unreachable','no route to host'),'service_exit':('main process exited','failed with result','scheduled restart job'),'service_start':('started ','starting '),'service_stop':('stopped ','stopping ')}\ncounts=collections.Counter();first={};last={};n=0\nfor line in r.stdout.splitlines():\n    o=json.loads(line);n+=1;m=str(o.get('MESSAGE','')).lower();ts=datetime.datetime.fromtimestamp(int(o['__REALTIME_TIMESTAMP'])/1e6,datetime.timezone.utc).isoformat(timespec='seconds')\n    for k,v in patterns.items():\n        if any(p in m for p in v):\n            counts[k]+=1;first.setdefault(k,ts);last[k]=ts\nprint(json.dumps({'journal_entries':n,'counts':dict(counts),'first_utc':first,'last_utc':last},sort_keys=True),flush=True)\nPY\n"
+  }
+}
