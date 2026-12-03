@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/10",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport collections,json,subprocess\ncompose=\"/home/admin1/projects/webhook-gateway/docker-compose.yml\"\nevents={\"2ead0f5d-a409-47b3-b604-3c571cc4f1b5\":\"STOP\",\"ba835a56-26a4-42d3-88ee-22c4ca7a1d34\":\"RECOVER\"}\np=subprocess.run([\"docker\",\"compose\",\"-f\",compose,\"logs\",\"--no-color\",\"--no-log-prefix\",\"--since\",\"2026-12-03T08:37:40Z\",\"worker\"],capture_output=True,text=True,timeout=20)\nif p.returncode:raise SystemExit(\"GATEWAY_WORKER_LOG_READ_FAILED\")\ncounts={eid:collections.Counter() for eid in events}\nfor line in (p.stdout+\"\\n\"+p.stderr).splitlines():\n    try:row=json.loads(line)\n    except ValueError:continue\n    if not isinstance(row,dict) or row.get(\"eventId\") not in counts:continue\n    d=row.get(\"details\") or {}\n    if row.get(\"event\")==\"delivery_http_failed\" and type(d.get(\"statusCode\")) is int:\n        counts[row[\"eventId\"]][str(d[\"statusCode\"])]+=1\n    elif row.get(\"event\")==\"delivery_delivered\":counts[row[\"eventId\"]][\"delivered\"]+=1\nfor eid,label in events.items():print(json.dumps({\"request\":label,\"http_counts\":dict(counts[eid])},sort_keys=True),flush=True)\nPY\n"
+  }
+}
