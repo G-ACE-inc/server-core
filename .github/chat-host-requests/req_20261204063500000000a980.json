@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/blob/main/docs/GITHUB_PROJECT_CHAT_HOST_ROUTE.md",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess,collections,re\np=subprocess.run(['docker','compose','-f','/home/admin1/projects/webhook-gateway/docker-compose.yml','logs','--no-color','--no-log-prefix','--since','2026-12-03T20:25:00Z','worker'],capture_output=True,text=True,timeout=25)\nprint('LOG_RC',p.returncode,flush=True)\nfor line in (p.stdout+'\\n'+p.stderr).splitlines():\n try: x=json.loads(line)\n except ValueError:continue\n if not isinstance(x,dict) or x.get('event') not in {'delivery_delivered','delivery_http_failed','delivery_timeout_unknown','delivery_transport_failed','delivery_unknown','delivery_security_blocked','delivery_result_lease_lost','delivery_circuit_open'}:continue\n keep={}\n for k in ('event','eventId','deliveryId','destinationId','destinationKey','destination','status','statusCode','httpStatus','attempt','timestamp','time','ts','durationMs','latencyMs','retryable','errorCode','code'):\n  v=x.get(k)\n  if isinstance(v,(int,float,bool)) or isinstance(v,str) and len(v)<=100 and re.fullmatch(r'[a-zA-Z0-9_.:+ -]+',v):keep[k]=v\n raw=' '.join(str(x.get(k,'')) for k in ('error','message','reason','responseBody','code','errorCode'))\n keep['signals']=[n for n,pat in {'cloudflare_1033':r'\\b1033\\b','http_530':r'\\b530\\b','http_403':r'\\b403\\b','http_429':r'\\b429\\b','timeout':r'timeout|timed out','admission':r'admission|authority.denied|not.registered','circuit':r'circuit','network':r'network|connection.refused|dns'}.items() if re.search(pat,raw,re.I)]\n print(json.dumps(keep,sort_keys=True),flush=True)\nPY\n"
+  }
+}
