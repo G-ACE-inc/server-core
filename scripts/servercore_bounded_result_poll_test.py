@@ -121,6 +121,8 @@ class TerminalOutputTests(unittest.TestCase):
             poll.write_observation(str(path), record["request_id"])
             self.assertFalse(json.loads(path.read_text())["result_verified"])
             self.assertEqual(json.loads(path.read_text())["observation"], "HOST_RESULT_NOT_RETURNED")
+            self.assertEqual(json.loads(path.read_text())["next_action"],
+                             "POLL_SAME_REQUEST_ID_NO_REEXECUTION")
 
     def test_ledger_pointer_requires_payload_recovery(self):
         record = dict(request_id="req_" + "d" * 24, command_id="host.command",
@@ -251,13 +253,19 @@ class PendingRequestTests(unittest.TestCase):
             now[0] += seconds
 
         output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            code = poll.main([
+        args = [
                 "--repository", "G-ACE-inc/server-core", "--issue", "10",
                 "--request-id", "req_" + "a" * 24,
                 "--command-id", "host.command", "--expected-sha", "b" * 40,
-                "--timeout", str(timeout), "--interval", str(interval),
-            ] + (["--fallback-issue", str(fallback)] if fallback else []) + ["--late-grace", str(grace)], fetch=fetch, sleep=sleep, clock=lambda: now[0])
+                "--interval", str(interval),
+            ]
+        if timeout is not None:
+            args.extend(["--timeout", str(timeout)])
+        if fallback:
+            args.extend(["--fallback-issue", str(fallback)])
+        args.extend(["--late-grace", str(grace)])
+        with contextlib.redirect_stdout(output):
+            code = poll.main(args, fetch=fetch, sleep=sleep, clock=lambda: now[0])
         return code, output.getvalue(), calls, sleeps
 
     def result(self, **overrides):
@@ -280,6 +288,16 @@ class PendingRequestTests(unittest.TestCase):
         self.assertEqual(len({p for _, p in calls}), 1)
         self.assertIn("RESULT_LOOKUPS=22", output)
         self.assertIn("RESULT=NOT_RETURNED", output)
+        self.assertIn("NEXT_ACTION=POLL_SAME_REQUEST_ID_NO_REEXECUTION", output)
+
+    def test_default_window_catches_eight_minute_result_without_resending(self):
+        code, output, calls, sleeps = self.run_pending(
+            lambda n: self.result() if n >= 44 else [], timeout=None)
+        self.assertEqual(code, 0)
+        self.assertGreater(calls[-1][0], 480)
+        self.assertLess(calls[-1][0], 600)
+        self.assertEqual(sum(sleeps), calls[-1][0])
+        self.assertIn("RESULT=RETURNED", output)
 
     def test_immediate_result_never_sleeps(self):
         code, output, calls, sleeps = self.run_pending(lambda _: self.result())
