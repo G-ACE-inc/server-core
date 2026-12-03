@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,urllib.request,re,time,uuid,os\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None,method=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),method=method,headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=20) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"90879ea4ce94c3c892892650c336118714a8d60f\"\nmarker=\"検証専用・公開しない \"+uuid.uuid4().hex\ndraft=call(\"/drafts\",{\"text\":marker})\nident=draft[\"id\"]\nassert re.fullmatch(r\"[0-9a-f]{32}\",ident)\nschedule=None\ntry:\n    digest=call(\"/drafts/\"+ident+\"/preview\")[\"publish_digest\"]\n    when=int(time.time())+315360000\n    queued=call(\"/schedules\",{\"action\":\"queue\",\"draft_id\":ident,\"publish_at\":when,\"expected_digest\":digest})\n    schedule=queued[\"schedule_id\"]\n    assert queued[\"state\"]==\"pending\"\n    def read():\n        return next(x for x in call(\"/schedules\")[\"schedules\"] if x[\"schedule_id\"]==schedule)\n    assert read()[\"publish_at\"]==when and read()[\"state\"]==\"pending\"\n    print(\"publisher.08=PASS_PRIVATE_FUTURE_QUEUE\",flush=True)\n    changed=call(\"/schedules\",{\"action\":\"reschedule\",\"schedule_id\":schedule,\"publish_at\":when+86400,\"expected_digest\":digest})\n    assert changed[\"publish_at\"]==when+86400 and read()[\"publish_at\"]==when+86400 and read()[\"state\"]==\"pending\"\n    print(\"publisher.09=PASS_PRIVATE_FUTURE_CHANGE\",flush=True)\nfinally:\n    rows=[x for x in call(\"/schedules\")[\"schedules\"] if x[\"draft_id\"]==ident]\n    for row in rows:\n        if row[\"state\"]==\"pending\":\n            assert call(\"/schedules\",{\"action\":\"cancel\",\"schedule_id\":row[\"schedule_id\"]})[\"cancelled\"]\n    assert all(x[\"state\"]==\"cancelled\" for x in call(\"/schedules\")[\"schedules\"] if x[\"draft_id\"]==ident)\n    assert call(\"/drafts/\"+ident,method=\"DELETE\")[\"deleted\"]\n    print(\"SCHEDULE_CANCELLED_AND_TEST_DRAFT_REMOVED=PASS\")\nprint(\"PUBLICATION_NOT_DUE=TRUE\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
