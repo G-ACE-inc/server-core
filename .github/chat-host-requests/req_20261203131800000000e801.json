@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\ntarget=281831f003121813af5a0b03ef4db86b95416947\ntest \"$(gh api repos/$repo/pulls/1 --jq '.head.sha')\" = \"$target\"\ntest \"$(gh run view 47034056561 -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$target completed success\"\ntest \"$(curl -fsS --max-time 8 http://127.0.0.1:8081/healthz | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"commit\"])')\" = 1d051d0c8a971f8fc93687f6ad4951b472912140\ntest -z \"$(git status --porcelain)\"\npython3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --target-sha \"$target\"\ntest \"$(curl -fsS --max-time 8 http://127.0.0.1:8081/healthz | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"commit\"])')\" = \"$target\"\nprintf 'CAMPAIGN_REISSUE_RELEASE=PASS\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
