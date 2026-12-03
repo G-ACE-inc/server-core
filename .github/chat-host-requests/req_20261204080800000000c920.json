@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport hashlib,json,subprocess\nfrom pathlib import Path\nroot=Path('/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8')\nm=json.loads(root.with_name(root.name+'.manifest.json').read_bytes())\nassert m['revision'].startswith('851bf6e8') and len(m['revision'])==40\nfiles={}\nfor name in ('config.json','tokenizer.json','tokenizer_config.json','chat_template.jinja'):\n    if name not in m['sha256']:continue\n    p=root/name\n    assert p.is_file() and not p.is_symlink()\n    h=hashlib.sha256(p.read_bytes()).hexdigest()\n    assert h==m['sha256'][name]\n    files[name]={'sha256':h,'bytes':p.stat().st_size}\nassert {'config.json','tokenizer.json','tokenizer_config.json'}<=set(files)\nrunner='/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python'\nversions=json.loads(subprocess.check_output([runner,'-B','-c','import importlib.metadata as m,json; print(json.dumps({k:m.version(k) for k in (\"transformers\",\"tokenizers\")}))'],text=True,timeout=10))\nprint(json.dumps({'revision':m['revision'],'files':files,'versions':versions,'model_loaded':False,'mutation':False},sort_keys=True),flush=True)\nPY\n"
+  }
+}
