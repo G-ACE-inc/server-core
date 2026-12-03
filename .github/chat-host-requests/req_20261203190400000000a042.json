@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/10",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport json, urllib.request, urllib.error, re\nurl='https://gserver-terminal.asterav8.jp/healthz'\ntry:\n    with urllib.request.urlopen(url, timeout=10) as r:\n        body=r.read(8192)\n        j=json.loads(body)\n        print('GSERVER_HEALTH_HTTP='+str(r.status))\n        print('GSERVER_HEALTH_READY='+str(j.get('ok') is True and j.get('service')=='gserver-terminal-host'))\nexcept urllib.error.HTTPError as e:\n    body=e.read(8192).decode('utf-8','replace')\n    print('GSERVER_HEALTH_HTTP='+str(e.code))\n    print('GSERVER_HEALTH_CF1033='+str(bool(re.search(r'error(?:\\s+code)?[\\s:]+1033|cloudflare tunnel error',body,re.I))))\nexcept (OSError, ValueError):\n    print('GSERVER_HEALTH_TRANSPORT_OR_RESPONSE_INVALID')\nPY\n"
+  }
+}
