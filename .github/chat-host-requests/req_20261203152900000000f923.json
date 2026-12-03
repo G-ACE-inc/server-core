@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/1#issuecomment-7369568970",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ndocker compose -f /home/admin1/projects/webhook-gateway/docker-compose.yml exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -At' <<'SQL'\nBEGIN READ ONLY;\nSELECT CASE event_id::text WHEN 'bed0dbe0-a546-4a68-b684-4914a8ca6ba8' THEN 'F914' WHEN 'e5ebfa10-26ed-4f2e-a1de-662170994296' THEN 'F915' ELSE 'F916' END,\nstatus,attempt_count,max_attempts,coalesce(last_status_code,0),\nCASE WHEN coalesce(response_body,'') ~* '1033|cloudflare tunnel error' THEN 'TUNNEL_1033'\nWHEN coalesce(response_body,'') ~* '1016|origin dns error' THEN 'ORIGIN_DNS_1016'\nWHEN coalesce(response_body,'') ~* 'cloudflare' THEN 'CLOUDFLARE_OTHER'\nELSE 'NO_CLASSIFIED_BODY' END,\nCASE WHEN delivered_at IS NULL THEN 'NO_DELIVERED_RECEIPT' ELSE 'DELIVERED_RECEIPT_PRESENT' END\nFROM deliveries\nWHERE event_id IN ('bed0dbe0-a546-4a68-b684-4914a8ca6ba8','e5ebfa10-26ed-4f2e-a1de-662170994296','35c1eb9f-18a1-4c20-9d0c-f2da7fa427b9')\nORDER BY event_id;\nROLLBACK;\nSQL\n"
+  }
+}
