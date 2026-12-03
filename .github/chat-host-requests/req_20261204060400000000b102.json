@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "parallel_resources": [
+      "data:seigo-gace/ai-core-kev-gguf"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/models\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport hashlib,shutil,subprocess\nfrom pathlib import Path\nfrom huggingface_hub import HfApi,hf_hub_url\nrepo=\"ggml-org/Kev-4B-GGUF\"\nname=\"Kev-4B-Q4_K_M.gguf\"\nm=HfApi().model_info(repo,files_metadata=True,token=False)\nf=next(s for s in m.siblings if s.rfilename==name)\nassert f.lfs and f.lfs.sha256 and 0<f.size<5*1024**3\nroot=Path(\"Kev-4B-GGUF-\"+m.sha[:12])\nroot.mkdir(exist_ok=True)\nassert root.is_dir() and not root.is_symlink()\ndst=root/name\npart=root/(name+\".partial\")\nassert not dst.is_symlink() and not part.is_symlink()\ndef verified(p):\n    if not p.is_file() or p.stat().st_size!=f.size:return False\n    with p.open(\"rb\") as s:return hashlib.file_digest(s,\"sha256\").hexdigest()==f.lfs.sha256\nif dst.exists():\n    assert verified(dst),\"EXISTING_MODEL_MISMATCH\"\nelse:\n    n=part.stat().st_size if part.exists() else 0\n    assert n<=f.size\n    assert shutil.disk_usage(root).free>f.size-n+1024**3\n    if n<f.size:\n        rc=subprocess.run([\"curl\",\"--fail\",\"--location\",\"--silent\",\"--show-error\",\"--max-time\",\"70\",\"--continue-at\",\"-\",\"--output\",str(part),hf_hub_url(repo,name,revision=m.sha)]).returncode\n        if rc:\n            print(\"KEV_DOWNLOAD_INCOMPLETE\",rc,part.stat().st_size if part.exists() else 0,f.size,flush=True)\n            raise SystemExit(rc)\n    assert verified(part),\"MODEL_SHA256_MISMATCH\"\n    part.rename(dst)\nprint(\"KEV_GGUF_VERIFIED\",m.sha,f.size,f.lfs.sha256,flush=True)\nPY\n"
+  }
+}
