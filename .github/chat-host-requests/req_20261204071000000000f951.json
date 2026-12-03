@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/3"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,urllib.request,os\nfrom pathlib import Path\nroot=Path.home()/\".local/state/gserver-terminal/results\"\nfor rid in (\"req_20261203185700000000f941\",\"req_20261203193100000000f947\",\"req_20261203193200000000f948\"):\n    p=root/(rid+\".json\")\n    if not p.is_file(): print(rid+\"=ABSENT\");continue\n    d=json.loads(p.read_text());r=d.get(\"result\") or {}\n    print(rid+\"=\"+str(d.get(\"state\"))+\" pending=\"+str(d.get(\"publication_pending\"))+\" exit=\"+str(r.get(\"exit_code\")))\nprint(\"CHECKOUT:\")\nPY\ngit rev-parse HEAD\nprintf 'BRANCH=';git branch --show-current\nif test -z \"$(git status --porcelain)\"; then echo CLEAN=YES; else echo CLEAN=NO; fi\nfor u in http://127.0.0.1:8081/healthz https://tumblr.hentaigay.org/healthz; do\n  python3 -B - \"$u\" <<'PY'\nimport sys,json,urllib.request\ntry:\n    with urllib.request.urlopen(sys.argv[1],timeout=8) as r:print(\"HEALTH\",sys.argv[1],r.status,json.load(r).get(\"commit\"))\nexcept Exception as e:print(\"HEALTH\",sys.argv[1],type(e).__name__,getattr(e,\"code\",\"\"))\nPY\ndone\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/tumblr-operation-app"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
