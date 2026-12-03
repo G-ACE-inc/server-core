@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7363070180",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport concurrent.futures as cf, hashlib, json, shutil, time, urllib.request as u, urllib.parse as p\nfrom pathlib import Path\nROOT=Path(r'F:\\deep-qwen-public-datasets')\nREPOS=['open-thoughts/OpenThoughts-114k','open-r1/Mixture-of-Thoughts','nvidia/OpenCodeReasoning','nvidia/Nemotron-SFT-SWE-v2','nvidia/Nemotron-Cascade-SFT-Stage-1','nvidia/Nemotron-Cascade-SFT-SWE','trjxter/DeepSeek-V4-Flash-0731-Teacher-Distillation-40513x']\nEND=time.monotonic()+52\n\ndef digest(path, lfs):\n    h=hashlib.sha256() if lfs else hashlib.sha1()\n    if not lfs: h.update(('blob '+str(path.stat().st_size)+'\\0').encode())\n    with path.open('rb') as f:\n        for b in iter(lambda:f.read(1048576),b''): h.update(b)\n    return h.hexdigest()\n\ndef download(repo):\n    info=json.load(u.urlopen('https://huggingface.co/api/datasets/'+repo+'?blobs=true',timeout=12))\n    rev=info['sha']; assert len(rev)==40 and all(c in '0123456789abcdef' for c in rev)\n    assert not info.get('private') and not info.get('gated')\n    dest=ROOT/'DeepSeek-teacher'/'train'/repo/rev\n    existing=list(ROOT.glob('*/*/'+repo+'/'+rev))\n    files=[]\n    for x in info['siblings']:\n        name=x['rfilename']; rel=Path(name)\n        if rel.name=='.gitattributes':continue\n        assert not rel.is_absolute() and '..' not in rel.parts and not rel.drive\n        size=x['size']; lfs=x.get('lfs') or {}; expected=lfs.get('sha256') or x['blobId']; target=dest/rel\n        files.append((size,name,target,expected,bool(lfs)))\n    result=[]\n    for size,name,target,expected,lfs in sorted(files):\n        try:\n            assert target.resolve().is_relative_to(ROOT.resolve())\n            saved=next((d/name for d in existing if (d/name).is_file() and (d/name).stat().st_size==size and digest(d/name,lfs)==expected),None)\n            if saved: result.append([name,size,'EXISTING_VERIFIED']);continue\n            if time.monotonic()>=END: result.append([name,size,'PENDING']);continue\n            target.parent.mkdir(parents=True,exist_ok=True)\n            part=target.with_name(target.name+'.part'); assert not part.is_symlink() and not target.is_symlink()\n            n=part.stat().st_size if part.exists() else 0\n            if n==size and digest(part,lfs)==expected: part.replace(target);result.append([name,size,'VERIFIED']);continue\n            assert n<=size\n            if shutil.disk_usage(ROOT).free < size-n+1073741824: raise RuntimeError('F_FREE_SPACE')\n            req=u.Request('https://huggingface.co/datasets/'+repo+'/resolve/'+rev+'/'+p.quote(name),headers={'Range':f'bytes={n}-'} if n else {})\n            with u.urlopen(req,timeout=12) as response:\n                if n and response.status==206: assert response.headers.get('Content-Range','').startswith(f'bytes {n}-');mode='ab'\n                else: mode='wb';n=0\n                with part.open(mode) as f:\n                    while time.monotonic()<END:\n                        block=response.read(262144)\n                        if not block:break\n                        f.write(block)\n            if part.stat().st_size==size and digest(part,lfs)==expected: part.replace(target);result.append([name,size,'VERIFIED'])\n            else: result.append([name,size,'PARTIAL',part.stat().st_size])\n        except Exception as e: result.append([name,size,'ERROR',type(e).__name__,str(e)[:160]])\n    return {'repo':repo,'revision':rev,'files':result}\n\ndef main():\n    assert ROOT.is_dir()\n    with cf.ThreadPoolExecutor(max_workers=7) as pool:\n        jobs={pool.submit(download,r):r for r in REPOS}\n        for job in cf.as_completed(jobs):\n            try: print(json.dumps(job.result(),ensure_ascii=True),flush=True)\n            except Exception as e: print(json.dumps({'repo':jobs[job],'error':type(e).__name__,'detail':str(e)[:160]}),flush=True)\nif __name__=='__main__':main()\nPY\n"
+  }
+}
