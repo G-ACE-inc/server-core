@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport os\nfrom pathlib import Path\nfrom tumblrkit.assistant import ai_runtime_status\nstatus=ai_runtime_status(os.environ)\nprint(\"RELEASE_ENV_CONFIGURED=\"+str(status[\"configured\"]))\nprint(\"LIVE_OPT_IN=\"+str(status[\"live_enabled\"]))\nprint(\"QUOTA_PATH_SET=\"+str(status[\"quota_configured\"]))\np=Path(\"dist/data\").resolve()\nprint(\"APP_DATA_PRIVATE=\"+str(p.is_dir() and not p.is_symlink() and p.stat().st_uid==os.getuid() and not p.stat().st_mode&0o077))\nprint(\"AI_QUOTA_DATABASE_COUNT=\"+str(sum(x.is_file() and not x.is_symlink() for x in p.glob(\"*quota*.sqlite*\"))))\nprint(\"PROVIDER_CALLS=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
