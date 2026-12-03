@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/pull/18",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,subprocess\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB')\nrepo=root/'repo'\nhead=subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True,timeout=8).strip()\nstage=root/'data'/'learning'/'authority-next-direct-native-all-20261203.py'\nprint(json.dumps({'source_head':head,'stage_exists':stage.is_file(),'stage_sha256':hashlib.sha256(stage.read_bytes()).hexdigest() if stage.is_file() else None}))\nprint('NATIVE_STAGE_RUNTIME_OBSERVED',flush=True)\nPY\n"
+  }
+}
