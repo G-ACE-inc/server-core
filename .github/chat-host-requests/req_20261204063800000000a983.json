@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; $p=Join-Path $env:USERPROFILE \".wslconfig\"; if(!(Test-Path -LiteralPath $p)){ \"WSLCONFIG_ABSENT\"; exit 2 }; $rows=@(Get-Content -LiteralPath $p | Where-Object {$_.Trim().StartsWith(\"vmIdleTimeout\",[StringComparison]::OrdinalIgnoreCase) -or $_.Trim().Equals(\"[wsl2]\",[StringComparison]::OrdinalIgnoreCase)}); \"WSLCONFIG_SELECTED=\"+($rows -join \";\"); \"MATCHED_TASK_COUNT=\"+(@(Get-ScheduledTask | Where-Object {$_.TaskName -match \"gserver|cloudflared|tunnel|wsl|windscribe\"})).Count; exit 0'\n"
+  }
+}
