@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/10",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ntimeout 18 docker exec ai-core-training-owner python3 -B -c '\nimport os,json\nfrom pathlib import Path\nfrom runtime.training_kb_transport import call\nfrom runtime.model_gate import AdmissionError\ntry:\n    p=call(Path(\"/run/ai-core\"),os.geteuid(),\"probe\")\nexcept AdmissionError as e:\n    print(json.dumps({\"state\":\"KB_PROBE_DENIED\",\"status\":e.status,\"error\":e.code}),flush=True)\nelse:\n    print(json.dumps({\"state\":p[\"state\"],\"native_training_available\":\"read_next_native_training\" in p[\"operations\"]}),flush=True)\n'\n"
+  }
+}
