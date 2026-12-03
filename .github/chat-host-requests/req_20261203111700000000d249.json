@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7365137677",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' \"$name\")\" = fbfea52bc1fbc4a4b5209dcaebb931b15fbb159a\ntest \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true\ntest \"$(docker inspect --format '{{.State.Running}}' debug-ai-debug-ai-1)\" = true\ndocker exec -i \"$name\" node - <<'JS'\nconst assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),crypto=require('node:crypto');\nconst {createAiCoreAdapter}=require('/app/server/adapters/ai-core.js');\nconst {createChatHandler}=require('/app/server/chat/index.js');\n(async()=>{\n const e=process.env,gates=JSON.parse(e.DEBUG_AI_COMMAND_MODEL_GATES),mode=e.DEBUG_AI_CORE_GATE_DISPATCH_MODE||'legacy';\n assert.equal(new URL(gates.qwen35.origin).hostname,'127.0.0.1');assert.equal(e.DEBUG_AI_COMMAND_EXTERNAL_QUALIFICATION,'false');\n const a=createAiCoreAdapter({runtimeContextTokens:e.DEBUG_AI_CORE_CONTEXT_TOKENS,requireRuntimeContextQualification:true,dispatchMode:mode,modelGateBaseUrls:mode==='model_gates'?{coder:e.DEBUG_AI_CORE_GATE_CODER_URL,qwen3:e.DEBUG_AI_CORE_GATE_QWEN3_URL,granite:e.DEBUG_AI_CORE_GATE_GRANITE_URL,ministral:e.DEBUG_AI_CORE_GATE_MINISTRAL_URL}:null,commandModelGates:gates,commandExternalQualification:false});\n const traces=[],orig=a.callChatModel.bind(a),deadline=Date.now()+45000;\n const probe={commandModelStatus:a.commandModelStatus.bind(a),callChatModel:async o=>{const r=await orig({...o,deadlineAt:Math.min(o.deadlineAt,deadline)});traces.push({model:r.model_id,finish:r.finish_reason,content:r.content,weight_status:r.weight_identity?.status??null});return r;}};\n const root=fs.mkdtempSync(path.join(os.tmpdir(),'dq-continuation-')),token=crypto.randomBytes(32).toString('hex'),id=crypto.randomUUID();\n let server;try{const h=createChatHandler({aiCore:probe,runtimeRoot:root,token});server=http.createServer((req,res)=>h(req,res,new URL(req.url,'http://127.0.0.1')));await new Promise(r=>server.listen(0,'127.0.0.1',r));\n const url='http://127.0.0.1:'+server.address().port+'/chat/api',headers={authorization:'Bearer '+token,'content-type':'application/json'};\n const expected={purpose:'input validation',steps:['inspect','reproduce','fix','test','verify'],edge_cases:['empty','null','invalid'],completion:'all tests pass'},text='Return only one valid JSON object, no markdown, with these exact fields and values: '+JSON.stringify(expected)+'. Do not omit any field.';\n const response=await fetch(url,{method:'POST',headers,body:JSON.stringify({turn_id:id,text,mode:'converse',max_tokens:40})});assert.equal(response.status,200);const item=await response.json(),turn=item.turns[0];\n const persisted=JSON.parse(fs.readFileSync(path.join(root,'chat',id+'.json'),'utf8')).turns[0];\n console.log('DQ_CONTINUATION_STRUCTURED_REAL',JSON.stringify({state:turn.state,error:turn.error??null,answer:turn.answer??null,steps:turn.continuation?.steps??null,trace:traces,persisted:JSON.stringify(turn)===JSON.stringify(persisted)}));\n assert.equal(turn.state,'complete');assert.deepEqual(JSON.parse(turn.answer),expected);assert.ok(traces.length>=2);assert.equal(traces[0].finish,'length');assert.equal(traces.at(-1).finish,'stop');assert.ok(traces.every(t=>t.model===gates.qwen35.model_id));assert.deepEqual(persisted,turn);\n console.log('DQ_CONTINUATION_STRUCTURED_REAL_PASS');\n }finally{if(server)await new Promise(r=>server.close(r));fs.rmSync(root,{recursive:true,force:true});}\n})().catch(e=>{console.log('DQ_CONTINUATION_STRUCTURED_REAL_FAIL',/^[A-Z0-9_]{1,100}$/.test(e.code||'')?e.code:e.name);process.exitCode=1;});\nJS\n"
+  }
+}
