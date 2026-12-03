@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; $p=Join-Path $env:USERPROFILE \".wslconfig\"; $section=\"\"; $found=@(); foreach($line in Get-Content -LiteralPath $p){$t=$line.Trim(); if($t.StartsWith(\"[\") -and $t.EndsWith(\"]\")){$section=$t}; if($t -match \"^(instanceIdleTimeout|vmIdleTimeout)[ ]*=\"){$found+=($section+\":\"+$t)}}; \"IDLE_SETTINGS=\"+($found -join \";\"); \"FILE_BYTES=\"+(Get-Item -LiteralPath $p).Length; exit 0'\n"
+  }
+}
