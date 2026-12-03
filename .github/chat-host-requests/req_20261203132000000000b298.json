@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/pull/18",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport csv,json,sys,time\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB')\nsys.path.insert(0,str(root/'repo'/'scripts'))\nfrom learning_asset_public_intake import register_native_teacher_range,NATIVE_TEACHER_SOURCES,file_sha\nfrom learning_asset_contract import LearningAssetContractError\nsources=[\n('Banaxi-Tech/Deepseek-V4-Reasoning-Code-2500','63152c22d21dd9182eb0ba97012a758a02eeee4752c5614745029f54dccf2b2f',10),\n('Jackrong/DeepSeek-V4-Distill-8000x','0ab63b0c081ed930e6591b4120b8272915b9fb49ed84e88f7ee7fa8398c1727e',0)]\nfor name,digest,start in sources:\n    revision,file=NATIVE_TEACHER_SOURCES[name]\n    path=root.parent/'deep-qwen-public-datasets'/'DeepSeek-teacher'/'train'/name/revision/file\n    assert file_sha(path)==digest\n    if file.endswith('.csv'):\n        csv.field_size_limit(16*1024*1024)\n        with path.open(encoding='utf-8-sig',newline='') as stream: total=sum(1 for _ in csv.DictReader(stream))\n    else:\n        with path.open('rb') as stream:total=sum(1 for _ in stream)\n    print(json.dumps({'source':name,'total':total,'already_registered_prefix':start}),flush=True)\n    # Each source uses deterministic fixed ranges; exact retries reuse the existing archive.\n    for i in range(start,total,500):\n        try:\n            result=register_native_teacher_range(root,path,repo=name,revision=revision,source_file=file,expected_sha=digest,start=i,limit=min(500,total-i))\n            print(json.dumps({'source':name,'from':i,'next':result['next_index'],'registered':len(result['asset_ids']),'candidate_only':True}),flush=True)\n        except LearningAssetContractError as exc:\n            print(json.dumps({'source':name,'from':i,'state':'RANGE_REJECTED','reason':str(exc)}),flush=True)\n            # Preserve the source and the explicit failure; continue independent ranges.\nprint('NATIVE_SOURCE_INDEX_PASS_COMPLETE_SCAN',flush=True)\nPY\n"
+  }
+}
