@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -u\nprintf 'WSL_BOOT='; uptime -s\nfor u in gserver-terminal-cloudflared.service gserver-terminal-host.service hentaigay-tunnel.service; do printf '%s ' \"$u\"; systemctl --user is-enabled \"$u\" || true; done\nprintf 'LINGER='; loginctl show-user \"$(id -u)\" -p Linger --value || true\nprintf 'WSL_BOOTS\\n'; journalctl --list-boots --no-pager | tail -5\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Continue\"; $p=Join-Path $env:USERPROFILE \".wslconfig\"; if(Test-Path $p){ \"WSLCONFIG_PRESENT\"; Get-Content $p | Where-Object {$_ -match \"^\\s*\\[(wsl2|experimental)\\]\\s*$|^\\s*(vmIdleTimeout|networkingMode|dnsTunneling|autoProxy|firewall)\\s*=\"}}else{\"WSLCONFIG_ABSENT\"}; \"MATCHED_TASKS\"; Get-ScheduledTask | Where-Object {$_.TaskName -match \"gserver|cloudflared|tunnel|wsl|windscribe\"} | Select-Object TaskName,State | ConvertTo-Json -Compress; exit 0'\nexit 0\n"
+  }
+}
