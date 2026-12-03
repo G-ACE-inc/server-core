@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/10",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s\nfrom pathlib import Path\nfor name in ('ai-core-model-gate','ai-core-training-owner'):\n    info=json.loads(s.check_output(['docker','inspect',name],timeout=8))[0]\n    print(json.dumps({'container':name,'running':info['State']['Running'],'source':info['Config']['Labels'].get('org.gace.ai-core.head')}))\n    if name=='ai-core-training-owner':\n        mount=next((m['Source'] for m in info['Mounts'] if m['Destination']=='/run/ai-core'),None)\n        if mount:\n            journal=Path(mount)/'training-writer-v1.json'\n            if journal.is_file():\n                j=json.loads(journal.read_bytes())\n                print(json.dumps({'writer_state':j.get('state'),'epoch':j.get('epoch'),'native_completed':sum(k.startswith('direct-native-') for k in j.get('completed_runs',{}))}))\n            else:print('WRITER_NO_RECORD')\nprint('CORE_NATIVE_RUNTIME_OBSERVED',flush=True)\nPY\n"
+  }
+}
