@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,time,urllib.request\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=18) as response:return json.load(response)\nassert call(\"/healthz\")[\"commit\"]==\"caf45239002056692dca0fc3feadb17e0927f0a1\"\nstate=call(\"/oauth/status\")\nprint(\"OAUTH_CONNECTED=\"+str(state.get(\"connected\") is True),flush=True)\nprint(\"OAUTH_SAVED_WRITE_GRANT=\"+str(state.get(\"can_publish\") is True),flush=True)\nexp=state.get(\"expires_at\")\nif state.get(\"connected\") is not True:\n    print(\"OAUTH_REFRESH=NOT_RUN_NO_GRANT\")\nelif type(exp) is not int or exp<=0:\n    print(\"OAUTH_REFRESH=NOT_RUN_NO_EXPIRY\")\nelif exp>time.time()+120:\n    print(\"OAUTH_REFRESH=NOT_DUE\")\nelif call(\"/ai/status\").get(\"live_enabled\") is not False:\n    print(\"OAUTH_REFRESH=NOT_RUN_AI_BOUNDARY\")\nelse:\n    result=call(\"/assistant\",{\"message\":\"フォロワー\"})\n    after=call(\"/oauth/status\")\n    refreshed=type(after.get(\"expires_at\")) is int and after[\"expires_at\"]>exp and after.get(\"connected\") is True\n    print(\"OAUTH_REFRESH=\"+(\"PASS\" if refreshed and result.get(\"state\")==\"completed\" and result.get(\"executed\") is True else \"NOT_VERIFIED\"))\n    print(\"OAUTH_WRITE_GRANT_RETAINED=\"+str(after.get(\"can_publish\") is True))\ncampaigns=call(\"/campaigns\").get(\"campaigns\")\nassert isinstance(campaigns,list)\nprint(\"CAMPAIGN_EXISTING_RECORDS=\"+str(len(campaigns)))\nprint(\"PUBLICATION_AND_RECIPIENT_WRITES=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
