@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/actions/runs/47231151255"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\nbranch=ops/one-time-ai-delivery-20261204-0849\nartifact=15785618009\nd=\"$HOME/.config/tgtumbler/tumblr-operation-app/.ai-delivery-20261204-0849\"\n# Retire only the temporary transfer material created in this session.\nif test -d \"$d\" && test ! -L \"$d\"; then\n    test \"$(sha256sum \"$d/public.pem\" | cut -d ' ' -f1)\" = 134a1f6ffb0183df3d8bbe0b3e3680ba7dc59ab5ec4c78b1573d9773934f1cd3\n    test \"$(find \"$d\" -mindepth 1 -maxdepth 1 -type f | wc -l)\" -eq 2\n    rm -- \"$d/recipient.pem\" \"$d/public.pem\"\n    rmdir -- \"$d\"\n    echo TEMPORARY_RECIPIENT_REMOVED=YES\nfi\nif test \"$(gh api \"repos/$repo/actions/artifacts/$artifact\" --jq '.name+\" \"+(.workflow_run.id|tostring)' 2>/dev/null || true)\" = \"sealed-tgtumbler-20261204-0849 47231151255\"; then\n    if gh api --method DELETE \"repos/$repo/actions/artifacts/$artifact\" --silent; then echo TEMPORARY_ARTIFACT_REMOVED=YES; else echo TEMPORARY_ARTIFACT_REMOVED=NO; fi\nelse\n    echo TEMPORARY_ARTIFACT_STATE=UNKNOWN_OR_ABSENT\nfi\nif test \"$(gh api \"repos/$repo/git/ref/heads/$branch\" --jq '.object.sha' 2>/dev/null || true)\" = fbfac6b57fa9b854741547cdd6832f3d90ea347f; then\n    if gh api --method DELETE \"repos/$repo/git/refs/heads/$branch\" --silent; then echo TEMPORARY_BRANCH_REMOVED=YES; else echo TEMPORARY_BRANCH_REMOVED=NO; fi\nelse\n    echo TEMPORARY_BRANCH_STATE=UNKNOWN_OR_ABSENT\nfi\necho EXISTING_OWNER_CONFIGURATION_UNCHANGED=YES\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/tumblr-operation-app",
+      "data:seigo-gace/tumblr-operation-app"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
