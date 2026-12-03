@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/7e81a86150fbbb5ccf1f94f28203832a55a50c08",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,json,subprocess,hashlib\nfrom pathlib import Path\nrepo=Path(r'F:\\G-ACE-KB\\repo')\nroot=Path(r'F:\\G-ACE-KB')\np=root/'data'/'learning'/'authority.py'\nprint(json.dumps({'head':subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],timeout=10,text=True).strip(),'authority_present':p.is_file()},sort_keys=True),flush=True)\nif p.is_file() and not p.is_symlink():\n    raw=p.read_bytes()\n    tree=ast.parse(raw)\n    allowed={'Qwen/Qwen3.5-4B','Qwen/Qwen2.5-Coder-7B-Instruct'}\n    models=sorted({n.value for n in ast.walk(tree) if isinstance(n,ast.Constant) and isinstance(n.value,str) and n.value in allowed})\n    names={n.name for n in ast.walk(tree) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))}\n    calls=[n for n in ast.walk(tree) if isinstance(n,ast.Call) and ((isinstance(n.func,ast.Name) and n.func.id=='compose_direct_native_owner') or (isinstance(n.func,ast.Attribute) and n.func.attr=='compose_direct_native_owner'))]\n    plans=[]\n    for call in calls:\n        for kw in call.keywords:\n            if kw.arg=='model_plans':\n                plans.append({'shape':type(kw.value).__name__,'literal_models':sorted({n.value for n in ast.walk(kw.value) if isinstance(n,ast.Constant) and isinstance(n.value,str) and n.value in allowed})})\n    print(json.dumps({'authority_ast_models':models,'direct_composition_calls':len(calls),'model_plan_arguments':plans,'callbacks':sorted(names & {'read_native_training_queue','read_independent_dev','read_selection','read_rights','read_case_verification','read_case_rubric'}),'authority_executed':False},sort_keys=True),flush=True)\nPY\n"
+  }
+}
