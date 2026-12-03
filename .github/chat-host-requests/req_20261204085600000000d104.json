@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport json,os,subprocess\nfrom pathlib import Path\nhead='32e5e62db5d7239ceeecb36d59b0e79546a775c5'\nroot=Path('/home/admin1/projects/ai-core').resolve()\nrecords=subprocess.check_output(['git','worktree','list','--porcelain'],text=True,timeout=10).strip().split('\\n\\n')\ncandidates=[]\nfor rec in records:\n    row=dict(line.split(' ',1) for line in rec.splitlines() if ' ' in line)\n    p=Path(row['worktree']).resolve()\n    if root!=p and root not in p.parents:continue\n    if row.get('HEAD')==head:\n        clean=not subprocess.check_output(['git','-C',str(p),'status','--porcelain','--untracked-files=all'],timeout=10).strip()\n        candidates.append({'path':str(p),'clean':clean})\nkeys=('COMPOSE_FILE','AI_CORE_TRAINING_WORKER_SHA256','AI_CORE_TRAINING_AUTHORITY_SHA256')\nbindings={k:bool(os.environ.get(k)) for k in keys}\ntag='ai-core-model-gate:offline-32e5e62'\nimage=subprocess.run(['docker','image','inspect','--format','{{index .Config.Labels \"org.gace.ai-core.head\"}}',tag],capture_output=True,text=True,timeout=10)\navailable=image.returncode==0 and image.stdout.strip()==head\nprint(json.dumps({'candidate_worktrees':candidates,'owner_binding_presence':bindings,'exact_candidate_image':available,'live_mutation':False},sort_keys=True),flush=True)\nif all(bindings.values()) and available and any(c['clean'] for c in candidates):\n    candidate=next(c for c in candidates if c['clean'])\n    script=Path(candidate['path'])/'scripts'/'host_gate_refresh.sh'\n    subprocess.run(['bash',str(script),head,tag,'--preflight'],check=True,timeout=80)\nelse:\n    print('PAIR_OWNER_PREFLIGHT_INPUT_MISSING',flush=True)\nPY\n"
+  }
+}
