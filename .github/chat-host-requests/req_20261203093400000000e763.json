@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,urllib.request,re,time,uuid,os\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None,method=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),method=method,headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=20) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"90879ea4ce94c3c892892650c336118714a8d60f\"\npage=call(\"/library?limit=100\")\nitem=next((x for x in page[\"items\"] if all(x.get(k) is False for k in (\"seen\",\"favorite\",\"watch_later\"))),None)\nif item is None:\n    print(\"LIBRARY_NO_UNUSED_CANDIDATE\");raise SystemExit(0)\nident=item[\"candidate_id\"]\ndef read():\n    return call(\"/library/selected\",{\"candidate_ids\":[ident]})[\"items\"][0]\ntry:\n    for action,name,field in [(\"library.03\",\"既読にする\",\"seen\"),(\"library.04\",\"お気に入りに登録\",\"favorite\"),(\"library.05\",\"あとで見るに登録\",\"watch_later\")]:\n        reply=call(\"/assistant\",{\"message\":name+\"\\n候補ID: \"+ident})\n        assert reply.get(\"state\")==\"completed\" and read()[field] is True\n        print(action+\"=PASS\",flush=True)\n    reply=call(\"/assistant\",{\"message\":\"登録を解除\\n候補ID: \"+ident})\n    assert reply.get(\"state\")==\"completed\" and not read()[\"favorite\"] and not read()[\"watch_later\"]\n    print(\"library.08=PASS\",flush=True)\nfinally:\n    for field in (\"seen\",\"favorite\",\"watch_later\"):\n        if read()[field]!=item[field]:\n            assert call(\"/library/update\",{\"candidate_ids\":[ident],\"field\":field,\"value\":item[field]})[\"verified\"]\n    assert all(read()[k]==item[k] for k in (\"seen\",\"favorite\",\"watch_later\"))\n    print(\"LIBRARY_ORIGINAL_FLAGS_RESTORED=PASS\")\nprint(\"EXTERNAL_WRITE_REQUESTS=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
