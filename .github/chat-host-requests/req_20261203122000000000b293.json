@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/pull/18",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json, os, subprocess as s, sys\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB')\nrepo=root/'repo'\ntarget='1ca09cb53b7f7b4ff4da1c204662e866e9d823be'\nold='b6bcaf4a44127db7c0673637a84c1a160cc652d0'\nos.environ['GIT_TERMINAL_PROMPT']='0'\ndef git(*a):\n    return s.check_output(['git','-C',str(repo),*a],timeout=35).decode().strip()\nhead=git('rev-parse','HEAD')\nassert git('branch','--show-current')=='codex/main/dev-kb-learning-20261128'\nassert not git('status','--porcelain','--untracked-files=no') and not (repo/'.git'/'index.lock').exists()\nif head==old:\n    git('fetch','--no-tags','origin','refs/heads/codex/main/dev-kb-learning-20261128')\n    assert git('rev-parse','FETCH_HEAD')==target\n    assert set(git('diff','--name-only',old,target).splitlines())=={'scripts/learning_asset_public_intake.py','scripts/learning_asset_original_intake.py','scripts/learning_asset_store.py','tests/test_learning_asset_native_teacher_original.py'}\n    assert git('rev-parse','HEAD')==old and not git('status','--porcelain','--untracked-files=no')\n    git('merge','--ff-only',target)\nassert git('rev-parse','HEAD')==target\nassert not git('status','--porcelain','--untracked-files=no')\nsys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_public_intake import register_native_teacher_range\ndataset='Banaxi-Tech/Deepseek-V4-Reasoning-Code-2500'\nrevision='4fe95cc9ffb21c820d22f162f94c232d57e48a62'\nsource=root.parent/'deep-qwen-public-datasets'/'DeepSeek-teacher'/'train'/dataset/revision/'train.csv'\nresult=register_native_teacher_range(root,source,repo=dataset,revision=revision,source_file='train.csv',expected_sha='63152c22d21dd9182eb0ba97012a758a02eeee4752c5614745029f54dccf2b2f',start=0,limit=10)\nprint(json.dumps({'source_head':target,'registration':result,'source_modified':False,'training_started':False},ensure_ascii=True),flush=True)\nPY\n"
+  }
+}
