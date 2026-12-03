@@ -1,0 +1,30 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,time,urllib.request,http.client,re\nfrom urllib.parse import urlencode\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nfrom tumblrkit.account_runtime import OwnerOAuth\nfrom tumblrkit.tumblr_read import TumblrReadAdapter\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef get(path):\n    with urllib.request.urlopen(urllib.request.Request(base+path,headers={\"Authorization\":\"Bearer \"+token}),timeout=8) as r:return json.load(r)\nassert get(\"/healthz\")[\"commit\"]==\"10ee2a6cf7f11c05869ef4cc1f7a00fe5f2c49be\"\ns=get(\"/oauth/status\")\nassert s.get(\"connected\") and s.get(\"can_publish\")\nowner=OwnerOAuth(Path.home()/\".config/tgtumbler/tumblr-oauth\",s[\"blog\"])\nreader=TumblrReadAdapter(s[\"blog\"],owner.store.access,token_provider=owner.refresh_if_needed)\ntry:\n    reader.transport.budget.reserve(1)\n    bearer=owner.refresh_if_needed()\n    try:\n        reader.transport.get(\"/v2/blog/\"+reader.blog+\".tumblr.com/posts/835019032430280704?post_format=npf\",bearer)\n        print(\"PRIVATE_TEST_DELETE_READBACK=STILL_PRESENT\")\n    except ValueError as e:\n        if str(e)==\"tumblr_post_unavailable\": print(\"PRIVATE_TEST_DELETE_READBACK=PASS\")\n        else: print(\"PRIVATE_TEST_DELETE_READBACK=NOT_VERIFIED_\"+str(e))\nexcept ValueError as e: print(\"PRIVATE_TEST_DELETE_READBACK=NOT_RUN_\"+str(e))\nprint(\"OAUTH_REFRESHED_UNEXPIRED=\"+str(get(\"/oauth/status\").get(\"expires_at\",0)>time.time()+120))\nhost=\"tumblr.hentaigay.org\"\ndef call(method,path,body=None,headers=None):\n    h={\"User-Agent\":\"TGtumbler-Release-Verification/1.0\",\"Accept\":\"text/html, application/json\"}\n    h.update(headers or {})\n    c=http.client.HTTPSConnection(host,timeout=8)\n    try:\n        c.request(method,path,body=body,headers=h)\n        r=c.getresponse()\n        return r.status,r.read(1048576),r.getheader(\"Set-Cookie\",\"\"),r.getheader(\"Location\",\"\")\n    finally:c.close()\ntry:\n    status,body,_,_=call(\"GET\",\"/login\")\n    print(\"PUBLIC_LOGIN_FORM_HTTP=\"+str(status))\n    if status!=200: raise ValueError(\"PUBLIC_LOGIN_NOT_AVAILABLE\")\n    nonce=re.search(rb'name=\"csrf\" value=\"([A-Za-z0-9_-]+)\"',body)\n    if not nonce:raise ValueError(\"PUBLIC_LOGIN_CSRF_MISSING\")\n    form=urlencode({\"token\":token,\"csrf\":nonce.group(1).decode(\"ascii\")}).encode(\"utf-8\")\n    status,_,cookie,loc=call(\"POST\",\"/session\",form,{\"Content-Type\":\"application/x-www-form-urlencoded\",\"Origin\":\"https://\"+host,\"Sec-Fetch-Site\":\"same-origin\"})\n    if status!=303 or loc!=\"/\" or not cookie.startswith(\"tg_tumblr_session=\"):raise ValueError(\"PUBLIC_SESSION_REJECTED_\"+str(status))\n    if not all(k in cookie.lower() for k in (\"secure\",\"httponly\",\"samesite=strict\")):raise ValueError(\"PUBLIC_SESSION_FLAGS_INVALID\")\n    h={\"Cookie\":cookie.split(\";\",1)[0]}\n    for path,marker in ((\"/\",b'id=\"chat-form\"'),(\"/app.js\",b\"/assistant\"),(\"/styles.css\",b\".draft-\")):\n        status,b,_,_=call(\"GET\",path,headers=h)\n        if status!=200 or marker not in b:raise ValueError(\"PUBLIC_AUTH_LAYOUT_FAILED\")\n    status,b,_,_=call(\"GET\",\"/drafts\",headers=h)\n    if status!=200 or \"drafts\" not in json.loads(b):raise ValueError(\"PUBLIC_DRAFT_READBACK_FAILED\")\n    print(\"PUBLIC_OWNER_SESSION_UI_DRAFTS=PASS\")\nexcept (ValueError,OSError,http.client.HTTPException) as e:\n    print(\"PUBLIC_OWNER_SESSION=NOT_VERIFIED_\"+(str(e) if isinstance(e,ValueError) and str(e).startswith(\"PUBLIC_\") else type(e).__name__))\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "data:seigo-gace/tumblr-api-budget",
+      "data:seigo-gace/tumblr-owner-oauth",
+      "service:seigo-gace/tumblr-private-media-test",
+      "service:seigo-gace/tumblr-operation-app"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
