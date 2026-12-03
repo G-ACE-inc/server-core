@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport subprocess,tarfile,tempfile,io\nfrom pathlib import Path\nsha=\"dc7618cf255777723a0d7f2ef8ea875a4f0bc19f\"\nsubprocess.run([\"git\",\"fetch\",\"--no-tags\",\"--no-write-fetch-head\",\"origin\",sha],check=True,capture_output=True,timeout=20)\nassert subprocess.check_output([\"git\",\"rev-parse\",sha],text=True).strip()==sha\npaths=[\"runtime/decision_data.py\",\"runtime/decision_distillation.py\",\"runtime/third_party/trainjev\"]\nwith tempfile.TemporaryDirectory(prefix=\"decision-source-check-\") as tmp:\n    stage=Path(tmp)\n    with tarfile.open(fileobj=io.BytesIO(subprocess.check_output([\"git\",\"archive\",sha,*paths],timeout=20))) as t:t.extractall(stage,filter=\"data\")\n    script=\"\"\"import os,sys,json,tarfile,tempfile\nfrom pathlib import Path\nimport runtime\nfrom runtime.training_owner_worker import configured_authority\nfrom runtime.qwen_distillation import MODEL\nargs=Path('/proc/1/cmdline').read_bytes().decode().split(chr(0))\nreaders=configured_authority(args[args.index('--authority-module')+1],args[args.index('--authority-sha256')+1])\nfolder=Path('/run/ai-core/training-owner/jobs')\njobs=sorted(folder.glob('*.json'),key=lambda p:p.stat().st_mtime,reverse=True)\nif not jobs:sys.exit(45)\nwith tempfile.TemporaryDirectory(prefix='decision-source-',dir='/tmp') as tmp:\n with tarfile.open(fileobj=sys.stdin.buffer,mode='r|*') as t:t.extractall(tmp,filter='data')\n runtime.__path__.append(str(Path(tmp)/'runtime'))\n from runtime.decision_data import read_bound_decisions,explicit_decision\n for path in jobs[:3]:\n  job=readers['read_job'](path.stem)\n  if not job['dataset_version'].startswith('direct-native-'):continue\n  batch=readers['read_authorized_verified_batch'](job)\n  if not batch['rows'] or any(r.get('student_model')!=MODEL for r in batch['rows']):continue\n  result=read_bound_decisions(read_job=readers['read_job'],read_authorized_verified_batch=readers['read_authorized_verified_batch'],packet_digest=path.stem)\n  print('AUTHORIZED_QWEN_BATCH',len(batch['rows']),'EXPLICIT_DECISION_ROWS',len(result['decisions']),flush=True)\n  sys.exit(0 if result['decisions'] else 46)\n sys.exit(45)\n\"\"\"\n    tar=subprocess.Popen([\"tar\",\"-cf\",\"-\",\"-C\",tmp,\"runtime\"],stdout=subprocess.PIPE)\n    try:\n        result=subprocess.run([\"docker\",\"exec\",\"-i\",\"ai-core-training-owner\",\"python3\",\"-B\",\"-c\",script],stdin=tar.stdout,timeout=60)\n        assert tar.wait(timeout=5)==0\n        raise SystemExit(result.returncode)\n    finally:\n        tar.stdout.close()\n        if tar.poll() is None:tar.kill();tar.wait()\nPY\n"
+  }
+}
