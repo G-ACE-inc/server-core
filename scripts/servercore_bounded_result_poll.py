@@ -203,7 +203,7 @@ def write_observation(path, request_id, record=None, comment=None, verdict=None)
         return
     if record is None:
         receipt = {"request_id": request_id, "observation": "HOST_RESULT_NOT_RETURNED",
-                   "next_action": "INSPECT_HOST_DISPATCH_AND_REPLAN", "result_verified": False}
+                   "next_action": "POLL_SAME_REQUEST_ID_NO_REEXECUTION", "result_verified": False}
     else:
         observation, next_action = continuation_observation(record, verdict)
         receipt = {"request_id": request_id, "command_id": record.get("command_id"),
@@ -235,7 +235,9 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
     parser.add_argument("--repo-sha")
     parser.add_argument("--command-sha256")
     parser.add_argument("--observation-json", default=None)
-    parser.add_argument("--timeout", type=int, default=240)
+    # Gateway acceptance remains durable across a WSL restart. The observed
+    # delayed result needed about eight minutes; keep the same ID for ten.
+    parser.add_argument("--timeout", type=int, default=600)
     parser.add_argument("--interval", type=int, default=3)
     parser.add_argument("--late-grace", type=int, default=0)
     args = parser.parse_args(argv)
@@ -314,6 +316,7 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
                 continue
             print("SERVERCORE_BOUNDED_HOST_RESULT=NOT_RETURNED")
             print(f"SERVERCORE_BOUNDED_HOST_REQUEST_ID={args.request_id}")
+            print("SERVERCORE_BOUNDED_HOST_NEXT_ACTION=POLL_SAME_REQUEST_ID_NO_REEXECUTION")
             print(f"SERVERCORE_BOUNDED_HOST_ISSUE_API_READS={successful_reads}")
             print(f"SERVERCORE_BOUNDED_HOST_ISSUE_API_FAILURES={api_failures}")
             if api_failures and not successful_reads:
