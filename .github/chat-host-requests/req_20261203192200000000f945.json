@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nprintf 'GSERVER_TERMINAL_EXECUTED=YES\\n'\ndate -u '+UTC=%Y-%m-%dT%H:%M:%SZ'\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nprintf 'CHECKOUT='; git rev-parse HEAD\nprintf 'LOCAL_HEALTH='; curl -sS --max-time 5 -o /dev/null -w '%{http_code}\\n' http://127.0.0.1:8081/healthz || true\nprintf 'PUBLIC_HEALTH='; curl -sS --max-time 5 -o /dev/null -w '%{http_code}\\n' https://tumblr.hentaigay.org/healthz || true\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/tumblr-operation-app"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
