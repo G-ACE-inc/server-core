@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport io,os,subprocess as s,tarfile,tempfile,hashlib\ntarget=\"d481d461ff3d3f747af097e95ee39805dffc0e5d\"\nbase=\"ai-core-model-gate:offline-7337433\"\ntag=\"ai-core-model-gate:offline-d481d46\"\ndef raw(*a,timeout=20):return s.check_output(a,timeout=timeout)\ndef out(*a):return raw(*a).decode().strip()\ns.run([\"git\",\"fetch\",\"--no-tags\",\"--no-write-fetch-head\",\"origin\",target],check=True,capture_output=True,timeout=20)\nassert out(\"git\",\"rev-parse\",target)==target\nassert out(\"docker\",\"image\",\"inspect\",\"--format\",\"{{index .Config.Labels \\\"org.gace.ai-core.head\\\"}}\",base)==\"73374335219f225972fccca69bdd326694dcad9c\"\nwith tempfile.TemporaryDirectory(prefix=\"core-teacher-replay-\") as d:\n    with tarfile.open(fileobj=io.BytesIO(raw(\"git\",\"archive\",target))) as archive:\n        archive.extractall(d,filter=\"data\")\n    s.run([\"docker\",\"build\",\"--network=none\",\"--pull=false\",\"-f\",d+\"/Dockerfile.gate.refresh\",\"--target\",\"full-refresh\",\"--build-arg\",\"GATE_BASE_IMAGE=\"+base,\"--label\",\"org.gace.ai-core.head=\"+target,\"-t\",tag,d],check=True,capture_output=True,timeout=75)\nexpected={p:hashlib.sha256(raw(\"git\",\"show\",target+\":\"+p)).hexdigest() for p in out(\"git\",\"ls-tree\",\"-r\",\"--name-only\",target,\"runtime\",\"compose.runtime.yml\").splitlines()}\ncode=\"import hashlib,pathlib; expected=\"+repr(expected)+\"; actual={str(p.relative_to('/app')):hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('/app/runtime').rglob('*') if p.is_file()}; actual['compose.runtime.yml']=hashlib.sha256(pathlib.Path('/app/compose.runtime.yml').read_bytes()).hexdigest(); assert actual==expected\"\ns.run([\"docker\",\"run\",\"--rm\",\"--pull\",\"never\",\"--network\",\"none\",\"--read-only\",\"--cap-drop\",\"ALL\",\"--security-opt\",\"no-new-privileges\",\"--memory\",\"256m\",\"--cpus\",\"1\",\"--entrypoint\",\"python3\",tag,\"-B\",\"-c\",code],check=True,timeout=15)\nprint(\"INTEGRATED_QWEN4B_OFFLINE_IMAGE_PASS\",target,flush=True)\nPY\n"
+  }
+}
