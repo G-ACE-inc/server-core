@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/pull/18",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport collections,json,subprocess\ncompose=\"/home/admin1/projects/webhook-gateway/docker-compose.yml\"\nevents={\"ca799d78-6433-41fc-9056-dcee12fe9999\":\"KB_STAGE\",\"079b6e86-3793-4c96-aeda-c6dd3d901fa4\":\"TUNNEL_DIAG\"}\nallowed={\"delivery_delivered\",\"delivery_http_failed\",\"delivery_timeout_unknown\",\"delivery_transport_failed\",\"delivery_unknown\",\"delivery_security_blocked\",\"delivery_result_lease_lost\",\"delivery_circuit_open\"}\np=subprocess.run([\"docker\",\"compose\",\"-f\",compose,\"logs\",\"--no-color\",\"--no-log-prefix\",\"--since\",\"2026-12-03T10:20:30Z\",\"worker\"],capture_output=True,text=True,timeout=20)\nif p.returncode:raise SystemExit(\"GATEWAY_WORKER_LOG_READ_FAILED\")\ncounts={eid:collections.Counter() for eid in events}\nfor line in (p.stdout+\"\\n\"+p.stderr).splitlines():\n    try:row=json.loads(line)\n    except ValueError:continue\n    if isinstance(row,dict) and row.get(\"eventId\") in counts and row.get(\"event\") in allowed:\n        counts[row[\"eventId\"]][row[\"event\"]]+=1\nfor eid,label in events.items():\n    print(json.dumps({\"request\":label,\"counts\":dict(counts[eid])},sort_keys=True),flush=True)\nPY\n"
+  }
+}

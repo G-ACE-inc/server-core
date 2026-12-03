@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "parallel_resources": [
+      "data:seigo-gace/ai-core-kev-source"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/models\ngitrev=0588f85f17efe63b02b759afce26e2a40e5fad52\ndst=\"kev-source-$gitrev\"\nif [ ! -e \"$dst\" ]; then\n  tmp=$(mktemp -d .kev-source-XXXXXX)\n  git clone --no-checkout --filter=blob:none https://github.com/jaredpalmer/kev.git \"$tmp\"\n  git -C \"$tmp\" checkout --detach \"$gitrev\"\n  test \"$(git -C \"$tmp\" rev-parse HEAD)\" = \"$gitrev\"\n  mv -T \"$tmp\" \"$dst\"\nfi\ntest \"$(git -C \"$dst\" rev-parse HEAD)\" = \"$gitrev\"\ntest -z \"$(git -C \"$dst\" status --porcelain)\"\nprintf 'KEV_UPSTREAM_SOURCE_READY %s\\n' \"$gitrev\"\n"
+  }
+}

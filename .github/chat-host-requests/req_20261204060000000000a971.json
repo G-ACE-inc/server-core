@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -u\nprintf 'UTC='; date -u +%FT%TZ\nprintf 'CHECKOUT='; git rev-parse HEAD\nprintf 'CLOUDFLARED_WSL='; pgrep -cx cloudflared || true\nprintf 'DOCKER='; docker ps --format '{{.Names}} {{.Status}}' 2>/dev/null || true\nfor p in 8765 18765; do printf 'LOCAL_HTTP_%s=' \"$p\"; curl --noproxy '*' --max-time 4 -s -o /dev/null -w '%{http_code}\\n' \"http://127.0.0.1:$p/\" || true; done\nfor d in /mnt/g /mnt/f; do printf '%s=' \"$d\"; if mountpoint -q \"$d\"; then echo mounted; else echo not_mounted; fi; done\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nif test -x \"$ps\"; then\n\"$ps\" -NoProfile -NonInteractive -Command 'Get-NetConnectionProfile | Select-Object Name,NetworkCategory,IPv4Connectivity,IPv6Connectivity | ConvertTo-Json -Compress; Get-Service | Where-Object {$_.Name -match \"windscribe|cloudflared\"} | Select-Object Name,Status | ConvertTo-Json -Compress; Get-Process -Name cloudflared,Windscribe -ErrorAction SilentlyContinue | Select-Object ProcessName,Id | ConvertTo-Json -Compress'\nfi\n"
+  }
+}
