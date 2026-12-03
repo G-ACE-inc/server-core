@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nprintf 'CHECKOUT='; git rev-parse HEAD\nprintf 'BRANCH='; git branch --show-current\nif test -z \"$(git status --porcelain)\"; then echo CLEAN=YES; else echo CLEAN=NO; fi\npython3 -B - <<'PY'\nimport json, urllib.request, os, time\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token, find_old\nbase=\"http://127.0.0.1:8081\"\ntry:\n    token=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\n    print(\"OWNER_TOKEN=READY\")\n    def get(path):\n        with urllib.request.urlopen(urllib.request.Request(base+path,headers={\"Authorization\":\"Bearer \"+token}),timeout=5) as r:return json.load(r)\n    print(\"LIVE_SHA=\"+get(\"/healthz\")[\"commit\"])\n    s=get(\"/oauth/status\")\n    print(\"OAUTH_CONNECTED=\"+str(s.get(\"connected\") is True))\n    print(\"OAUTH_WRITE=\"+str(s.get(\"can_publish\") is True))\n    print(\"OAUTH_UNEXPIRED=\"+str(s.get(\"expires_at\",0)>time.time()+120))\n    s=get(\"/ai/status\")\n    for k in (\"configured\",\"enabled\",\"configuration_error\"):\n        print(\"LIVE_AI_\"+k.upper()+\"=\"+str(bool(s.get(k))))\nexcept Exception as e:\n    print(\"LIVE_PROBE_ERROR=\"+type(e).__name__)\ntry:\n    print(\"OWNED_PROCESS=\"+(\"RUNNING\" if find_old(Path.cwd(),allow_stopped=True) else \"STOPPED\"))\nexcept Exception as e:\n    print(\"OWNED_PROCESS=UNVERIFIED\")\nprint(\"RELEASE_ENV_AI_KEY_PRESENT=\"+str(bool(os.environ.get(\"TUMBLR_OPENROUTER_API_KEY\"))))\nprint(\"RELEASE_ENV_AI_OPT_IN=\"+str(os.environ.get(\"TUMBLR_AI_LIVE_ENABLED\")==\"1\"))\np=Path.cwd()/\"dist/data/ai-quota.sqlite3\"\nprint(\"PRIVATE_QUOTA_PRESENT=\"+str(p.is_file() and not p.is_symlink() and p.stat().st_mode & 0o777==0o600))\nPY\nprintf 'PUBLIC_HTTP='; curl -sS --max-time 10 -o /dev/null -w '%{http_code}\\n' https://tumblr.hentaigay.org/healthz || true\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "data:seigo-gace/tumblr-owner-oauth",
+      "service:seigo-gace/tumblr-operation-app",
+      "data:seigo-gace/tumblr-operation-app"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
