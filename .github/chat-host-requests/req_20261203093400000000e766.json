@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,urllib.request,re,time,uuid,os\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None,method=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),method=method,headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=20) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"90879ea4ce94c3c892892650c336118714a8d60f\"\nfrom tumblrkit.discovery_store import DiscoveryStore\nstore=DiscoveryStore(Path.home()/\".config/tgtumbler/tumblr-oauth/discovery.sqlite3\")\nblogs=call(\"/discovery/candidates?blog_limit=100\")[\"blogs\"]\ntarget=next((r[\"name\"] for r in blogs if r.get(\"source\")==\"following:following\" and re.fullmatch(r\"[a-z0-9-]{1,64}\",r.get(\"name\",\"\")) and store.saved_checkpoint(\"blog:\"+r[\"name\"]) is None),None)\nif target is None:\n    print(\"NEW_SELECTED_BLOG=NONE\");raise SystemExit(0)\nreply=call(\"/assistant\",{\"selected_action\":\"tumblr.discover\",\"selected_target\":\"blog:\"+target})\nprint(\"NEW_SELECTED_BLOG_SCAN=\"+(\"PASS\" if reply.get(\"state\")==\"completed\" and reply.get(\"executed\") is True else \"NOT_VERIFIED\"))\ncode=reply.get(\"error_code\",\"NONE\")\nprint(\"RESULT_CODE=\"+(code if isinstance(code,str) and re.fullmatch(r\"[A-Za-z0-9_]{1,80}\",code) else \"UNKNOWN\"))\npage=call(\"/library?limit=100\")\nprint(\"SAVED_RECORD_COUNT=\"+str(page[\"total\"]))\nprint(\"VISIBLE_MEDIA_REFERENCE_COUNT=\"+str(sum(bool(x.get(\"media\")) for x in page[\"items\"])))\nprint(\"EXTERNAL_WRITE_REQUESTS=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
