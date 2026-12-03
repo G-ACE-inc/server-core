@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/10",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json, subprocess, pathlib\nfrom collections import Counter\nnames=('ai-core-model-gate','ai-core-training-owner')\nfor name in names:\n    p=subprocess.run(['docker','inspect','--format','{{.State.Running}} {{index .Config.Labels \"org.gace.ai-core.head\"}}',name],capture_output=True,text=True,timeout=10)\n    print(name+'='+p.stdout.strip() if p.returncode==0 else name+'=UNAVAILABLE',flush=True)\np=subprocess.run(['ps','-eo','comm'],capture_output=True,text=True,timeout=10)\nprint('PYTHON_PROCESS_COUNT='+str(sum(x.startswith('python') for x in p.stdout.splitlines())),flush=True)\nroot=pathlib.Path('/home/admin1/projects/ai-core/.ai-core/runs')\nif root.is_dir():\n    for path in sorted(root.glob('qwen35-formal-*'),key=lambda v:v.stat().st_mtime,reverse=True)[:8]:\n        if path.is_symlink() or not path.is_dir():continue\n        if path.name.endswith('.partial'):\n            steps=[int(x.name[5:]) for x in path.glob('step-*') if x.name[5:].isdigit()]\n            print(json.dumps({'kind':'partial','run':path.name,'last_saved_step':max(steps,default=0)}),flush=True)\n        elif (path/'training-result.json').is_file():\n            v=json.loads((path/'training-result.json').read_bytes())\n            print(json.dumps({'kind':'result','run':path.name,**{k:v.get(k) for k in ('optimizer_steps','supervised_tokens','mean_training_loss','holdout_loss_before','holdout_loss_after')}}),flush=True)\nelse: print('RUN_DIRECTORY_UNAVAILABLE',flush=True)\nPY\n"
+  }
+}
