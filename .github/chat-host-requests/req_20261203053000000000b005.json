@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\nprintf 'AI_CONTAINERS\\n'\ndocker ps --format '{{.Names}} {{.Status}}' --filter name=ai-core --filter name=ai-qwen --filter name=ai-coder\nprintf 'HOST_RESOURCE\\n'\nfree -m\nprintf 'AI_SERVICE\\n'\nsystemctl show ai-core.slice -p ActiveState -p MemoryCurrent -p MemoryHigh -p MemoryMax --no-pager\nprintf 'DECISION_CANDIDATE\\n'\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport json\nroot=Path(\"/home/admin1/projects/ai-core/models\")\nfor p in sorted(root.glob(\"train-jev-4b-lora-*/public-candidate-manifest.json\")):\n    v=json.loads(p.read_text())\n    print(p.parent.name, v[\"revision\"], v[\"base_revision\"], len(v[\"sha256\"]))\nruns=Path(\"/home/admin1/projects/ai-core/.ai-core/runs\")\nif runs.is_dir():\n    print(\"formal_sft_artifacts\",sum(1 for p in runs.glob(\"qwen35-formal-*/trained-receipt.json\")))\nPY\n"
+  }
+}
