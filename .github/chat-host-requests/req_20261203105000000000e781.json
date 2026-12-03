@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,urllib.request,sqlite3\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nfrom tumblrkit.telegram_bridge_client import telegram_owner_from_env\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef get(path):\n    with urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:8081\"+path,headers={\"Authorization\":\"Bearer \"+token}),timeout=8) as res:return json.load(res)\nstate=get(\"/oauth/status\")\nprint(\"OAUTH_CONNECTED=\"+str(state.get(\"connected\") is True))\nprint(\"OAUTH_WRITE_GRANT=\"+str(state.get(\"can_publish\") is True))\nrows=get(\"/campaigns\")[\"campaigns\"]\nprint(\"CAMPAIGNS_COUNT=\"+str(len(rows)))\nprint(\"AROMA_CAMPAIGNS_COUNT=\"+str(sum(\"アロマ\" in x.get(\"prize\",\"\") for x in rows)))\np=Path(\"dist/data/drafts.sqlite3\").resolve()\nwith sqlite3.connect(p.as_uri()+\"?mode=ro\",uri=True) as db:\n    topics=db.execute(\"SELECT DISTINCT posting_topic_id FROM campaign_gate_topics\").fetchall()\nowner=telegram_owner_from_env()\nprint(\"EXISTING_CAMPAIGN_TOPIC_COUNT=\"+str(len(topics)))\nprint(\"GATE_ADAPTER_CONFIGURED=\"+str(owner is not None))\nif owner and len(topics)==1:\n    try:\n        print(\"GATE_CAMPAIGN_CAPABILITIES=\"+str(owner.campaign_capabilities(topics[0][0])))\n        print(\"GATE_BILATERAL_LINK_CAPABILITY=\"+str(owner.supports_account_link(topics[0][0])))\n    except (ValueError,OSError,TypeError):print(\"GATE_CAPABILITY_UNVERIFIED\")\nprint(\"NOTIFICATIONS_SENT=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
