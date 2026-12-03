@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(curl -fsS --max-time 8 http://127.0.0.1:8081/healthz | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"commit\"])')\" = 1d051d0c8a971f8fc93687f6ad4951b472912140\npython3 -B - <<'PY'\nimport sqlite3\nfrom pathlib import Path\nfrom tumblrkit.drafts import DraftStore\np=Path(\"dist/data/drafts.sqlite3\").resolve()\nold=\"🎍 2027年 お年玉プレゼントキャンペーン 🎍\\n\\n今年も残りわずか！\\n日頃の感謝と新年のご挨拶を兼ねて、ちょっとしたお年玉をご用意しました🎁\\n\\n抽選で合計9名様に、イエローミニアロマキットをプレゼント！\\n\\n🎁 応募方法・プレゼント内容\\n\\n🟨 Tumblrで応募\\n・当ブログを新規フォロー\\n・このキャンペーン投稿をリブログ\\n抽選で3名様に1個プレゼント！\\n\\n🟦 Telegramで応募\\n・対象グループに新規参加\\n抽選で3名様に1個プレゼント！\\n\\n🟨🟦 両方で応募\\n両方の応募条件を達成した方には、抽選で3名様に2個プレゼント！\\n\\n📅 応募締切\\n2026年12月31日 23:59（日本時間）\\n\\n🎍 当選発表\\n2027年1月予定\\n\\n🔗 応募受付\\n専用応募ページから本人確認と応募手続きを行ってください。\\n\\n※18歳以上の方が対象です。\\n※重複応募はできません。\\n※当選者には賞品の受取方法をご案内します。\\n\\n皆さんのご参加をお待ちしています！\\n素敵な新年を迎えましょう✨\\n\\n運営\"\nnew=\"🎍 2027年 お年玉プレゼントキャンペーン 🎍\\n\\n日頃の感謝を込めて、イエローミニアロマキットを抽選で3名様にプレゼント！\\n\\n🎁 Tumblrから応募\\n・当ブログを新規フォロー\\n・この投稿をリブログ\\n・専用応募ページで本人認証・応募\\n\\n──────────\\n\\n🎁 ダブルチャンス！\\nTelegramでも新規参加枠3名様にプレゼント。\\n両方の応募条件を達成した方が当選した場合は、もう1個追加で合計2個！\\n両方の枠で重複当選はありません。\\n\\n既存フォロワーの方も、Telegramへの新規参加で応募できます。\\nTelegramを初めて利用する方も、登録からご案内します。\\n片方だけの応募でも有効です。\\n\\n📅 応募締切：2026年12月31日 23:59（日本時間）\\n\\n※18歳以上の方が対象です。\\n※応募リンクは公開前に確定します。\\n\\n運営\"\nwith sqlite3.connect(\"file:\"+str(p)+\"?mode=ro\",uri=True) as db:\n    rows=db.execute(\"SELECT id,text FROM operation_drafts WHERE text=?\",(old,)).fetchall()\nassert len(rows)==1, \"EXACT_OLD_DRAFT_NOT_UNIQUE\"\nident,previous=rows[0]\nstore=DraftStore(p)\nassert store.preview(ident)[\"publish_state\"]==\"local\"\nstore.update(ident,new,previous)\nassert store.preview(ident)[\"text\"]==new\nassert store.preview(ident)[\"publish_state\"]==\"local\"\nprint(\"PREVIOUS_NINE_WINNER_DRAFT_CORRECTED=PASS\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
