@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/pull/18",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,sys,csv,gzip\nfrom pathlib import Path\nroot=Path(r'F:\\deep-qwen-public-datasets\\DeepSeek-teacher\\train')\nsys.path.insert(0,r'F:\\G-ACE-KB\\repo\\scripts')\nfrom learning_asset_public_intake import NATIVE_TEACHER_SOURCES,file_sha\nfor repo,(revision,file) in NATIVE_TEACHER_SOURCES.items():\n path=root/repo/revision/file\n if not path.is_file():continue\n directory=root/repo/revision\n meta=[]\n for candidate in directory.iterdir():\n    if candidate.is_file() and candidate.name.lower() in ('readme.md','license','license.md','license.txt','dataset_infos.json'):\n        text=candidate.read_text(encoding='utf-8-sig',errors='replace')\n        import re\n        match=re.search(r'(?im)^license:\\s*([^\\r\\n]+)',text)\n        meta.append({'name':candidate.name,'sha256':file_sha(candidate),'declared_license':match.group(1).strip() if match else None})\n if file.endswith('.gz'):\n    with gzip.open(path,'rb') as stream:count=sum(1 for _ in stream)\n elif file.endswith('.csv'):\n    csv.field_size_limit(16*1024*1024)\n    with path.open(encoding='utf-8-sig',newline='') as stream:count=sum(1 for _ in csv.DictReader(stream))\n else:\n    with path.open('rb') as stream:count=sum(1 for _ in stream)\n print(json.dumps({'repo':repo,'count':count,'license_metadata':meta,'file_sha256':file_sha(path)}),flush=True)\nPY\n"
+  }
+}
