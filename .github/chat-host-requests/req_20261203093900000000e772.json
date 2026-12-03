@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,urllib.request,re,time,os,sqlite3,tempfile\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=20) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"90879ea4ce94c3c892892650c336118714a8d60f\"\nfrom tumblrkit.discovery_store import DiscoveryStore\nstore=DiscoveryStore(Path.home()/\".config/tgtumbler/tumblr-oauth/discovery.sqlite3\")\ntags=store.suggest_tags(\"関連候補検証\")\ntag=next((x for x in tags if isinstance(x,str) and 1<=len(x)<=64 and store.saved_checkpoint(\"related:\"+x) is None),None)\nif tag is None:\n    print(\"NEW_RELATED_TAG=NONE\");raise SystemExit(0)\nreply=call(\"/assistant\",{\"selected_action\":\"tumblr.discover\",\"selected_target\":\"related:\"+tag})\nv=reply.get(\"view\",{})\npoint=store.saved_checkpoint(\"related:\"+tag)\nok=reply.get(\"state\")==\"completed\" and reply.get(\"executed\") is True and point is not None and isinstance(v.get(\"rows\"),list)\nprint(\"REAL_RELATED_DISCOVERY=\"+(\"PASS\" if ok else \"NOT_VERIFIED\"))\nprint(\"SAVED_CHECKPOINT=\"+str(point is not None))\ncode=reply.get(\"error_code\",\"NONE\")\nprint(\"RESULT_CODE=\"+(code if isinstance(code,str) and re.fullmatch(r\"[A-Za-z0-9_]{1,80}\",code) else \"UNKNOWN\"))\nprint(\"EXTERNAL_WRITE_REQUESTS=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
