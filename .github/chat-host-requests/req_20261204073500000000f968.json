@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\ntarget=dc19651f03f86fcfede82c4f0db069f7cc8ad168\ntest \"$(gh api repos/$repo/pulls/4 --jq '.head.sha+\" \"+(.merged|tostring)')\" = \"$target true\"\ntest \"$(gh run view 47218419960 -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$target completed success\"\ntest \"$(git branch --show-current)\" = feat/initial-modular-core\ntest -z \"$(git status --porcelain)\"\ngit fetch --no-tags origin refs/heads/feat/initial-modular-core\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$target\"\ngit merge --ff-only FETCH_HEAD\ntest \"$(git rev-parse HEAD)\" = \"$target\"\npython3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --target-sha \"$target\" --recover-stopped\ntest \"$(curl -fsS --max-time 8 http://127.0.0.1:8081/healthz | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"commit\"])')\" = \"$target\"\npython3 -B - <<'PY'\nimport json,urllib.request\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token,owner_runtime_env,validated_live_ai,ai_owner_path\nroot=Path.cwd()\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\nreq=urllib.request.Request(\"http://127.0.0.1:8081/ai/status\",headers={\"Authorization\":\"Bearer \"+token})\nwith urllib.request.urlopen(req,timeout=8) as res: s=json.load(res)\nprint(\"LIVE_AI_CONFIGURATION=\"+json.dumps({k:s.get(k) for k in (\"configured\",\"live_enabled\",\"quota_configured\",\"routing_mode\",\"providers\",\"configuration_error\")}))\nprint(\"OWNER_AI_CONFIG_PRESENT=\"+str(ai_owner_path().is_file()))\nprint(\"OWNER_QUOTA_PRESENT=\"+str((root/\"dist/data/ai-quota.sqlite3\").is_file()))\nprint(\"OWNER_RUNTIME_OPT_IN=\"+str(validated_live_ai(root,owner_runtime_env(root))))\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/tumblr-operation-app",
+      "data:seigo-gace/tumblr-operation-app",
+      "data:seigo-gace/tumblr-owner-oauth"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
