@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,urllib.request,sqlite3,re\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None):\n    req=urllib.request.Request(\"http://127.0.0.1:8081\"+path,data=None if data is None else json.dumps(data,ensure_ascii=False).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=20) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"96aae7e619c3e009cb6e9f1489ae551882d044b6\"\ntext=\"\"\"🎍 2027年 お年玉プレゼントキャンペーン 🎍\n\n今年も残りわずか！\n日頃の感謝と新年のご挨拶を兼ねて、ちょっとしたお年玉をご用意しました🎁\n\n抽選で合計9名様に、イエローミニアロマキットをプレゼント！\n\n🎁 応募方法・プレゼント内容\n\n🟨 Tumblrで応募\n・当ブログを新規フォロー\n・このキャンペーン投稿をリブログ\n抽選で3名様に1個プレゼント！\n\n🟦 Telegramで応募\n・対象グループに新規参加\n抽選で3名様に1個プレゼント！\n\n🟨🟦 両方で応募\n両方の応募条件を達成した方には、抽選で3名様に2個プレゼント！\n\n📅 応募締切\n2026年12月31日 23:59（日本時間）\n\n🎍 当選発表\n2027年1月予定\n\n🔗 応募受付\n専用応募ページから本人確認と応募手続きを行ってください。\n\n※18歳以上の方が対象です。\n※重複応募はできません。\n※当選者には賞品の受取方法をご案内します。\n\n皆さんのご参加をお待ちしています！\n素敵な新年を迎えましょう✨\n\n運営\"\"\"\np=Path(\"dist/data/drafts.sqlite3\").resolve()\nwith sqlite3.connect(p.as_uri()+\"?mode=ro\",uri=True) as db:\n    rows=db.execute(\"SELECT id FROM operation_drafts WHERE text=?\",(text,)).fetchall()\nassert len(rows)<=1\nident=rows[0][0] if rows else call(\"/drafts\",{\"text\":text})[\"id\"]\nassert re.fullmatch(r\"[0-9a-f]{32}\",ident)\npreview=call(\"/drafts/\"+ident+\"/preview\")\nassert preview[\"text\"]==text and re.fullmatch(r\"[0-9a-f]{64}\",preview[\"publish_digest\"])\nprint(\"NEW_YEAR_ANNOUNCEMENT_DRAFT=PASS\")\nprint(\"DRAFT_ID=\"+ident)\nprint(\"DEADLINE_JST=2026-12-31T23:59+09:00\")\nprint(\"WINNERS=9 PRIZES=12\")\nprint(\"PUBLICATION_REQUESTS=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
