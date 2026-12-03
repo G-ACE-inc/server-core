@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntarget=10ee2a6cf7f11c05869ef4cc1f7a00fe5f2c49be\ntest \"$(git rev-parse HEAD)\" = \"$target\"\ntest \"$(git branch --show-current)\" = feat/initial-modular-core\ntest -z \"$(git status --porcelain)\"\npython3 -B - <<'PY'\nimport json,os,sys\nfrom pathlib import Path\nfrom scripts.tumblr_release import find_old, wait_port, source_token\nroot=Path.cwd()\nledger=Path.home()/\".local/state/gserver-terminal/results/req_20261203185700000000f941.json\"\nassert json.loads(ledger.read_text())[\"state\"]==\"RUNNING\", \"ORIGINAL_STATE_CHANGED\"\n# The common Terminal owns the same exclusive resource set for this recovery.\n# Also refuse if an independent release subprocess survived the old host.\nfor p in Path(\"/proc\").iterdir():\n    if not p.name.isdecimal() or int(p.name)==os.getpid():continue\n    try:\n        if (p/\"cwd\").resolve()!=root.resolve():continue\n        args=(p/\"cmdline\").read_bytes().split(b\"\\0\")\n        if any(a.endswith(b\"/tumblr_release.py\") or a==b\"scripts/tumblr_release.py\" for a in args):\n            raise SystemExit(\"ORIGINAL_RELEASE_PROCESS_PRESENT\")\n    except (OSError,RuntimeError):continue\nassert find_old(root,allow_stopped=True) is None,\"LIVE_PROCESS_ALREADY_PRESENT\"\nassert wait_port(8081,False,2) and wait_port(8082,False,2),\"PORT_BUSY\"\nsource_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\nprint(\"ORIGINAL_INTERRUPTED_LEDGER_PRESERVED\",flush=True)\nprint(\"STOPPED_APP_RECOVERY_ADMITTED\",flush=True)\nPY\npython3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --target-sha \"$target\" --recover-stopped\ntest \"$(curl -fsS --max-time 8 http://127.0.0.1:8081/healthz | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"commit\"])')\" = \"$target\"\nprintf 'LOCAL_TUMBLR_RELEASE=PASS\\n'\npython3 -B - <<'PY'\nimport json,urllib.request,time\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\nfor base in (\"http://127.0.0.1:8081\",\"https://tumblr.hentaigay.org\"):\n    for path in (\"/healthz\",\"/ai/status\",\"/oauth/status\"):\n        try:\n            with urllib.request.urlopen(urllib.request.Request(base+path,headers={\"Authorization\":\"Bearer \"+token} if base.startswith(\"http:\") else {}),timeout=8) as res:s=json.load(res)\n            if path==\"/healthz\":print(\"HEALTH\",base,res.status,s.get(\"commit\"))\n            elif path==\"/ai/status\":print(\"AI\",base,{k:s.get(k) for k in (\"configured\",\"enabled\",\"configuration_error\")})\n            else:print(\"OAUTH\",base,{k:s.get(k) for k in (\"connected\",\"can_publish\")}, \"unexpired\",s.get(\"expires_at\",0)>time.time()+120)\n        except Exception as e:print(\"PROBE\",base,path,type(e).__name__,getattr(e,\"code\",\"\"))\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "data:seigo-gace/tumblr-api-budget",
+      "data:seigo-gace/tumblr-owner-oauth",
+      "service:seigo-gace/tumblr-private-media-test",
+      "service:seigo-gace/tumblr-operation-app",
+      "data:seigo-gace/tumblr-operation-app"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
