@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,hashlib,json,sys,subprocess\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB')\nrepo=root/'repo';sys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_store import build_direct_native_training_plan\nstage=root/'data'/'learning'/'authority-next-direct-native-qwen35-only-20261204.py'\nraw=stage.read_bytes()\nassert hashlib.sha256(raw).hexdigest()=='0163f4e6ce7ac388ffde4715d2c50cf9091b59f5b42710b41635f253aa048e8c'\nconf=ast.literal_eval(raw.split(b'\\n_native_config=',1)[1].split(b'\\n',1)[0].decode())\nassert [x['target_model'] for x in conf['plans']]==['Qwen/Qwen3.5-4B']\nsources=[]\nfor s in conf['sources']:\n    p=root.parent/'deep-qwen-public-datasets'/'DeepSeek-teacher'/'train'/s['repo']/s['revision']/s['file']\n    assert p.is_file() and not p.is_symlink()\n    sources.append({'repo':s['repo'],'rows':s['row_count'],'bytes':p.stat().st_size})\nplans={}\nfor b in (16,32,64,128):\n    q=build_direct_native_training_plan(conf['sources'],conf['plans'],b)\n    assert sum(x['row_count'] for x in q['direct_sources_by_version'].values())==13930\n    plans[str(b)]=len(q['queue'])\nprint(json.dumps({'status':'READ_ONLY_PLAN_SIZE_COMPARISON','sources':sources,'jobs_by_batch':plans,'production_changed':False,'frame_or_memory_qualified':False},sort_keys=True),flush=True)\nPY\n"
+  }
+}
