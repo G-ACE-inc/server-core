@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport io,json,subprocess,tarfile,tempfile,shutil\nfrom pathlib import Path\nsha=\"f27e674db1d59e9e5d5fa5335b1289c2d4e535e3\"\nroot=Path(\"/home/admin1/projects/ai-core\")\nsubprocess.run([\"git\",\"fetch\",\"--no-tags\",\"--no-write-fetch-head\",\"origin\",sha],check=True,capture_output=True,timeout=20)\nassert subprocess.check_output([\"git\",\"rev-parse\",sha],text=True).strip()==sha\nassets=list((root/\"models\").glob(\"train-jev-4b-lora-*/public-candidate-manifest.json\"))\nassert len(assets)==1\nwith tempfile.TemporaryDirectory(prefix=\".decision-public-qual-\",dir=root/\".ai-core/runs\") as tmp:\n    stage=Path(tmp)\n    paths=[\"runtime/decision_public.py\",\"runtime/decision_distillation.py\",\"runtime/third_party/trainjev\",\"scripts/qualify_public_decision.py\"]\n    with tarfile.open(fileobj=io.BytesIO(subprocess.check_output([\"git\",\"archive\",sha,*paths],timeout=20))) as a:\n        a.extractall(stage,filter=\"data\")\n    public=stage/\"public\";public.mkdir()\n    m=json.loads(assets[0].read_text())\n    for name in [*m[\"sha256\"],\"public-candidate-manifest.json\"]:\n        assert \"/\" not in name\n        shutil.copyfile(assets[0].parent/name,public/name)\n    subprocess.run([\"docker\",\"exec\",\"ai-core-training-owner\",\"timeout\",\"65s\",\"python3\",\"-B\",\n        str(stage/\"scripts/qualify_public_decision.py\"),str(stage)],check=True,timeout=75)\nPY\n"
+  }
+}
