@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,csv,gzip,hashlib,json,sys,subprocess,collections,importlib.util\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB');repo=root/'repo'\nassert subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()=='7bfe78ff8b367143f3176b217f1ca164e7986918'\nsys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_public_intake import native_teacher_payload,file_sha,encoded,parse,sha\nfrom learning_asset_contract import LearningAssetContractError\nfrom learning_asset_store import build_direct_native_training_plan\nstage=root/'data'/'learning'/'authority-next-direct-native-qwen35-only-20261204.py'\nraw=stage.read_bytes()\nassert hashlib.sha256(raw).hexdigest()=='0163f4e6ce7ac388ffde4715d2c50cf9091b59f5b42710b41635f253aa048e8c'\nconf=ast.literal_eval(raw.split(b'\\n_native_config=',1)[1].split(b'\\n',1)[0].decode())\nmodel='Qwen/Qwen3.5-4B'\nassert [x['target_model'] for x in conf['plans']]==[model]\nreport=[]\ncsv.field_size_limit(max(csv.field_size_limit(),16*1024*1024))\nfor s in conf['sources']:\n    p=root.parent/'deep-qwen-public-datasets'/'DeepSeek-teacher'/'train'/s['repo']/s['revision']/s['file']\n    assert p.is_file() and not p.is_symlink()\n    before=p.stat();assert file_sha(p)==s['file_sha256']\n    lengths=[];bad=collections.Counter();count=0\n    def inspect(row,index):\n        v=native_teacher_payload(s['repo'],row)\n        locator={'repo':s['repo'],'revision':s['revision'],'file':s['file'],'file_sha256':s['file_sha256'],'row_index':index,'source_row_sha256':sha(encoded(row)),'split':'train'}\n        body={'dataset_version':'direct-native-'+'0'*48,'student_model':model,'source_locator':locator,'teacher_model':v['teacher_model']}\n        if 'messages' in v:body.update(schema='gace.direct-native-teacher-pair/v1',messages=v['messages'])\n        else:body.update(schema='gace.direct-native-teacher-trajectory/v1',messages=v['prompt']+v['completion'],completion_start=len(v['prompt']))\n        return len(encoded(body))\n    opener=gzip.open if s['file'].endswith('.gz') else open\n    with (p.open('r',encoding='utf-8-sig',newline='') if s['file'].endswith('.csv') else opener(p,'rb')) as f:\n        rows=csv.DictReader(f) if s['file'].endswith('.csv') else f\n        for i,row in enumerate(rows):\n            count+=1\n            try:lengths.append(inspect(row if isinstance(row,dict) else parse(row),i))\n            except (LearningAssetContractError,ValueError,TypeError,KeyError) as e:\n                bad[type(e).__name__]+=1;lengths.append(None)\n    after=p.stat()\n    assert (before.st_size,before.st_mtime_ns)==(after.st_size,after.st_mtime_ns) and count==s['row_count']\n    summary={}\n    for b in (16,32,64,128):\n        groups=[lengths[i:i+b] for i in range(0,len(lengths),b)]\n        sizes=[2+sum(g)+len(g)-1 for g in groups if None not in g]\n        summary[str(b)]={'raw_batch_max_bytes':max(sizes,default=0),'raw_batch_over_16MiB':sum(n>=16*1024*1024 for n in sizes),'batches_with_invalid_row':len(groups)-len(sizes)}\n    report.append({'repo':s['repo'],'rows':count,'invalid':dict(bad),'max_row_bytes':max((x for x in lengths if x is not None),default=0),'batches':summary})\nprint(json.dumps({'status':'PUBLIC_ORIGINAL_TRANSPORT_SIZE_PROFILE','sources':report,'tokenizer_package_present':importlib.util.find_spec('transformers') is not None,'full_transport_or_optimizer_qualified':False,'mutation':False},sort_keys=True),flush=True)\nPY\n"
+  }
+}
