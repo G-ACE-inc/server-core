@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/pull/18",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,urllib.request,collections\nfrom pathlib import Path\nrepo='Mapika/decider';rev='b44b4c9880a67291206499b86aac89004850134a'\nroot=Path(r'F:\\deep-qwen-public-datasets')/'public-decision-teacher'/repo/rev\nroot.mkdir(parents=True,exist_ok=True)\nfiles={'teacher_data/commands.jsonl':('4f9ce7b52dab8fac7356242939bbbe444f8fa2af',4301135),'teacher_data/custom_questions.jsonl':('dd9a1ce793aad51e53cda14a76ba34de2e15fd1a',8137576),'teacher_data/label_descriptions.json':('d1af41341f0d9caa92a50924b8800cf0b55f45ff',178722),'teacher_data/routing_messages.jsonl':('e1287a810c9d374c37c8ff4c90feb0c5cd5b8e14',5057464),'teacher_data/routing_terse.jsonl':('9a6e11da8d31d55a5e97054d17d14b7438797c37',3578521),'teacher_data/situations.jsonl':('e914be3b8181f88a5f9b5be819204cdf53bcd177',1492316)}\ndef download(name,expected=None):\n path=root/name;path.parent.mkdir(parents=True,exist_ok=True)\n if not path.exists():\n  with urllib.request.urlopen('https://raw.githubusercontent.com/'+repo+'/'+rev+'/'+name,timeout=20) as response:\n   raw=response.read(12*1024*1024)\n  if expected:\n   sha,size=expected;assert len(raw)==size and hashlib.sha1(('blob '+str(size)+'\\0').encode()+raw).hexdigest()==sha\n  else:assert b'Apache License' in raw and b'Version 2.0' in raw\n  tmp=path.with_suffix(path.suffix+'.partial')\n  with tmp.open('xb') as f:f.write(raw);f.flush();os.fsync(f.fileno())\n  os.replace(tmp,path)\n raw=path.read_bytes()\n if expected:\n  sha,size=expected;assert len(raw)==size and hashlib.sha1(('blob '+str(size)+'\\0').encode()+raw).hexdigest()==sha\n else:assert b'Apache License' in raw and b'Version 2.0' in raw\n return raw\nlicense=download('LICENSE')\nprint(json.dumps({'repo':repo,'revision':rev,'license_sha256':hashlib.sha256(license).hexdigest()}),flush=True)\nfor name,expected in files.items():\n raw=download(name,expected)\n info={'file':name,'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}\n if name.endswith('.jsonl'):\n  rows=[json.loads(line) for line in raw.splitlines()];questions=[q for row in rows for q in row.get('questions',[])]\n  info.update(rows=len(rows),questions=len(questions) or len(rows),row_fields=dict(collections.Counter(','.join(sorted(r)) for r in rows)),question_fields=dict(collections.Counter(','.join(sorted(q)) for q in questions)),types=dict(collections.Counter(str(q.get('type')) for q in questions)),teacher_disagreed=sum(q.get('teacher_ok') is False for q in questions),rows_with_disagreement=sum(any(q.get('teacher_ok') is False for q in r.get('questions',[])) for r in rows))\n print(json.dumps(info),flush=True)\nprint('DECIDER_ORIGINAL_DOWNLOAD_VERIFIED_NO_REGISTRATION',flush=True)\nPY\n"
+  }
+}
