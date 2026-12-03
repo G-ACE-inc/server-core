@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\ntarget=10ee2a6cf7f11c05869ef4cc1f7a00fe5f2c49be\ntest \"$(gh api repos/$repo/pulls/3 --jq '.head.sha+\" \"+(.merged|tostring)')\" = \"$target true\"\ntest \"$(gh run view 47070704078 -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$target completed success\"\ntest \"$(git branch --show-current)\" = feat/initial-modular-core\ntest -z \"$(git status --porcelain)\"\ngit fetch --no-tags origin refs/heads/feat/initial-modular-core\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$target\"\ngit merge --ff-only FETCH_HEAD\ntest \"$(git rev-parse HEAD)\" = \"$target\"\npython3 -B - <<'PY'\nimport json,os,urllib.request\nfrom pathlib import Path\nfrom scripts.tumblr_release import find_old, source_token, validated_live_ai, wait_port\nroot=Path.cwd()\npid=find_old(root,allow_stopped=True)\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\nif pid is not None:\n    if not wait_port(8081,True,2):raise SystemExit(\"EXISTING_PRODUCTION_NOT_RUNNING\")\n    def read(path):\n        with urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:8081\"+path,headers={\"Authorization\":\"Bearer \"+token}),timeout=5) as res:return json.load(res)\n    sha=read(\"/healthz\")[\"commit\"]\n    if sha not in (\"e967286a2e66767b38fcdf3af3242acb2e199524\",\"10ee2a6cf7f11c05869ef4cc1f7a00fe5f2c49be\"):\n        raise SystemExit(\"UNEXPECTED_EXISTING_LIVE_REVISION\")\n    ai=read(\"/ai/status\")\n    if ai.get(\"enabled\") is True and not validated_live_ai(root):raise SystemExit(\"EXISTING_AI_CONFIG_NOT_AVAILABLE_FOR_RELEASE\")\n    print(\"PREVIOUS_LIVE_SHA=\"+sha,flush=True)\nelse:\n    print(\"OWNED_APP_STOPPED_RECOVERY\",flush=True)\nPY\nif test \"$(curl -fsS --max-time 5 http://127.0.0.1:8081/healthz 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"commit\"])' 2>/dev/null || true)\" != \"$target\"; then\n python3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --target-sha \"$target\" --recover-stopped\nfi\ntest \"$(curl -fsS --max-time 8 http://127.0.0.1:8081/healthz | python3 -c 'import json,sys;print(json.load(sys.stdin)[\"commit\"])')\" = \"$target\"\nprintf 'LOCAL_TUMBLR_RELEASE=PASS\\n'\npython3 -B - <<'PY'\nimport json,urllib.request\ntry:\n    with urllib.request.urlopen(\"https://tumblr.hentaigay.org/healthz\",timeout=10) as r:\n        print(\"PUBLIC_HEALTH_HTTP=\"+str(r.status))\n        print(\"PUBLIC_RELEASE_MATCH=\"+str(json.load(r).get(\"commit\")==\"10ee2a6cf7f11c05869ef4cc1f7a00fe5f2c49be\"))\nexcept Exception as e: print(\"PUBLIC_HEALTH_ERROR=\"+type(e).__name__)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "data:seigo-gace/tumblr-api-budget",
+      "data:seigo-gace/tumblr-owner-oauth",
+      "service:seigo-gace/tumblr-private-media-test",
+      "service:seigo-gace/tumblr-operation-app",
+      "data:seigo-gace/tumblr-operation-app"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
