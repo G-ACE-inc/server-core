@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/pull/18",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,gzip,collections\nfrom pathlib import Path\nsource=Path(r'F:\\deep-qwen-public-datasets\\DeepSeek-teacher\\train\\biscet\\CodeThinker-DeepSeek-Agentic\\4ee67ef1dae0bd32de0eb3d7a15c1cdacd345783\\jsonl\\sft\\train.jsonl.gz')\nfrom hashlib import file_digest\nwith source.open('rb') as f: assert file_digest(f,'sha256').hexdigest()=='510492076e2ed505b371c67431200c543eefccf54ec7059e6df9514171d23b54'\nshapes=collections.Counter();top=collections.Counter();ends=collections.Counter();max_bytes=0;total=0\nwith gzip.open(source,'rb') as f:\n for line in f:\n    row=json.loads(line);total+=1\n    top[','.join(sorted(row))]+=1\n    for stage in ('prompt','completion'):\n      for m in row[stage]:\n        shapes[stage+':'+str(m.get('role'))+':'+','.join(sorted(m))]+=1\n    ends[str(row['completion'][-1].get('role'))]+=1\n    max_bytes=max(max_bytes,len(line))\nprint(json.dumps({'total':total,'top_shapes':dict(top),'message_shapes':dict(shapes),'final_roles':dict(ends),'max_row_bytes':max_bytes}),flush=True)\nPY\n"
+  }
+}
