@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -u\nprintf 'UTC='; date -u +%FT%TZ\nprintf 'WSL_UPTIME='; uptime -s\nprintf 'GSERVER_CONTAINER='; docker inspect --format '{{.Created}} {{.State.StartedAt}} restart={{.RestartCount}} {{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}' gace-gserver-gserver-1\nfor v in $(docker inspect --format '{{range .Mounts}}{{if eq .Type \"volume\"}}{{.Name}} {{end}}{{end}}' gace-gserver-gserver-1); do docker volume inspect --format 'VOLUME={{.Name}} CREATED={{.CreatedAt}}' \"$v\"; done\nprintf 'WSL_CLOUDFLARED='; ps -C cloudflared -o lstart=,comm= || true\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nif test -x \"$ps\"; then\n\"$ps\" -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Continue\"; \"WINDOWS_BOOT=\"+(Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString(\"o\"); \"VPN_SERVICES=\"+(ConvertTo-Json -Compress -InputObject @(Get-Service | Where-Object {$_.Name -match \"windscribe|cloudflared\" -or $_.DisplayName -match \"windscribe|cloudflared\"} | Select-Object Name,Status)); \"VPN_PROCESSES=\"+(ConvertTo-Json -Compress -InputObject @(Get-Process | Where-Object {$_.ProcessName -match \"windscribe|cloudflared\"} | Select-Object ProcessName)); \"VPN_ADAPTERS=\"+(ConvertTo-Json -Compress -InputObject @(Get-NetAdapter | Where-Object {$_.Name -match \"windscribe|wireguard|wintun|tap|wsl\" -or $_.InterfaceDescription -match \"windscribe|wireguard|wintun|tap|hyper-v\"} | Select-Object Name,Status,InterfaceDescription)); foreach($p in @(8765,18765)){try{$r=Invoke-WebRequest -UseBasicParsing -Uri (\"http://127.0.0.1:\"+$p+\"/\") -TimeoutSec 4; \"WIN_HTTP_\"+$p+\"=\"+[int]$r.StatusCode}catch{if($_.Exception.Response){\"WIN_HTTP_\"+$p+\"=\"+[int]$_.Exception.Response.StatusCode}else{\"WIN_HTTP_\"+$p+\"=NO_RESPONSE\"}}}; exit 0'\nfi\nexit 0\n"
+  }
+}
