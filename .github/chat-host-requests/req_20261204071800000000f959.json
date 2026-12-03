@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/3",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport urllib.request,urllib.error,json\nbase=\"https://tumblr.hentaigay.org\"\nfor path in (\"/healthz\",\"/login\",\"/\"):\n    req=urllib.request.Request(base+path,headers={\"User-Agent\":\"TGtumbler-Release-Verification/1.0\",\"Accept\":\"application/json, text/html\"})\n    try:\n        with urllib.request.urlopen(req,timeout=10) as res:\n            print(\"PUBLIC\",path,res.status,\"server=\"+str(res.headers.get(\"Server\")),\"revision=\"+str(json.load(res).get(\"commit\")) if path==\"/healthz\" else \"\")\n    except urllib.error.HTTPError as e:\n        body=e.read(8192).lower()\n        print(\"PUBLIC\",path,e.code,\"server=\"+str(e.headers.get(\"Server\")),\"mitigated=\"+str(e.headers.get(\"cf-mitigated\")),\"cf_access=\"+str(b\"cloudflare access\" in body),\"cf_challenge=\"+str(b\"just a moment\" in body),\"cf_1020=\"+str(b\"1020\" in body),\"cf_1033=\"+str(b\"1033\" in body))\n    except Exception as e:print(\"PUBLIC\",path,type(e).__name__)\nPY\n"
+  }
+}
