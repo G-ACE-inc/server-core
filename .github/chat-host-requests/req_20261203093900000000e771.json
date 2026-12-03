@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,urllib.request,re,time,os,sqlite3,tempfile\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nbase=\"http://127.0.0.1:8081\"\ntoken=source_token(str(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"))\ndef call(path,data=None):\n    req=urllib.request.Request(base+path,data=None if data is None else json.dumps(data).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urllib.request.urlopen(req,timeout=20) as res:return json.load(res)\nassert call(\"/healthz\")[\"commit\"]==\"90879ea4ce94c3c892892650c336118714a8d60f\"\nfrom tumblrkit.discovery_store import DiscoveryStore\nfrom tumblrkit.library import Library\npage=call(\"/library?limit=100\")\nitem=next(x for x in page[\"items\"] if x.get(\"media\"))\nident=item[\"candidate_id\"]\nview=call(\"/assistant\",{\"message\":\"画像・動画を開く\\n候補ID: \"+ident})\nv=view.get(\"view\",{})\nassert view[\"state\"]==\"completed\" and v.get(\"kind\")==\"library_viewer\" and v[\"item\"][\"candidate_id\"]==ident and v[\"item\"][\"media\"]==item[\"media\"]\nprint(\"REAL_LIBRARY_VIEWER_PAYLOAD=PASS\")\nprint(\"MEDIA_REFERENCES=\"+str(len(item[\"media\"])))\np=Path.home()/\".config/tgtumbler/tumblr-oauth/discovery.sqlite3\"\nwith tempfile.TemporaryDirectory(prefix=\"tumblr-resume-test-\") as root:\n    dst=Path(root)/\"discovery.sqlite3\"\n    with sqlite3.connect(p.as_uri()+\"?mode=ro\",uri=True) as src,sqlite3.connect(dst) as copy:\n        src.backup(copy)\n    os.chmod(dst,0o600)\n    library=Library(DiscoveryStore(dst))\n    idx=len(item[\"media\"])-1\n    assert library.progress(ident,idx)[\"verified\"]\n    reopened=Library(DiscoveryStore(dst)).resume_item()\n    assert reopened[\"candidate_id\"]==ident and reopened[\"last_media_index\"]==idx and reopened[\"media\"]==item[\"media\"]\n    print(\"REAL_RECORD_ISOLATED_RESUME=PASS\")\nprint(\"PRODUCTION_VIEW_HISTORY_UNCHANGED=TRUE\")\nprint(\"ACTUAL_MEDIA_PLAYBACK_NOT_VERIFIED\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
