@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17#issuecomment-7365389472",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport csv,json,gzip,hashlib,re\nfrom pathlib import Path\nROOT=Path(r'F:\\deep-qwen-public-datasets\\DeepSeek-teacher\\train')\nsources=[\n('Banaxi-Tech/Deepseek-V4-Reasoning-Code-2500','4fe95cc9ffb21c820d22f162f94c232d57e48a62','train.csv'),\n('Jackrong/DeepSeek-V4-Distill-8000x','25f6ba88065a5add3c34a36b2eb43f55ff709b6f','data/train.jsonl'),\n('biscet/CodeThinker-DeepSeek-Agentic','4ee67ef1dae0bd32de0eb3d7a15c1cdacd345783','jsonl/sft/train.jsonl.gz')]\ndef shape(v,depth=0):\n    if depth>=3:return type(v).__name__\n    if isinstance(v,dict):return {k:shape(x,depth+1) for k,x in v.items()}\n    if isinstance(v,list):return [shape(v[0],depth+1)] if v else []\n    return type(v).__name__\nfor repo,revision,name in sources:\n    base=ROOT/repo/revision;path=base/name\n    assert path.resolve().is_relative_to(ROOT.resolve()) and path.is_file() and not path.is_symlink()\n    card=(base/'README.md').read_text(encoding='utf-8')\n    front=card.split('---',2)[1] if card.startswith('---') else ''\n    license_line=next((l for l in front.splitlines() if re.match(r'^license\\s*:',l)),None)\n    if name.endswith('.csv'):\n        with path.open(encoding='utf-8-sig',newline='') as f:\n            csv.field_size_limit(16*1024*1024)\n            reader=csv.DictReader(f);row=next(reader)\n    elif name.endswith('.gz'):\n        with gzip.open(path,'rt',encoding='utf-8') as f:row=json.loads(f.readline(8*1024*1024))\n    else:\n        with path.open(encoding='utf-8') as f:row=json.loads(f.readline(8*1024*1024))\n    print(json.dumps(dict(repo=repo,revision=revision,source_file=name,license_claim=license_line,shape=shape(row),bytes=path.stat().st_size),ensure_ascii=True),flush=True)\nPY\n"
+  }
+}
