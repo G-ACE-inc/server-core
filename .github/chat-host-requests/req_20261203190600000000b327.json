@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/pull/18",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json, subprocess\nfrom pathlib import Path\nfor unit in ('gserver-terminal-host.service','gserver-terminal-cloudflared.service'):\n    p=subprocess.run(['systemctl','--user','is-active',unit],capture_output=True,text=True,timeout=5)\n    print(unit+'='+str(p.returncode==0 and p.stdout.strip()=='active'),flush=True)\nroot=Path.home()/'.local/state/gserver-terminal/results'\nfor tag,rid in [('STOP','req_20261203173800000000b325'),('RECOVER','req_20261203183900000000b326')]:\n    f=root/(rid+'.json')\n    try:\n        j=json.loads(f.read_text())\n    except FileNotFoundError:\n        print(tag+'=NO_RECORD',flush=True);continue\n    except (OSError,ValueError):\n        print(tag+'=READ_FAILED',flush=True);continue\n    s=j.get('state');r=j.get('result') or {};x=r.get('exit_code')\n    print(json.dumps({'request':tag,'state':s if s in ('RUNNING','COMPLETED') else 'OTHER','exit_code':x if type(x) is int else None,'publication_pending':j.get('publication_pending') is True},sort_keys=True),flush=True)\nPY\n"
+  }
+}
