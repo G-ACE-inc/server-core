@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport hashlib,json,os,shutil,tempfile\nfrom pathlib import Path\nfrom huggingface_hub import HfApi,hf_hub_download\nroot=Path(\"/home/admin1/projects/ai-core/models\")\nassert root.is_dir() and not root.is_symlink()\nrepo=\"shibing624/train-jev-4b-lora\"\ninfo=HfApi().model_info(repo,files_metadata=True,token=False)\nrevision=info.sha\nassert len(revision)==40 and all(c in \"0123456789abcdef\" for c in revision)\nassert info.card_data.license==\"apache-2.0\"\nrequired={\"adapter_config.json\",\"adapter_model.safetensors\",\"head.pt\"}\nallowed=required|{\"calibration.json\",\"LICENSE\",\"THIRD_PARTY_ATTRIBUTIONS.txt\",\"release_manifest.json\",\"training_recipe.json\",\"README.md\"}\nfiles={s.rfilename:s for s in info.siblings if s.rfilename in allowed}\nassert required<=set(files)\nassert all(type(s.size) is int and s.size>=0 for s in files.values())\nassert sum(s.size for s in files.values())<400*1024**2\ntarget=root/(\"train-jev-4b-lora-\"+revision[:12])\ndef verify(folder):\n    actual={}\n    for n,s in files.items():\n        p=folder/n\n        assert p.is_file() and not p.is_symlink() and p.stat().st_size==s.size\n        with p.open(\"rb\") as stream:\n            digest=hashlib.file_digest(stream,\"sha256\").hexdigest()\n        if s.lfs:\n            assert digest==s.lfs.sha256\n        else:\n            h=hashlib.sha1()\n            h.update((\"blob \"+str(s.size)+\"\\0\").encode())\n            h.update(p.read_bytes())\n            assert h.hexdigest()==s.blob_id\n        actual[n]=digest\n    cfg=json.loads((folder/\"adapter_config.json\").read_text())\n    assert cfg[\"base_model_name_or_path\"]==\"Qwen/Qwen3.5-4B\"\n    return {\"repo\":repo,\"revision\":revision,\"license\":\"apache-2.0\",\"base_revision\":cfg.get(\"revision\"),\"sha256\":actual,\"scope\":\"PUBLIC_COMPARISON_NOT_ADOPTED\"}\nif target.exists() or target.is_symlink():\n    assert target.is_dir() and not target.is_symlink()\n    receipt=verify(target)\n    assert json.loads((target/\"public-candidate-manifest.json\").read_text())==receipt\nelse:\n    assert shutil.disk_usage(root).free>sum(s.size for s in files.values())+1024**3\n    with tempfile.TemporaryDirectory(prefix=\".jev-download-\",dir=root) as tmp:\n        stage=Path(tmp)/\"candidate\"\n        stage.mkdir()\n        for n in sorted(files):\n            hf_hub_download(repo,filename=n,revision=revision,local_dir=stage,token=False)\n        receipt=verify(stage)\n        (stage/\"public-candidate-manifest.json\").write_text(json.dumps(receipt,sort_keys=True)+\"\\n\")\n        assert not target.exists() and not target.is_symlink()\n        stage.rename(target)\nprint(\"PUBLIC_DECISION_ADAPTER_VERIFIED\",revision,\"files\",len(files),\"base_revision\",receipt[\"base_revision\"],flush=True)\nPY\n"
+  }
+}
