@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/7"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(git rev-parse HEAD)\" = 52f090bae74e24390665c4608cd72d65d64bb4d6\npython3 -B - <<'PY'\nimport os,json,subprocess\nfrom scripts.tumblr_release import owner_runtime_env,validated_live_ai\nfrom pathlib import Path\nroot=Path.cwd()\nenv=owner_runtime_env(root)\nnames=(\"TUMBLR_GROQ_API_KEY\",\"TUMBLR_GEMINI_API_KEY\",\"TUMBLR_OPENROUTER_API_KEY\")\nprint(\"OWNER_KEYS_AVAILABLE=\"+str(sum(bool(env.get(n)) for n in names)))\nprint(\"OWNER_RUNTIME_OPT_IN=\"+str(validated_live_ai(root,env)))\nfor endpoint,label in ((\"repos/seigo-gace/tumblr-integration/actions/runners\",\"REPO_RUNNERS\"),):\n    result=subprocess.run([\"gh\",\"api\",endpoint],capture_output=True,text=True,timeout=15)\n    if result.returncode:\n        print(label+\"_QUERY=UNAVAILABLE\")\n        continue\n    data=json.loads(result.stdout)\n    runners=data.get(\"runners\",[])\n    print(label+\"_COUNT=\"+str(len(runners)))\n    print(label+\"_ONLINE=\"+str(sum(x.get(\"status\")==\"online\" for x in runners)))\n    print(label+\"_GSERVER_LABEL=\"+str(any(any(\"gserver\" in str(v.get(\"name\",\"\")).lower() for v in x.get(\"labels\",[])) for x in runners)))\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/tumblr-operation-app",
+      "data:seigo-gace/tumblr-operation-app"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
