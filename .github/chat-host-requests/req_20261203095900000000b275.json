@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7363623817",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib, json, shutil, time, urllib.request as u, urllib.parse as p\nfrom pathlib import Path\n\ndef valid(path,size,expected,lfs):\n    if not path.is_file() or path.is_symlink() or path.stat().st_size!=size:return False\n    h=hashlib.sha256() if lfs else hashlib.sha1()\n    if not lfs:h.update(('blob '+str(size)+'\\0').encode())\n    with path.open('rb') as f:\n        for b in iter(lambda:f.read(1048576),b''):h.update(b)\n    return h.hexdigest()==expected\n\ndef transfer(root,dest,existing,base,repo,rev,x,end):\n    name=x['rfilename'];rel=Path(name);size=x['size'];meta=x.get('lfs') or {};expected=meta.get('sha256') or x['blobId'];lfs=bool(meta)\n    assert not rel.is_absolute() and '..' not in rel.parts and ':' not in name and '\\\\' not in name\n    target=dest/rel;part=target.with_name(target.name+'.part')\n    assert target.resolve().is_relative_to(root.resolve()) and not part.is_symlink() and not target.is_symlink()\n    if any(valid(d/rel,size,expected,lfs) for d in existing):return 'EXISTING_VERIFIED',size\n    if target.exists():raise RuntimeError('FINAL_HASH_MISMATCH')\n    if time.monotonic()>=end:return 'PENDING',part.stat().st_size if part.exists() else 0\n    target.parent.mkdir(parents=True,exist_ok=True)\n    n=part.stat().st_size if part.exists() else 0\n    if n==size and valid(part,size,expected,lfs):part.replace(target);return 'VERIFIED',size\n    if n>=size and part.exists():raise RuntimeError('PART_HASH_MISMATCH')\n    if shutil.disk_usage(root).free < size-n+1073741824:raise RuntimeError('F_FREE_SPACE')\n    req=u.Request(base+'/datasets/'+repo+'/resolve/'+rev+'/'+p.quote(name),headers={'Range':f'bytes={n}-'} if n else {})\n    with u.urlopen(req,timeout=10) as f:\n        if n and f.status==206:\n            assert f.headers.get('Content-Range','').startswith(f'bytes {n}-');mode='ab'\n        else:mode='wb';n=0\n        with part.open(mode) as out:\n            while time.monotonic()<end:\n                b=f.read(262144)\n                if not b:break\n                out.write(b);n+=len(b)\n                if n>size:raise RuntimeError('SIZE_OVERFLOW')\n    if valid(part,size,expected,lfs):part.replace(target);return 'VERIFIED',size\n    return 'PARTIAL',part.stat().st_size\n\nimport concurrent.futures as cf\nROOT=Path(r'F:\\deep-qwen-public-datasets')\nBASE='https://huggingface.co'\nREPOS=[\"nvidia/Llama-Nemotron-Post-Training-Dataset\",\"MatrixStudio/Codeforces-Python-Submissions\",\"AI-MO/NuminaMath-CoT\",\"camel-ai/chemistry\",\"camel-ai/biology\"]\nEND=time.monotonic()+52\ndef download(repo):\n    with u.urlopen(BASE+'/api/datasets/'+repo+'?blobs=true',timeout=10) as f:info=json.load(f)\n    rev=info['sha'];assert len(rev)==40 and all(c in '0123456789abcdef' for c in rev)\n    assert not info.get('private') and not info.get('gated')\n    dest=ROOT/'DeepSeek-teacher'/'train'/repo/rev\n    existing=list(ROOT.glob('*/*/'+repo+'/'+rev))\n    if dest not in existing:existing.append(dest)\n    counts={};total=0;verified=0;partial=0;errors=[]\n    for x in sorted(info['siblings'],key=lambda x:x['size']):\n        total+=x['size']\n        try:\n            state,n=transfer(ROOT,dest,existing,BASE,repo,rev,x,END)\n            if state in ('VERIFIED','EXISTING_VERIFIED'):verified+=n\n            else:partial+=n\n        except Exception as e:\n            state='ERROR'\n            if len(errors)<8:errors.append([x['rfilename'],type(e).__name__,str(e)[:100]])\n        counts[state]=counts.get(state,0)+1\n    return dict(repo=repo,revision=rev,counts=counts,total_bytes=total,verified_bytes=verified,partial_bytes=partial,errors=errors)\ndef main():\n    assert ROOT.is_dir()\n    print(json.dumps({'free_bytes':shutil.disk_usage(ROOT).free}),flush=True)\n    with cf.ThreadPoolExecutor(max_workers=5) as pool:\n        jobs={pool.submit(download,r):r for r in REPOS}\n        for j in cf.as_completed(jobs):\n            try:print(json.dumps(j.result()),flush=True)\n            except Exception as e:print(json.dumps({'repo':jobs[j],'error':type(e).__name__,'detail':str(e)[:120]}),flush=True)\nif __name__=='__main__':main()\nPY\n"
+  }
+}
