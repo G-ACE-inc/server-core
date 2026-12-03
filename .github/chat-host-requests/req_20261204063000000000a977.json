@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/blob/main/docs/GITHUB_PROJECT_CHAT_HOST_ROUTE.md",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess,collections,urllib.request,urllib.error\nfrom datetime import datetime,timezone\ncompose='/home/admin1/projects/webhook-gateway/docker-compose.yml'\np=subprocess.run(['docker','compose','-f',compose,'logs','--no-color','--no-log-prefix','--since','2026-12-03T20:25:00Z','worker'],capture_output=True,text=True,timeout=25)\nprint('GATEWAY_LOG_READ_RC',p.returncode,flush=True)\nallowed={'delivery_delivered','delivery_http_failed','delivery_timeout_unknown','delivery_transport_failed','delivery_unknown','delivery_security_blocked','delivery_result_lease_lost','delivery_circuit_open'}\nrows=[]\nfor line in (p.stdout+'\\n'+p.stderr).splitlines():\n try: x=json.loads(line)\n except ValueError:continue\n if isinstance(x,dict) and x.get('event') in allowed:rows.append(x)\nprint(json.dumps({'counts':dict(collections.Counter(x['event'] for x in rows)),'events':len({x.get('eventId') for x in rows})},sort_keys=True),flush=True)\nids={'c4a1e561-e574-48cd-9081-613b4d55e080','6ce51aeb-d468-4f96-9899-9b3984ee3a9f','7d12d262-b200-46cc-82b6-769eaaf48984'}\nfor i in sorted(ids):\n print(json.dumps({'id':i,'counts':dict(collections.Counter(x['event'] for x in rows if x.get('eventId')==i))}),flush=True)\nfor hostname in ('gserver-terminal.asterav8.jp','gserver-result.asterav8.jp','preview.asterav8.jp'):\n try:\n  r=urllib.request.urlopen(urllib.request.Request('https://'+hostname+'/',method='GET'),timeout=7)\n  print(json.dumps({'host':hostname,'http':r.status,'cf1033':b'1033' in r.read(16384)}),flush=True)\n except urllib.error.HTTPError as e:\n  print(json.dumps({'host':hostname,'http':e.code,'cf1033':b'1033' in e.read(16384)}),flush=True)\n except Exception as e:print(json.dumps({'host':hostname,'error_type':type(e).__name__}),flush=True)\nPY\n"
+  }
+}
