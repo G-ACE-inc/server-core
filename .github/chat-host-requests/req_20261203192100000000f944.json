@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/3",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ndocker compose -f /home/admin1/projects/webhook-gateway/docker-compose.yml exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -At' <<'SQL'\nBEGIN READ ONLY;\nSELECT CASE event_id::text WHEN 'bed0dbe0-a546-4a68-b684-4914a8ca6ba8' THEN 'F914' WHEN 'e5ebfa10-26ed-4f2e-a1de-662170994296' THEN 'F915' WHEN '35c1eb9f-18a1-4c20-9d0c-f2da7fa427b9' THEN 'F916' WHEN 'b1b940e1-bfd0-422f-a6c1-f5bc20e3a4c0' THEN 'F938' WHEN '970373d1-f228-4f57-9127-5199ee32328c' THEN 'F940' ELSE 'F941' END,\nstatus,attempt_count,max_attempts,coalesce(last_status_code,0),\nCASE WHEN coalesce(response_body,'') ~* '1033|cloudflare tunnel error' THEN 'TUNNEL_1033'\nWHEN coalesce(response_body,'') ~* 'busy|concurrent|resource' THEN 'BUSY_OR_RESOURCE'\nWHEN coalesce(response_body,'') ~* 'accepted' THEN 'ACCEPTED'\nELSE 'OTHER' END,\nCASE WHEN delivered_at IS NULL THEN 'NO_DELIVERED_RECEIPT' ELSE 'DELIVERED_RECEIPT_PRESENT' END,coalesce(to_char(next_attempt_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),'NONE')\nFROM deliveries\nWHERE event_id IN ('bed0dbe0-a546-4a68-b684-4914a8ca6ba8','e5ebfa10-26ed-4f2e-a1de-662170994296','35c1eb9f-18a1-4c20-9d0c-f2da7fa427b9','b1b940e1-bfd0-422f-a6c1-f5bc20e3a4c0','970373d1-f228-4f57-9127-5199ee32328c','304c4a6d-c9ff-4aad-8539-e8a954674331') ORDER BY 1;\nROLLBACK;\nSQL\nprintf 'TUMBLR_PUBLIC_HEALTH='; curl -sS --max-time 10 -w '\\nHTTP=%{http_code}\\n' https://tumblr.hentaigay.org/healthz | python3 -c 'import sys,json; a=sys.stdin.read(); body,sep,status=a.rpartition(\"\\nHTTP=\"); print(status.strip()); print(\"LIVE_SHA=\"+str(json.loads(body).get(\"commit\",\"unknown\")) if status.strip()==\"200\" else \"NO_HEALTH_JSON\")'\n"
+  }
+}
