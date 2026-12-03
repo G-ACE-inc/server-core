@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/pull/18",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport subprocess\nfrom pathlib import Path\nps=Path(r'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')\nscript=r'''\n$ErrorActionPreference='Stop'\nfunction Get-ReconnectSupervisor {\n    @(Get-CimInstance Win32_Process -Filter \"Name='python.exe' OR Name='pythonw.exe' OR Name='python3.exe'\" | Where-Object {\n        $_.CommandLine -match '(?i)(?:^|[\\\\/\"\\s])learning_asset_core_transport\\.py(?:[\"\\s]|$)' -and\n        $_.CommandLine -match '(?:^|\\s)--supervise(?:\\s|$)'\n    })\n}\n$targets=@(Get-ReconnectSupervisor)\nWrite-Output (\"KB_RECONNECT_TARGETS=\"+$targets.Count)\nforeach ($p in $targets) {\n    $current=@(Get-ReconnectSupervisor | Where-Object { $_.ProcessId -eq $p.ProcessId -and $_.CreationDate -eq $p.CreationDate })\n    if ($current.Count -eq 1) {\n        Stop-Process -Id $p.ProcessId -ErrorAction Stop\n        Write-Output (\"KB_RECONNECT_STOPPED_PID=\"+$p.ProcessId)\n    }\n}\nStart-Sleep -Seconds 3\n$remaining=@(Get-ReconnectSupervisor)\nWrite-Output (\"KB_RECONNECT_REMAINING=\"+$remaining.Count)\nif ($remaining.Count -ne 0) { exit 2 }\n'''\nr=subprocess.run([str(ps),'-NoProfile','-NonInteractive','-Command',script],timeout=25)\nraise SystemExit(r.returncode)\nPY\n"
+  }
+}
