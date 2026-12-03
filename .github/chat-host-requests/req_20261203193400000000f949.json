@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/3",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -euo pipefail\ndocker compose -f /home/admin1/projects/webhook-gateway/docker-compose.yml exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -At' <<'SQL'\nBEGIN READ ONLY;\nSELECT CASE event_id::text WHEN '304c4a6d-c9ff-4aad-8539-e8a954674331' THEN 'F941' WHEN '5af98d5f-c94e-43c4-9937-b001e18210f2' THEN 'F945' ELSE 'UNKNOWN' END,status,attempt_count,max_attempts,coalesce(last_status_code,0),CASE WHEN coalesce(response_body,'') ~* '\"state\"[[:space:]]*:[[:space:]]*\"RUNNING\"' THEN 'ACK_RUNNING' WHEN coalesce(response_body,'') ~* '\"state\"[[:space:]]*:[[:space:]]*\"COMPLETED\"' THEN 'ACK_COMPLETED' WHEN coalesce(response_body,'') ~* '1033|cloudflare tunnel error' THEN 'TUNNEL_1033' WHEN coalesce(response_body,'') ~* 'busy|concurrent|resource' THEN 'BUSY_OR_RESOURCE' ELSE 'OTHER' END,coalesce(to_char(delivered_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),'NONE'),coalesce(to_char(next_attempt_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),'NONE')\nFROM deliveries WHERE event_id IN ('304c4a6d-c9ff-4aad-8539-e8a954674331','5af98d5f-c94e-43c4-9937-b001e18210f2') ORDER BY 1;\nROLLBACK;\nSQL\nprintf 'PUBLIC_HTTP='; curl -sS --max-time 10 -o /dev/null -w '%{http_code}\\n' https://tumblr.hentaigay.org/healthz || true\n"
+  }
+}
