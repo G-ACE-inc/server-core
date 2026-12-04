@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/tumblr-integration",
+      "data:seigo-gace/tumblr-integration"
+    ],
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\ntarget=0254ec409f3106699ea4f84715e97e6d56de7709\nrun=47329094856\ntest \"$(gh run view \"$run\" -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$target completed success\"\ntest \"$(git branch --show-current)\" = feat/initial-modular-core\ntest -z \"$(git status --porcelain)\"\nkey=\"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"\ntest -f \"$key\" && test ! -L \"$key\"\ntest ! -e \"$HOME/.config/tgtumbler/tumblr-operation-app/mail-runtime.json\"\ngit fetch --no-tags origin refs/heads/main\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$target\"\ngit merge --ff-only FETCH_HEAD\npython3 -B scripts/tumblr_release.py --token-file \"$key\" --target-sha \"$target\" --source-branch main\npython3 -B - <<'PY'\nimport json,sqlite3\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token,request\nsha=\"0254ec409f3106699ea4f84715e97e6d56de7709\"\ns,b=request(8081,\"/healthz\")\nassert s==200 and json.loads(b).get(\"commit\")==sha\ntoken=source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\ns,b=request(8081,\"/ai/status\",token)\nd=json.loads(b) if s==200 else {}\nassert d.get(\"configured\") is True and d.get(\"live_enabled\") is True and d.get(\"quota_configured\") is True and d.get(\"configuration_error\") is None\nassert not (Path.home()/\".config/tgtumbler/tumblr-operation-app/mail-runtime.json\").exists()\np=Path(\"dist/current\").resolve().parent.parent/\"data\"/\"drafts.sqlite3\"\nwith sqlite3.connect(p.as_uri()+\"?mode=ro\",uri=True) as db:\n    tables={r[0] for r in db.execute(\"SELECT name FROM sqlite_master WHERE type='table'\")}\n    assert {\"campaign_mail_attempts\",\"campaign_mail_quota_hold\",\"campaign_email_wait\",\"campaign_notifications\",\"campaign_notification_authorizations\"}<=tables\nprint(\"PRODUCTION_MAIL_ROLLOVER_RELEASE=PASS; DURABLE_MAIL_SCHEMA=PASS; APP_MAIL_OPT_IN=OFF\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
