@@ -58,6 +58,18 @@ class ServiceAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(mod.AdmissionError, "DEPLOY_SERVICE_NOT_REGISTERED"):
             mod.require_registered(data, "seigo-gace/debug-ai", SHA, "debug-ai")
 
+    def test_core_exact_registered_receiver_only(self):
+        import json
+        registry = json.loads((f.parents[1] / "operations/master-internal-repositories.json").read_text())
+        a = mod.require_registered(registry, "G-ACE-inc/server-core", SHA, "receiver")
+        self.assertEqual(a["root"], "/home/admin1/server-core")
+        self.assertEqual(mod.compose_prefix(a)[:2],
+                         ["env", "GACE_CHAT_HOST_IMAGE=server-core-bounded-host:hostsha-" + SHA])
+        with self.assertRaisesRegex(mod.AdmissionError, "SERVICE_NOT_REGISTERED"):
+            mod.require_registered(registry, "G-ACE-inc/server-core", SHA, "gateway-tunnel")
+        with self.assertRaisesRegex(mod.AdmissionError, "DOCKER_OPERATION_NOT_REGISTERED"):
+            mod.require_registered(registry, "G-ACE-inc/server-core", SHA, "receiver", permission="docker.operation")
+
     def test_no_unregistered_service(self):
         with self.assertRaisesRegex(mod.AdmissionError,"SERVICE_NOT_REGISTERED"):
             mod.require_registered(registered(),"seigo-gace/debug-ai",SHA,"database")

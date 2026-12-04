@@ -7,10 +7,10 @@ BOUNDED = ROOT / "operations/github-project-bounded-host.json"
 REGISTRY = ROOT / "operations/master-internal-repositories.json"
 
 SOURCE_ONLY = {
-    "G-ACE-inc/server-core",
     "seigo-gace/TGserver",
 }
 COMPOSE_RUNTIME = {
+    "G-ACE-inc/server-core",
     "seigo-gace/debug-ai",
     "seigo-gace/webhook-gateway",
 }
@@ -30,6 +30,19 @@ class RegisteredRepositoryContractTests(unittest.TestCase):
         registry = {e["repository"]: e for e in json.loads(REGISTRY.read_text())["repositories"]}
         for repo, entry in bounded["dev_job"]["registered_repositories"].items():
             self.assertEqual(entry["root"], registry[repo]["server_project_path"])
+
+    def test_core_deploy_is_receiver_only_and_exact_compose(self):
+        import hashlib
+        registry = {e["repository"]: e for e in json.loads(REGISTRY.read_text())["repositories"]}
+        core = registry["G-ACE-inc/server-core"]
+        runtime = core["runtime_target"]
+        self.assertIn("deploy", core["allowed_operations"])
+        self.assertNotIn("docker.operation", core["allowed_operations"])
+        self.assertEqual(runtime["services"], ["receiver"])
+        self.assertEqual(runtime["deploy_services"], ["receiver"])
+        self.assertEqual(runtime["compose_project_name"], "server-core-chat-host")
+        self.assertEqual(runtime["compose_digest"],
+                         hashlib.sha256((ROOT / runtime["compose_file"]).read_bytes()).hexdigest())
 
     def test_source_only_and_compose_runtime_classification(self):
         registry = {e["repository"]: e for e in json.loads(REGISTRY.read_text())["repositories"]}

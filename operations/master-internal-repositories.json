@@ -140,14 +140,23 @@
       ],
       "allowed_operations": [
         "reflect",
-        "host.command"
+        "host.command",
+        "deploy"
       ],
       "allowed_scopes": [
-        "gace.source.reflect"
+        "gace.source.reflect",
+        "gace.service.deploy"
       ],
       "runtime_target": {
-        "id": "servercore.source",
-        "kind": "source_only"
+        "id": "servercore.compose",
+        "kind": "compose",
+        "compose_file": "compose.chat-host.yml",
+        "compose_digest": "1c1444861dacbd0ff4314de0c0a43a1b9ec586b3cd93d77e7ea3ec575ba58f2c",
+        "compose_project_name": "server-core-chat-host",
+        "services": ["receiver"],
+        "deploy_services": ["receiver"],
+        "health_service": "receiver",
+        "source_reflect": true
       },
       "issuer": "master:seigo-gace",
       "authority": "gace-master",
