@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/106679489d7c68b8705b775964511e38eb5f62f2",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' independent-chat-20261128-debug-ai-1)\" = 106679489d7c68b8705b775964511e38eb5f62f2\ndocker exec ai-core-training-owner python3 -B -c \"from pathlib import Path;from runtime.training_control import writer_status;w=writer_status(Path('/run/ai-core'));assert w['state']=='RELEASED' and w['kernel_lock']=='SHARED_AVAILABLE' and w['dispatch'] is None\"\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst assert=require('node:assert/strict');\n(async()=>{\nconst base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787),id='realdebug_e42de146c8bf478eb394b086fa2f9b07',run='run_mx8y20rw_5c0ec9ae25';\nassert.equal(process.env.DEBUG_AI_COMMAND_EXTERNAL_QUALIFICATION,'false');\nconst read=async p=>{const r=await fetch(base+p,{signal:AbortSignal.timeout(5000)});assert.equal(r.status,200);return r.json()};\nconst b=await read('/v1/investigation-benchmark/status/'+id);\nassert.equal(b.benchmark_id,id);\nif(b.state!=='PAUSED'||b.active_in_process){console.log(JSON.stringify({benchmark:id,state:b.state,active:b.active_in_process,action:'NO_DUPLICATE_RESUME'}));return}\nassert.equal(b.current?.case_id,'L5-01');assert.equal(b.current?.run_id,run);\nassert.equal(b.summary.completed,3);\nassert.ok(b.results.some(x=>x.id==='L2-01'&&x.repair_pass===true));\nconst child=await read('/v1/status/'+run);assert.equal(child.durable.job_status,'PAUSED');assert.equal(child.durable.active_in_process,false);\nconst r=await fetch(base+'/v1/investigation-benchmark/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({suite:'real-debug',benchmark_id:id}),signal:AbortSignal.timeout(8000)});\nconst v=await r.json();console.log(JSON.stringify({http:r.status,benchmark_id:v.benchmark_id||id,state:v.state||null,error:v.error||null,old_child:run,existing_completed:3}));assert.equal(r.status,202);assert.equal(v.benchmark_id,id);\n})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\n",
+    "parallel_resources": [
+      "data:dq-realdebug-benchmark",
+      "service:debug-ai-isolated-analysis"
+    ]
+  }
+}
