@@ -1,0 +1,35 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/26",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json, urllib.request, urllib.error\nfrom urllib.parse import urlsplit\nfor path in (\"/login\",\"/healthz\",\"/version\"):\n    u=\"https://tumblr.hentaigay.org\"+path\n    try:\n        with urllib.request.urlopen(u,timeout=8) as r:\n            body=r.read(65536)\n            print(path,\"HTTP\",r.status,\"SERVER\",r.headers.get(\"Server\",\"\"),\"FINAL_HOST\",urlsplit(r.url).hostname)\n            if path!=\"/login\":\n                try: print(\"REVISION_MATCH\",json.loads(body).get(\"commit\")==\"c7018ce6d48ebdd11b5e24e6ad33ce8d177a30fc\")\n                except (ValueError,AttributeError): print(\"JSON_RESPONSE=NO\")\n            else: print(\"LOGIN_FORM\",b'action=\"/session\"' in body)\n    except urllib.error.HTTPError as e:\n        print(path,\"HTTP\",e.code,\"SERVER\",e.headers.get(\"Server\",\"\"),\"CF_MITIGATED\",e.headers.get(\"cf-mitigated\",\"\"),\"FINAL_HOST\",urlsplit(e.url).hostname)\n        body=e.read(8192).lower()\n        print(\"ACCESS_DENIAL\",b\"cloudflare access\" in body or b\"access denied\" in body,\"CF_CHALLENGE\",b\"challenge\" in body or b\"just a moment\" in body)\n    except urllib.error.URLError as e:\n        print(path,\"NETWORK_FAILURE\",type(e.reason).__name__)\nPY\n",
+    "parallel_resources": [
+      "service:tgtumbler-operation-app"
+    ]
+  }
+}
