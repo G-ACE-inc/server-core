@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/abe86732cc8b394461eb5bfbdf580602c69ad812",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,time,inspect,statistics\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.decision_distillation import configure_decision_cpu_threads\ndef idle():\n w=writer_status(Path('/run/ai-core'))\n assert w['state']=='RELEASED' and w['kernel_lock']=='SHARED_AVAILABLE' and w['dispatch'] is None,'TRAINING_NOT_IDLE'\nidle()\nimport torch\nfrom transformers import AutoConfig\nfrom transformers.models.qwen3_5 import modeling_qwen3_5 as m\nconfigure_decision_cpu_threads(torch,3)\nc=AutoConfig.from_pretrained('/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8',local_files_only=True,trust_remote_code=False).text_config\nf=m.torch_chunk_gated_delta_rule\nassert 'chunk_size' in inspect.signature(f).parameters\ntorch.manual_seed(42)\nh,k,v=c.linear_num_value_heads,c.linear_key_head_dim,c.linear_value_head_dim\nn=128\nbase=[torch.randn(1,n,h,d,dtype=torch.bfloat16)*.1 for d in (k,k,v)]\nbase += [-torch.rand(1,n,h),torch.rand(1,n,h)]\ndy=torch.randn(1,n,h,v,dtype=torch.bfloat16)\nresults={}\nfor size in (64,32,128):\n samples=[]\n for i in range(3):\n  idle()\n  args=[a.detach().clone().requires_grad_() for a in base]\n  t=time.perf_counter()\n  y,_=f(*args,chunk_size=size)\n  mid=time.perf_counter()\n  y.backward(dy);end=time.perf_counter()\n  samples.append([round((mid-t)*1000,2),round((end-mid)*1000,2)])\n  if i==2:results[size]=(y.detach(),*[a.grad.detach() for a in args])\n print(json.dumps({'chunk':size,'tokens':n,'heads':h,'key':k,'value':v,'samples_ms':samples,'median_total_ms':statistics.median(sum(a) for a in samples)}),flush=True)\nfor size in (32,128):\n errors=[float((a.float()-b.float()).abs().max()) for a,b in zip(results[64],results[size])]\n close=[bool(torch.allclose(a.float(),b.float(),atol=.002,rtol=.02)) for a,b in zip(results[64],results[size])]\n print(json.dumps({'chunk':size,'output_and_all_gradients_max_abs':errors,'close':close}),flush=True)\nidle()\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
