@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/106679489d7c68b8705b775964511e38eb5f62f2",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' independent-chat-20261128-debug-ai-1)\" = 106679489d7c68b8705b775964511e38eb5f62f2\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');\nconst {isolatedOperations}=require('/app/server/control/sandbox-patch-candidate.js');\nconst {prepareSandboxJob,waitSandboxResult}=require('/app/server/control/sandbox-runtime.js');\n(async()=>{\nconst id='run_mx9mfvbd_33f3a4cfe4',url='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\nconst r=await fetch(url+'/v1/codegen-benchmark/status/'+id,{signal:AbortSignal.timeout(5000)});assert.equal(r.status,200);\nconst v=await r.json(),c=v.candidate;assert.equal(v.state,'DONE');assert.equal(c.id,'patch_cb2e468bc8ca11935a907d1f');assert.equal(c.candidate_hash,'cb2e468bc8ca11935a907d1fed03f811b1d4e97edcbcc2976c99238efa9e972d');\nconst ops=isolatedOperations(c).operations,file='.debugai_codegen_benchmark/h04.py';assert.equal(ops.length,1);assert.equal(ops[0].type,'create');assert.equal(ops[0].path,file);\nconst root=fs.mkdtempSync(path.join(os.tmpdir(),'dq-oracle-')),jobRoot=process.env.DEBUG_AI_SANDBOX_JOB_ROOT||'/sandbox-jobs';\ntry{\nfs.mkdirSync(path.join(root,'.debugai_codegen_benchmark'));\nfs.writeFileSync(path.join(root,'package.json'),JSON.stringify({name:'dq-h04-contract-fixture',version:'1.0.0',private:true,scripts:{test:'python3 -I -B oracle.py'}}));\nfs.writeFileSync(path.join(root,'oracle.py'),`import runpy\nf=runpy.run_path(\".debugai_codegen_benchmark/h04.py\")[\"apply_inventory\"]\nfrom copy import deepcopy\ncases=[({\"a\":3},[{\"item\":\"a\",\"delta\":-2}],{\"a\":1}),({},[{\"item\":\"a\",\"delta\":2}],{\"a\":2}),({\"a\":1},[{\"item\":\"a\",\"delta\":-2},{\"item\":\"a\",\"delta\":3}],None),({\"a\":0},[{\"item\":\"a\",\"delta\":0}],{\"a\":0}),({\"a\":2},[{\"item\":\"b\",\"delta\":1},{\"item\":\"b\",\"delta\":-1}],{\"a\":2,\"b\":0}),({\"a\":2},[],{\"a\":2}),({},[{\"item\":\"b\",\"delta\":-1}],None),({\"a\":3},[{\"item\":\"a\",\"delta\":-3},{\"item\":\"a\",\"delta\":2}],{\"a\":2})]\nfor stock,ops,expected in cases:\n    before=deepcopy((stock,ops))\n    if expected is None:\n        try: f(stock,ops)\n        except ValueError: pass\n        else: raise AssertionError(\"expected ValueError\")\n    else:\n        result=f(stock,ops)\n        assert result==expected and result is not stock\n    assert (stock,ops)==before\nprint(\"H04_INDEPENDENT_CONTRACT_8_PASS\")\n`);\nconst {job_id,request}=prepareSandboxJob({sourceRepo:root,jobRoot,action:'package.test',args:{},timeoutMs:15000,requiredPaths:['package.json','oracle.py'],candidate:{operations:ops,patch_candidate_ref:{id:c.id,candidate_hash:c.candidate_hash}}});\nconst result=await waitSandboxResult({jobRoot,jobId:job_id,timeoutMs:22000});assert.equal(result.job_id,job_id);assert.equal(result.candidate_construction,'MATERIALIZED_VERIFIED');assert.equal(result.candidate_snapshot.digest,request.candidate_snapshot.digest);assert.deepEqual(result.candidate_snapshot.patch_candidate_ref,{id:c.id,candidate_hash:c.candidate_hash});assert.equal(result.snapshot.manifest.digest,request.source_snapshot.manifest.digest);\nconst pass=result.pass===true&&result.code===0&&!result.timed_out&&result.isolation.backend==='sidecar+landlock+seccomp'&&result.stdout.split(/\\r?\\n/).includes('H04_INDEPENDENT_CONTRACT_8_PASS');\nisolatedOperations(c);assert.equal(fs.existsSync(path.join(c.repo,file)),false);\nconsole.log(JSON.stringify({run_id:id,job_id,candidate_hash:c.candidate_hash,pass,code:result.code,normal_project_status:v.candidate_verification.status,scope:'STANDALONE_SYNTHETIC_CONTRACT_ONLY',failure:pass?null:result.stderr.slice(-400)}));if(!pass)process.exitCode=1;\n}finally{fs.rmSync(root,{recursive:true,force:true})}\n})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-isolated-sandbox",
+      "data:dq-hard-oracle"
+    ]
+  }
+}
