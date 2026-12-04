@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport hashlib,http.client,json\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token,request\nsha=\"aaad7ffd65ee28a94184b5a53a8c5549868936a9\"\nstatus,body=request(8081,\"/healthz\")\nassert status==200 and json.loads(body).get(\"commit\")==sha\nprint(\"PRODUCTION_REVISION=\"+sha)\nstatus,body=request(8081,\"/participate/style.css\")\nassert status==200 and b\"min-height:48px\" in body\nprint(\"PRODUCTION_MOBILE_CSS=PASS\")\ntoken=source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\nstatus,body=request(8081,\"/ai/status\",token)\nd=json.loads(body) if status==200 else {}\nassert d.get(\"configured\") is True and d.get(\"live_enabled\") is True and d.get(\"quota_configured\") is True and d.get(\"routing_mode\")==\"legacy_split\" and set(d.get(\"providers\",[]))=={\"gemini\",\"groq\",\"openrouter\"} and d.get(\"configuration_error\") is None\nprint(\"PRODUCTION_AI_CONFIGURATION=PASS\")\nfor kind,n,digest in ((\"win\",608423,\"42fb90d4e12b020d3113c944e2fa9964069bdc874909ce409e6375fdfd15d70f\"),(\"lose\",521297,\"a8c5dcf578875fd8002551527f72184751848d656a7113f75e2eb24f7d97b1a9\")):\n    conn=http.client.HTTPConnection(\"127.0.0.1\",8081,timeout=10)\n    try:\n        conn.request(\"GET\",\"/participate/animation/\"+kind+\".mp4\")\n        resp=conn.getresponse()\n        body=resp.read(n+1)\n        assert resp.status==200 and resp.getheader(\"Content-Type\")==\"video/mp4\" and len(body)==n and hashlib.sha256(body).hexdigest()==digest\n        print(\"PRODUCTION_RESULT_VIDEO_\"+kind.upper()+\"=PASS;BYTES=\"+str(n))\n    finally:\n        conn.close()\nprint(\"PUBLICATION=ZERO;DM=ZERO;AI_GENERATION=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
