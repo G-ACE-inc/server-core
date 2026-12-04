@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/9d855e4d40365d913696a840e6b6b2211990cfd9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' \"$name\")\" = 9d855e4d40365d913696a840e6b6b2211990cfd9\ndocker exec -i \"$name\" node - <<'JS'\nconst assert=require('node:assert/strict');\n(async()=>{\n const e=process.env;assert.equal(e.DEBUG_AI_COMMAND_EXTERNAL_QUALIFICATION,'false');\n const base='http://127.0.0.1:'+(e.DEBUG_AI_PORT||8787),id='run_mx3wkwy0_1e284ec8ec';\n const read=async()=>{const r=await fetch(base+'/v1/status/'+id,{signal:AbortSignal.timeout(8000)});assert.equal(r.status,200);return (await r.json()).durable};\n const a=await read(),f=a.last_execution_failure,c=a.workflow_cursor;\n console.log(JSON.stringify({stage:'PRE',generation:a.generation,job:a.job_status,step:c.step_id,phase:c.step_phase,active:a.active_in_process,code:f?.code,http:f?.upstream_http_status}));\n if(a.generation!==43||a.job_status!=='BLOCKED'||a.active_in_process||c.step_id!=='CODE_SCOUT'||f?.code!=='AI_CORE_HTTP'||f?.upstream_http_status!==400||f?.role!=='code_scout'||f?.dispatch_mode!=='model_gates'||f?.upstream_reported_code!=null){console.log('FENCED_RECOVERY_NOT_ADMITTED');return}\n const r=await fetch(base+'/v1/runs/resume',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({runId:id,recovery:{expected_generation:43,expected_step:'CODE_SCOUT',failure_code:'AI_CORE_HTTP'}}),signal:AbortSignal.timeout(12000)});\n const b=await r.json();console.log(JSON.stringify({stage:'RESUME',http:r.status,code:typeof b.error==='string'&&/^[A-Z0-9_]{1,100}$/.test(b.error)?b.error:null}));\n const z=await read();console.log(JSON.stringify({stage:'POST',generation:z.generation,job:z.job_status,step:z.workflow_cursor.step_id,phase:z.workflow_cursor.step_phase,active:z.active_in_process,code:z.last_execution_error}));\n})().catch(e=>{console.error(e.code||e.name);process.exitCode=1});\nJS\n",
+    "parallel_resources": [
+      "service:seigo-gace/dq-independent-chat",
+      "model:seigo-gace/coder"
+    ]
+  }
+}
