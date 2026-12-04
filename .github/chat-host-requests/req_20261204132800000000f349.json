@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport hashlib,json,shutil\nfrom pathlib import Path\nfrom huggingface_hub import HfApi,hf_hub_download\nroot=Path('/home/admin1/projects/ai-core/models')\nassert root.is_dir() and not root.is_symlink()\nrepo='reoring/fern'\ninfo=HfApi().model_info(repo,revision='7d21502',files_metadata=True,token=False)\nassert info.sha.startswith('7d21502') and info.card_data.license=='apache-2.0'\nrequired={'README.md','chat_template.jinja','config.json','eval.json','generation_config.json','model.safetensors','tokenizer.json','tokenizer_config.json','train_meta.json'}\nfiles={x.rfilename:x for x in info.siblings if x.rfilename in required}\nassert set(files)==required and all(type(x.size) is int and x.size>0 for x in files.values())\nassert sum(x.size for x in files.values())<10*1024**3\ntarget=root/('fern-deepseek-v4-flash-qwen35-4b-'+info.sha[:12])\nassert not target.is_symlink();target.mkdir(exist_ok=True)\nremaining=sum(x.size for n,x in files.items() if not (target/n).is_file())\nassert shutil.disk_usage(root).free>remaining+1024**3\nhashes={}\nfor n,x in sorted(files.items(),key=lambda p:p[1].size):\n p=target/n;assert not p.is_symlink()\n if not p.is_file():\n  print('FERN_PUBLIC_DOWNLOAD',n,x.size,flush=True)\n  hf_hub_download(repo,filename=n,revision=info.sha,local_dir=target,token=False)\n assert p.is_file() and p.stat().st_size==x.size\n with p.open('rb') as f:sha=hashlib.file_digest(f,'sha256').hexdigest()\n if x.lfs:assert sha==x.lfs.sha256\n else:\n  h=hashlib.sha1(('blob '+str(x.size)+'\\0').encode()+p.read_bytes()).hexdigest()\n  assert h==x.blob_id\n hashes[n]=sha\nconfig=json.loads((target/'config.json').read_bytes())\nassert config['model_type']=='qwen3_5_text' and 'Qwen3_5ForCausalLM' in config['architectures']\nmanifest=target/'public-candidate-manifest.json'\nrecord={'repo':repo,'revision':info.sha,'license':'apache-2.0','teacher':'DeepSeek-V4-Flash','base':'Qwen/Qwen3.5-4B','scope':'PUBLIC_COMPARISON_NOT_ADOPTED','usage':'personal_noncommercial_only_pending_data_rights','sha256':hashes}\nassert not manifest.is_symlink()\nif manifest.exists():assert json.loads(manifest.read_bytes())==record\nelse:\n with manifest.open('x') as f:json.dump(record,f,sort_keys=True)\nprint('FERN_PUBLIC_WEIGHTS_VERIFIED',info.sha,len(hashes),sum(x.size for x in files.values()),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/fern-public-qwen35"
+    ]
+  }
+}
