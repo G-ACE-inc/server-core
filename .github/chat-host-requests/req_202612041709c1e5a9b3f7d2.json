@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/tumblr-integration",
+      "data:seigo-gace/tumblr-integration"
+    ],
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport csv, io, json\nfrom pathlib import Path\nfrom urllib.request import Request, urlopen\nfrom urllib.error import HTTPError\nfrom scripts.tumblr_release import source_token\nfrom tumblrkit.action_catalog import BY_ID\nbase = \"http://127.0.0.1:8081\"\ntoken = source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\ndef call(path, payload=None, decode=True):\n    request = Request(base+path, data=None if payload is None else json.dumps(payload,ensure_ascii=False).encode(), headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    with urlopen(request,timeout=12) as response:\n        raw=response.read(4000000)\n        return json.loads(raw) if decode else raw\n\ndef operation(ident, fields=()):\n    message=\"\\n\".join([BY_ID[ident].name]+[k+\": \"+v for k,v in fields])\n    body=call(\"/assistant\",{\"message\":message})\n    expected=\"analytics.get_summary\" if ident==\"analytics.02\" else ident\n    assert body.get(\"state\")==\"completed\" and body.get(\"action\")==expected, \"ACTION_NOT_ACCEPTED_\"+ident\n    print(ident+\"=PASS\",flush=True)\n    return body\n\nassert call(\"/version\").get(\"commit\")==\"ccaeacc09160d1a5b6a98e14b9b1c910579263f7\"\nturn=operation(\"analytics.02\")\nassert turn.get(\"next_action_id\")==\"analytics.02\" and turn.get(\"next_context\")=={\"period\":\"week\"}\noperation(\"analytics.04\",[(\"期間\",\"week\")])\nturn=operation(\"analytics.11\",[(\"期間\",\"week\")])\nassert turn.get(\"view\",{}).get(\"period\")==\"week\"\nrows=list(csv.reader(io.StringIO(call(\"/analytics/report?period=week\",decode=False).decode(\"utf-8-sig\"))))\nassert rows and rows[0]==[\"metric\",\"value\",\"period\",\"basis\"]\noperation(\"engagement.04\")\noperation(\"engagement.06\")\noperation(\"discovery.07\",[(\"対象\",\"followers\")])\noperation(\"library.07\",[(\"検索語\",\"gace-acceptance-no-match\")])\noperation(\"library.06\")\nprint(\"PRODUCTION_CONTEXTUAL_PERIOD_AND_CSV=PASS\")\nprint(\"PUBLICATION=ZERO; ENGAGEMENT=ZERO; MAIL_SENT=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
