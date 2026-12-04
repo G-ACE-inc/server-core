@@ -133,17 +133,27 @@ def http_health(url, *, timeout_seconds=60):
     return status
 
 
-def run_apply(request, registry, entry, lock, result_dir=None):
+def run_apply(request, registry, entry, lock, result_dir=None, *, registry_path=REGISTRY):
     runtime = entry["runtime_target"]
     root = entry["server_project_path"]
     base = {"request_id": request["id"], "repository": request["repository"],
             "service": request["service"], "source_sha": request["target_sha"]}
     try:
-        write_result(request["id"], {**base, "state": "RUNNING"}, result_dir)
+        write_result(request["id"], {**base, "state": "RUNNING"}, result_dir, durable=True)
         before = runtime_identity(root, runtime["compose_file"], request["service"],
                                   runtime.get("compose_overrides", []),
                                   runtime.get("compose_project_name"))
-        result = deploy(registry, request["repository"], request["target_sha"],
+        # A queued request is not a durable grant. Re-read the protected
+        # registration immediately before mutation while the writer lock is held.
+        try:
+            fresh_registry = json.loads(Path(registry_path).read_text(encoding="utf-8"))
+            fresh_entries = [x for x in fresh_registry["repositories"]
+                             if x.get("repository") == request["repository"]]
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            raise AdmissionError("DEPLOY_REGISTRY_READBACK_FAILED") from None
+        if len(fresh_entries) != 1 or fresh_entries[0] != entry:
+            raise AdmissionError("DEPLOY_REGISTRATION_CHANGED")
+        result = deploy(fresh_registry, request["repository"], request["target_sha"],
                         request["service"], apply=True)
         after = runtime_identity(root, runtime["compose_file"], request["service"],
                                  runtime.get("compose_overrides", []),
@@ -151,17 +161,21 @@ def run_apply(request, registry, entry, lock, result_dir=None):
         health = http_health(runtime.get("health_url"))
         if runtime.get("health_url") and health != "HTTP_200":
             raise AdmissionError("SERVICE_HTTP_HEALTH_NOT_READY")
+        if (not isinstance(after, dict) or not after.get("container_id")
+                or after.get("container_id") != result.get("container_id")
+                or not after.get("created_image")):
+            raise AdmissionError("SERVICE_RUNTIME_IDENTITY_NOT_VERIFIED")
         write_result(request["id"], {
             **base, **result, "state": "SERVICE_DEPLOY_PASS",
             "compose_digest": runtime["compose_digest"],
             "compose_override_digests": [item["sha256"] for item in runtime.get("compose_overrides", [])],
             "http_health": health,
             "before": before, "after": after,
-            "recreated": before is None or before != after}, result_dir)
+            "recreated": before is None or before != after}, result_dir, durable=True)
     except (AdmissionError, DeployAdmissionError, DockerOperationError) as exc:
-        write_result(request["id"], {**base, "state": "FAIL", "failure_class": str(exc)[:80]}, result_dir)
+        write_result(request["id"], {**base, "state": "FAIL", "failure_class": str(exc)[:80]}, result_dir, durable=True)
     except Exception:
-        write_result(request["id"], {**base, "state": "FAIL", "failure_class": "INTERNAL_ERROR"}, result_dir)
+        write_result(request["id"], {**base, "state": "FAIL", "failure_class": "INTERNAL_ERROR"}, result_dir, durable=True)
     finally:
         lock.close()
 
@@ -205,9 +219,9 @@ def accept_request(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, result
         raise
     if threaded:
         threading.Thread(target=run_apply, args=(request, registry, entry, lock, result_dir),
-                         daemon=True).start()
+                         kwargs={"registry_path": registry_path}, daemon=True).start()
     else:
-        run_apply(request, registry, entry, lock, result_dir)
+        run_apply(request, registry, entry, lock, result_dir, registry_path=registry_path)
     return {"state": "SERVICE_DEPLOY_ACCEPTED"}
 
 
