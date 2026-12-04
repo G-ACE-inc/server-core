@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/6cffde6db98b2c713a788c82eb535cfc1484d173",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,struct\nfrom pathlib import Path\nfrom runtime.training_writer import resource_snapshot,GIB,PARENT\nfrom runtime.run_teacher_sft_v1 import BASE\nr=resource_snapshot()\np=Path('/sys/fs/cgroup')/PARENT.lstrip('/')\nstats={k:int(v) for k,v in (line.split() for line in (p/'memory.stat').read_text().splitlines()) if k in {'anon','file','inactive_file','active_file','file_mapped','kernel'}}\nn=0;raw=0\nfor f in sorted(BASE.glob('*.safetensors')):\n    with f.open('rb') as h:\n        size=struct.unpack('<Q',h.read(8))[0]\n        if not 0<size<=100000000: raise ValueError('invalid tensor header')\n        d=json.loads(h.read(size))\n    for key,t in d.items():\n        if key=='__metadata__': continue\n        import math\n        n+=math.prod(t['shape'])\n        raw+=t['data_offsets'][1]-t['data_offsets'][0]\navail=max(0,min(r['high']-r['current'],r['host_available']-4*GIB))\nprint(json.dumps({'status':'AI_CORE_CHUNK_MEMORY_BUDGET','current_bytes':r['current'],'high_bytes':r['high'],'max_bytes':36*GIB,'host_available_bytes':r['host_available'],'safe_additional_bytes':avail,'stats':stats,'parameter_count':n,'checkpoint_tensor_bytes':raw,'fp32_weight_bytes':n*4,'bf16_weight_bytes':n*2,'swap':r['swap'],'oom':r['oom'],'oom_kill':r['oom_kill'],'model_loaded':False,'limits_changed':False},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/ai-core-resource-observation"
+    ]
+  }
+}
