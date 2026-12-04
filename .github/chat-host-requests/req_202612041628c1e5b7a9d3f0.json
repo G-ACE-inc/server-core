@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "python3 -B - <<'PY'\nimport os, pathlib, subprocess, shutil\np=pathlib.Path(\"/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\")\nregistered=pathlib.Path(\"/proc/sys/fs/binfmt_misc/WSLInterop\").is_file()\nprint(\"WSL_INTEROP_REGISTERED=\"+str(registered))\nprint(\"WSL_INTEROP_ENV_PRESENT=\"+str(bool(os.environ.get(\"WSL_INTEROP\"))))\nprint(\"WINDOWS_POWERSHELL_PATH_PRESENT=\"+str(p.is_file()))\nif registered and p.is_file():\n    script=r'''\n$targets=@(@(\"gmail-smtp-in.l.google.com\",25),@(\"mta5.am0.yahoodns.net\",25),@(\"smtp.gmail.com\",587))\nforeach($pair in $targets) {\n  $tcp=$null\n  try {\n    $ip=[System.Net.Dns]::GetHostAddresses($pair[0]) | Where-Object {$_.AddressFamily -eq \"InterNetwork\"} | Select-Object -First 1\n    if(-not $ip){throw \"DNS_NO_IPV4\"}\n    $tcp=[System.Net.Sockets.TcpClient]::new([System.Net.Sockets.AddressFamily]::InterNetwork)\n    $task=$tcp.ConnectAsync($ip,[int]$pair[1])\n    if($task.Wait(4000) -and $tcp.Connected){$state=\"OPEN\"}else{$state=\"TIMEOUT\"}\n  } catch {$state=\"FAILED\"} finally {if($tcp){$tcp.Dispose()}}\n  Write-Output (\"WINDOWS \"+$pair[0]+\":\"+$pair[1]+\" \"+$state)\n}\n'''\n    try:\n        r=subprocess.run([str(p),\"-NoProfile\",\"-NonInteractive\",\"-Command\",script],capture_output=True,text=True,timeout=25)\n        print(\"WINDOWS_PROBE_EXIT=\"+str(r.returncode))\n        for line in r.stdout.splitlines():\n            if line.startswith(\"WINDOWS \"):print(line)\n    except (OSError,subprocess.TimeoutExpired) as e:print(\"WINDOWS_INTEROP_EXEC=\"+type(e).__name__)\nelse:print(\"WINDOWS_PROBE=UNAVAILABLE\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
