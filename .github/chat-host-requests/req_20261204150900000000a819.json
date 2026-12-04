@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "python3 -B - <<'PY'\nimport os,shutil,socket\nfrom pathlib import Path\nprint(\"SENDMAIL_PRESENT=\"+str(bool(shutil.which(\"sendmail\") or Path(\"/usr/sbin/sendmail\").is_file())))\nprint(\"SMTP_ENV_CONFIGURED=\"+str(bool(os.environ.get(\"SMTP_HOST\") and os.environ.get(\"SMTP_FROM\"))))\nfor port in (25,587):\n    try:\n        with socket.create_connection((\"127.0.0.1\",port),timeout=1): print(\"LOCAL_SMTP_\"+str(port)+\"=True\")\n    except OSError: print(\"LOCAL_SMTP_\"+str(port)+\"=False\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
