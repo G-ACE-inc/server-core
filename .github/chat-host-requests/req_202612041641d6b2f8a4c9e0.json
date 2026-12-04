@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nfrom urllib.request import Request,urlopen\nfrom urllib.error import HTTPError\nimport json,re\ntoken=source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\ndef call(path,payload=None):\n req=Request(\"http://127.0.0.1:8081\"+path,data=None if payload is None else json.dumps(payload,ensure_ascii=False).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n try:\n  with urlopen(req,timeout=25) as r:return r.status,json.loads(r.read(4000000))\n except HTTPError as e:return e.code,{}\ns,b=call(\"/assistant\",{\"message\":\"フォロワーを確認\"})\nif s!=200 or b.get(\"state\")!=\"completed\" or b.get(\"action\")!=\"tumblr.discover\":\n print(\"PRODUCTION_DISCOVERY=UNVERIFIED_HTTP_\"+str(s)+\"_STATE_\"+re.sub(\"[^a-z_]\",\"\",str(b.get(\"state\",\"unknown\")))[:30]);raise SystemExit(1)\nassert isinstance(b.get(\"view\"),dict) and isinstance(b[\"view\"].get(\"rows\"),list)\nprint(\"PRODUCTION_ASSISTANT_FOLLOWER_DISCOVERY=PASS\")\nfor path in (\"/library\",\"/discovery/candidates\",\"/engagement/history\",\"/drafts\",\"/analytics/followers\",\"/campaigns\"):\n status,body=call(path)\n assert status==200 and isinstance(body,(dict,list))\nprint(\"PRODUCTION_OWNER_READ_PATHS=PASS\")\nprint(\"PUBLICATION=ZERO; ENGAGEMENT=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
