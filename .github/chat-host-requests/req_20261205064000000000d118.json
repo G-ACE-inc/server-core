@@ -1,0 +1,35 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/pull/115",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/debug-ai"
+    },
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,os,shutil,subprocess\nfrom pathlib import Path\nnames=['ai-coder','ai-qwen35','ai-core-model-gate']\nmodels=['qwen2.5-coder-7b-instruct-q4_k_m.gguf','Qwen3.5-4B-Q4_K_M.gguf']\nroots=[Path.home()/'Project/Gserver/projects/ai-core/models',Path.home()/'projects/ai-core/models']\nresult={'docker_available':bool(shutil.which('docker')),'llama_server_available':bool(shutil.which('llama-server')),'model_assets':{m:any((p/m).is_file() for p in roots) for m in models},'existing_model_containers':[]}\nif result['docker_available']:\n p=subprocess.run(['docker','ps','-a','--format','{{.Names}}'],capture_output=True,text=True,timeout=5)\n result['docker_inventory_status']=p.returncode\n if p.returncode==0:result['existing_model_containers']=[n for n in p.stdout.splitlines() if n in names]\nprint(json.dumps(result,sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:gserver-existing-model-inventory"
+    ]
+  }
+}
