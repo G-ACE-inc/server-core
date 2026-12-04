@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ngate=\"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ncd \"$root\"\ntarget=dcc71fbcd25cde2a466fc2d74e2110b8a30ce7bb\ngit fetch --no-tags origin main\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$target\"\ntest ! -e \"$gate/deploy/secrets/tumblr-e2e.json\"\nsystemctl --user is-active --quiet gace-userbot-verify.service\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\ngit archive \"$target\" | tar -x -C \"$stage\"\ncd \"$stage\"\nPYTHONPATH=\"$stage\" python3 -B - \"$root\" \"$gate\" <<'PY'\nimport re,sqlite3,sys\nfrom pathlib import Path\nfrom tumblrkit.telegram_bridge_client import telegram_owner_from_env\nfrom scripts.tumblr_live_gate_acceptance import run\nroot,gate=map(Path,sys.argv[1:])\nbridge=telegram_owner_from_env()\nif bridge is None: raise SystemExit('TEST_BRIDGE_NOT_CONNECTED')\naccount=gate/'deploy/secrets/bug_report_userbot_account.txt'\nassert account.is_file() and not account.is_symlink(),'TEST_ACCOUNT_PATH_INVALID'\nuser=account.read_text().strip()\nassert re.fullmatch(r'[1-9][0-9]{0,12}',user),'TEST_ACCOUNT_INVALID'\n# Read-only GATE owner registry selection; application operations still use the owner bridge.\nimport subprocess\nq=subprocess.run(['docker','exec','deploy-postgres-1','sh','-c','psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Atc \"$1\"','sh',\"BEGIN READ ONLY; SELECT topic_id FROM posting_topics WHERE purpose='announcement' AND enabled=true AND verified_at IS NOT NULL AND verified_by IS NOT NULL ORDER BY board_key,title,topic_id LIMIT 20; COMMIT;\"],capture_output=True,text=True,timeout=10)\nif q.returncode: raise SystemExit('GATE_OWNER_REGISTRY_READ_FAILED')\nids=[x for x in q.stdout.splitlines() if re.fullmatch(r'[1-9][0-9]{0,12}',x)]\ntopic=None\nfor candidate in ids[:20]:\n    if not re.fullmatch(r'[1-9][0-9]{0,12}',candidate): continue\n    try:\n        if bridge.campaign_capabilities(candidate) and bridge.perform('telegram.check_membership',candidate+':'+user,{}).get('verified') is True:\n            topic=candidate;break\n    except (OSError,ValueError,TypeError):continue\nif topic is None: raise SystemExit('TEST_APPROVED_MEMBER_TOPIC_UNAVAILABLE')\nprint('GATE_EXISTING_TEST_MEMBER_TOPIC=PASS',flush=True)\ntry:\n    run(gate,topic)\nexcept (OSError,ValueError,RuntimeError,AssertionError,sqlite3.Error) as exc:\n    safe=str(exc)\n    print('LIVE_EXISTING_MEMBER_ACCEPTANCE=FAIL reason='+(safe if re.fullmatch(r'[A-Z0-9_]{1,120}',safe) else type(exc).__name__),flush=True)\n    raise SystemExit(1) from None\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/gate-userbot",
+      "data:seigo-gace/gate-test-manifest"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
