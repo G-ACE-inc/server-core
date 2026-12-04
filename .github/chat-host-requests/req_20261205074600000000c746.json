@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/28",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(git branch --show-current)\" = feat/initial-modular-core\ntest -z \"$(git status --porcelain)\"\ngit fetch origin main\ntest \"$(git rev-parse origin/main)\" = \"86b548b774480101ebf5528c4b03b5f7fea356ca\"\ngit merge --ff-only \"86b548b774480101ebf5528c4b03b5f7fea356ca\"\nPYTHONPATH=. python3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --target-sha \"86b548b774480101ebf5528c4b03b5f7fea356ca\" --source-branch main\nPYTHONPATH=. python3 -B - <<'PY'\nimport json\nfrom scripts.tumblr_release import request\nfrom tumblrkit.campaign_participant import _shipping_form\nfrom tumblrkit.campaign_contacts import approved_privacy_text\ncode,body=request(8081,\"/healthz\")\nassert code==200 and json.loads(body)[\"commit\"]==\"86b548b774480101ebf5528c4b03b5f7fea356ca\"\nassert approved_privacy_text() is not None\ncode,body=request(8081,\"/privacy\")\nassert code==200 and b'class=\"policy-text\"' in body and b'href=\"/privacy/request\"' in body\ncode,body=request(8081,\"/participate/style.css\")\nassert code==200 and b'.policy-text,pre{white-space:pre-wrap;overflow-wrap:anywhere}' in body\nform=_shipping_form(\"\")\nassert 'href=\"/privacy\"' in form and form.index('href=\"/privacy\"')<form.index('name=\"consent\"')\nprint(\"PRODUCTION_POLICY_LAYOUT=PASS\")\nprint(\"PRODUCTION_SHIPPING_POLICY_LINK=PASS\")\nprint(\"PRODUCTION_HEALTH_REVISION=PASS\")\nprint(\"EXTERNAL_SENDS_REQUESTED=ZERO\")\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:tgtumbler-operation-app",
+      "data:tgtumbler-operation-app"
+    ]
+  }
+}
