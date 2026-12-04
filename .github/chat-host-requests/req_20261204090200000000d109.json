@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport json,subprocess\nfrom pathlib import Path\nhead='32e5e62db5d7239ceeecb36d59b0e79546a775c5'\nroot=Path('/home/admin1/projects/ai-core').resolve()\nparent=root/'.worktrees'\ndest=parent/'qwen35-decision-distill-20261203'\nassert parent.is_dir() and not parent.is_symlink() and dest.resolve().parent==parent\ndef git(*args):return subprocess.check_output(['git',*args],timeout=30,text=True).strip()\nsource=Path.cwd().resolve()\nassert root in source.parents and Path(git('-C',str(source),'rev-parse','--show-toplevel')).resolve()==source\ncommon=Path(git('-C',str(source),'rev-parse','--path-format=absolute','--git-common-dir')).resolve()\nassert root in common.parents or common==root\nassert git('rev-parse',head)==head\nif not dest.exists():\n    assert not dest.is_symlink()\n    git('-C',str(source),'worktree','add','--detach',str(dest),head)\n    created=True\nelse:\n    created=False\nassert dest.is_dir() and not dest.is_symlink()\nassert git('-C',str(dest),'rev-parse','HEAD')==head\nassert not git('-C',str(dest),'status','--porcelain','--untracked-files=all')\nassert Path(git('-C',str(dest),'rev-parse','--path-format=absolute','--git-common-dir')).resolve()==common\nprint(json.dumps({'source_head':head,'clean':True,'created_nested':created,'top_level_sibling':False,'production_mutation':False},sort_keys=True),flush=True)\nPY\n"
+  }
+}
