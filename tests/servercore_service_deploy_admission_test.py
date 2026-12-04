@@ -113,6 +113,21 @@ class ServiceAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(mod.AdmissionError, "COMPOSE_OVERRIDE_REGISTRY_INVALID"):
             mod.require_registered(data, "seigo-gace/debug-ai", SHA, "debug-ai")
 
+    def test_worktree_requires_fixed_compose_project(self):
+        data = registered()
+        e = data["repositories"][0]
+        e["server_project_path"] += "/.worktrees/release"
+        runtime = e["runtime_target"] = dict(entry["runtime_target"])
+        runtime["git_common_dir"] = "/home/admin1/projects/debug-ai/.git"
+        with self.assertRaisesRegex(mod.AdmissionError, "WORKTREE_COMPOSE_PROJECT_REQUIRED"):
+            mod.require_registered(data, "seigo-gace/debug-ai", SHA, "debug-ai")
+        runtime["compose_project_name"] = "debug-ai"
+        a = mod.require_registered(data, "seigo-gace/debug-ai", SHA, "debug-ai")
+        self.assertIn("--project-name", mod.compose_prefix(a))
+        runtime["compose_project_directory"] = "/home/admin1/projects/debug-ai"
+        with self.assertRaisesRegex(mod.AdmissionError, "COMPOSE_PROJECT_DIRECTORY_MISMATCH"):
+            mod.require_registered(data, "seigo-gace/debug-ai", SHA, "debug-ai")
+
     def test_worktree_requires_exact_registered_common_dir(self):
         import tempfile, subprocess
         with tempfile.TemporaryDirectory() as tmp:

@@ -98,6 +98,23 @@ class DeployTests(unittest.TestCase):
             self.assertIn("/home/admin1/projects/debug-ai/owner.yml", call)
             self.assertEqual(call.count("-f"), 2)
 
+    def test_explicit_project_must_exist_before_any_mutation(self):
+        a = {**A, "compose_project_name": "debug-ai"}
+        with patch.object(m, "inspect_host", return_value=a), \
+             patch.object(m, "command", side_effect=["debug-ai", ""]) as run:
+            with self.assertRaisesRegex(m.AdmissionError, "EXISTING_COMPOSE_SERVICE_REQUIRED"):
+                m.deploy({}, "seigo-gace/debug-ai", SHA, "debug-ai", apply=True)
+        self.assertFalse(any("up" in c.args[0] for c in run.call_args_list))
+
+    def test_existing_project_workdir_mismatch_blocks_apply(self):
+        a = {**A, "compose_project_name": "debug-ai"}
+        with patch.object(m, "inspect_host", return_value=a), \
+             patch.object(m, "command", side_effect=["debug-ai", "a"*64,
+                                                       "debug-ai|debug-ai|/different"]) as run:
+            with self.assertRaisesRegex(m.AdmissionError, "EXISTING_COMPOSE_PROJECT_MISMATCH"):
+                m.deploy({}, "seigo-gace/debug-ai", SHA, "debug-ai", apply=True)
+        self.assertFalse(any("up" in c.args[0] for c in run.call_args_list))
+
     def test_changed_override_mapping_blocks_apply(self):
         after = {**A, "compose_overrides": [
             {"path": "/home/admin1/projects/debug-ai/other.yml", "sha256": "b"*64}]}

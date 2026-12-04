@@ -1,9 +1,11 @@
 import importlib.util
 from pathlib import Path
 import subprocess
+import sys
 import unittest
 
 path = Path(__file__).resolve().parents[1] / "scripts/servercore_registered_docker_ops.py"
+sys.path.insert(0, str(path.parent))
 spec = importlib.util.spec_from_file_location("dockerops", path)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
@@ -15,6 +17,17 @@ def completed(stdout="ok\n", stderr="", returncode=0):
     return subprocess.CompletedProcess([], returncode, stdout, stderr)
 
 class DockerOperationsTests(unittest.TestCase):
+    def test_explicit_project_name_is_used_for_status_and_restart(self):
+        entry = {**ENTRY, "runtime_target": {**ENTRY["runtime_target"], "compose_project_name": "existing"}}
+        calls = []
+        def runner(cmd, **kwargs):
+            calls.append(cmd)
+            return completed("running")
+        module.operate(entry, "api", "ps", runner=runner)
+        module.operate(entry, "api", "restart", runner=runner)
+        for cmd in calls:
+            self.assertEqual(cmd[cmd.index("--project-name")+1], "existing")
+
     def test_registered_status(self):
         seen = []
         def run(cmd, **kw):

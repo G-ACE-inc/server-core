@@ -103,10 +103,11 @@ def read_result(request_id, result_dir=None):
         return None
 
 
-def runtime_identity(root, compose_file, service, compose_overrides=()):
+def runtime_identity(root, compose_file, service, compose_overrides=(), compose_project_name=None):
     """Read the same registered Compose topology used for deployment."""
     prefix = compose_prefix({"root": root, "compose_file": compose_file,
-                             "compose_overrides": compose_overrides})
+                             "compose_overrides": compose_overrides,
+                             "compose_project_name": compose_project_name})
     ids = command([*prefix, "ps", "--quiet", service], timeout=30).splitlines()
     if len(ids) != 1 or not re.fullmatch(r"[a-f0-9]{12,64}", ids[0]):
         return None
@@ -140,11 +141,13 @@ def run_apply(request, registry, entry, lock, result_dir=None):
     try:
         write_result(request["id"], {**base, "state": "RUNNING"}, result_dir)
         before = runtime_identity(root, runtime["compose_file"], request["service"],
-                                  runtime.get("compose_overrides", []))
+                                  runtime.get("compose_overrides", []),
+                                  runtime.get("compose_project_name"))
         result = deploy(registry, request["repository"], request["target_sha"],
                         request["service"], apply=True)
         after = runtime_identity(root, runtime["compose_file"], request["service"],
-                                 runtime.get("compose_overrides", []))
+                                 runtime.get("compose_overrides", []),
+                                 runtime.get("compose_project_name"))
         health = http_health(runtime.get("health_url"))
         if runtime.get("health_url") and health != "HTTP_200":
             raise AdmissionError("SERVICE_HTTP_HEALTH_NOT_READY")

@@ -96,6 +96,7 @@ def require_registered(registry, repository, target_sha, service, *, permission=
                 or Path(path) == Path(common).parent
                 or Path(common).parent not in Path(path).parents):
             raise AdmissionError("WORKTREE_REGISTRY_INVALID")
+    project = registered_project_name(runtime, path)
     remote = entry.get("remote")
     branches = entry.get("allowed_branches")
     if not isinstance(remote, str) or remote != "https://github.com/" + repository + ".git":
@@ -106,14 +107,30 @@ def require_registered(registry, repository, target_sha, service, *, permission=
             "repository": repository, "target_sha": target_sha, "service": service,
             "root": path, "compose_file": compose, "compose_digest": digest,
             "health_service": runtime.get("health_service"), "health_url": runtime.get("health_url"),
-            "compose_overrides": [dict(item) for item in overrides], "git_common_dir": common}
+            "compose_overrides": [dict(item) for item in overrides], "git_common_dir": common,
+            "compose_project_name": project}
+
+
+def registered_project_name(runtime, root):
+    """Only allow an explicit project label, not a different project directory."""
+    project = runtime.get("compose_project_name")
+    if "compose_project_name" in runtime and (
+            not isinstance(project, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", project)):
+        raise AdmissionError("COMPOSE_PROJECT_NAME_INVALID")
+    if runtime.get("compose_project_directory", root) != root:
+        raise AdmissionError("COMPOSE_PROJECT_DIRECTORY_MISMATCH")
+    if runtime.get("git_common_dir") is not None and project is None:
+        raise AdmissionError("WORKTREE_COMPOSE_PROJECT_REQUIRED")
+    return project
 
 
 def compose_prefix(admission):
     """Only use files resolved from the protected registry, never request flags."""
     root = admission["root"]
-    prefix = ["docker", "compose", "--project-directory", root,
-              "-f", str(Path(root) / admission["compose_file"])]
+    prefix = ["docker", "compose", "--project-directory", root]
+    if admission.get("compose_project_name"):
+        prefix.extend(["--project-name", admission["compose_project_name"]])
+    prefix.extend(["-f", str(Path(root) / admission["compose_file"])])
     for item in admission.get("compose_overrides", []):
         prefix.extend(["-f", item["path"]])
     return prefix
