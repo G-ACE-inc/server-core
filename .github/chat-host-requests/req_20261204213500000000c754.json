@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/e413e0fc2b6d434984447b5dafc3670ba06826d9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess,re,json\np=subprocess.run(['docker','logs','--tail','250','ai-core-model-gate'],capture_output=True,text=True,timeout=10)\nfor line in (p.stdout+'\\n'+p.stderr).splitlines():\n    if any(x in line for x in ('Traceback','AdmissionError','KeyError','ValueError','PermissionError','RuntimeError','Error:','File \"/app/','INVALID_JOURNAL','LEASE_JOURNAL','HANDOFF_JOURNAL','GATE_ALREADY_RUNNING')):\n        # Emit source locations and known error codes only.\n        loc=re.search(r'File \"(/app/[A-Za-z0-9_./-]+)\", line ([0-9]+), in ([A-Za-z0-9_<>]+)',line)\n        if loc: print('LOCATION',*loc.groups())\n        codes=re.findall(r'\\b[A-Z][A-Z0-9_]{5,}\\b',line)\n        if codes:print('CODES',','.join(codes))\n        cls=re.search(r'\\b(AdmissionError|KeyError|ValueError|PermissionError|RuntimeError|OSError|FileNotFoundError|AssertionError|TypeError|AttributeError):',line)\n        if cls: print('CLASS',cls.group(1))\np=subprocess.run(['docker','exec','ai-core-training-owner','python3','-B','-c',\"\"\"import json\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfolder=Path('/run/ai-core')\nw=writer_status(folder)\nprint(json.dumps({'writer_state':w['state'],'dispatch':w['dispatch'] is not None,'kernel':w['kernel_lock']}))\nfor n in ('active-leases.json','handoff.json','handoff-state.json','handoff-journal.json'):\n p=folder/n\n if p.is_file():\n  v=json.loads(p.read_text())\n  if n=='active-leases.json':print(json.dumps({'name':n,'schema':v.get('schema'),'active':v.get('active')}))\n  else:print(json.dumps({'name':n,'keys':sorted(v),'has_handoff':bool(v.get('handoff'))}))\n\"\"\"],capture_output=True,text=True,timeout=10)\nprint(p.stdout,end='')\nprint('OWNER_STATE_PROBE_EXIT='+str(p.returncode))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
