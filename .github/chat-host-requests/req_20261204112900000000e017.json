@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport subprocess,json,os\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core')\nos.chdir(root)\ndef git(*args):\n    return subprocess.check_output(['git',*args],text=True,timeout=20).strip()\nbefore=git('rev-parse','HEAD')\ntarget=git('rev-parse','FETCH_HEAD')\npaths=set(filter(None,git('diff','--no-renames','--name-only','-z',before,target).split('\\0')))\ndirty=set(filter(None,git('diff','--no-renames','--name-only','-z').split('\\0')))\nprint(json.dumps({'head':before,'fetched':target,'tracked_dirty':sorted(dirty),'staged':bool(git('diff','--cached','--name-only'))},sort_keys=True))\nfor flags in (('--exclude-standard',),('--ignored','--exclude-standard')):\n    files=git('ls-files','--others','--directory','--no-empty-directory','-z',*flags).split('\\0')\n    overlaps=[]\n    for raw in files:\n        item=raw.rstrip('/')\n        if not item: continue\n        if any(item==p or item.startswith(p+'/') or p.startswith(item+'/') for p in paths):\n            overlaps.append(item)\n    print(json.dumps({'ignored':'--ignored' in flags,'collision_count':len(overlaps),'collisions':[{'path':p,'regular':(root/p).is_file() and not (root/p).is_symlink(),'exact_target':(root/p).is_file() and not (root/p).is_symlink() and git('hash-object','--no-filters','--',p)==git('rev-parse',target+':'+p) if p in paths and (root/p).is_file() else False} for p in overlaps]},sort_keys=True))\nfor path in sorted(dirty):\n    print(json.dumps({'path':path,'local':git('hash-object','--no-filters','--',path),'target':git('rev-parse',target+':'+path)},sort_keys=True))\nPY\n"
+  }
+}
