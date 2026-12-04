@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os\nfrom pathlib import Path\nfrom runtime.model_gate import model_resource_lock,AdmissionError\nfrom runtime.training_writer import TrainingWriter,resource_snapshot,read_record,GIB\nfolder=Path('/run/ai-core')\ntry:\n with model_resource_lock(folder,exclusive=True) as fd:\n  guard=TrainingWriter(folder,fd,'qwen35',os.environ['AI_CORE_API_KEY'],9*GIB)\n  live=guard.check_gate(admission=True,allow_idle_residents=True)\n  rec=read_record(folder/'training-writer-v1.json')\n  now=resource_snapshot()\n  print(json.dumps({'status':'PUBLIC_GGUF_ADMISSION_DIAGNOSTIC','writer':None if rec is None else rec['state'],'resident':live['resident'],'current':now['current'],'high':now['high'],'host_available':now['host_available'],'swap':now['swap'],'fits_9g':now['current']+9*GIB<=now['high'] and now['host_available']>=13*GIB and now['swap']==0}),flush=True)\nexcept AdmissionError as exc:\n print(json.dumps({'status':'PUBLIC_GGUF_ADMISSION_REJECTED','code':exc.code,'http':exc.status}),flush=True)\nPY\n",
+    "parallel_resources": [
+      "model:seigo-gace/qwen35"
+    ]
+  }
+}
