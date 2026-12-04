@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/2ecae399528b85e1d70dc505db087ec58d4d7364",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' independent-chat-20261128-debug-ai-1)\" = 2ecae399528b85e1d70dc505db087ec58d4d7364\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process');\n(async()=>{\n const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\n const root=fs.mkdtempSync(path.join(os.tmpdir(),'dq-coder-case-'));\n try {\n const cases=[['medium','m06'],['hard','h04']];\n for(const [level,id] of cases){\n  const f=path.join(root,id+'.json');\n  cp.execFileSync(process.execPath,['/app/scripts/codegen-benchmark-suite.js','build-case',level,id,f],{stdio:'pipe'});\n  const q=JSON.parse(fs.readFileSync(f,'utf8'));\n  const r=await fetch(base+'/v1/codegen-benchmark/start',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo:'/workspace/debug-ai',level,case_id:id,task:q.task,diagnosis:q.diagnosis,selected_paths:q.selected_paths}),signal:AbortSignal.timeout(15000)});\n  const v=await r.json();\n  console.log(JSON.stringify({level,id,http:r.status,run_id:v.run_id||null,state:v.state||null,error:v.error||null}));\n  if(r.status!==202||!v.run_id)throw Error('CODEGEN_START_FAILED');\n }\n }finally{fs.rmSync(root,{recursive:true,force:true})}\n})().catch(e=>{console.error(e.message);process.exit(1)});\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-isolated-codegen",
+      "data:dq-coder-benchmark"
+    ]
+  }
+}
