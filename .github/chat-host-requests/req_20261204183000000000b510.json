@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/839ea65bca8d2e4b21e170f82b629581accb5bd1"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,subprocess,sys,time,types\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB');repo=root/'repo';data=root/'data'/'learning'\nhead='839ea65bca8d2e4b21e170f82b629581accb5bd1'\nassert subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()==head\nimport ast\nlive=data/'authority.py'\nassert live.is_file() and not live.is_symlink() and not getattr(live.lstat(),'st_file_attributes',0)&0x400\ntree=ast.parse(live.read_bytes())\nallowed={'schema','source','repo','revision','file','file_sha256','target_model','purpose','provider','local_learning','external_teacher_transmission','binding','receipt_id','owner_id','evidence_sha256','issued_at','expires_at','revocation_state','decision','allowed','not_revoked','gace.native-source-rights-binding/v1','gace.rights-confirmation.v1','dataset_version','rows_sha256','evaluation_snapshot_sha256','DEV','rows','evaluation_owner_ref'}\nclass Shape(ast.NodeTransformer):\n    def visit_Constant(self,node):\n        if isinstance(node.value,str) and node.value not in allowed:\n            return ast.copy_location(ast.Constant(value='<literal withheld>'),node)\n        if isinstance(node.value,(bytes,int,float)) and not isinstance(node.value,bool):\n            return ast.copy_location(ast.Constant(value=0),node)\n        return node\nfor node in tree.body:\n    if isinstance(node,ast.FunctionDef) and node.name in ('read_rights','read_independent_dev'):\n        print(ast.unparse(Shape().visit(node)),flush=True)\nprint('OWNER_CONTRACT_SHAPE_ONLY',flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/gace-dev-kb-learning"
+    ]
+  }
+}
