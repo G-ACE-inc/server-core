@@ -139,10 +139,10 @@ ADOPTED_EARLIER = {
 def reconcile_source(expected_before, target, *, root=ROOT):
     """Owner-local maintenance only; preserve a recoverable backup.
 
-    The owner must quiesce other checkout writers and review the exact source
-    delta before running this operation. Do not dispatch it through the
-    active Terminal. No services, registry, credentials or admission change.
-    The original clean-source reflection guard remains authoritative.
+    The existing authenticated source-reflect owner may use the common
+    Terminal while its exclusive writer lock is held. The original
+    clean-source reflection guard remains authoritative. No runtime restart
+    or separate deployment permission is implied.
     """
     root = checked_local_root(root)
     git = lambda *args: command("git", "-C", str(root), *args, root=root)
@@ -287,12 +287,26 @@ def recover(*, root=ROOT):
             "result_sink_service": active, "result_publication": "NOT_VERIFIED"}
 
 
+def require_source_authority(target, *, root=ROOT):
+    """Existing Host registry, not a new TTY/transport requirement."""
+    from servercore_source_reflect_admission import require_reflect, AdmissionError
+    try:
+        registry = json.loads((root / "operations/master-internal-repositories.json")
+                              .read_text(encoding="utf-8"))
+        admission = require_reflect(registry, "G-ACE-inc/server-core", "main", target)
+        if admission["root"] != root:
+            raise RecoveryError("SOURCE_REFLECT_ROOT_MISMATCH")
+    except (OSError, ValueError, TypeError, KeyError, AdmissionError):
+        raise RecoveryError("SOURCE_REFLECT_AUTHORITY_DENIED") from None
+    return admission
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preflight", action="store_true",
                         help="read-only full Terminal rollout blocker diagnosis; no deployment")
     parser.add_argument("--reconcile-source", action="store_true",
-                        help="owner-local exact approved-source reconciliation; no deployment")
+                        help="existing authorized exact approved-source reconciliation; no deployment")
     parser.add_argument("--expected-before")
     parser.add_argument("--target-sha")
     args = parser.parse_args()
@@ -302,8 +316,8 @@ def main():
         parser.error("SHA pins are only used by owner-local reconciliation")
     try:
         if args.reconcile_source:
-            if not sys.stdin.isatty():
-                raise RecoveryError("INTERACTIVE_OWNER_MAINTENANCE_REQUIRED")
+            checked_local_root(ROOT)
+            require_source_authority(args.target_sha)
             outcome = reconcile_source(args.expected_before, args.target_sha)
         else:
             outcome = maintenance_preflight() if args.preflight else recover()

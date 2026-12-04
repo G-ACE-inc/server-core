@@ -284,5 +284,33 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual((self.root / self.path).read_text(), "adopted\n")
         self.assertEqual(self.git("rev-parse", "refs/stash"), out["backup_sha"])
 
+
+class SourceAuthorityTests(unittest.TestCase):
+    def test_noninteractive_reconciliation_uses_existing_registered_authority(self):
+        import io
+        with patch.object(sys, "argv", ["recover", "--reconcile-source",
+                "--expected-before", OLD, "--target-sha", NEW]), \
+             patch.object(sys, "stdin", io.StringIO()), \
+             patch.object(sys, "stdout", io.StringIO()), \
+             patch.object(m, "checked_local_root"), \
+             patch.object(m, "require_source_authority") as authority, \
+             patch.object(m, "reconcile_source", return_value={"state": "SOURCE_RECONCILED"}) as reconcile:
+            self.assertEqual(m.main(), 0)
+        authority.assert_called_once_with(NEW)
+        reconcile.assert_called_once_with(OLD, NEW)
+
+    def test_authority_denial_prevents_reconciliation(self):
+        import io
+        with patch.object(sys, "argv", ["recover", "--reconcile-source",
+                "--expected-before", OLD, "--target-sha", NEW]), \
+             patch.object(sys, "stdin", io.StringIO()), \
+             patch.object(sys, "stdout", io.StringIO()), \
+             patch.object(m, "checked_local_root"), \
+             patch.object(m, "require_source_authority", side_effect=m.RecoveryError("SOURCE_REFLECT_AUTHORITY_DENIED")), \
+             patch.object(m, "reconcile_source") as reconcile:
+            self.assertEqual(m.main(), 1)
+        reconcile.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
