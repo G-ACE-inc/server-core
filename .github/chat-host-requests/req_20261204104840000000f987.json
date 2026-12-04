@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport sqlite3,json\nfrom pathlib import Path\nfrom tumblrkit.assistant import redact\npath=Path.cwd()/\"dist/data/drafts.sqlite3\"\nwith sqlite3.connect(path.as_uri()+\"?mode=ro\",uri=True,timeout=3) as db:\n    rows=db.execute(\"SELECT text,updated FROM operation_drafts WHERE text LIKE ? AND text LIKE ? ORDER BY updated DESC LIMIT 3\",(\"%2027年%\",\"%イエローミニアロマキット%\")).fetchall()\nprint(\"CAMPAIGN_DRAFT_MATCH_COUNT=\"+str(len(rows)))\nfor text,updated in rows:\n    print(json.dumps({\"updated\":updated,\"text\":redact(text)},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
