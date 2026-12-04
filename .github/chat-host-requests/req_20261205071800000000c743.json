@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/27",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,urllib.request,urllib.error,urllib.parse\nfrom pathlib import Path\ntoken=Path(\"/home/admin1/.config/libral-vault/internal-token\").read_text().strip()\ndef get(path,label):\n    data={\"secret_id\":\"cf-account-api\",\"consumer\":\"g-ace-workspace\",\"url\":\"https://api.cloudflare.com/client/v4\"+path,\"method\":\"GET\",\"secret_header\":\"authorization\",\"secret_prefix\":\"Bearer \"}\n    req=urllib.request.Request(\"http://127.0.0.1:8791/internal/v1/actions/http\",data=json.dumps(data).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    try:\n        with urllib.request.urlopen(req,timeout=12) as res:\n            provider=json.load(res)[\"provider\"];body=json.loads(provider[\"body\"])\n            r=body.get(\"result\")\n            print(label,\"HTTP\",provider[\"status\"],\"SUCCESS\",body.get(\"success\"),\"TYPE\",type(r).__name__,\"COUNT\",len(r) if isinstance(r,list) else \"-\",flush=True)\n            if not provider[\"ok\"] or not body.get(\"success\"):return None\n            return body\n    except (OSError,ValueError,KeyError,TypeError) as e:\n        print(label,\"BROKER_ERROR\",getattr(e,\"code\",type(e).__name__),flush=True);return None\nd=get(\"/zones?name=hentaigay.org\",\"EXACT_ZONE\")\nif d:\n    r=d.get(\"result\")\n    print(\"EXACT_ZONE_MATCH\",sum(1 for z in r if isinstance(z,dict) and z.get(\"name\")==\"hentaigay.org\") if isinstance(r,list) else 0)\n    print(\"ZONE_RESULT_INFO\", {k:d.get(\"result_info\",{}).get(k) for k in (\"count\",\"total_count\",\"total_pages\")},flush=True)\naccounts=get(\"/accounts?per_page=50\",\"ACCOUNTS\")\nzones=get(\"/zones?per_page=50\",\"VISIBLE_ZONES\")\nif zones and isinstance(zones.get(\"result\"),list):\n    print(\"VISIBLE_TARGET_ZONE\",sum(1 for z in zones[\"result\"] if z.get(\"name\")==\"hentaigay.org\"),flush=True)\n    print(\"VISIBLE_ZONE_COUNT\",zones.get(\"result_info\",{}).get(\"total_count\"),flush=True)\nif accounts and isinstance(accounts.get(\"result\"),list):\n    for a in accounts[\"result\"][:5]:\n        if not isinstance(a,dict) or not isinstance(a.get(\"id\"),str):continue\n        x=get(\"/zones?name=hentaigay.org&account.id=\"+urllib.parse.quote(a[\"id\"],safe=\"\"),\"ACCOUNT_TARGET_ZONE\")\n        if x and isinstance(x.get(\"result\"),list):\n            print(\"ACCOUNT_TARGET_MATCH\",sum(1 for z in x[\"result\"] if z.get(\"name\")==\"hentaigay.org\"),flush=True)\nprint(\"NO_PROVIDER_CHANGES\")\nPY\n",
+    "parallel_resources": [
+      "service:tgtumbler-public-https-probe"
+    ]
+  }
+}
