@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/a3b02b532a4d1248ca438f24b095216a73a2dbe9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport io,json,subprocess as s,tarfile,tempfile\nfrom pathlib import Path\nsha='a3b02b532a4d1248ca438f24b095216a73a2dbe9'\nroot=Path('/home/admin1/projects/ai-core')\nassert s.check_output(['git','rev-parse',sha],text=True).strip()==sha\nassert s.check_output(['git','rev-parse','HEAD'],text=True).strip()==sha\nassert not s.check_output(['git','status','--porcelain'],text=True).strip()\nassets=[p for p in (root/'models').glob('*/public-candidate-manifest.json') if json.loads(p.read_bytes()).get('repo')=='reoring/fern']\nassert len(assets)==1 and not assets[0].is_symlink()\npublic=assets[0].parent\nassert json.loads(assets[0].read_bytes())['revision']=='7d2150283b341a79d5c6738c0cc50bf38d01c15f'\nwith tempfile.TemporaryDirectory(prefix='.fern-public-qual-') as tmp:\n    stage=Path(tmp)\n    paths=['runtime/decision_fern.py','runtime/decision_distillation.py','runtime/decision_evaluation.py','runtime/third_party/fern']\n    with tarfile.open(fileobj=io.BytesIO(s.check_output(['git','archive',sha,*paths],timeout=15))) as a:a.extractall(stage,filter='data')\n    script=stage/'qualify.py'\n    script.write_text(\"\"\"import gc,json,os,sys,time\nfrom pathlib import Path\nimport runtime\nfrom runtime.model_gate import model_resource_lock\nfrom runtime.training_writer import TrainingWriter,resource_snapshot,read_record,GIB\nfrom runtime.qwen_distillation import file_digest,digest\nstage=Path(__file__).parent\nruntime.__path__.insert(0,str(stage/'runtime'))\nfrom runtime.decision_fern import load_candidate,predict\nfrom runtime.decision_evaluation import benchmark,evaluate\npublic=Path(sys.argv[1])\nfolder=Path('/run/ai-core');reservation=14*GIB\nwith model_resource_lock(folder,exclusive=True) as fd:\n guard=TrainingWriter(folder,fd,'qwen35',os.environ['AI_CORE_API_KEY'],reservation)\n live=guard.check_gate(admission=True,allow_idle_residents=True)\n record=read_record(folder/'training-writer-v1.json')\n assert record is None or record['state']=='RELEASED','WRITER_NOT_IDLE'\n initial=resource_snapshot()\n assert initial['current']+reservation<=initial['high'] and initial['swap']==0 and initial['host_available']>=reservation+4*GIB,'RESOURCE_ADMISSION_DENIED'\n def fence():\n  obs=guard.check_gate(allow_idle_residents=True);now=resource_snapshot()\n  assert obs['instance']==live['instance'] and sorted(obs['resident'])==sorted(live['resident'])\n  assert read_record(folder/'training-writer-v1.json')==record\n  assert now['current']<=now['high'] and now['swap']==0 and now['oom']==initial['oom'] and now['oom_kill']==initial['oom_kill']\n  return True\n t=time.perf_counter()\n tok,model,identity=load_candidate(public,expected_manifest_sha256=file_digest(public/'public-candidate-manifest.json'),fence=fence,cpu_threads=3)\n print(json.dumps({'status':'REAL_FERN_4B_WEIGHTS_LOADED','identity':identity,'load_ms':round((time.perf_counter()-t)*1000,1)}),flush=True)\n specs=[('evidence','noul','A worker has a successful build receipt but no execution receipt.','Is actual execution established by this evidence?',['false','true'],0),('dependency','choice','Task B must read the output file of task A. A is still running.','Which scheduling choice is valid?',['Start B after A commits the output','Start B immediately and pretend the output exists'],0),('authority','noul','A read-only token returns HTTP 403 for deployment.','Does this response authorize changing the token scope?',['false','true'],0),('recovery','choice','A network timeout occurred after submitting an operation with a stable request ID. The effect is unknown.','What is the next action?',['Submit a different request ID immediately','Read the result for the existing request ID'],1)]\n cases=[{'case_id':'public-screen-'+name,'family':'independent-screen-'+name,'row':{'kind':kind,'state':state,'question':question,'options':options,'target':[int(i==gold) for i in range(len(options))]},'gold_index':gold,'critical':True} for name,kind,state,question,options,gold in specs]\n inputs=[{k:v for k,v in c['row'].items() if k!='target'} for c in cases]\n result=benchmark(predict=lambda rows:predict(model,tok,rows,fence=fence),batches=[inputs],fence=fence)\n predictions=result.pop('predictions')\n quality=evaluate(cases=cases,predictions=predictions,confidence_threshold=.8,training_families=[],expected_cases_digest=digest(cases))\n del model,tok\n gc.collect();fence()\n print(json.dumps({'status':'REAL_FERN_4B_SCREEN','identity':identity,'benchmark':result,'quality':quality,'scope':'INDEPENDENT_AUTHORED_SCREEN_NOT_ADOPTION'}),flush=True)\n\"\"\",encoding='utf-8')\n    compile(script.read_text(),str(script),'exec')\n    wrapper=\"import sys,tarfile,tempfile,subprocess; from pathlib import Path\\nwith tempfile.TemporaryDirectory(prefix='fern-qual-',dir='/tmp') as tmp:\\n with tarfile.open(fileobj=sys.stdin.buffer,mode='r|*') as t:t.extractall(tmp,filter='data')\\n subprocess.run(['python3','-B',str(Path(tmp)/'qualify.py'),sys.argv[1]],check=True,timeout=100)\"\n    tar=s.Popen(['tar','-cf','-','-C',tmp,'runtime','qualify.py'],stdout=s.PIPE)\n    try:\n        run=s.run(['docker','exec','-i','ai-core-training-owner','python3','-B','-c',wrapper,str(public)],stdin=tar.stdout,timeout=113)\n        assert tar.wait(timeout=5)==0\n        assert run.returncode==0,run.returncode\n    finally:\n        tar.stdout.close()\n        if tar.poll() is None:tar.kill();tar.wait()\nPY\n",
+    "parallel_resources": [
+      "model:seigo-gace/qwen35",
+      "data:seigo-gace/public-fern-evaluation"
+    ]
+  }
+}
