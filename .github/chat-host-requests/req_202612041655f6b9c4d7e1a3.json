@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "parallel_resources": [
+      "network:gserver/egress"
+    ],
+    "command": "python3 -B - <<'PY'\nfrom pathlib import Path\nimport subprocess,shutil\ndef status(args):\n    try:\n        r=subprocess.run(args,capture_output=True,text=True,timeout=5)\n        return r.returncode,r.stdout.strip()\n    except (OSError,subprocess.TimeoutExpired):return 255,\"\"\nfor args in ([\"systemctl\",\"is-active\",\"systemd-binfmt.service\"],[\"systemctl\",\"is-active\",\"ufw.service\"],[\"systemctl\",\"is-active\",\"firewalld.service\"]):\n    rc,out=status(args);print(args[-1]+\"=\"+(out if out in (\"active\",\"inactive\",\"failed\",\"unknown\") else str(rc)))\nfor path in (\"/proc/sys/fs/binfmt_misc/status\",\"/proc/sys/fs/binfmt_misc/WSLInterop\",\"/run/WSL\"):\n    p=Path(path);print(\"PRESENT \"+path+\"=\"+str(p.exists()))\nfor args in ([\"nft\",\"list\",\"ruleset\"],[\"iptables\",\"-S\",\"OUTPUT\"]):\n    rc,out=status(args);print(args[0]+\"_READ_RC=\"+str(rc))\n    if rc==0:\n        print(args[0]+\"_PORT25_RULE_PRESENT=\"+str(any(\"25\" in line and (\"drop\" in line.lower() or \"reject\" in line.lower()) for line in out.splitlines())))\n        print(args[0]+\"_OUTPUT_DROP_POLICY=\"+str(any((\"policy drop\" in line.lower() or \"-P OUTPUT DROP\" in line) for line in out.splitlines())))\nprint(\"NETWORK_CONFIG_MUTATION=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
