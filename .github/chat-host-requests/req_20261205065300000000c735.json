@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/27",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nPYTHONPATH=. python3 -B - <<'PY'\nimport os, stat, json, tempfile, urllib.request, urllib.error, html\nfrom pathlib import Path\nfrom datetime import datetime\nfrom zoneinfo import ZoneInfo\nfrom tumblrkit.campaign_contacts import SMTPMail, approved_privacy_text, _local_mail_config, PUBLIC_PRIVACY_URL, SENDER\nfrom scripts.tumblr_release import request\nroot=Path.home()/\".config/tgtumbler/tumblr-operation-app\"\nst=root.lstat()\nassert stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and st.st_mode&0o077==0\ncode,body=request(8081,\"/healthz\")\nassert code==200 and json.loads(body)[\"commit\"]==\"2d417257a80c8b614643ab7fb5a6c3bb67202f54\"\npolicy=\"TGtumbler キャンペーン・プライバシーポリシー\\n\\n1. 運営と適用範囲\\n本キャンペーンは個人による非営利のコミュニティ活動です。本ポリシーはTGtumblerのキャンペーン応募、抽選、結果通知、賞品受取および個人情報に関する請求に適用されます。\\n\\n2. 取得情報と利用目的\\n応募資格の確認、重複・不正応募の防止、抽選、結果通知、賞品発送、必要な運営・安全管理のため、応募者識別情報、参加条件の確認結果、選択した通知先のメールアドレスまたはTelegram識別情報、通知先確認・送信・操作記録を取り扱います。賞品発送に必要な氏名・郵便番号・住所は受取手続きを行う当選者からのみ取得します。広告、営業、名簿作成、目的外販売には使用しません。\\n\\n3. 受取期限\\n結果通知の送信完了から14日間を受取期限とします。期限内に受取手続きがない場合は当選権が失効し、繰り上げ抽選は行いません。\\n\\n4. 保存と削除\\n発送に使用した氏名・郵便番号・住所は発送後に運営者が削除します。結果通知の送信完了から14日経過後、対象キャンペーンの個人情報を削除する処理を行い、個人を識別できない集計情報のみを保持します。個人情報関連の請求に伴う記録は対応に必要な期間管理し、処理後に必要な保存の判断を行って削除します。法令上の保存義務、外部サービスや復旧用バックアップの保存・消去条件は別途適用されます。\\n\\n5. 外部サービス\\n応募資格の確認・結果通知・発送のため、必要な範囲でTumblr、Telegram、Mailjet（Sinch）、配送事業者を利用します。メール通知を選んだ場合、宛先・件名・本文・配送に必要な識別子等をMailjetに送信します。外部サービスでの取扱いには各サービスのプライバシーポリシーや保存・消去条件が適用されます。\\nMailjet: https://www.mailjet.com/legal/privacy-policy/\\n\\n6. 安全管理\\n運営者認証とアクセス制御によって個人情報の閲覧・操作を制限し、発送先情報と個人情報請求の受付内容をAIへの入力に使用しません。\\n\\n7. 個人情報に関する法定請求・苦情\\n個人情報の開示、訂正、追加、削除、利用停止、消去等の請求、個人情報の取扱いに関する苦情、運営主体情報・安全管理措置・請求手続の確認は、以下の専用受付から申し出ることができます。\\nhttps://tumblr.hentaigay.org/privacy/request\\n受付後に発行される受付コードを保存し、同ページで回答を確認してください。運営主体の氏名・住所等の法令上必要な情報は、本人からの求めに応じて遅滞なく回答します。個人情報の開示等では必要に応じて本人確認を行います。一般的なお問い合わせ、個別サポート、トラブル相談は受け付けていません。削除後は応募履歴の照会、復元、再発送ができない場合がありますが、法令上の権利を制限するものではありません。\\n\\n適用日：公開日\\n\".replace(\"適用日：公開日\",\"適用日：\"+datetime.now(ZoneInfo(\"Asia/Tokyo\")).strftime(\"%Y-%m-%d\"))\ndef install(path, data):\n    if path.exists() or path.is_symlink():\n        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)\n        with os.fdopen(fd,\"rb\") as f:\n            s=os.fstat(f.fileno())\n            if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or stat.S_IMODE(s.st_mode)!=0o600 or f.read(len(data)+1)!=data:\n                raise SystemExit(\"EXISTING_OWNER_CONFIG_DIFFERS\")\n        return\n    fd,name=tempfile.mkstemp(prefix=\".tgtumbler-config-\",dir=root)\n    try:\n        with os.fdopen(fd,\"wb\") as f:\n            f.write(data)\n            f.flush()\n            os.fsync(f.fileno())\n        os.link(name,path,follow_symlinks=False)\n    finally:\n        os.unlink(name)\ninstall(root/\"campaign-privacy-policy.txt\",policy.encode(\"utf-8\"))\nassert approved_privacy_text()==policy.strip()\nfor path in (\"/privacy\",\"/privacy/request\"):\n    code,body=request(8081,path)\n    assert code==200 and (\"個人情報\".encode() in body)\nprint(\"POLICY_INSTALLED_AND_LOCAL_ROUTES=PASS\",flush=True)\ntry:\n    for path in (\"/privacy\",\"/privacy/request\"):\n        url=\"https://tumblr.hentaigay.org\"+path\n        with urllib.request.urlopen(url,timeout=10) as res:\n            raw=res.read(65536)\n            assert res.status==200 and res.url==url and \"個人情報\".encode() in raw\n    print(\"PUBLIC_HTTPS_PRIVACY_ROUTES=PASS\",flush=True)\nexcept (urllib.error.URLError,AssertionError,TimeoutError,OSError) as e:\n    print(\"PUBLIC_HTTPS_PRIVACY_ROUTES=NOT_VERIFIED\",getattr(e,\"code\",type(e).__name__),flush=True)\n    print(\"MAIL_ACTIVATION=HELD_PUBLIC_HTTPS\",flush=True)\n    raise SystemExit(3)\np=root/\"mailjet-credentials.pending.json\"\nfd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)\nwith os.fdopen(fd,\"rb\") as f:\n    st=os.fstat(f.fileno())\n    assert stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and not st.st_mode&0o077 and 0<st.st_size<=16384\n    data=json.load(f)\npairs=[(\"api_key\",\"secret_key\"),(\"api_key\",\"api_secret\"),(\"username\",\"password\"),(\"apikey\",\"secretkey\"),(\"apiKey\",\"apiSecret\")]\nmatches=[(data.get(a),data.get(b)) for a,b in pairs if isinstance(data.get(a),str) and isinstance(data.get(b),str) and data[a] and data[b]]\nassert len(matches)==1\nuser,password=matches[0]\npayload=dict(transport=\"smtp_ssl\",provider=\"mailjet\",sender=SENDER,username=user,password=password,privacy_url=PUBLIC_PRIVACY_URL)\nraw=json.dumps(payload,ensure_ascii=True,separators=(\",\",\":\")).encode()\nassert len(raw)<=1024\npath=root/\"mail-runtime.json\"\ninstall(path,raw)\nassert SMTPMail().ready() and _local_mail_config(os.environ)[\"host\"]==\"in-v3.mailjet.com\"\nprint(\"MAIL_ACTIVATION=PASS\",flush=True)\nprint(\"EXTRA_TEST_SENDS=ZERO\",flush=True)\nPY\n",
+    "parallel_resources": [
+      "service:tgtumbler-operation-app",
+      "data:tgtumbler-operation-app"
+    ]
+  }
+}
