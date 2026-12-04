@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/abe86732cc8b394461eb5bfbdf580602c69ad812",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\nfor name in ai-core-model-gate ai-core-training-owner; do\n test \"$(docker image inspect --format '{{index .Config.Labels \"org.gace.ai-core.head\"}}' \"$(docker inspect --format '{{.Image}}' \"$name\")\")\" = abe86732cc8b394461eb5bfbdf580602c69ad812\ndone\ntest \"$(docker inspect --format '{{.HostConfig.NanoCpus}}' ai-core-training-owner)\" = 3000000000\ntest \"$(docker inspect --format '{{.HostConfig.NanoCpus}}' ai-coder)\" = 3000000000\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' independent-chat-20261128-debug-ai-1)\" = 106679489d7c68b8705b775964511e38eb5f62f2\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os,time,hashlib,urllib.request,urllib.error\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent,reserve_intent,dispatch_path,validate_dispatch_intent,stop_requested\nfrom runtime.training_job import read_job\nfrom runtime.training_owner import private_directory\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.qwen_distillation import OptimizerCheckpoint,digest\nfolder=Path('/run/ai-core');w=writer_status(folder);r=w['record']\nassert r and r['run_id']=='decision-3dae069d14a1254cdafe23f3afbd502cdcbbd0d7' and r['model']=='qwen35' and r['epoch']==5\nassert w['state'] in ('RECOVERY_REQUIRED','STOPPED','FAILED') and w['kernel_lock']=='SHARED_AVAILABLE' and w['dispatch'] is None and stop_requested(folder,r)\nassert (Path('/sys/fs/cgroup/ai.slice/ai-core.slice')/'cpu.max').read_text().split()==['600000','100000']\nprior=read_intent(dispatch_path(folder,4));validate_dispatch_intent(prior,4)\nassert prior['state']=='ACKNOWLEDGED' and prior['run_id']==r['run_id'] and prior['binding_sha256']==r['binding_sha256']\napprovals=folder/'training-owner'/'approvals';private_directory(approvals,os.geteuid())\nassert read_intent(approvals/(prior['request_id']+'.json'))=={k:v for k,v in prior.items() if k not in ('schema','state','worker_receipt')}\njob=read_job(folder,prior['packet_digest']);assert job['binding_sha256']==r['binding_sha256']\noutput,_=run_paths(r['run_id'],model_key=r['model']);cp=output.with_name(output.name+'.optimizer');ref=read_intent(cp/'latest.json')\nassert not output.exists() and ref['step']==1 and ref['epoch']==5 and ref['writer_id']==r['writer_id']\nassert ref['state_sha256']=='984e38de7c674b757489c526ee9acb457e8c32da768890590d01a9ff916fa5af'\nstate=cp/ref['directory']/'state.pt';OptimizerCheckpoint._private(state.parent,directory=True);OptimizerCheckpoint._private(state)\nwith state.open('rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()==ref['state_sha256']\nassert writer_status(folder)==w and read_intent(cp/'latest.json')==ref\napproval={'request_id':'master-resume-decision-202612050753-g5','run_id':r['run_id'],'expected_generation':5,'packet_digest':prior['packet_digest'],'action':'recovery','model':'qwen35','binding_sha256':r['binding_sha256'],'expires_at':int(time.time())+900}\napproval['approval_digest']=digest(approval)\np=approvals/(approval['request_id']+'.json')\nassert read_intent(p) is None\nreserve_intent(p,approval)\nassert read_intent(p)==approval\nrequest={k:approval[k] for k in ('request_id','run_id','expected_generation','packet_digest','approval_digest')}\nreq=urllib.request.Request('http://127.0.0.1:18185/internal/training/recovery',data=json.dumps(request).encode(),headers={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY'],'Content-Type':'application/json'},method='POST')\ntry:\n with urllib.request.urlopen(req,timeout=30) as resp:result=json.load(resp)\nexcept urllib.error.HTTPError as exc:\n obj=json.load(exc)\n print(json.dumps({'http':exc.code,'error':obj.get('error',{}),'writer_state':writer_status(folder)['state']},sort_keys=True),flush=True);raise SystemExit(3)\nassert result['state']=='DISPATCH_ACKNOWLEDGED' and result['previous_generation']==5\nprint(json.dumps({'state':result['state'],'previous_generation':5,'resume_checkpoint_step':1,'same_run':True,'packet_unchanged':True,'cpu_budget_3_plus_3':True},sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-training-owner",
+      "data:ai-core-training-state"
+    ]
+  }
+}
