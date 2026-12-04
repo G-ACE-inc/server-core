@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/pull/115",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' \"$name\")\" = 04de979fe27ac07d4e4f4daef19cb75beca8fe6a\ntest \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true\ntest \"$(docker inspect --format '{{.State.Running}}' debug-ai-debug-ai-1)\" = true\ndocker exec -i \"$name\" node - <<'JS'\nconst assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),crypto=require('node:crypto');\nconst {createAiCoreAdapter}=require('/app/server/adapters/ai-core.js');\nconst {createChatHandler}=require('/app/server/chat/index.js');\n(async()=>{\n const e=process.env,gates=JSON.parse(e.DEBUG_AI_COMMAND_MODEL_GATES),mode=e.DEBUG_AI_CORE_GATE_DISPATCH_MODE||'legacy';\n assert.equal(new URL(gates.qwen35.origin).hostname,'127.0.0.1');assert.equal(e.DEBUG_AI_COMMAND_EXTERNAL_QUALIFICATION,'false');\n const a=createAiCoreAdapter({runtimeContextTokens:e.DEBUG_AI_CORE_CONTEXT_TOKENS,requireRuntimeContextQualification:true,dispatchMode:mode,modelGateBaseUrls:mode==='model_gates'?{coder:e.DEBUG_AI_CORE_GATE_CODER_URL,qwen3:e.DEBUG_AI_CORE_GATE_QWEN3_URL,granite:e.DEBUG_AI_CORE_GATE_GRANITE_URL,ministral:e.DEBUG_AI_CORE_GATE_MINISTRAL_URL}:null,commandModelGates:gates,commandExternalQualification:false});\n const {hasActiveUserWork}=require('/app/server/command-module/teaching-coordinator.js');\n assert.equal(hasActiveUserWork({runtimeRoot:'/app/runtime'}),false,'DQ_USER_WORK_ACTIVE');\n const cases=[\n  {id:'predicate-a',prompt:'Return only a JSON object with one key \"result\". For an inclusive interval [2,5], is the value 5 inside? Use a JSON boolean.',expected:true},\n  {id:'predicate-b',prompt:'Return only a JSON object with one key \"result\". For an inclusive interval [2,5], is the value 6 inside? Use a JSON boolean.',expected:false}\n ];\n async function one(c){\n  const t=performance.now();\n  try{\n   const r=await a.callChatModel({messages:[{role:\"user\",content:c.prompt}],maxTokens:48,deadlineAt:Date.now()+40000,chatMode:\"converse\"});\n   assert.equal(r.model_id,gates.qwen35.model_id);\n   let exact=false;try{const o=JSON.parse(r.content);exact=Object.keys(o).join()==='result'&&o.result===c.expected;}catch{}\n   return {id:c.id,elapsed_ms:Math.round(performance.now()-t),exact,finish:r.finish_reason};\n  }catch(e){return {id:c.id,elapsed_ms:Math.round(performance.now()-t),exact:false,error:/^[A-Z0-9_]{1,100}$/.test(e.code||'')?e.code:e.name};}\n }\n const measured=[];for(const concurrent of [1,2]){\n  assert.equal(hasActiveUserWork({runtimeRoot:'/app/runtime'}),false,'DQ_USER_WORK_ACTIVE');\n  const t=performance.now(),results=[];\n  if(concurrent===1){for(const c of cases)results.push(await one(c));}else results.push(...await Promise.all(cases.map(one)));\n  measured.push({concurrent,wall_ms:Math.round(performance.now()-t),results});\n  console.log(JSON.stringify({status:'EXISTING_DQ_LOCAL_BASELINE',head:'04de979fe27ac07d4e4f4daef19cb75beca8fe6a',concurrent,measurement:measured.at(-1),sdk:false,trained_weight:false,external_paid:false}));\n }\n})().catch(e=>{console.log('DQ_LOCAL_BASELINE_FAIL',/^[A-Z0-9_]{1,100}$/.test(e.code||'')?e.code:e.name);process.exitCode=1;});\nJS\n"
+  }
+}
