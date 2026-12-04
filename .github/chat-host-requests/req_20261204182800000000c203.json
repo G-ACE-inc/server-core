@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nif ! docker inspect -f '{{.State.Health.Status}}' tgtumbler-send-only-mail; then echo MAIL_CONTAINER_READ_UNAVAILABLE; exit 0; fi\ndocker exec tgtumbler-send-only-mail sh -c 'set -eu; for k in relayhost inet_protocols smtp_tls_security_level maximal_queue_lifetime bounce_queue_lifetime; do postconf \"$k\"; done; postqueue -j | awk \"END {print \\\"QUEUE_COUNT=\\\" NR}\"; postconf -M | awk '\\''$2==\"inet\" {n++} END {print \"INET_SERVICE_COUNT=\" n+0}'\\''; if command -v bash >/dev/null; then if timeout 7 bash -c \"exec 3<>/dev/tcp/gmail-smtp-in.l.google.com/25\" 2>/dev/null; then echo CONTAINER_TCP25=PASS; else echo CONTAINER_TCP25=FAIL; fi; else echo CONTAINER_BASH_UNAVAILABLE; fi'\n",
+    "parallel_resources": [
+      "service:seigo-gace/tgtumbler-send-only-mail"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
