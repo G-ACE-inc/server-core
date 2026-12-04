@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/e413e0fc2b6d434984447b5dafc3670ba06826d9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os,time\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.training_writer import resource_snapshot\nfolder=Path('/run/ai-core')\nw=writer_status(folder)\nr=w['record']\nassert r and r['model']=='qwen35' and r['run_id'].startswith('decision-')\noutput,_=run_paths(r['run_id'],model_key=r['model'])\ncp=output.with_name(output.name+'.optimizer')\ndef read_json(p):\n if not p.is_file() or p.is_symlink():return None\n return json.loads(p.read_bytes())\nlatest=read_json(cp/'latest.json')\nreport=read_json(output/'training-result.json')\nif report:\n report={k:report[k] for k in ('steps','metrics','loss','total_steps','objective','optimizer_checkpoint') if k in report}\nmarkers=[]\nif cp.is_dir():\n for p in sorted(cp.glob('resource-pause-*.json')):\n  v=read_json(p)\n  if v:markers.append({k:v[k] for k in ('generation','total_steps','current_bytes','high_bytes','margin_bytes','checkpoint') if k in v})\nproc=Path('/proc')/str(r['process_id'])\nticks=None\nif proc.exists():\n st=(proc/'stat').read_text().rsplit(')',1)[1].split()\n ticks=int(st[11])+int(st[12])\nprint(json.dumps({'run_id':r['run_id'],'generation':r['epoch'],'writer':w['state'],'process_cpu_ticks':ticks,'checkpoint':latest,'training_result':report,'resource_pause_markers':markers,'resource':resource_snapshot(),'published':(output/'trained-receipt.json').is_file()},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
