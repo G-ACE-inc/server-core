@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nfrom urllib.request import Request,urlopen\nfrom urllib.error import HTTPError\nimport json,time\ntoken=source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\ndef request(path,data=None):\n    req=Request(\"http://127.0.0.1:8081\"+path,data=None if data is None else json.dumps(data).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    try:\n        with urlopen(req,timeout=25) as r:return r.status,json.loads(r.read(2000000))\n    except HTTPError as e:\n        return e.code,json.loads(e.read(2000))\ns,b=request(\"/analytics/followers\",{\"action\":\"snapshot\"})\nif s!=200 or b.get(\"verified\") is not True or b.get(\"basis\")!=\"official_owner_oauth_user_info\":\n    error=b.get(\"error\",\"UNKNOWN\")\n    import re\n    print(\"OWNER_OAUTH_SNAPSHOT=FAIL:\"+str(s)+\":\"+str(error) if isinstance(error,str) and re.fullmatch(r\"[a-z_]{1,100}\",error) else \"OWNER_OAUTH_SNAPSHOT=FAIL\")\n    raise SystemExit(1)\ns,h=request(\"/analytics/followers\")\nassert s==200 and any(r.get(\"observed_at\")==b[\"observed_at\"] and r.get(\"followers\")==b[\"followers\"] for r in h[\"rows\"])\ns,status=request(\"/oauth/status\")\nassert s==200 and status.get(\"connected\") is True and (status.get(\"expires_at\")==0 or status.get(\"expires_at\",0)>time.time())\nprint(\"OWNER_OAUTH_OFFICIAL_IDENTITY_AND_FOLLOWER_SNAPSHOT=PASS\")\nprint(\"PERSISTED_SNAPSHOT_READBACK=PASS\")\nprint(\"PUBLICATION=ZERO; ENGAGEMENT=ZERO; AI_GENERATION=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
