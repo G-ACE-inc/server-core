@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport importlib.metadata,json\nfrom pathlib import Path\nfrom transformers import AutoTokenizer\nfrom tokenizers import Tokenizer\nfrom runtime.qwen_distillation import native_pair_tokens,native_trajectory_tokens\nassert importlib.metadata.version('transformers')=='5.24.1'\nassert importlib.metadata.version('tokenizers')=='0.23.3'\np=Path('/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8')\nhf=AutoTokenizer.from_pretrained(p,local_files_only=True,trust_remote_code=False)\nclass Raw:\n    def __init__(self,path):self.backend=Tokenizer.from_file(str(path/'tokenizer.json'))\n    def __call__(self,text,add_special_tokens=False):return {'input_ids':self.backend.encode(text,add_special_tokens=add_special_tokens).ids}\n    def decode(self,ids,skip_special_tokens=False,clean_up_tokenization_spaces=False):\n        assert clean_up_tokenization_spaces is False\n        return self.backend.decode(ids,skip_special_tokens=skip_special_tokens)\n    def convert_tokens_to_ids(self,t):return self.backend.token_to_id(t)\n    def convert_ids_to_tokens(self,i):return self.backend.id_to_token(i)\nraw=Raw(p)\ntexts=['hello',' 日本語 😀\\n\\t','<think>reason</think>\\nanswer','def x(a):\\n    return a+1\\n','  \\r\\n\\u00a0','assistant\\n','{\"x\":\"a\\\\n\"}','a'*1000]\nfor x in texts:\n    a=hf(x,add_special_tokens=False)['input_ids'];b=raw(x,add_special_tokens=False)['input_ids']\n    assert a==b and hf.decode(a,skip_special_tokens=False,clean_up_tokenization_spaces=False)==raw.decode(b)==x\nfor text in texts:\n    msgs=[{'role':'user','content':'explain code'},{'role':'assistant','content':text}]\n    if not text.strip():continue\n    assert native_pair_tokens(hf,msgs,8192)==native_pair_tokens(raw,msgs,8192)\nmsgs=[{'role':'user','content':'run test'},{'role':'assistant','content':None,'tool_calls':[{'id':'x','function':{'name':'test','arguments':'{}'}}]},{'role':'tool','content':'<ok>','tool_call_id':'x'},{'role':'assistant','content':'done','reasoning_content':'日本語'}]\nassert native_trajectory_tokens(hf,msgs,3,8192)==native_trajectory_tokens(raw,msgs,3,8192)\nprint(json.dumps({'status':'PINNED_TOKENIZER_LIGHTWEIGHT_PARITY_PASS','synthetic_segments':len(texts),'native_pair_and_trajectory':True,'model_loaded':False},sort_keys=True),flush=True)\nPY\n"
+  }
+}
