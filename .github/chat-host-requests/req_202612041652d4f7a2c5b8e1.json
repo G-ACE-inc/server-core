@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -eu\ncd \"$HOME/server-core\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_202612041650a1c4e8b2d9f0 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_202612041650b2d5e9a3c8f1 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_202612041650c3e6f1b4a9d2 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
