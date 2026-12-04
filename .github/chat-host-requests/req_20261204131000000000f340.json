@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/028957f98ef0463fb05bd5f25de74e1846a1f4e0",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' \"$name\")\" = 028957f98ef0463fb05bd5f25de74e1846a1f4e0\ndocker exec -i \"$name\" node - <<'JS'\nconst assert=require(\"node:assert/strict\");\n(async()=>{\nconst gate=JSON.parse(process.env.DEBUG_AI_COMMAND_MODEL_GATES).qwen35;\nassert.equal(new URL(gate.origin).hostname,\"127.0.0.1\");\nassert.equal(process.env.DEBUG_AI_COMMAND_EXTERNAL_QUALIFICATION,\"false\");\nconst headers={authorization:\"Bearer \"+process.env.AI_CORE_API_KEY,\"content-type\":\"application/json\",\"X-AI-Core-Client\":\"debug-ai\"};\nconst base={model:gate.model_id,max_tokens:40,temperature:0,stream:false,chat_template_kwargs:{enable_thinking:false}};\nconst expected={a:1,b:2},schema={type:\"object\",properties:{a:{type:\"integer\",enum:[1]},b:{type:\"integer\",enum:[2]}},required:[\"a\",\"b\"],additionalProperties:false};\nconst cases=[\n[\"schema\",{messages:[{role:\"user\",content:\"Return an object with a=1 and b=2.\"}],response_format:{type:\"json_object\",schema}}],\n[\"prefill_documented\",{messages:[{role:\"user\",content:\"Return JSON with a=1 and b=2, no markdown.\"},{role:\"assistant\",content:'{\"a\":1,'}]}]\n];\nfor(const [name,body] of cases){\n const start=performance.now();\n const res=await fetch(gate.origin+\"/v1/chat/completions\",{method:\"POST\",headers,body:JSON.stringify({...base,...body}),signal:AbortSignal.timeout(25000),redirect:\"error\"});\n let exact=false,finish=null;\n if(res.ok){const v=await res.json();assert.equal(v.model,gate.model_id);const c=v.choices?.[0];finish=c?.finish_reason;try{const o=JSON.parse((name===\"prefill_documented\"?'{\"a\":1,':\"\")+c.message.content);exact=o.a===1&&o.b===2&&Object.keys(o).length===2}catch{}}\n else await res.body?.cancel();\n console.log(JSON.stringify({name,http:res.status,exact,finish,elapsed_ms:Math.round(performance.now()-start)}),);\n}\n})().catch(e=>{console.log(\"NATIVE_API_PROBE_FAILED\",e.name);process.exitCode=1});\nJS\n",
+    "parallel_resources": [
+      "service:seigo-gace/dq-independent-chat",
+      "model:seigo-gace/qwen35"
+    ]
+  }
+}
