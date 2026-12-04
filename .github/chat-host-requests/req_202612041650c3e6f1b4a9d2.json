@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "parallel_resources": [
+      "network:gserver/egress"
+    ],
+    "command": "python3 -B - <<'PY'\nimport socket,subprocess,configparser\nfrom pathlib import Path\ndef run(args):\n    try:\n        r=subprocess.run(args,capture_output=True,text=True,timeout=5)\n        return r.returncode,r.stdout.strip()\n    except (OSError,subprocess.TimeoutExpired):return 255,\"\"\nfor args in ([\"ip\",\"-brief\",\"link\"],[\"ip\",\"-4\",\"route\",\"show\",\"default\"],[\"ip\",\"-6\",\"route\",\"show\",\"default\"],[\"ip\",\"rule\",\"show\"]):\n    rc,out=run(args)\n    print(\"ROUTE_QUERY=\"+str(rc)+\" \"+out,flush=True)\np=Path(\"/etc/wsl.conf\")\nif p.is_file():\n    c=configparser.ConfigParser()\n    try:\n        c.read(p)\n        for sec,key in ((\"interop\",\"enabled\"),(\"interop\",\"appendWindowsPath\"),(\"network\",\"generateResolvConf\")):\n            print(\"WSL_\"+key+\"=\"+c.get(sec,key,fallback=\"default\"))\n    except configparser.Error:print(\"WSL_CONFIG_PARSE_ERROR\")\nelse:print(\"WSL_CONFIG_ABSENT\")\ntry:\n    records=socket.getaddrinfo(\"gmail-smtp-in.l.google.com\",25,socket.AF_INET6,socket.SOCK_STREAM)\n    addr=records[0][4]\n    rc,route=run([\"ip\",\"-6\",\"route\",\"get\",addr[0]])\n    print(\"IPV6_MX_ROUTE=\"+str(rc)+\" \"+route,flush=True)\n    if rc==0:\n        with socket.socket(socket.AF_INET6,socket.SOCK_STREAM) as sock:\n            sock.settimeout(5)\n            try:\n                sock.connect(addr)\n                print(\"IPV6_MX_25=OPEN\")\n            except OSError as exc:print(\"IPV6_MX_25=\"+type(exc).__name__)\nexcept (OSError,IndexError) as exc:print(\"IPV6_MX_UNAVAILABLE=\"+type(exc).__name__)\nprint(\"NETWORK_CONFIG_MUTATION=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
