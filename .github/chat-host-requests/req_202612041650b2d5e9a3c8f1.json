@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/tumblr-integration",
+      "data:seigo-gace/tumblr-integration"
+    ],
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token\nfrom urllib.parse import urlsplit\nfrom playwright.sync_api import sync_playwright,expect\nbase=\"https://tumblr.hentaigay.org\"\ntoken=source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\ntry:\n    with sync_playwright() as p:\n        browser=p.chromium.launch()\n        for label,viewport in ((\"DESKTOP\",{\"width\":1280,\"height\":900}),(\"MOBILE\",{\"width\":390,\"height\":844})):\n            ctx=browser.new_context(viewport=viewport,is_mobile=label==\"MOBILE\",has_touch=label==\"MOBILE\")\n            page=ctx.new_page()\n            errors=[]\n            page.on(\"pageerror\",lambda _:errors.append(1))\n            page.route(\"**/*\",lambda r:r.continue_() if urlsplit(r.request.url).netloc==\"tumblr.hentaigay.org\" else r.abort())\n            page.goto(base+\"/login\",timeout=12000)\n            assert page.url==base+\"/login\"\n            page.locator(\"#token\").fill(token)\n            page.get_by_role(\"button\",name=\"ログイン\").click(timeout=10000)\n            expect(page.locator(\"#chat-form\")).to_be_visible(timeout=10000)\n            assert page.locator(\"#revision\").get_attribute(\"data-commit\")==\"b8abe8cc42bb99d97c8cf4bc5bfe74f0aca9d4fd\"\n            assert page.locator(\"#goal-grid button\").all_text_contents()==[\"巡回\",\"投稿\",\"キャンペーン\",\"集計\",\"メディア\"]\n            page.locator(\"#show-library\").click()\n            expect(page.locator(\".library-panel\").first).to_be_visible(timeout=10000)\n            assert page.evaluate(\"document.documentElement.scrollWidth <= innerWidth\")\n            assert not errors\n            print(\"PUBLIC_HTTPS_OWNER_BROWSER_\"+label+\"=PASS\",flush=True)\n            ctx.close()\n        browser.close()\nexcept Exception as exc:\n    print(\"BROWSER_PROBE_FAILED=\"+type(exc).__name__,flush=True)\n    raise SystemExit(1)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
