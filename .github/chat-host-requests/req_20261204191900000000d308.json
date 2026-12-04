@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(git rev-parse HEAD)\" = 2883a734b1efd06b8dfebc9f214cab981449d610\nimage=\"$(docker inspect --format '{{.Image}}' tgtumbler-send-only-mail)\"\nname=tgtumbler-mail-reconcile-fixture-20261204-d308\ndocker run --network none --name \"$name\" -d \"$image\" >/dev/null\ntrap 'docker rm -f \"$name\" >/dev/null' EXIT\ntest \"$(docker inspect --format '{{.HostConfig.NetworkMode}}' \"$name\")\" = none\ntest \"$(docker inspect --format '{{len .Mounts}}' \"$name\")\" = 0\nready=0\nfor i in $(seq 1 20); do\n  if test \"$(docker inspect --format '{{.State.Health.Status}}' \"$name\")\" = healthy; then ready=1; break; fi\n  sleep 2\ndone\ntest \"$ready\" = 1\nMAIL_TEST_CONTAINER=\"$name\" python3 -B - <<'PY'\nimport os,time\nfrom unittest.mock import patch\nfrom tumblrkit import campaign_contacts as c\nmail=c.SMTPMail({});recipient=\"mail-reconcile@example.invalid\";mid=\"<result-\"+\"d\"*64+\"@hentaigay.org>\"\nwith patch.object(c,\"MAIL_CONTAINER\",os.environ[\"MAIL_TEST_CONTAINER\"]),patch.object(c,\"_local_mail_config\",return_value=\"docker_sendmail\"):\n    assert not mail.lookup_queued(recipient,mid)\n    mail.send(recipient,\"isolated queue reconciliation fixture\",\"no real recipient\",mid)\n    deadline=time.monotonic()+20\n    while not mail.lookup_queued(recipient,mid):\n        assert time.monotonic()<deadline,\"exact queue header not observed\"\n        time.sleep(1)\n    assert not mail.lookup_queued(\"other@example.invalid\",mid)\n    assert not mail.lookup_queued(recipient,\"<result-\"+\"e\"*64+\"@hentaigay.org>\")\nprint(\"REAL_ISOLATED_POSTFIX_EXACT_QUEUE_LOOKUP=PASS; WRONG_RECIPIENT_OR_ID=REJECTED; REAL_EXTERNAL_MAIL=ZERO\")\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:seigo-gace/tgtumbler-mail-reconcile-fixture"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
