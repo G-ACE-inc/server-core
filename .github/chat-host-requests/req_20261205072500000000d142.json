@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/e413e0fc2b6d434984447b5dafc3670ba06826d9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport os,json\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent,dispatch_path,stop_requested\nfrom runtime.training_job import read_job\nfrom runtime.training_writer import resource_snapshot\np=Path('/run/ai-core');w=writer_status(p);r=w['record']\nassert r and r['run_id']=='decision-3dae069d14a1254cdafe23f3afbd502cdcbbd0d7'\nassert w['kernel_lock']=='SHARED_AVAILABLE' and w['dispatch'] is None and stop_requested(p,r)\nj=read_job(p,read_intent(dispatch_path(p,r['epoch']-1))['packet_digest'])\nparent=Path('/sys/fs/cgroup/ai.slice/ai-core.slice')\nown=Path('/sys/fs/cgroup')/Path(next(x.split(':',2)[2] for x in Path('/proc/self/cgroup').read_text().splitlines() if x.startswith('0::'))).relative_to('/')\ndef limits(p):\n return {k:(p/k).read_text().strip() for k in ('cpu.max','cpuset.cpus.effective','memory.max','memory.high','memory.current','memory.peak','memory.swap.max') if (p/k).is_file()}\nprint(json.dumps({'host_logical_cpus':os.cpu_count(),'affinity_cpus':len(os.sched_getaffinity(0)),'parent':limits(parent),'owner':limits(own),'training_reservation_bytes':j['memory_reservation_bytes'],'params':{k:v for k,v in j['params'].items() if k in ('cpu_threads','max_length','max_batch_tokens','dtype')},'writer':w['state']},sort_keys=True))\nPY\ndocker inspect --format '{{.Name}} CPU={{.HostConfig.NanoCpus}} RAM={{.HostConfig.Memory}} SWAP={{.HostConfig.MemorySwap}} CPUSET={{.HostConfig.CpusetCpus}} RUNNING={{.State.Running}}' ai-coder ai-qwen35 ai-core-training-owner\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics",
+      "data:ai-core-training-owner"
+    ]
+  }
+}
