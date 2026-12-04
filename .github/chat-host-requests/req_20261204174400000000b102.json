@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport socket\nfor host in ('gmail-smtp-in.l.google.com','outlook-com.olc.protection.outlook.com'):\n    try:\n        addresses=socket.getaddrinfo(host,25,socket.AF_INET,socket.SOCK_STREAM)\n    except OSError as e:\n        print('HOST_DNS_FAIL',host,type(e).__name__); continue\n    try:\n        with socket.create_connection(addresses[0][4],timeout=6): pass\n        print('HOST_TCP25_PASS',host)\n    except OSError as e:\n        print('HOST_TCP25_FAIL',host,type(e).__name__,e.errno)\nPY\nif docker inspect -f '{{.State.Running}}' tgtumbler-send-only-mail | grep -qx true; then\n  docker exec tgtumbler-send-only-mail sh -c 'for h in gmail-smtp-in.l.google.com outlook-com.olc.protection.outlook.com; do if getent ahostsv4 \"$h\" >/dev/null; then echo \"MAIL_DNS_PASS $h\"; if command -v nc >/dev/null; then if nc -z -w 6 \"$h\" 25; then echo \"MAIL_TCP25_PASS $h\"; else echo \"MAIL_TCP25_FAIL $h\"; fi; else echo MAIL_TCP_PROBE_UNAVAILABLE; fi; else echo \"MAIL_DNS_FAIL $h\"; fi; done'\nelse\n  echo MAIL_CONTAINER_NOT_RUNNING\nfi\n",
+    "parallel_resources": [
+      "service:seigo-gace/tgtumbler-send-only-mail"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
