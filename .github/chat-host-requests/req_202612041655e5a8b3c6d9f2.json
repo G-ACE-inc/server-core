@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration"
+    ],
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport importlib.util,shutil,os,subprocess\nfrom pathlib import Path\nroot=Path.cwd()\nfor p in (root/\".venv/bin/python\",root/\"venv/bin/python\",Path.home()/\".local/bin/python\",Path(\"/usr/bin/python3\"),Path(\"/usr/local/bin/python3\")):\n    if p.is_file():\n        r=subprocess.run([str(p),\"-c\",\"import playwright;print('AVAILABLE')\"],capture_output=True,text=True,timeout=5)\n        print(\"PYTHON_PLAYWRIGHT \"+str(p.relative_to(root)) if p.is_relative_to(root) else \"PYTHON_PLAYWRIGHT \"+str(p),r.returncode==0)\nfor name in (\"chromium\",\"chromium-browser\",\"google-chrome\",\"firefox\",\"node\",\"npm\",\"uv\"):\n    print(name.upper()+\"=\"+str(bool(shutil.which(name))))\nfor p in (Path.home()/\".cache/ms-playwright\",root/\"node_modules/playwright\",root/\"node_modules/puppeteer\"):\n    print(\"EXISTING_BROWSER_ASSET \"+p.name+\"=\"+str(p.is_dir()))\nprint(\"FREE_GIB=\"+str(shutil.disk_usage(root).free//(1024**3)))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
