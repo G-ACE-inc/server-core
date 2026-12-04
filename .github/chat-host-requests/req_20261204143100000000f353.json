@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom huggingface_hub import HfApi\nroot=Path('/home/admin1/projects/ai-core/models')\ninfo=HfApi().model_info('reoring/fern',revision='7d21502',files_metadata=True,token=False)\nassert info.sha.startswith('7d21502')\ntarget=root/('fern-deepseek-v4-flash-qwen35-4b-'+info.sha[:12])\nfiles=[{'file':x.rfilename,'expected':x.size,'present':(target/x.rfilename).stat().st_size if (target/x.rfilename).is_file() else 0} for x in info.siblings if x.rfilename in {'README.md','chat_template.jinja','config.json','eval.json','generation_config.json','model.safetensors','tokenizer.json','tokenizer_config.json','train_meta.json'}]\npartial=[{'name':p.name,'bytes':p.stat().st_size} for p in (target/'.cache/huggingface/download').rglob('*.incomplete') if p.is_file()]\nprint(json.dumps({'revision':info.sha,'files':files,'partial':partial,'manifest':(target/'public-candidate-manifest.json').is_file()}))\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/fern-public-qwen35"
+    ]
+  }
+}
