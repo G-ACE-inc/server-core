@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nrepo=seigo-gace/tumblr-integration\ntarget=3db1cde38d03edff2bfdcfb0c10138e25e49eedb\nrun=47247000692\nwork=\"$(mktemp -d)\"\ntrap 'rm -rf -- \"$work\"' EXIT\ngh run view \"$run\" -R \"$repo\" --json headSha,status,conclusion,jobs --jq '{headSha,status,conclusion,jobs:[.jobs[]|{name,status,conclusion,startedAt,completedAt,steps:[.steps[]|select(.status==\"in_progress\")|{name,status,startedAt}]}]}' || echo DIRECT_CI_READ_UNAVAILABLE\ngit clone --quiet --no-tags --single-branch --branch feat/initial-modular-core https://github.com/seigo-gace/tumblr-integration.git \"$work/source\"\ncd \"$work/source\"\ntest \"$(git rev-parse HEAD)\" = \"$target\"\nmkdir -m 700 \"$work/home\"\nset +e\ntimeout 150s env -i PATH=\"$PATH\" HOME=\"$work/home\" PYTHONPATH=. python3 -B -m unittest discover -s tests -v >\"$work/tests.log\" 2>&1\nrc=$?\nset -e\ngrep -E '^Ran [0-9]+ tests|^OK|^FAILED|^(FAIL|ERROR):|^Traceback' \"$work/tests.log\" | tail -20 || true\necho OFFLINE_FULL_SUITE_EXIT=\"$rc\"\ngh run view \"$run\" -R \"$repo\" --json headSha,status,conclusion,jobs --jq '{headSha,status,conclusion,jobs:[.jobs[]|{name,status,conclusion,startedAt,completedAt,steps:[.steps[]|select(.status==\"in_progress\")|{name,status,startedAt}]}]}' || echo DIRECT_CI_READ_UNAVAILABLE\nexit \"$rc\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
