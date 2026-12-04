@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/blob/main/docs/SERVER_CORE_DESIGN.md",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport hashlib,json,subprocess as s\nfrom pathlib import Path\ndef run(args,cwd=None):\n try:\n  p=s.run(args,cwd=cwd,text=True,capture_output=True,timeout=8)\n  return p.stdout.strip() if p.returncode==0 else None\n except (OSError,s.TimeoutExpired):return None\nregistry=Path('/home/admin1/server-core/operations/master-internal-repositories.json')\ndata=json.loads(registry.read_text())\nprint(json.dumps({'registry_sha256':hashlib.sha256(registry.read_bytes()).hexdigest(),'entries':len(data['repositories'])}),flush=True)\nfor e in data['repositories']:\n p=Path(e['server_project_path'])\n r=e.get('runtime_target') or {}\n row={'repo':e['repository'],'present':p.is_dir(),'root_canonical':p.is_dir() and p.resolve()==p,'ops':e.get('allowed_operations',[]),'runtime_kind':r.get('kind', 'compose' if r.get('compose_file') else 'none')}\n if p.is_dir():\n  row.update({'head':run(['git','rev-parse','HEAD'],p),'branch':run(['git','branch','--show-current'],p),'git_common_dir':run(['git','rev-parse','--path-format=absolute','--git-common-dir'],p),'dirty_count':len((run(['git','status','--porcelain','--untracked-files=no'],p) or '').splitlines())})\n print(json.dumps(row,sort_keys=True),flush=True)\nfor unit in ('gace-servercore-service-deploy.service','gace-servercore-result-sink.service','gace-servercore-source-reflect.service'):\n print(json.dumps({'unit':unit,'active':run(['systemctl','--user','is-active',unit])}),flush=True)\nfor name in ('ai-core-model-gate','ai-core-training-owner'):\n fmt='{{.State.Status}}|{{.Image}}|{{index .Config.Labels \"com.docker.compose.project\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}'\n print(json.dumps({'container':name,'identity':run(['docker','inspect','--format',fmt,name])}),flush=True)\nPY\n"
+  }
+}
