@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/e413e0fc2b6d434984447b5dafc3670ba06826d9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess,json,re\nfor n in ('ai-core-model-gate','ai-core-training-owner'):\n p=subprocess.run(['docker','logs','--since','15m','--tail','250',n],capture_output=True,text=True,timeout=10)\n codes={}\n for line in (p.stdout+'\\n'+p.stderr).splitlines():\n  for code in set(re.findall(r'\\b(?:TRAINING|DECISION|NATIVE|LEARNING|JEV|MODEL_RESOURCE|AI_CORE)_[A-Z0-9_]+\\b',line)):\n   codes[code]=codes.get(code,0)+1\n print(json.dumps({'service':n,'codes':codes,'running':subprocess.check_output(['docker','inspect','--format','{{.State.Running}}',n],text=True).strip()}))\nPY\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os,urllib.request\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_kb_transport import call\nfolder=Path('/run/ai-core')\nw=writer_status(folder)\nprint(json.dumps({'writer':w},sort_keys=True))\nfor path in ('/internal/resources/status','/internal/training/status'):\n req=urllib.request.Request('http://127.0.0.1:18185'+path,headers={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']})\n with urllib.request.urlopen(req,timeout=5) as r:\n  v=json.load(r)\n  print(json.dumps({'path':path,'state':v},sort_keys=True))\np=call(folder,os.geteuid(),'probe')\nprint(json.dumps({'kb_state':p['state'],'native_ready':'read_next_native_training_interleaved' in p['operations']}))\nprint(json.dumps({'decision_state_files':[x.name for x in sorted(folder.glob('*')) if any(k in x.name for k in ('decision','dispatch','training-writer'))][:40]}))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
