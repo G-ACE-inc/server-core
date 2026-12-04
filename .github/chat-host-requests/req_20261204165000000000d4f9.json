@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,shutil,urllib.request,re\nfrom pathlib import Path\nrepo=\"SargeDev/jev-distill-corpus-v3\"\nrev=\"75111a13a8455032f0435050bfc7e0c9026ecfe8\"\nurl=\"https://huggingface.co/api/datasets/\"+repo+\"/revision/\"+rev+\"?blobs=true\"\nwith urllib.request.urlopen(url,timeout=15) as f: info=json.load(f)\nassert info[\"sha\"]==rev and info.get(\"cardData\",{}).get(\"license\")==\"apache-2.0\"\nbase=Path(r\"F:\\deep-qwen-public-datasets\")\nassert base.is_dir()\nroot=base/\"public-decision-teacher\"/repo/rev\nroot.mkdir(parents=True,exist_ok=True)\nfiles={x[\"rfilename\"]:x for x in info[\"siblings\"]}\n# Read-only alternative evaluation evidence; neither a grant nor a formal DEV receipt.\nfrom collections import Counter\ndef file_verified(name):\n    item=files[name];p=root/name\n    assert p.is_file() and not p.is_symlink() and p.stat().st_size==item[\"size\"]\n    with p.open(\"rb\") as f: actual=hashlib.file_digest(f,\"sha256\").hexdigest()\n    assert item.get(\"lfs\") and actual==item[\"lfs\"][\"sha256\"]\n    return p,actual\ndef fingerprint(row):\n    return hashlib.sha256(json.dumps([row[\"state\"],row[\"question\"]],sort_keys=True,separators=(\",\",\":\"),ensure_ascii=False).encode()).digest()\ntrain,train_sha=file_verified(\"train.jsonl\")\nood,ood_sha=file_verified(\"ood.jsonl\")\ntrain_keys=set();train_ids=set();sources=Counter();count=0\nwith train.open(\"rb\") as f:\n    for line in f:\n        row=json.loads(line);count+=1;train_keys.add(fingerprint(row));train_ids.add(row[\"id\"]);sources[row[\"source\"]]+=1\nassert count==655806\nstats=Counter();kinds=Counter();seen=set()\nwith ood.open(\"rb\") as f:\n    for line in f:\n        row=json.loads(line);stats[\"rows\"]+=1\n        key=fingerprint(row)\n        if row[\"id\"] in train_ids or key in train_keys:\n            stats[\"train_overlap\"]+=1;continue\n        if key in seen:\n            stats[\"duplicate_state_question\"]+=1;continue\n        seen.add(key)\n        if row.get(\"source\")!=\"openjev_v2\":\n            stats[\"other_source\"]+=1;continue\n        target=row.get(\"target\")\n        if not isinstance(target,list) or sum(v==1 for v in target)!=1 or not all(v in (0,1) for v in target):\n            stats[\"non_onehot\"]+=1;continue\n        kind=row.get(\"kind\")\n        if kind not in (\"noul\",\"choice\",\"score\"):continue\n        stats[\"independent_source_onehot_candidate\"]+=1;kinds[kind]+=1\nprint(json.dumps({\"status\":\"PUBLIC_OOD_CANDIDATE_AUDIT\",\"repo\":repo,\"revision\":rev,\"publisher_license\":info[\"cardData\"][\"license\"],\"train_sha256\":train_sha,\"ood_sha256\":ood_sha,\"train_count\":count,\"train_sources\":dict(sources),\"ood\":dict(stats),\"candidate_kinds\":dict(kinds),\"formal_dev_admitted\":False,\"rights_granted\":False,\"family_separation_proven\":False,\"activation\":False},sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/jev-distill-corpus-v3-evaluation"
+    ]
+  }
+}
