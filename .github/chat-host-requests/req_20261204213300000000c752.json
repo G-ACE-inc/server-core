@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/e413e0fc2b6d434984447b5dafc3670ba06826d9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess,json,re\ndef d(*args):\n    p=subprocess.run(['docker',*args],capture_output=True,text=True,timeout=15)\n    if p.returncode:raise RuntimeError('DOCKER_READBACK_FAILED')\n    return p.stdout.strip()\nfor n in ('ai-core-model-gate','ai-core-training-owner'):\n    print(json.dumps({'name':n,'state':json.loads(d('inspect','--format','{{json .State}}',n))['Status'],'health':d('inspect','--format','{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}',n),'restart_count':d('inspect','--format','{{.RestartCount}}',n),'head':d('inspect','--format','{{index .Config.Labels \"org.gace.ai-core.head\"}}',n),'compose_files':d('inspect','--format','{{index .Config.Labels \"com.docker.compose.project.config_files\"}}',n)},sort_keys=True))\n    p=subprocess.run(['docker','logs','--tail','100',n],capture_output=True,text=True,timeout=12)\n    for l in (p.stdout+'\\n'+p.stderr).splitlines():\n        if re.fullmatch(r'[A-Z][A-Z0-9_]{3,}(?:=[A-Z0-9_]+)?(?: [A-Z0-9_]+=[0-9]+)*',l.strip()):\n            print(l.strip())\n        if re.match(r'^(?:[A-Za-z_][A-Za-z0-9_.]*\\.)?(?:AdmissionError|KeyError|ValueError|RuntimeError|OSError|PermissionError|FileNotFoundError|AssertionError|TypeError):',l):\n            print('EXCEPTION_CLASS='+l.split(':',1)[0])\n            codes=re.findall(r'\\b[A-Z][A-Z0-9_]{5,}\\b',l)\n            print('EXCEPTION_CODES='+','.join(codes))\np=subprocess.run(['docker','exec','ai-core-model-gate','python3','-B','-c',\"\"\"import urllib.request,json,os\nfor port in (18184,18185,18186):\n try:\n  with urllib.request.urlopen('http://127.0.0.1:'+str(port)+'/health',timeout=3) as r: print(json.dumps({'port':port,'health_http':r.status}))\n except Exception as e:print(json.dumps({'port':port,'health_failure':type(e).__name__}))\nfor path in ('/internal/handoff/status','/internal/resources/status'):\n try:\n  req=urllib.request.Request('http://127.0.0.1:18184'+path,headers={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']})\n  with urllib.request.urlopen(req,timeout=3) as r:\n   v=json.load(r);print(json.dumps({'path':path,'status':r.status,'state':{k:v[k] for k in ('active','handoff','recovery_pending','queued','admission_inflight','transitioning','resident') if k in v}}))\n except Exception as e:print(json.dumps({'path':path,'failure':type(e).__name__}))\n\"\"\"],capture_output=True,text=True,timeout=30)\nprint(p.stdout,end='')\nprint('GATE_PROBE_EXIT='+str(p.returncode))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
