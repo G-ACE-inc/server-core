@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/27",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,urllib.request,urllib.error,urllib.parse,re\nfrom pathlib import Path\nhost=\"tumblr.hentaigay.org\"\nfor path in (\"/privacy\",\"/privacy/request\"):\n    url=\"https://\"+host+path\n    try:\n        with urllib.request.urlopen(url,timeout=8) as r:\n            print(\"INDEPENDENT_PUBLIC\",path,r.status,\"EXPECTED_CONTENT\",r.url==url and \"個人情報\".encode() in r.read(65536),flush=True)\n    except urllib.error.HTTPError as e:\n        print(\"INDEPENDENT_PUBLIC\",path,e.code,\"RAY\",e.headers.get(\"CF-Ray\",\"none\"),flush=True)\n    except (OSError,urllib.error.URLError) as e:\n        print(\"INDEPENDENT_PUBLIC\",path,type(e).__name__,flush=True)\np=Path(\"/home/admin1/.config/libral-vault/internal-token\")\ntry:\n    token=p.read_text().strip()\nexcept OSError as e:\n    print(\"VAULT_AUTH_UNAVAILABLE\",type(e).__name__);raise SystemExit(2)\ndef get(path,label):\n    data={\"secret_id\":\"cf-account-api\",\"consumer\":\"g-ace-workspace\",\"url\":\"https://api.cloudflare.com/client/v4\"+path,\"method\":\"GET\",\"secret_header\":\"authorization\",\"secret_prefix\":\"Bearer \"}\n    req=urllib.request.Request(\"http://127.0.0.1:8791/internal/v1/actions/http\",data=json.dumps(data).encode(),headers={\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    try:\n        with urllib.request.urlopen(req,timeout=12) as res:\n            provider=json.load(res)[\"provider\"]\n            body=json.loads(provider[\"body\"])\n            print(\"CF\",label,provider[\"status\"],body.get(\"success\") is True,flush=True)\n            if not provider[\"ok\"] or not body.get(\"success\"):return None\n            return body.get(\"result\")\n    except (OSError,ValueError,KeyError,TypeError) as e:\n        print(\"CF\",label,\"BROKER_ERROR\",getattr(e,\"code\",type(e).__name__),flush=True);return None\nzones=get(\"/zones?name=hentaigay.org\",\"ZONE\")\nif not isinstance(zones,list) or len(zones)!=1 or zones[0].get(\"name\")!=\"hentaigay.org\":raise SystemExit(3)\nzone=zones[0][\"id\"]; account=zones[0][\"account\"][\"id\"]\nrecords=get(\"/zones/\"+zone+\"/dns_records?name=\"+host,\"DNS\")\nif isinstance(records,list):\n    for record in records:\n        print(\"DNS_TYPE\",record.get(\"type\"),\"PROXIED\",record.get(\"proxied\"),\"TUNNEL_CNAME\",str(record.get(\"content\",\"\")).endswith(\".cfargotunnel.com\"),flush=True)\n        match=re.fullmatch(r\"([0-9a-f-]{36})[.]cfargotunnel[.]com\",str(record.get(\"content\",\"\")))\n        if match:\n            tunnel=get(\"/accounts/\"+account+\"/cfd_tunnel/\"+match[1]+\"/configurations\",\"TUNNEL_CONFIG\")\n            if isinstance(tunnel,dict):\n                rules=tunnel.get(\"config\",{}).get(\"ingress\",[])\n                target=[r for r in rules if r.get(\"hostname\")==host]\n                print(\"TUNNEL_HOST_RULE_COUNT\",len(target),\"LOOPBACK_8081\",any(r.get(\"service\") in (\"http://localhost:8081\",\"http://127.0.0.1:8081\") for r in target),flush=True)\napps=get(\"/accounts/\"+account+\"/access/apps?per_page=100\",\"ACCESS_APPS\")\nif isinstance(apps,list):\n    print(\"ACCESS_EXACT_OR_WILDCARD\",sum(1 for x in apps if any(str(x.get(\"domain\",\"\")).startswith(h) for h in (host,\"*.hentaigay.org\"))),flush=True)\nrulesets=get(\"/zones/\"+zone+\"/rulesets\",\"RULESETS\")\nif isinstance(rulesets,list):\n    for r in rulesets:\n        if r.get(\"phase\") not in (\"http_request_firewall_custom\",\"http_request_firewall_managed\",\"http_request_sbfm\",\"http_ratelimit\"):continue\n        details=get(\"/zones/\"+zone+\"/rulesets/\"+r[\"id\"],\"RULESET_\"+r[\"phase\"])\n        if isinstance(details,dict):\n            rules=details.get(\"rules\",[])\n            print(\"RULE_PHASE\",r[\"phase\"],\"ENABLED\",sum(1 for q in rules if q.get(\"enabled\",True)),\"HOST_SPECIFIC\",[(q.get(\"id\"),q.get(\"action\")) for q in rules if q.get(\"enabled\",True) and (host in q.get(\"expression\",\"\") or \"hentaigay.org\" in q.get(\"expression\",\"\"))],flush=True)\nprint(\"PROVIDER_CHANGES=ZERO\",flush=True)\nPY\n",
+    "parallel_resources": [
+      "service:tgtumbler-public-https-probe"
+    ]
+  }
+}
