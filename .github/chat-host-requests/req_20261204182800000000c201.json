@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport socket, subprocess, os\nfrom pathlib import Path\nhost='gmail-smtp-in.l.google.com'\na=socket.getaddrinfo(host,25,socket.AF_INET,socket.SOCK_STREAM)[0][4][0]\np=subprocess.run(['ip','-j','route','get',a],capture_output=True,text=True,timeout=5)\nimport json\nif p.returncode==0:\n    r=json.loads(p.stdout)[0]; d=r.get('dev',''); print('ROUTE_DEVICE_CLASS='+('VPN' if d.startswith(('tun','wg','wind','ppp')) else 'ETHERNET' if d.startswith(('eth','en')) else 'OTHER')); print('ROUTE_GATEWAY_PRESENT='+str(bool(r.get('gateway')))); print('ROUTE_TABLE='+str(r.get('table','main')))\nelse: print('ROUTE_READ_UNAVAILABLE')\nprint('KERNEL_WSL='+str('microsoft' in os.uname().release.lower()))\nprint('NET_ADMIN_CAP='+str(bool(int(next(l.split()[1] for l in Path('/proc/self/status').read_text().splitlines() if l.startswith('CapEff:')),16)&(1<<12))))\ns=socket.socket(socket.AF_INET,socket.SOCK_STREAM); s.setblocking(False)\ntry:\n    err=s.connect_ex((a,25)); print('CONNECT_INITIAL_ERRNO='+str(err))\n    import select\n    _,w,_=select.select([], [s], [], 5)\n    if w: print('CONNECT_FINAL_ERRNO='+str(s.getsockopt(socket.SOL_SOCKET,socket.SO_ERROR)))\n    else:\n        p=subprocess.run(['ss','-nt','state','syn-sent','dst',a+':25'],capture_output=True,text=True,timeout=3)\n        print('KERNEL_SYN_SENT='+str(p.returncode==0 and len(p.stdout.splitlines())>1))\nfinally:s.close()\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/tgtumbler-mail-route"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
