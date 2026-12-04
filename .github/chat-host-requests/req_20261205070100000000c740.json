@@ -1,0 +1,35 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/27",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -eu\ntimeout 35s ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -' <<'PY'\nimport urllib.request, urllib.error\nbase=\"https://tumblr.hentaigay.org\"\nfor path in (\"/privacy\",\"/privacy/request\"):\n    url=base+path\n    try:\n        with urllib.request.urlopen(url,timeout=8) as r:\n            b=r.read(65536)\n            print(\"INDEPENDENT_PUBLIC\",path,r.status,\"EXPECTED_CONTENT\",r.url==url and \"個人情報\".encode() in b)\n    except urllib.error.HTTPError as e:\n        print(\"INDEPENDENT_PUBLIC\",path,e.code)\n    except (urllib.error.URLError,OSError) as e:\n        print(\"INDEPENDENT_PUBLIC\",path,type(e).__name__)\nPY\n",
+    "parallel_resources": [
+      "service:tgtumbler-public-https-probe"
+    ]
+  }
+}
