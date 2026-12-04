@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\np=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nif [ ! -x \"$p\" ]; then echo WINDOWS_POWERSHELL_UNAVAILABLE; exit 0; fi\nif ! timeout 24 \"$p\" -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; $c=New-Object Net.Sockets.TcpClient; try { $t=$c.ConnectAsync(\"gmail-smtp-in.l.google.com\",25); if ($t.Wait(6000) -and $c.Connected) { \"WINDOWS_TCP25=PASS\" } else { \"WINDOWS_TCP25=TIMEOUT\" } } catch { \"WINDOWS_TCP25=FAIL\" } finally { $c.Dispose() }; try { $a=@(Get-NetAdapter -ErrorAction Stop | Where-Object {$_.Status -eq \"Up\" -and ($_.InterfaceDescription -match \"Windscribe|WireGuard|Wintun|TAP\")}); \"ACTIVE_VPN_ADAPTER_COUNT=\"+$a.Count } catch { \"VPN_ADAPTER_READ_UNAVAILABLE\" }; try { $h=Get-NetFirewallHyperVVMSetting -Name \"{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}\" -ErrorAction Stop; \"WSL_HYPERV_OUTBOUND=\"+$h.DefaultOutboundAction } catch { \"WSL_HYPERV_READ_UNAVAILABLE\" }' 2>/dev/null; then echo WINDOWS_EXECUTION_UNAVAILABLE; fi\n",
+    "parallel_resources": [
+      "data:seigo-gace/tgtumbler-mail-windows-diagnostic"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
