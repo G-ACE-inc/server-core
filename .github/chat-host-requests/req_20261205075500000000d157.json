@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/abe86732cc8b394461eb5bfbdf580602c69ad812",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport ast,json,os,time,urllib.request,re\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent\nfrom runtime.training_writer import resource_snapshot\nfrom runtime.run_teacher_sft_v1 import run_paths\np=Path('/run/ai-core')\ndef observe():\n w=writer_status(p);r=w['record']\n assert r and r['run_id']=='decision-3dae069d14a1254cdafe23f3afbd502cdcbbd0d7'\n o,_=run_paths(r['run_id'],model_key=r['model']);cp=o.with_name(o.name+'.optimizer');ref=read_intent(cp/'latest.json')\n headers={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']}\n req=urllib.request.Request('http://127.0.0.1:18185/internal/training/status',headers=headers)\n try:\n  with urllib.request.urlopen(req,timeout=5) as response:g=json.load(response)\n except Exception as exc:g={'error_type':type(exc).__name__}\n proc=Path('/proc')/str(r['process_id'])\n try:\n  ticks=proc.joinpath('stat').read_text().rsplit(')',1)[1].split();cpu=int(ticks[11])+int(ticks[12])\n  tasks=len(list((proc/'task').iterdir()))\n except (OSError,ValueError,IndexError):cpu=None;tasks=None\n return {'writer':w['state'],'generation':r['epoch'],'lock':w['kernel_lock'],'dispatch':w['dispatch'] is not None,'checkpoint_step':ref['step'],'checkpoint_epoch':ref['epoch'],'cpu_ticks':cpu,'threads':tasks,'gate_active':g.get('active'),'resident':g.get('resident'),'coexecution_model':g.get('coexecution_model'),'resource':resource_snapshot()}\na=observe();start=time.monotonic();time.sleep(5);b=observe();elapsed=time.monotonic()-start\ncpu=None if a['cpu_ticks'] is None or b['cpu_ticks'] is None or a['generation']!=b['generation'] else (b['cpu_ticks']-a['cpu_ticks'])/os.sysconf('SC_CLK_TCK')/elapsed\nlog=p/'training-owner-worker-5.log';events=[]\nif log.is_file():\n with log.open('rb') as f:\n  f.seek(max(0,log.stat().st_size-32768));lines=f.read().decode('utf8',errors='replace').splitlines()\n for line in lines:\n  try:\n   v=ast.literal_eval(line) if line.startswith(\"{'\") else json.loads(line)\n  except (SyntaxError,ValueError):continue\n  if isinstance(v,dict) and str(v.get('status','')).startswith(('DECISION_','TRAINING_')):\n   events.append({k:v[k] for k in ('status','error','step','total','tokens','cpu_cores','compute_ms','checkpoint_ms','threads','count') if k in v})\n for line in lines:\n  m=re.search(r'(?:AdmissionError|ValueError|RuntimeError): ([A-Z][A-Z0-9_]{5,100})',line)\n  if m:events.append({'error_code':m.group(1)})\nprint(json.dumps({'before':a,'after':b,'learner_cpu_cores_sample':cpu,'sample_seconds':round(elapsed,2),'worker_events':events[-8:]},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
