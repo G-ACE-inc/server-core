@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\ntarget=2826a053ce9502932fbb83050055911dd1b4fd7e\nrun=47288443844\ntest \"$(gh api repos/$repo/actions/artifacts/15818885800 --jq '.workflow_run.head_sha+\" \"+(.expired|tostring)')\" = \"$target false\"\ntest \"$(gh api repos/$repo/actions/runs/$run/jobs --jq '.jobs[]|select(.name==\"mail-container\")|.conclusion')\" = success\ntest ! -e \"$HOME/.config/tgtumbler/tumblr-operation-app/mail-runtime.json\"\n! docker container inspect tgtumbler-send-only-mail >/dev/null 2>&1\n! docker image inspect tgtumbler-send-only-mail:local >/dev/null 2>&1\ngit fetch --no-tags origin refs/heads/feat/gserver-send-only-mail-20261204\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$target\"\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\ngh run download \"$run\" -R \"$repo\" -n tgtumbler-send-only-mail-image -D \"$stage\"\n(cd \"$stage\" && sha256sum -c tgtumbler-send-only-mail.tar.gz.sha256)\ndocker load -i \"$stage/tgtumbler-send-only-mail.tar.gz\"\ntest \"$(docker image inspect -f '{{index .Config.Labels \"com.gace.role\"}}' tgtumbler-send-only-mail:ci)\" = tgtumbler-send-only-mail\ndocker tag tgtumbler-send-only-mail:ci tgtumbler-send-only-mail:local\ngit archive \"$target\" deploy/mail | tar -x -C \"$stage\"\nroot=\"$HOME/.config/tgtumbler/tumblr-operation-app/mail-deploy\"\ntest ! -e \"$root\"\nmkdir -m 700 \"$root\"\ninstall -m 600 \"$stage/deploy/mail/compose.yaml\" \"$root/compose.yaml\"\ndocker compose -p tgtumbler-mail -f \"$root/compose.yaml\" config -q\ndocker compose -p tgtumbler-mail -f \"$root/compose.yaml\" up -d --no-build\nready=0\nfor i in $(seq 1 20); do\n if test \"$(docker inspect --format '{{.State.Health.Status}}' tgtumbler-send-only-mail)\" = healthy; then ready=1; break; fi\n sleep 2\ndone\ntest \"$ready\" = 1\ntest \"$(docker inspect --format '{{len .HostConfig.PortBindings}}' tgtumbler-send-only-mail)\" = 0\nif docker exec tgtumbler-send-only-mail postconf -M | awk '$2==\"inet\"{found=1}END{exit !found}'; then exit 1; fi\ntest ! -e \"$HOME/.config/tgtumbler/tumblr-operation-app/mail-runtime.json\"\necho GSERVER_SEND_ONLY_MAIL_SERVICE=PASS\necho APP_MAIL_OPT_IN=OFF\necho REAL_DELIVERY=NOT_VERIFIED\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
