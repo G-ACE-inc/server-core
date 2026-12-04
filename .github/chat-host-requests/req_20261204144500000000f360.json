@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os,urllib.request\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nh={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']}\ndef get(path):\n with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18184'+path,headers=h),timeout=5) as r:return json.load(r)\nw=writer_status(Path('/run/ai-core'));a=get('/internal/handoff/status');b=get('/internal/resources/status')\nst=Path('/run/ai-core/model-resource-v1.lock').stat()\nrows=[]\nfor line in Path('/proc/locks').read_text().splitlines():\n x=line.split()\n if len(x)>=6 and x[1]=='FLOCK':\n  try:\n   major,minor,inode=x[5].split(':')\n   if (int(major,16),int(minor,16),int(inode))==(os.major(st.st_dev),os.minor(st.st_dev),st.st_ino):\n    rows.append({'mode':x[3],'pid':int(x[4])})\n  except (ValueError,IndexError):pass\nprint(json.dumps({'writer_state':w['state'],'writer_kernel':w['kernel_lock'],'run_id':(w['record'] or {}).get('run_id'),'dispatch_state':(w['dispatch'] or {}).get('state'),'active':a['active'],'resident':a['resident'],'queued':b['queued'],'transitioning':b['transitioning'],'recovery_pending':b['recovery_pending'],'handoff':a['handoff'] is not None,'lock_holders_visible_in_container':rows,'memory':b['memory']},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/core-resource-status"
+    ]
+  }
+}
