@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\np=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\ntimeout 35 \"$p\" -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; function PortMatch($ports){foreach($port in @($ports)){if($port -eq \"Any\" -or $port -eq \"25\" -or ($port -match \"^(\\d+)-(\\d+)$\" -and [int]$Matches[1] -le 25 -and [int]$Matches[2] -ge 25)){return $true}};return $false}; function ScopeKind($v){if($null -eq $v -or @($v).Count -eq 0 -or @($v) -contains \"Any\"){return \"ANY_OR_NONE\"};return \"RESTRICTED\"}; $n=0;foreach($r in @(Get-NetFirewallRule -PolicyStore ActiveStore -TracePolicyStore -Enabled True -Direction Outbound -Action Block)){ $pf=$r|Get-NetFirewallPortFilter;if($pf.Protocol -in @(\"TCP\",\"6\",\"Any\",\"256\") -and (PortMatch $pf.RemotePort)){$n++;$af=$r|Get-NetFirewallApplicationFilter;$rf=$r|Get-NetFirewallAddressFilter;$sf=$r|Get-NetFirewallSecurityFilter;\"RULE=\"+$n+\" NAME=\"+$r.Name+\" DISPLAY=\"+$r.DisplayName+\" GROUP=\"+$r.DisplayGroup;\"ENFORCEMENT=\"+($r.EnforcementStatus -join \",\")+\" PRIMARY=\"+$r.PrimaryStatus+\" POLICY_SOURCE_TYPE=\"+$r.PolicyStoreSourceType+\" OWNER=\"+(ScopeKind $r.Owner);\"REMOTE_SCOPE=\"+($rf.RemoteAddress -join \",\")+\" PACKAGE=\"+(ScopeKind $af.Package)+\" LOCAL_USER=\"+(ScopeKind $sf.LocalUser)+\" REMOTE_USER=\"+(ScopeKind $sf.RemoteUser)+\" REMOTE_MACHINE=\"+(ScopeKind $sf.RemoteMachine)+\" AUTH=\"+$sf.Authentication+\" ENCRYPTION=\"+$sf.Encryption+\" OVERRIDE=\"+$sf.OverrideBlockRules }};\"RULES=\"+$n' 2>/dev/null || echo WINDOWS_RULE_OWNER_READ_UNAVAILABLE\n",
+    "parallel_resources": [
+      "data:seigo-gace/tgtumbler-mail-windows-diagnostic"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
