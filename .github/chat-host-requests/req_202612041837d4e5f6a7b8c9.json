@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "parallel_resources": [
+      "repo:seigo-gace/gateapp-bot",
+      "service:seigo-gace/gateapp-bot-userbot"
+    ],
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntarget=074c231173611bb407a9c63063202cb826ec6a19\ngit fetch --no-tags origin refs/heads/feat/recruit-profile-ui-20261128\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$target\"\ntest ! -e deploy/secrets/tumblr-e2e.json\nsystemctl --user is-active --quiet gace-userbot-verify.service\nsystemctl --user is-enabled --quiet gace-userbot-verify.service\npython3 -B scripts/userbot_test_client.py health\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\nfile=scripts/userbot_tumblr_campaign_smoke.py\nipc=scripts/userbot_resident_ipc.py\ntest -f \"$file\" && test ! -L \"$file\" && test -f \"$ipc\" && test ! -L \"$ipc\"\ntest \"$(git hash-object \"$file\")\" = d2787216cbaf95bb9428ca76c38bd9aebe92a3dc\ngit show \"$target:$file\" > \"$stage/userbot_tumblr_campaign_smoke.py\"\ntest \"$(git hash-object \"$stage/userbot_tumblr_campaign_smoke.py\")\" = e22e9e01cdccd896320667af247390e99098a54a\npython3 -B - \"$stage\" <<'PY'\nfrom pathlib import Path\nimport sys,ast\nstage=Path(sys.argv[1]); p=Path('scripts/userbot_resident_ipc.py'); text=p.read_text()\nanchor='                \"HELP_BURST_SCREEN_DUPLICATED\", \"HELP_BURST_SCREEN_MISSING\",'\ncodes=('TUMBLR_TEST_MANIFEST_MISSING','TUMBLR_TEST_MANIFEST_INVALID','TUMBLR_TEST_ACCOUNT_MISMATCH','TUMBLR_TEST_STAGE_INVALID','TUMBLR_TEST_ENTRY_RECEIPT_MISSING','TUMBLR_TEST_DM_DUPLICATE','TUMBLR_TEST_DM_UNVERIFIED')\nassert text.count(anchor)==1 and not any('\"'+code+'\"' in text for code in codes)\nassert 'from userbot_tumblr_campaign_smoke import run' in text\ntext=text.replace(anchor,anchor+'\\n'+''.join('                \"'+code+'\",\\n' for code in codes).rstrip('\\n'),1)\nast.parse(text); ast.parse((stage/'userbot_tumblr_campaign_smoke.py').read_text())\n(stage/p.name).write_text(text)\nPY\nsession=deploy/secrets/userbot_verify.session\ntest -f \"$session\" && test ! -L \"$session\"\nidentity=\"$(stat -c '%i:%a:%u' \"$session\")\"\ncp -p \"$file\" \"$stage/previous-smoke.py\"\ncp -p \"$ipc\" \"$stage/previous-ipc.py\"\nrestore() {\n  cp -p \"$stage/previous-smoke.py\" \"$file\"\n  cp -p \"$stage/previous-ipc.py\" \"$ipc\"\n  systemctl --user restart gace-userbot-verify.service\n}\nhealth() {\n  systemctl --user restart gace-userbot-verify.service || return 1\n  for i in $(seq 1 10); do test -S deploy/secrets/userbot_verify.sock && break; sleep 1; done\n  test \"$identity\" = \"$(stat -c '%i:%a:%u' \"$session\")\" || return 1\n  systemctl --user is-active --quiet gace-userbot-verify.service || return 1\n  systemctl --user is-enabled --quiet gace-userbot-verify.service || return 1\n  python3 -B scripts/userbot_test_client.py health\n}\nif ! install -m \"$(stat -c %a \"$file\")\" \"$stage/userbot_tumblr_campaign_smoke.py\" \"$file\" || ! install -m \"$(stat -c %a \"$ipc\")\" \"$stage/userbot_resident_ipc.py\" \"$ipc\" || ! health; then\n  restore\n  exit 1\nfi\ntest \"$(git hash-object \"$file\")\" = e22e9e01cdccd896320667af247390e99098a54a\necho RESIDENT_WINNER_READBACK_TEST_ACTIVATED=PASS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
