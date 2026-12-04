@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\n/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport hashlib,json,os,shutil\nfrom pathlib import Path\nfrom huggingface_hub import HfApi,hf_hub_download\nroot=Path(\"/home/admin1/projects/ai-core/models\")\nassert root.is_dir() and not root.is_symlink()\nrepo=\"Jackrong/DeepSeek-V4-Pro-Qwen3.5-4B-MTP-GGUF\"\nname=\"DeepSeek-V4-Pro-Qwen3.5-4B-MTP-Q4_K_M.gguf\"\ninfo=HfApi().model_info(repo,revision=\"950d1a6\",files_metadata=True,token=False)\nassert info.sha.startswith(\"950d1a6\") and info.card_data.license==\"apache-2.0\"\nf=next(s for s in info.siblings if s.rfilename==name)\nassert f.lfs and 0<f.size<4*1024**3\ntarget=root/(\"jackrong-deepseek-v4-pro-qwen35-4b-mtp-\"+info.sha[:12])\nassert not target.is_symlink()\ntarget.mkdir(exist_ok=True)\npath=target/name\nassert not path.is_symlink()\nif not path.exists():\n    assert shutil.disk_usage(root).free>f.size+1024**3\n    print(\"PUBLIC_GGUF_DOWNLOAD_START\",info.sha,f.size,flush=True)\n    hf_hub_download(repo,filename=name,revision=info.sha,local_dir=target,token=False)\nassert path.is_file() and path.stat().st_size==f.size\nwith path.open(\"rb\") as stream:\n    assert stream.read(4)==b\"GGUF\"\n    stream.seek(0)\n    sha=hashlib.file_digest(stream,\"sha256\").hexdigest()\nassert sha==f.lfs.sha256\nreceipt={\"repo\":repo,\"revision\":info.sha,\"file\":name,\"bytes\":f.size,\"sha256\":sha,\"license\":\"apache-2.0\",\"scope\":\"PUBLIC_COMPARISON_NOT_ADOPTED\"}\nmanifest=target/\"public-candidate-manifest.json\"\nassert not manifest.is_symlink()\nif manifest.exists():assert json.loads(manifest.read_text())==receipt\nelse:\n    with manifest.open(\"x\") as stream:json.dump(receipt,stream,sort_keys=True)\nprint(\"PUBLIC_GGUF_DOWNLOAD_VERIFIED\",json.dumps(receipt,sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/qwen35-public-gguf"
+    ]
+  }
+}
