@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport concurrent.futures as cf\nimport json,sqlite3\nfrom pathlib import Path\nfrom urllib.parse import quote\nfrom scripts.tumblr_release import source_token,request\nfrom tumblrkit.telegram_bridge_client import telegram_owner_from_env\nroot=Path.cwd()\ntoken=source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\ndef get(path):\n    s,b=request(8081,path,token)\n    if s!=200: raise ValueError(\"HTTP\")\n    return json.loads(b)\ndef gate():\n    owner=telegram_owner_from_env()\n    if owner is None: return \"BLOCKED_NO_OWNER_ADAPTER\"\n    uri=(root/\"dist/data/drafts.sqlite3\").as_uri()+\"?mode=ro\"\n    with sqlite3.connect(uri,uri=True) as db:\n        topics=[]\n        for table in (\"campaign_gate_topics\",\"referral_gate_topics\"):\n            if db.execute(\"SELECT 1 FROM sqlite_master WHERE type='table' AND name=?\",(table,)).fetchone():\n                topics.extend(r[0] for r in db.execute(\"SELECT DISTINCT posting_topic_id FROM \"+table+\" LIMIT 3\"))\n    topics=list(dict.fromkeys(topics))[:3]\n    if not topics: return \"BLOCKED_NO_REGISTERED_TOPIC\"\n    for topic in topics:\n        data=owner.transport({\"action\":\"campaign_capabilities\",\"destination\":str(topic)})\n        if not (data.get(\"verified\") is True and data.get(\"contract\")==\"tumblr-gate-v1\" and data.get(\"account_link\") is True and data.get(\"campaign_status\") is True): return \"FAIL_CONTRACT\"\n    return \"PASS\"\ndef library():\n    for mode in (\"favorite\",\"watch_later\",\"unread\",\"seen\"):\n        d=get(\"/library?filter=\"+mode+\"&limit=1\")\n        if d.get(\"filter\")!=mode or d.get(\"verified\") is not True or not isinstance(d.get(\"items\"),list): return \"FAIL_FILTER\"\n    return \"PASS\"\ndef discovery_analytics():\n    d=get(\"/discovery/candidates?blog_offset=0&blog_limit=1\")\n    if d.get(\"verified\") is not True or not isinstance(d.get(\"blogs\"),list): return \"FAIL_DISCOVERY\"\n    d=get(\"/library?filter=all&limit=1\")\n    if not d.get(\"items\"): return \"BLOCKED_NO_SAVED_CANDIDATE\"\n    candidate=d[\"items\"][0][\"candidate_id\"]\n    a=get(\"/analytics/post?candidate_id=\"+quote(candidate,safe=\"\"))\n    return \"PASS\" if a.get(\"verified\") is True and a.get(\"candidate_id\")==candidate else \"FAIL_POST_ANALYTICS\"\nwith cf.ThreadPoolExecutor(max_workers=3) as pool:\n    futures={pool.submit(f):f.__name__ for f in (gate,library,discovery_analytics)}\n    results=[]\n    for future in cf.as_completed(futures):\n        try: state=future.result()\n        except Exception: state=\"FAIL_READBACK\"\n        results.append(state)\n        print(futures[future]+\"=\"+state,flush=True)\nprint(\"AI_GENERATION_CALLS=ZERO\")\nraise SystemExit(int(any(x.startswith(\"FAIL\") for x in results)))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
