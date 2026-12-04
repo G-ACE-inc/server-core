@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "python3 -B - <<'PY'\nimport os,shutil,subprocess,socket,concurrent.futures\nprint(\"UID=\"+str(os.getuid()))\nfor tool in (\"postfix\",\"sendmail\",\"opendkim\",\"openssl\",\"docker\",\"dig\"):\n    print(tool.upper()+\"_PRESENT=\"+str(bool(shutil.which(tool))))\nif shutil.which(\"sudo\"):\n    r=subprocess.run([\"sudo\",\"-n\",\"-l\"],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=5)\n    print(\"SUDO_LIST_NONINTERACTIVE=\"+str(r.returncode==0))\ndef probe(host):\n    try:\n        with socket.create_connection((host,25),timeout=5):return host+\": TCP25=OPEN\"\n    except OSError as e:return host+\": TCP25=\"+type(e).__name__\nwith concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:\n    for v in ex.map(probe,(\"gmail-smtp-in.l.google.com\",\"mx1.mail.yahoo.com\")):print(v)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
