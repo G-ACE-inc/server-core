@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport subprocess,shlex,json,hashlib\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core')\ndef read(args):\n    return subprocess.check_output(args,text=True,timeout=20).strip()\ndef dock(*args):\n    return read(['sg','docker','-c',shlex.join(['docker',*args])])\nname='server-core-bounded-host'\nfields=['.Config.User','.HostConfig.ReadonlyRootfs','.HostConfig.SecurityOpt','.HostConfig.CapDrop','.HostConfig.PidsLimit','.HostConfig.Memory','.HostConfig.RestartPolicy.Name','.HostConfig.NetworkMode','.Mounts','.NetworkSettings.Networks','.Config.Healthcheck','.HostConfig.PortBindings']\nfmt='['+','.join('{{json '+x+'}}' for x in fields)+']'\nv=json.loads(dock('inspect','--format',fmt,name))\nprint(json.dumps(dict(zip(['user','read_only','security','caps','pids','memory','restart','network_mode'],v[:8])),sort_keys=True))\nprint(json.dumps({'mounts':[{k:m[k] for k in ('Source','Destination','RW')} for m in v[8]],'networks':sorted(v[9]),'healthcheck':bool(v[10]),'published_ports':bool(v[11])},sort_keys=True))\nprint(json.dumps({'compose_sha256':hashlib.sha256((root/'compose.chat-host.yml').read_bytes()).hexdigest(),'untracked_count':len(read(['git','-C',str(root),'ls-files','--others','--exclude-standard']).splitlines()),'tracked_dirty':len(read(['git','-C',str(root),'status','--porcelain','--untracked-files=no']).splitlines()),'gateway_tunnel_project':dock('inspect','--format','{{index .Config.Labels \"com.docker.compose.project\"}}','server-core-gateway-tunnel'),'existing_server_core_project':dock('ps','-a','--filter','label=com.docker.compose.project=server-core','--format','{{.Names}}')},sort_keys=True))\nprint('receiver_health='+dock('exec',name,'python3','-c',\"import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8789/healthz',timeout=5).status)\"))\nPY\n"
+  }
+}
