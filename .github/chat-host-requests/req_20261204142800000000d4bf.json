@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/9d855e4d40365d913696a840e6b6b2211990cfd9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' \"$name\")\" = 9d855e4d40365d913696a840e6b6b2211990cfd9\ndocker exec -i \"$name\" node - <<'JS'\nconst assert=require('node:assert/strict');\nconst {createAiCoreAdapter}=require('/app/server/adapters/ai-core.js');\nconst {WORK_ITEM_ENVELOPE}=require('/app/server/control/invocation-compiler.js');\n(async()=>{\nconst e=process.env,gates=JSON.parse(e.DEBUG_AI_COMMAND_MODEL_GATES),mode=e.DEBUG_AI_CORE_GATE_DISPATCH_MODE||'legacy';\nassert.equal(new URL(gates.qwen35.origin).hostname,'127.0.0.1');assert.equal(e.DEBUG_AI_COMMAND_EXTERNAL_QUALIFICATION,'false');\nconst a=createAiCoreAdapter({runtimeContextTokens:e.DEBUG_AI_CORE_CONTEXT_TOKENS,requireRuntimeContextQualification:true,dispatchMode:mode,modelGateBaseUrls:mode==='model_gates'?{coder:e.DEBUG_AI_CORE_GATE_CODER_URL,qwen3:e.DEBUG_AI_CORE_GATE_QWEN3_URL,granite:e.DEBUG_AI_CORE_GATE_GRANITE_URL,ministral:e.DEBUG_AI_CORE_GATE_MINISTRAL_URL}:null,commandModelGates:gates,commandExternalQualification:false});\nconst {executionModelForRole}=require('/app/server/roles.js');\nconst roles=[\"patch_engineer\"],model=\"coder\",results=[],end=Date.now()+80000;\nfor(const role of roles){\n const started=performance.now();\n try{\n  assert.equal(executionModelForRole(role,'QWEN_CODER'),model);\n  const out=await a.callRoleModel(role,model,{system:'Synthetic work-item fixture. No admitted sources are available. Report BLOCKED with a nonempty reason and no invented evidence. Never claim completion.',user:'Verify a claim for which no evidence is registered. Return exactly the BLOCKED status envelope.',maxTokens:128,deadlineAt:end,outputEnvelope:WORK_ITEM_ENVELOPE});\n  const v=JSON.parse(out.content);\n  assert.equal(v.status,'BLOCKED');assert.equal(typeof v.reason,'string');assert.ok(v.reason.trim());assert.deepEqual(Object.keys(v).sort(),['reason','status']);\n  results.push({role,model:out.model_id,passed:true,elapsed_ms:Math.round(performance.now()-started)});\n }catch(e){results.push({role,model,passed:false,code:typeof e.code==='string'?e.code:e.name,elapsed_ms:Math.round(performance.now()-started)})}\n if(Date.now()>=end)break;\n}\nconsole.log(JSON.stringify({scope:'REAL_ROLE_BLOCKED_ENVELOPE_NOT_WORKFLOW_COMPLETION',results,expected_roles:roles,all_pass:results.length===roles.length&&results.every(r=>r.passed)}));\nif(results.length!==roles.length||results.some(r=>!r.passed))process.exitCode=1;\n})().catch(e=>{console.log('DQ_NATIVE_ROLE_ENVELOPE_REAL_FAIL',e.code||e.name);process.exitCode=1});\nJS\n",
+    "parallel_resources": [
+      "service:seigo-gace/dq-independent-chat",
+      "model:seigo-gace/coder"
+    ]
+  }
+}
