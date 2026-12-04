@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/a40a344c1ac39919e9b138afecc3c1e46b9d5a11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport io,os,subprocess as s,tarfile,tempfile\ntarget=\"a40a344c1ac39919e9b138afecc3c1e46b9d5a11\"\ns.run([\"git\",\"fetch\",\"--no-tags\",\"--no-write-fetch-head\",\"origin\",target],check=True,capture_output=True,timeout=20)\nassert s.check_output([\"git\",\"rev-parse\",target],text=True).strip()==target\nwith tempfile.TemporaryDirectory(prefix=\"core-decision-eval-\") as d:\n    with tarfile.open(fileobj=io.BytesIO(s.check_output([\"git\",\"archive\",target],timeout=20))) as archive:\n        archive.extractall(d,filter=\"data\")\n    runner=\"/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\"\n    for pattern in (\"test_training_resource_lock.py\",\"test_training_control.py\",\"test_training_writer.py\",\"test_model_gate.py\",\"test_training_owner.py\"):\n        s.run([runner,\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",pattern,\"-v\"],cwd=d,env=dict(os.environ,PYTHONPATH=d,HF_HUB_OFFLINE=\"1\",TRANSFORMERS_OFFLINE=\"1\",OMP_NUM_THREADS=\"1\",MKL_NUM_THREADS=\"1\"),check=True,timeout=45)\nprint(\"MODEL_SCOPED_TRAINING_REGRESSION_PASS\",target,flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/ai-core",
+      "data:ai-core-evaluation-test"
+    ]
+  }
+}
