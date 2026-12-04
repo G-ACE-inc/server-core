@@ -1,0 +1,19 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/d8b230659e663dfea9bfccd1cb7158d1ac16669e"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport subprocess as s,sys\nfrom pathlib import Path\nrepo=Path(r'F:\\G-ACE-KB\\repo')\nold='ac5370fa11c7f60ded005e6b278d40487a81cf87'\nnew='d8b230659e663dfea9bfccd1cb7158d1ac16669e'\ndef git(*args):\n    return s.check_output(['git','-C',str(repo),*args],text=True,stderr=s.PIPE,timeout=30).strip()\nassert git('rev-parse','HEAD')==old\nassert git('symbolic-ref','--short','HEAD')=='codex/main/dev-kb-learning-20261128'\nassert not git('status','--porcelain','--untracked-files=no')\ngit('fetch','--no-tags','origin',new)\ngit('merge-base','--is-ancestor',old,new)\ngit('merge','--ff-only',new)\nassert git('rev-parse','HEAD')==new\nassert not git('status','--porcelain','--untracked-files=no')\ns.run([sys.executable,'-B','-m','unittest','discover','-s','tests','-p','test_learning_asset_decision_dev.py'],cwd=repo,check=True,timeout=30)\nsys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_store import direct_source_right\nfrom learning_asset_public_intake import read_direct_native_training_range,SARGEDEV_REPO,SARGEDEV_REVISION,SARGEDEV_TRAIN_SHA256\nsource={'repo':SARGEDEV_REPO,'revision':SARGEDEV_REVISION,'file':'train.jsonl','file_sha256':SARGEDEV_TRAIN_SHA256,'row_start':0,'row_count':16}\nmodel='Qwen/Qwen3.5-4B'\ndef no_duplicate_grant(binding): raise AssertionError('DUPLICATE_INTERNAL_GRANT_CALLED')\nevidence=direct_source_right(repo.parent,source,model,'local_learning',no_duplicate_grant)\nassert evidence['schema']=='gace.public-license-evidence/v1'\nrows=read_direct_native_training_range(repo.parent,source,dataset_version='direct-native-decision-first-public',target_model=model)\nassert len(rows)==16\nassert all(x['source_locator']['split']=='train' for x in rows)\nprint('KB_PUBLIC_JEV_DIRECT_SOURCE_PASS',new,len(rows),evidence['license'],flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/gace-dev-kb",
+      "data:seigo-gace/kb-decision-dev"
+    ]
+  }
+}
