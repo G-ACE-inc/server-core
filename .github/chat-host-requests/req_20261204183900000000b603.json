@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/82f402a79bc1e8635915d72df225862ec9a4e564",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport io,os,subprocess,tarfile,tempfile\ntarget='82f402a79bc1e8635915d72df225862ec9a4e564'\nrunner='/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python'\nsubprocess.run(['git','fetch','--no-tags','--no-write-fetch-head','origin',target],check=True,capture_output=True,timeout=30)\nassert subprocess.check_output(['git','rev-parse',target],text=True).strip()==target\nwith tempfile.TemporaryDirectory(prefix='core-kb-frame-') as folder:\n    with tarfile.open(fileobj=io.BytesIO(subprocess.check_output(['git','archive',target],timeout=30))) as archive:\n        archive.extractall(folder,filter='data')\n    env=dict(os.environ,PYTHONPATH=folder,HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1',OMP_NUM_THREADS='1',MKL_NUM_THREADS='1')\n    for pattern in ('test_decision_distillation.py',):\n        subprocess.run([runner,'-B','-m','unittest','discover','-s','tests','-p',pattern,'-v'],cwd=folder,env=env,check=True,timeout=45)\nprint('CORE_DECISION_GRADIENT_RELEASE_REGRESSION_PASS',target,flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/ai-core",
+      "test:seigo-gace/decision-gradients"
+    ]
+  }
+}
