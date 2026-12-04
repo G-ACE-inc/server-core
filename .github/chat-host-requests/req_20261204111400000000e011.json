@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'cd /home/admin1/server-core && printf \"HOST_HEAD=\" && git rev-parse HEAD && printf \"BRANCH=\" && git branch --show-current && printf \"DIRTY_COUNT=\" && git status --porcelain --untracked-files=no | wc -l && printf \"DOCKER=\" && docker version --format \"{{.Server.Version}}\" && docker inspect --format \"{{.Name}}|{{.Id}}|{{.Image}}|{{index .Config.Labels \\\"com.docker.compose.project\\\"}}|{{index .Config.Labels \\\"com.docker.compose.service\\\"}}|{{index .Config.Labels \\\"com.docker.compose.project.working_dir\\\"}}|{{index .Config.Labels \\\"com.docker.compose.project.config_files\\\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}\" server-core-bounded-host server-core-gateway-tunnel && systemctl --user is-active gace-servercore-service-deploy.service gace-servercore-result-sink.service && sha256sum compose.chat-host.yml && printf \"REFLECT=\" && systemctl is-active gace-servercore-source-reflect.service'"
+  }
+}
