@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/blob/main/docs/SERVER_CORE_DESIGN.md",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "python3 -B - <<'PY'\nimport hashlib,json\nfrom pathlib import Path\nroot=Path('/home/admin1/logs/servercore-service-deploy')\nexpected=[('req_20261204114000000000e023','A','3cd599b9023735e73a7b72f2f47453ec7c0ea0f0bab44deaa606c4d9c33b97dd','repo:g-ace-inc/server-core'),('req_20261204114000000000e024','B','3194ef3d914118838d4e3b787542fb7e5514d8f0b65fa4abffda0e054154a8b2','repo:seigo-gace/webhook-gateway')]\nrecords=[]\nfor rid,lane,digest,resource in expected:\n    record=json.loads((root/(rid+'.json')).read_text())\n    assert record['state']=='HOST_COMMAND_PASS' and record['exit_code']==0\n    assert record['parallel_resources']==[resource]\n    assert record['accepted_dispatcher_sha']=='88646928d9a4cdf9955812234c49a10659010d32'\n    raw=record['stdout'].encode()\n    assert len(raw)==78 and hashlib.sha256(raw).hexdigest()==digest\n    value=json.loads(raw)\n    assert value['lane']==lane and value['end_ns']-value['start_ns']>=35_000_000_000\n    assert not (root/(rid+'.publish-pending')).exists()\n    records.append(value)\noverlap=min(v['end_ns'] for v in records)-max(v['start_ns'] for v in records)\nassert overlap>=25_000_000_000\nprint('CONTABO_PARALLEL_OVERLAP_AT_LEAST_25_SECONDS_PASS')\nprint('CONTABO_BOTH_RESULTS_DURABLE_PASS')\nPY\n"
+  }
+}
