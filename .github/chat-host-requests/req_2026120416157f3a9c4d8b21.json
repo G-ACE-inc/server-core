@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntarget=80b1f791fca8049109b1887c6359c136cf66f700\ngit fetch --no-tags origin refs/heads/feat/tumblr-gate-entry-dm-20261202\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$target\"\nfile=scripts/userbot_tumblr_campaign_smoke.py\ntest -f \"$file\" && test ! -L \"$file\"\nbefore=\"$(git hash-object \"$file\")\"\necho \"RESIDENT_TEST_MODULE_BEFORE=$before\"\ntest \"$before\" = 799c54d299d6d630ef69359e1641982520cbcad0 || test \"$before\" = d2787216cbaf95bb9428ca76c38bd9aebe92a3dc\ntest ! -e deploy/secrets/tumblr-e2e.json\nsystemctl --user is-active --quiet gace-userbot-verify.service\nsystemctl --user is-enabled --quiet gace-userbot-verify.service\npython3 -B scripts/userbot_test_client.py health\nif test \"$before\" != d2787216cbaf95bb9428ca76c38bd9aebe92a3dc; then\n stage=\"$(mktemp -d)\"\n session=deploy/secrets/userbot_verify.session\n test -f \"$session\" && test ! -L \"$session\"\n identity=\"$(stat -c '%i:%a:%u' \"$session\")\"\n cp -p \"$file\" \"$stage/previous.py\"\n git show \"$target:$file\" > \"$stage/new.py\"\n test \"$(git hash-object \"$stage/new.py\")\" = d2787216cbaf95bb9428ca76c38bd9aebe92a3dc\n python3 -B -c 'import sys;compile(open(sys.argv[1],encoding=\"utf-8\").read(),sys.argv[1],\"exec\")' \"$stage/new.py\"\n install -m \"$(stat -c %a \"$file\")\" \"$stage/new.py\" \"$file\"\n test \"$(git hash-object \"$file\")\" = d2787216cbaf95bb9428ca76c38bd9aebe92a3dc\n systemctl --user restart gace-userbot-verify.service\n for i in $(seq 1 15); do test -S deploy/secrets/userbot_verify.sock && break; sleep 1; done\n test \"$identity\" = \"$(stat -c '%i:%a:%u' \"$session\")\"\n systemctl --user is-active --quiet gace-userbot-verify.service\n systemctl --user is-enabled --quiet gace-userbot-verify.service\n python3 -B scripts/userbot_test_client.py health\n rm -f \"$stage/previous.py\" \"$stage/new.py\"\n rmdir \"$stage\"\nfi\necho RESIDENT_NOTIFICATION_TEST_ACTIVATED=PASS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
