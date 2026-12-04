@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport importlib.util,shutil,os\nfrom pathlib import Path\nprint(\"PLAYWRIGHT_INSTALLED=\"+str(importlib.util.find_spec(\"playwright\") is not None))\nprint(\"BROWSER_EXECUTABLE_PRESENT=\"+str(any(shutil.which(x) for x in (\"google-chrome\",\"chromium\",\"chromium-browser\",\"microsoft-edge\"))))\nprint(\"DISPLAY_PRESENT=\"+str(bool(os.environ.get(\"DISPLAY\") or os.environ.get(\"WAYLAND_DISPLAY\"))))\nroot=Path.home()/\".config\"/\"tgtumbler\"\nfor name in (\"tumblr-browser\",\"tumblr-browser-profile\",\"browser-profile\",\"tumblr-dm\",\"tumblr-messaging\"):\n    print(name+\"=\"+str((root/name).is_dir()))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
