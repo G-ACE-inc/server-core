@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport http.client,json,sqlite3,time\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token,request\nfrom tumblrkit.conversation import consultation_request\nfrom tumblrkit.assistant import DurableFreeQuota\nsha=\"52f090bae74e24390665c4608cd72d65d64bb4d6\"\ns,b=request(8081,\"/healthz\")\nif s!=200 or json.loads(b).get(\"commit\")!=sha: raise SystemExit(\"REVISION_MISMATCH\")\ntoken=source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\ndb=Path.cwd()/\"dist/data/ai-quota.sqlite3\"\ndef budget():\n    with sqlite3.connect(db.as_uri()+\"?mode=ro\",uri=True,timeout=3) as con:\n        if not con.execute(\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_request_budget'\").fetchone(): return {},None\n        day=int(time.time())//86400\n        return dict(con.execute(\"SELECT provider,count FROM ai_request_budget WHERE day=?\",(day,))),con.execute(\"SELECT MAX(last_attempt) FROM ai_request_budget WHERE day IN (?,?)\",(day,day-1)).fetchone()[0]\nbefore,recent=budget()\nif sum(before.values())>=DurableFreeQuota.DAILY_TOTAL or before.get(\"gemini\",0)>=DurableFreeQuota.DAILY_PER_PROVIDER: raise SystemExit(\"GEMINI_QUOTA_UNAVAILABLE\")\nif recent is not None and int(time.time())-recent<DurableFreeQuota.COOLDOWN_SECONDS: raise SystemExit(\"SHARED_COOLDOWN_ACTIVE\")\nmessage=\"キャンペーン告知文の文章構成の方法を教えて。解説ではなく、日本語の完成原稿を1案、比較用に作成してください。企画名：2027年 お年玉プレゼント。景品：イエローミニアロマキット。Tumblr枠は新規フォローと指定投稿のリブログを両方満たす応募者から3名。Telegram枠はGATE承認とグループ新規参加を満たす応募者から3名。重複当選なし。片方の応募条件を満たして当選した方には1個、両方の応募条件を満たして当選した方には合計2個。第三の抽選枠なし。締切：2026年12月31日23時59分（日本時間）。応募者向けに親しみやすく、簡潔に。確定していない応募手順、当選発表日、URL、配送条件は創作しない。投稿も保存も実行せず、原稿を回答するだけ。\"\nif not consultation_request(message): raise SystemExit(\"CONSULTATION_GUARD_FAILED\")\nc=http.client.HTTPConnection(\"127.0.0.1\",8081,timeout=55)\ntry:\n    c.request(\"POST\",\"/assistant\",json.dumps({\"message\":message},ensure_ascii=False).encode(),{\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n    r=c.getresponse()\n    s=r.status\n    d=json.loads(r.read(65536))\nexcept Exception: s,d=0,{}\nfinally: c.close()\nafter,_=budget()\ndelta=after.get(\"gemini\",0)-before.get(\"gemini\",0)\npassed=s==200 and d.get(\"provider\")==\"gemini\" and d.get(\"state\")==\"guidance\" and d.get(\"executed\") is False and isinstance(d.get(\"text\"),str) and len(d[\"text\"])>10 and delta==1\nallowed={\"guidance\",\"quota_exhausted\",\"quota_cooldown\",\"quota_unavailable\",\"free_backup_available\",\"provider_auth_failed\",\"provider_access_denied\",\"model_forbidden\",\"rate_limited\",\"free_tier_exhausted\",\"invalid_response\",\"network_unavailable\",\"provider_unavailable\"}\nstate=d.get(\"state\")\nprint(\"GEMINI_PRODUCTION=\"+(\"PASS\" if passed else \"FAIL\"))\nprint(\"HTTP=\"+str(s))\nprint(\"STATE=\"+(state if isinstance(state,str) and state in allowed else \"OTHER\"))\nprint(\"GEMINI_QUOTA_DELTA=\"+str(delta))\nprint(\"EXECUTED=\"+str(d.get(\"executed\") is True))\nif passed:\n    print(\"GEMINI_DRAFT_BEGIN\")\n    print(d[\"text\"])\n    print(\"GEMINI_DRAFT_END\")\nraise SystemExit(0 if passed else 1)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
