@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/e413e0fc2b6d434984447b5dafc3670ba06826d9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os,time\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.training_writer import resource_snapshot\nw=writer_status(Path('/run/ai-core'));r=w['record']\nassert r and r['model']=='qwen35' and r['run_id']=='decision-3dae069d14a1254cdafe23f3afbd502cdcbbd0d7'\np=Path('/proc')/str(r['process_id']); hz=os.sysconf('SC_CLK_TCK')\ndef sample():\n d={}\n if p.exists():\n  for t in (p/'task').iterdir():\n   try:\n    s=(t/'stat').read_text().rsplit(')',1)[1].split();d[t.name]=(int(s[11])+int(s[12]),s[0])\n   except (FileNotFoundError,ProcessLookupError):pass\n return d\ndef cg():\n return {n:(Path('/sys/fs/cgroup')/n).read_text().strip() for n in ('cpu.max','cpu.stat','cpuset.cpus.effective') if (Path('/sys/fs/cgroup')/n).is_file()}\na=sample();c0=cg();t=time.monotonic();time.sleep(2);b=sample();dt=time.monotonic()-t;c1=cg()\noutput,_=run_paths(r['run_id'],model_key=r['model']);cp=output.with_name(output.name+'.optimizer')/'latest.json'\nv=json.loads(cp.read_bytes()) if cp.is_file() and not cp.is_symlink() else None\nprint(json.dumps({'run_id':r['run_id'],'generation':r['epoch'],'writer':w['state'],'seconds':dt,'clock_ticks_per_second':hz,'threads':len(b),'active_threads':sum(b[k][0]>a[k][0] for k in a.keys()&b.keys()),'cpu_cores_measured':sum(max(0,b[k][0]-a[k][0]) for k in a.keys()&b.keys())/hz/dt,'cpu_cgroup_before':c0,'cpu_cgroup_after':c1,'checkpoint_present':v is not None,'resource':resource_snapshot()},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
