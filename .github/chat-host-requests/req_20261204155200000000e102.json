@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/eaf2adb4a73a52b3047315bee0de82102141f758",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,unicodedata\nfrom pathlib import Path\nfrom collections import Counter\nroot=Path(r\"F:\\deep-qwen-public-datasets\")/\"public-decision-teacher\"/\"SargeDev/jev-distill-corpus-v3\"/\"75111a13a8455032f0435050bfc7e0c9026ecfe8\"\ndef pin(name,expected):\n    p=root/name\n    assert p.is_file() and not p.is_symlink()\n    with p.open(\"rb\") as f: assert hashlib.file_digest(f,\"sha256\").hexdigest()==expected\n    return p\ntrain=pin(\"train.jsonl\",\"71e3ac5080e7da7d80d0dc867e3b4ac0307e1c3eb2c0843d578417f8510af9d6\")\nood=pin(\"ood.jsonl\",\"70d0f01742c2d7bbae8546794ce2e12d45ec86eedbd48e7afd31922b4f885781\")\ndef norm(v):\n    return \" \".join(unicodedata.normalize(\"NFKC\",v).casefold().split()) if isinstance(v,str) else \"\"\ndef dig(v):\n    return hashlib.sha256(v.encode()).digest()\ndef keys(r):\n    s,q=norm(r.get(\"state\")),norm(r.get(\"question\"))\n    return (dig(s),dig(q),dig(json.dumps([s,q],ensure_ascii=False,separators=(\",\",\":\"))))\nfields=(\"family\",\"family_id\",\"group\",\"group_id\",\"example_group_id\",\"dataset\",\"dataset_id\",\"task\",\"task_id\",\"source_id\",\"original_id\",\"parent_id\",\"lineage\")\ndef lineage(r):\n    return [(k,dig(json.dumps(r[k],sort_keys=True,ensure_ascii=False))) for k in fields if r.get(k) not in (None,\"\",[],{})]\ndef candidate(r):\n    t=r.get(\"target\")\n    return r.get(\"source\")==\"openjev_v2\" and r.get(\"kind\") in (\"noul\",\"choice\",\"score\") and isinstance(t,list) and sum(v==1 for v in t)==1 and all(v in (0,1) for v in t)\nrows=[];meta=Counter();lineage_fields=Counter()\nwith ood.open(\"rb\") as f:\n    for b in f:\n        r=json.loads(b)\n        if not candidate(r):continue\n        l=lineage(r);rows.append((keys(r),l));meta.update(r.keys());lineage_fields.update(k for k,_ in l)\nassert len(rows)==12775\neval_sets=[{x[0][i] for x in rows} for i in range(3)]\neval_lineage={k for _,ls in rows for k in ls}\nhits=[set(),set(),set()];lineage_hits=set();train_fields=Counter();sources=Counter()\nwith train.open(\"rb\") as f:\n    for b in f:\n        r=json.loads(b);sources[r[\"source\"]]+=1\n        for i,k in enumerate(keys(r)):\n            if k in eval_sets[i]:hits[i].add(k)\n        ls=lineage(r);train_fields.update(k for k,_ in ls)\n        lineage_hits.update(k for k in ls if k in eval_lineage)\nassert sum(sources.values())==655806\nstats=Counter()\nfor ks,ls in rows:\n    for i,name in enumerate((\"normalized_state_overlap\",\"normalized_question_overlap\",\"normalized_pair_overlap\")):\n        if ks[i] in hits[i]:stats[name]+=1\n    if any(k in lineage_hits for k in ls):stats[\"declared_lineage_overlap\"]+=1\n    if not ls:stats[\"missing_declared_lineage\"]+=1\n    if not any(ks[i] in hits[i] for i in (0,2)) and not any(k in lineage_hits for k in ls):stats[\"no_detected_state_pair_or_lineage_overlap\"]+=1\nprint(json.dumps({\"status\":\"PUBLIC_DECISION_FAMILY_TRIAGE\",\"train_sources\":dict(sources),\"eval_rows\":len(rows),\"eval_field_counts\":dict(meta),\"eval_lineage_fields\":dict(lineage_fields),\"train_lineage_fields\":dict(train_fields),\"screen\":dict(stats),\"same_source_in_train\":sources[\"openjev_v2\"]>0,\"semantic_independence_proven\":False,\"rights_granted\":False,\"formal_dev_admitted\":False,\"activation\":False},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/jev-distill-corpus-v3-evaluation"
+    ]
+  }
+}
