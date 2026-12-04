@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "python3 -B - <<'PY'\nimport json, urllib.request\nfor t in (\"NS\",\"MX\",\"TXT\"):\n    try:\n        url=\"https://dns.google/resolve?name=hentaigay.org&type=\"+t\n        with urllib.request.urlopen(url,timeout=8) as r:d=json.load(r)\n        for a in d.get(\"Answer\",[]):\n            if a.get(\"type\") in (2,15):print(t+\"=\"+str(a.get(\"data\",\"\"))[:300])\n            elif a.get(\"type\")==16 and \"v=spf1\" in a.get(\"data\",\"\"):print(\"SPF=\"+str(a.get(\"data\",\"\"))[:300])\n        if not d.get(\"Answer\"):print(t+\"=NONE;DNS_STATUS=\"+str(d.get(\"Status\")))\n    except Exception as e:print(t+\"=UNAVAILABLE:\"+type(e).__name__)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
