@@ -125,8 +125,14 @@ RECONCILABLE = frozenset((
     "scripts/servercore_result_target.py",
     "scripts/servercore_result_sink.py",
 ))
+# Exact previously adopted Source blobs, not permission to accept any old version.
+# Control #10 / #7324884256 verified the emergency overrides; ce823837
+# was the adopted target at that observation. The poll source has advanced
+# since then, so a legitimate old override must still be backed up and
+# reconciled through the existing clean-source guard.
 ADOPTED_EARLIER = {
     "scripts/servercore_result_sink.py": "5cdeaf6d7cee32097cc94b0ad49e6e97501a583d",
+    "scripts/servercore_bounded_result_poll.py": "ac314333fba3510355490b03a43f4d075a148e43",
 }
 
 
