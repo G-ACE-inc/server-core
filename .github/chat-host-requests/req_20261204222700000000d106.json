@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/d6af1f5a0fecfb38f53bc01650cb6c7ddf375ede",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{\n const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\n const ids=['run_mx8r6m5e_f63dd14f2f','run_mx8tj2j5_73109258d1','run_mx8ux84g_c33557f7f8','run_mx8wi8j4_a753138768'];\n for(const id of ids){\n  const r=await fetch(base+'/v1/inspect/'+id,{signal:AbortSignal.timeout(5000)});\n  if(!r.ok)throw Error('DQ_INSPECT_'+r.status);\n  const x=await r.json(),a=x.artifacts?.analysis?.payload;\n  console.log(JSON.stringify({run_id:id,diagnosis:a?.diagnosis??null,review:a?.external_hypothesis_review?.json?.verdict??a?.local_hypothesis_review?.json?.verdict??null,verification:a?.deterministic_verification?.status??null,source_facts:a?.code_scout??null,artifact_available:!!a}));\n }\n})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\n",
+    "parallel_resources": [
+      "data:debug-ai-real-debug-benchmark"
+    ]
+  }
+}
