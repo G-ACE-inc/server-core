@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntarget=6fb200841fc87c86a34da755bc3bc34a355a8eb3\ngit fetch --no-tags origin refs/heads/feat/gserver-send-only-mail-20261204\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$target\"\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\ngit archive \"$target\" deploy/mail | tar -x -C \"$stage\"\nsh -n \"$stage/deploy/mail/start.sh\"\ndocker compose -f \"$stage/deploy/mail/compose.yaml\" config -q\ndocker build --pull=false -q -t tgtumbler-send-only-mail:6fb2008 \"$stage/deploy/mail\"\ndocker image inspect -f '{{index .Config.Labels \"com.gace.role\"}}' tgtumbler-send-only-mail:6fb2008 | grep -Fx 'tgtumbler-send-only-mail'\necho GSERVER_MAIL_IMAGE_BUILD=PASS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
