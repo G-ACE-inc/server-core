@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\np=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\ntimeout 40 \"$p\" -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; function PortMatch($ports){foreach($port in @($ports)){if($port -eq \"Any\" -or $port -eq \"25\" -or ($port -match \"^(\\d+)-(\\d+)$\" -and [int]$Matches[1] -le 25 -and [int]$Matches[2] -ge 25)){return $true}};return $false}; $rules=@(Get-NetFirewallRule -PolicyStore ActiveStore -Enabled True -Direction Outbound -Action Block); $n=0; foreach($r in $rules){$pf=$r | Get-NetFirewallPortFilter; if($pf.Protocol -in @(\"TCP\",\"6\",\"Any\",\"256\") -and (PortMatch $pf.RemotePort)){ $n++; $af=$r|Get-NetFirewallApplicationFilter; $sf=$r|Get-NetFirewallServiceFilter; $rf=$r|Get-NetFirewallAddressFilter; $if=$r|Get-NetFirewallInterfaceFilter; $it=$r|Get-NetFirewallInterfaceTypeFilter; $program=if($af.Program -eq \"Any\"){\"ANY\"} elseif($af.Program -match \"powershell\\.exe$\"){\"POWERSHELL\"}else{\"SPECIFIC_OTHER\"}; $remote=if(@($rf.RemoteAddress) -contains \"Any\"){\"ANY\"}else{\"SCOPED\"}; $local=if(@($rf.LocalAddress) -contains \"Any\"){\"ANY\"}else{\"SCOPED\"}; $service=if($sf.Service -eq \"Any\"){\"ANY\"}else{\"SPECIFIC\"}; $interface=if(@($if.InterfaceAlias) -contains \"Any\"){\"ANY\"}else{\"SCOPED\"}; \"BLOCK_CANDIDATE_${n}: PROFILE=\"+$r.Profile+\" PROGRAM=\"+$program+\" SERVICE=\"+$service+\" REMOTE=\"+$remote+\" LOCAL=\"+$local+\" INTERFACE=\"+$interface+\" IF_TYPE=\"+$it.InterfaceType+\" REMOTE_PORT=\"+($pf.RemotePort -join \",\")+\" LOCAL_PORT=\"+($pf.LocalPort -join \",\")+\" POLICY_SOURCE=\"+$r.PolicyStoreSourceType }; }; \"CANDIDATES=\"+$n; try { $events=@(Get-WinEvent -FilterHashtable @{LogName=\"Security\";Id=5157;StartTime=(Get-Date).AddHours(-1)} -MaxEvents 100 -ErrorAction Stop); $count=0; foreach($e in $events){$xml=[xml]$e.ToXml(); if(@($xml.Event.EventData.Data|Where-Object {$_.Name -eq \"DestPort\" -and $_.\"#text\" -eq \"25\"}).Count -gt 0){$count++}}; \"WFP_BLOCK_PORT25_EVENTS_IN_LAST100=\"+$count } catch { \"WFP_EXISTING_EVENTS_UNAVAILABLE_OR_NONE\" }; try { $f=Get-NetFirewallProfile -PolicyStore ActiveStore -Name Private; \"FIREWALL_LOG_BLOCKED=\"+$f.LogBlocked } catch { \"FIREWALL_LOG_STATUS_UNAVAILABLE\" }' 2>/dev/null || echo WINDOWS_POLICY_DETAIL_UNAVAILABLE\n",
+    "parallel_resources": [
+      "data:seigo-gace/tgtumbler-mail-windows-diagnostic"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
