@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/abe86732cc8b394461eb5bfbdf580602c69ad812",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787),id='run_mx9kwlon_adf425a7ee';\nconst r=await fetch(base+'/v1/codegen-benchmark/status/'+id,{signal:AbortSignal.timeout(5000)});const v=await r.json();\nconsole.log(JSON.stringify({run_id:id,http:r.status,state:v.state,error:v.error,case_id:v.case_id,duration_ms:v.duration_ms,candidate:v.candidate?{id:v.candidate.id,files:v.candidate.files}:null,candidate_verification:v.candidate_verification,qualified:v.candidate_qualified,role_runtime:v.patch_engineer_runtime}));\n})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport ast,json,os,re\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent\nfrom runtime.training_writer import resource_snapshot\nfrom runtime.run_teacher_sft_v1 import run_paths\np=Path('/run/ai-core');w=writer_status(p);r=w['record']\nassert r and r['run_id']=='decision-3dae069d14a1254cdafe23f3afbd502cdcbbd0d7'\nout,_=run_paths(r['run_id'],model_key=r['model']);ref=read_intent(out.with_name(out.name+'.optimizer')/'latest.json')\nlog=p/'training-owner-worker-5.log';events=[]\nif log.is_file():\n with log.open('rb') as f:\n  f.seek(max(0,log.stat().st_size-65536));lines=f.read().decode('utf8',errors='replace').splitlines()\n for l in lines:\n  try:v=ast.literal_eval(l) if l.startswith(\"{'\") else json.loads(l)\n  except (SyntaxError,ValueError):continue\n  if isinstance(v,dict) and str(v.get('status','')).startswith(('DECISION_','TRAINING_')):\n   events.append({k:v[k] for k in ('status','error','step','total','tokens','cpu_cores','compute_ms','checkpoint_ms','threads','count') if k in v})\n for l in lines:\n  m=re.search(r'(?:AdmissionError|ValueError|RuntimeError): ([A-Z][A-Z0-9_]{5,100})',l)\n  if m:events.append({'error_code':m.group(1)})\nprint(json.dumps({'writer':w['state'],'generation':r['epoch'],'kernel_lock':w['kernel_lock'],'checkpoint_step':ref['step'],'checkpoint_epoch':ref['epoch'],'resource':resource_snapshot(),'worker_events':events[-10:]},sort_keys=True))\nPY\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json\nfrom runtime.model_gate import backend_http_connection\nc=backend_http_connection({'backend_socket':'/run/ai-core-backend/coder.sock'},timeout=4)\ntry:\n c.request('GET','/slots');r=c.getresponse();rows=json.loads(r.read(65536)) if r.status==200 else []\n print(json.dumps({'coder_slots_http':r.status,'slots':[{k:x[k] for k in ('id','is_processing','n_ctx','n_past','n_decoded','n_prompt_tokens','n_prompt_tokens_processed','t_start_process_prompt','t_start_generation') if k in x and isinstance(x[k],(int,float,bool))} for x in rows]},sort_keys=True))\nfinally:c.close()\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics",
+      "data:dq-coder-benchmark"
+    ]
+  }
+}
