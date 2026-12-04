@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nif ! command -v ssh.exe >/dev/null 2>&1; then printf 'WINDOWS_SSH_INTEROP_UNAVAILABLE\\n'; exit 1; fi\nif timeout 15s ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'test \"$(id -un)\" = admin1 && printf \"EXISTING_ADMIN_SSH_AUTHENTICATED\\n\"' 2>/dev/null; then printf 'EXISTING_SSH_ROUTE=PASS\\n'; else printf 'EXISTING_SSH_ROUTE=FAIL\\n'; exit 1; fi\n"
+  }
+}
