@@ -32,6 +32,48 @@ CONTRACT = {"request_schema": "gace.servercore-bounded-host.request/v1",
             "allowed_command_ids": ["docker.operation"]}
 
 class DockerRouteTests(unittest.TestCase):
+    def test_deploy_denial_preserves_safe_specific_cause(self):
+        request = {"id": SESSION, "command_id": "service.deploy", "expected_sha": SHA,
+                   "repository": REPO, "service": "debug-ai"}
+        for error, code, status in [
+            ("HOST_CHECKOUT_DIRTY", "HOST_CHECKOUT_DIRTY", 422),
+            ("DEPLOY_OPERATION_NOT_REGISTERED", "DEPLOY_OPERATION_NOT_REGISTERED", 422),
+            ("COMPOSE_OVERRIDE_DIGEST_MISMATCH", "COMPOSE_OVERRIDE_DIGEST_MISMATCH", 422),
+            ("DEPLOY_LOCK_BUSY", "DEPLOY_EXECUTOR_BUSY", 503),
+            ("/private/config value", "DEPLOY_ADMISSION_DENIED", 422),
+            (["invalid"], "DEPLOY_ADMISSION_DENIED", 422),
+        ]:
+            with self.subTest(error=error), patch.object(
+                    receiver, "deploy_socket_call", return_value={"ok": False, "error": error}):
+                with self.assertRaises(receiver.ReceiverError) as err:
+                    receiver.dispatch_deploy(request)
+                self.assertEqual((err.exception.code, err.exception.status), (code, status))
+
+    def test_deploy_status_requires_original_id_and_sha(self):
+        request = {"command_id": "service.deploy_status", "deploy_request_id": SESSION,
+                   "expected_sha": SHA}
+        record = {"ok": True, "request_id": SESSION, "source_sha": SHA,
+                  "state": "SERVICE_DEPLOY_PASS", "repository": REPO, "service": "debug-ai",
+                  "compose_override_digests": ["b"*64]}
+        with patch.object(receiver, "deploy_socket_call", return_value=record):
+            result = receiver.dispatch_deploy_status(request)
+            self.assertEqual(result["compose_override_digests"], ["b"*64])
+        for wrong in ({"request_id": "req_"+"2"*24}, {"source_sha": "b"*40}):
+            with patch.object(receiver, "deploy_socket_call", return_value={**record, **wrong}):
+                with self.assertRaisesRegex(receiver.ReceiverError, "DEPLOY_RESULT_MISMATCH"):
+                    receiver.dispatch_deploy_status(request)
+
+    def test_deploy_status_reports_safe_failure_not_permission_guess(self):
+        request = {"command_id": "service.deploy_status", "deploy_request_id": SESSION,
+                   "expected_sha": SHA}
+        for failure, code in [("SERVICE_HEALTH_NOT_READY", "SERVICE_HEALTH_NOT_READY"),
+                              ("private text", "DEPLOY_FAILED_OR_SHA_MISMATCH")]:
+            record = {"ok": True, "request_id": SESSION, "source_sha": SHA,
+                      "state": "FAIL", "failure_class": failure}
+            with patch.object(receiver, "deploy_socket_call", return_value=record):
+                with self.assertRaisesRegex(receiver.ReceiverError, code):
+                    receiver.dispatch_deploy_status(request)
+
     def host_admission_failure(self, error):
         request = {"id": SESSION, "command_id": "host.command", "expected_sha": SHA,
                    "repository": REPO, "repo_sha": SHA, "command": "printf ok"}

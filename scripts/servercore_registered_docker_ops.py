@@ -9,6 +9,10 @@ import re
 import subprocess
 from pathlib import Path
 
+from servercore_service_deploy_admission import (
+    AdmissionError as DeployAdmissionError, registered_project_name, compose_prefix,
+)
+
 SERVICE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 COMPOSE_RE = re.compile(r"^[A-Za-z0-9_.-]+\.ya?ml$")
 CONTAINER_ID_RE = re.compile(r"^[a-f0-9]{12,64}$")
@@ -53,9 +57,12 @@ def checked_service(entry, service):
         for item in override
     ):
         raise DockerOperationError("COMPOSE_OVERRIDE_REGISTRY_INVALID")
-    prefix = ["docker", "compose", "--project-directory", root, "-f", str(Path(root) / compose_file)]
-    for item in override:
-        prefix.extend(["-f", item["path"]])
+    try:
+        project = registered_project_name(runtime, root)
+    except DeployAdmissionError as exc:
+        raise DockerOperationError(str(exc)) from None
+    prefix = compose_prefix({"root": root, "compose_file": compose_file,
+                             "compose_overrides": override, "compose_project_name": project})
     return prefix, root
 
 def checked_argv(argv):

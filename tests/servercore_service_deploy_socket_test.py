@@ -120,7 +120,7 @@ class AcceptTests(Fixture):
 
     def test_unchanged_identity_is_not_reported_as_recreated(self):
         same = {"container_id": "c" * 12, "created_image": "t1|i1"}
-        with patch.object(m, "deploy", return_value={"state": "x"}), \
+        with patch.object(m, "deploy", return_value={"state": "x", "container_id": same["container_id"]}), \
              patch.object(m, "runtime_identity", return_value=same), \
              patch.object(m, "http_health", return_value="HTTP_200"):
             self.accept()
@@ -145,15 +145,54 @@ class AcceptTests(Fixture):
         self.assertEqual(again["state"], "SERVICE_DEPLOY_DUPLICATE")
         self.assertEqual(run.call_count, calls)
 
-    def test_status_readback_and_unknown(self):
+    def test_same_id_with_different_target_is_denied(self):
         with patch.object(m, "deploy", return_value={"state": "x"}), \
              patch.object(m, "runtime_identity", return_value=None), \
+             patch.object(m, "http_health", return_value="HTTP_200"):
+            self.accept()
+            with self.assertRaisesRegex(m.AdmissionError, "DEPLOY_REQUEST_ID_CONFLICT"):
+                self.accept({**REQ, "target_sha": "b"*40})
+
+    def test_duplicate_appearing_during_preflight_is_not_reapplied(self):
+        saved = {"request_id": REQ["id"], "repository": REQ["repository"],
+                 "service": REQ["service"], "source_sha": REQ["target_sha"],
+                 "state": "SERVICE_DEPLOY_PASS"}
+        with patch.object(m, "read_result", side_effect=[None, saved]), \
+             patch.object(m, "deploy", return_value={"state": "x"}) as run:
+            self.assertEqual(self.accept()["state"], "SERVICE_DEPLOY_DUPLICATE")
+        self.assertEqual(run.call_count, 1)
+
+    def test_status_readback_and_unknown(self):
+        same = {"container_id": "c" * 12, "created_image": "t1|i1"}
+        with patch.object(m, "deploy", return_value={"state": "x", "container_id": same["container_id"]}), \
+             patch.object(m, "runtime_identity", return_value=same), \
              patch.object(m, "http_health", return_value="HTTP_200"):
             self.accept()
         status = m.status_request({"schema": m.STATUS_SCHEMA, "id": REQ["id"]}, result_dir=self.dir)
         self.assertEqual(status["state"], "SERVICE_DEPLOY_PASS")
         with self.assertRaisesRegex(m.AdmissionError, "DEPLOY_REQUEST_UNKNOWN"):
             m.status_request({"schema": m.STATUS_SCHEMA, "id": "req_" + "2" * 24}, result_dir=self.dir)
+
+    def test_registration_revoked_after_preflight_never_applies(self):
+        def before(*args):
+            self.registry.write_text(json.dumps({"repositories": [{**ENTRY, "revoked": True}]}))
+            return None
+        with patch.object(m, "deploy", return_value={"state": "x"}) as run, \
+             patch.object(m, "runtime_identity", side_effect=before):
+            self.accept()
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(m.read_result(REQ["id"], self.dir)["failure_class"], "DEPLOY_REGISTRATION_CHANGED")
+
+    def test_missing_or_wrong_runtime_identity_never_passes(self):
+        for i, after in enumerate((None, {"container_id": "c"*12, "created_image": "t|i"})):
+            request = {**REQ, "id": "req_" + str(i+3)*24}
+            with self.subTest(after=after), \
+                 patch.object(m, "deploy", return_value={"container_id": "d"*12}), \
+                 patch.object(m, "runtime_identity", side_effect=[None, after]), \
+                 patch.object(m, "http_health", return_value="HTTP_200"):
+                self.accept(request)
+            self.assertEqual(m.read_result(request["id"], self.dir)["failure_class"],
+                             "SERVICE_RUNTIME_IDENTITY_NOT_VERIFIED")
 
     def test_lock_busy_is_rejected_without_result(self):
         import fcntl

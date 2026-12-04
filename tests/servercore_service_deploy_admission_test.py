@@ -99,4 +99,74 @@ class ServiceAdmissionTests(unittest.TestCase):
             mod.require_registered(data,"seigo-gace/debug-ai",SHA,"debug-ai")
 
 
+    def test_owner_registered_ordered_overrides(self):
+        data = registered()
+        runtime = data["repositories"][0]["runtime_target"] = dict(entry["runtime_target"])
+        runtime["compose_overrides"] = [
+            {"path": "/home/admin1/projects/debug-ai/first.yml", "sha256": "b"*64},
+            {"path": "/home/admin1/projects/debug-ai/second.yml", "sha256": "c"*64}]
+        result = mod.require_registered(data, "seigo-gace/debug-ai", SHA, "debug-ai")
+        self.assertEqual(mod.compose_prefix(result)[-4:],
+                         ["-f", runtime["compose_overrides"][0]["path"],
+                          "-f", runtime["compose_overrides"][1]["path"]])
+        runtime["compose_overrides"].append(runtime["compose_overrides"][0])
+        with self.assertRaisesRegex(mod.AdmissionError, "COMPOSE_OVERRIDE_REGISTRY_INVALID"):
+            mod.require_registered(data, "seigo-gace/debug-ai", SHA, "debug-ai")
+
+    def test_worktree_requires_fixed_compose_project(self):
+        data = registered()
+        e = data["repositories"][0]
+        e["server_project_path"] += "/.worktrees/release"
+        runtime = e["runtime_target"] = dict(entry["runtime_target"])
+        runtime["git_common_dir"] = "/home/admin1/projects/debug-ai/.git"
+        with self.assertRaisesRegex(mod.AdmissionError, "WORKTREE_COMPOSE_PROJECT_REQUIRED"):
+            mod.require_registered(data, "seigo-gace/debug-ai", SHA, "debug-ai")
+        runtime["compose_project_name"] = "debug-ai"
+        a = mod.require_registered(data, "seigo-gace/debug-ai", SHA, "debug-ai")
+        self.assertIn("--project-name", mod.compose_prefix(a))
+        runtime["compose_project_directory"] = "/home/admin1/projects/debug-ai"
+        with self.assertRaisesRegex(mod.AdmissionError, "COMPOSE_PROJECT_DIRECTORY_MISMATCH"):
+            mod.require_registered(data, "seigo-gace/debug-ai", SHA, "debug-ai")
+
+    def test_worktree_requires_exact_registered_common_dir(self):
+        import tempfile, subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            def git(*args):
+                subprocess.run(["git", "-C", str(repo), *args], check=True,
+                               capture_output=True)
+            git("init")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "commit", "--allow-empty", "-m", "fixture")
+            wt = repo / ".worktrees" / "release"
+            git("worktree", "add", "-b", "release", str(wt))
+            with self.assertRaisesRegex(mod.AdmissionError, "HOST_CHECKOUT_INVALID"):
+                mod.verify_checkout_layout({"root": str(wt)})
+            self.assertEqual(mod.verify_checkout_layout(
+                {"root": str(wt), "git_common_dir": str(repo / ".git")}), wt)
+            with self.assertRaises(mod.AdmissionError):
+                mod.verify_checkout_layout({"root": str(wt), "git_common_dir": str(repo / "bad")})
+
+    def test_override_bytes_and_symlink_rejected(self):
+        import tempfile, hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "compose.yml"
+            base.write_text("base")
+            override = root / "override.yml"
+            override.write_text("override")
+            config = {"root": str(root), "compose_file": base.name,
+                      "compose_digest": hashlib.sha256(base.read_bytes()).hexdigest(),
+                      "compose_overrides": [{"path": str(override),
+                            "sha256": hashlib.sha256(override.read_bytes()).hexdigest()}]}
+            mod.verify_compose_files(config)
+            override.write_text("changed")
+            with self.assertRaisesRegex(mod.AdmissionError, "COMPOSE_OVERRIDE_DIGEST_MISMATCH"):
+                mod.verify_compose_files(config)
+            override.unlink()
+            override.symlink_to(base)
+            with self.assertRaisesRegex(mod.AdmissionError, "COMPOSE_OVERRIDE_FILE_NOT_CANONICAL"):
+                mod.verify_compose_files(config)
+
 if __name__=="__main__": unittest.main()

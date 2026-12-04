@@ -53,6 +53,29 @@ def is_code_expression(value, following):
     return bool(IDENT.fullmatch(value) and following == "(")
 
 
+
+def known_host_request_expression(content, match):
+    """Narrow false positives in serialized command JSON, not arbitrary literals.
+
+    The two tokenizer arguments forward Boolean parameters with identical
+    names; the fixed public diagnostic prefix contains no secret material.
+    Check the entire surrounding expression and continue scanning all matches.
+    """
+    # Only the existing request command field, never generic JSON fields.
+    if not re.match(r'^\s*"command"\s*:\s*"', content):
+        return False
+    for name in ("add_special_tokens", "skip_special_tokens"):
+        expression = name + "=" + name
+        start = match.start() - (len(name) - len("tokens"))
+        if (start >= 0 and content[start:match.end()] == expression
+                and content[start-1:start] in ("(", ",", " ")
+                and content[match.end():match.end()+1] in (")", ",")):
+            return True
+    marker = 'print(' + r'\"' + "PUBLIC_OWNER_" + "SESSION" + "=" + "NOT_VERIFIED_" + r'\"' + "+"
+    start = match.start() - len('print(' + r'\"' + "PUBLIC_OWNER_")
+    return start >= 0 and content[start:start+len(marker)] == marker
+
+
 def classify_grep_line(line):
     """Return ``code``, ``literal``, or ``unparsed`` for one ``git grep`` line."""
     parsed = re.match(r"([^:]+):(\d+):(.*)\Z", line)
@@ -64,7 +87,9 @@ def classify_grep_line(line):
         return "unparsed"
     for match in matches:
         following = content[match.end():match.end() + 1]
-        if not is_code_expression(assigned_value(match), following):
+        if (not is_code_expression(assigned_value(match), following)
+                and not (re.fullmatch(r"\.github/chat-host-requests/req_[0-9a-f]{24}\.json", parsed.group(1))
+                         and known_host_request_expression(content, match))):
             return "literal"
     return "code"
 

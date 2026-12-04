@@ -23,7 +23,8 @@ import time
 import urllib.request
 
 from servercore_registered_service_deploy import command, deploy
-from servercore_service_deploy_admission import REGISTRY, AdmissionError as DeployAdmissionError, require_registered
+from servercore_service_deploy_admission import (REGISTRY, AdmissionError as DeployAdmissionError,
+                                                require_registered, compose_prefix, verify_checkout_layout)
 from servercore_registered_docker_ops import DockerOperationError, operate, OPS
 from servercore_terminal_parallel_scope import ExecutionBusy, execution_lock, normalize_resources
 
@@ -102,9 +103,11 @@ def read_result(request_id, result_dir=None):
         return None
 
 
-def runtime_identity(root, compose_file, service):
-    """Read the Compose-owned container identity for before/after comparison."""
-    prefix = ["docker", "compose", "--project-directory", root, "-f", str(Path(root) / compose_file)]
+def runtime_identity(root, compose_file, service, compose_overrides=(), compose_project_name=None):
+    """Read the same registered Compose topology used for deployment."""
+    prefix = compose_prefix({"root": root, "compose_file": compose_file,
+                             "compose_overrides": compose_overrides,
+                             "compose_project_name": compose_project_name})
     ids = command([*prefix, "ps", "--quiet", service], timeout=30).splitlines()
     if len(ids) != 1 or not re.fullmatch(r"[a-f0-9]{12,64}", ids[0]):
         return None
@@ -130,38 +133,66 @@ def http_health(url, *, timeout_seconds=60):
     return status
 
 
-def run_apply(request, registry, entry, lock, result_dir=None):
+def run_apply(request, registry, entry, lock, result_dir=None, *, registry_path=REGISTRY):
     runtime = entry["runtime_target"]
     root = entry["server_project_path"]
     base = {"request_id": request["id"], "repository": request["repository"],
             "service": request["service"], "source_sha": request["target_sha"]}
     try:
-        write_result(request["id"], {**base, "state": "RUNNING"}, result_dir)
-        before = runtime_identity(root, runtime["compose_file"], request["service"])
-        result = deploy(registry, request["repository"], request["target_sha"],
+        write_result(request["id"], {**base, "state": "RUNNING"}, result_dir, durable=True)
+        before = runtime_identity(root, runtime["compose_file"], request["service"],
+                                  runtime.get("compose_overrides", []),
+                                  runtime.get("compose_project_name"))
+        # A queued request is not a durable grant. Re-read the protected
+        # registration immediately before mutation while the writer lock is held.
+        try:
+            fresh_registry = json.loads(Path(registry_path).read_text(encoding="utf-8"))
+            fresh_entries = [x for x in fresh_registry["repositories"]
+                             if x.get("repository") == request["repository"]]
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            raise AdmissionError("DEPLOY_REGISTRY_READBACK_FAILED") from None
+        if len(fresh_entries) != 1 or fresh_entries[0] != entry:
+            raise AdmissionError("DEPLOY_REGISTRATION_CHANGED")
+        result = deploy(fresh_registry, request["repository"], request["target_sha"],
                         request["service"], apply=True)
-        after = runtime_identity(root, runtime["compose_file"], request["service"])
+        after = runtime_identity(root, runtime["compose_file"], request["service"],
+                                 runtime.get("compose_overrides", []),
+                                 runtime.get("compose_project_name"))
         health = http_health(runtime.get("health_url"))
         if runtime.get("health_url") and health != "HTTP_200":
             raise AdmissionError("SERVICE_HTTP_HEALTH_NOT_READY")
+        if (not isinstance(after, dict) or not after.get("container_id")
+                or after.get("container_id") != result.get("container_id")
+                or not after.get("created_image")):
+            raise AdmissionError("SERVICE_RUNTIME_IDENTITY_NOT_VERIFIED")
         write_result(request["id"], {
             **base, **result, "state": "SERVICE_DEPLOY_PASS",
-            "compose_digest": runtime["compose_digest"], "http_health": health,
+            "compose_digest": runtime["compose_digest"],
+            "compose_override_digests": [item["sha256"] for item in runtime.get("compose_overrides", [])],
+            "http_health": health,
             "before": before, "after": after,
-            "recreated": before is None or before != after}, result_dir)
+            "recreated": before is None or before != after}, result_dir, durable=True)
     except (AdmissionError, DeployAdmissionError, DockerOperationError) as exc:
-        write_result(request["id"], {**base, "state": "FAIL", "failure_class": str(exc)[:80]}, result_dir)
+        write_result(request["id"], {**base, "state": "FAIL", "failure_class": str(exc)[:80]}, result_dir, durable=True)
     except Exception:
-        write_result(request["id"], {**base, "state": "FAIL", "failure_class": "INTERNAL_ERROR"}, result_dir)
+        write_result(request["id"], {**base, "state": "FAIL", "failure_class": "INTERNAL_ERROR"}, result_dir, durable=True)
     finally:
         lock.close()
+
+
+def deploy_duplicate(request, existing):
+    if ("operation" in existing or any(existing.get(saved) != request[field]
+            for saved, field in (("request_id", "id"), ("repository", "repository"),
+                                 ("service", "service"), ("source_sha", "target_sha")))):
+        raise AdmissionError("DEPLOY_REQUEST_ID_CONFLICT")
+    return {"state": "SERVICE_DEPLOY_DUPLICATE", "recorded_state": existing.get("state")}
 
 
 def accept_request(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, result_dir=None, threaded=True):
     request = validate(value)
     existing = read_result(request["id"], result_dir)
     if existing is not None:  # Gateway retry/duplicate: idempotent, never redeploys
-        return {"state": "SERVICE_DEPLOY_DUPLICATE", "recorded_state": existing.get("state")}
+        return deploy_duplicate(request, existing)
     registry = json.loads(Path(registry_path).read_text(encoding="utf-8"))
     # Dry-run first: fails closed before any lock, result or mutation.
     deploy(registry, request["repository"], request["target_sha"], request["service"])
@@ -173,14 +204,24 @@ def accept_request(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, result
     except BlockingIOError:
         lock.close()
         raise
-    write_result(request["id"], {"request_id": request["id"], "repository": request["repository"],
-                                 "service": request["service"], "source_sha": request["target_sha"],
-                                 "state": "QUEUED"}, result_dir)
+    try:
+        # Another accepted request may have completed while this request was
+        # in preflight. Bind the exact identity and recheck under the same lock.
+        existing = read_result(request["id"], result_dir)
+        if existing is not None:
+            lock.close()
+            return deploy_duplicate(request, existing)
+        write_result(request["id"], {"request_id": request["id"], "repository": request["repository"],
+                                     "service": request["service"], "source_sha": request["target_sha"],
+                                     "state": "QUEUED"}, result_dir, durable=True)
+    except Exception:
+        lock.close()
+        raise
     if threaded:
         threading.Thread(target=run_apply, args=(request, registry, entry, lock, result_dir),
-                         daemon=True).start()
+                         kwargs={"registry_path": registry_path}, daemon=True).start()
     else:
-        run_apply(request, registry, entry, lock, result_dir)
+        run_apply(request, registry, entry, lock, result_dir, registry_path=registry_path)
     return {"state": "SERVICE_DEPLOY_ACCEPTED"}
 
 
@@ -228,7 +269,12 @@ def check_registered_compose_path(admitted):
     operations away from the preexisting protected registry.
     """
     root = Path(admitted["root"])
-    if root.is_symlink() or not root.is_dir() or not (root / ".git").is_dir():
+    if admitted.get("git_common_dir") is not None:
+        try:
+            verify_checkout_layout(admitted)
+        except DeployAdmissionError:
+            raise AdmissionError("DOCKER_HOST_CHECKOUT_INVALID") from None
+    elif root.is_symlink() or not root.is_dir() or not (root / ".git").is_dir():
         raise AdmissionError("DOCKER_HOST_CHECKOUT_INVALID")
     path = root / admitted["compose_file"]
     if path.is_symlink() or not path.is_file() or path.resolve().parent != root.resolve():

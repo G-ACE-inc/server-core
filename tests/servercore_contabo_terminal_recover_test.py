@@ -237,6 +237,25 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(self.git("show", out["backup_sha"] + ":" + self.path), "adopted")
         self.assertEqual(out["runtime_deploy"], "NOT_EXECUTED")
 
+    def test_exact_adopted_older_override_survives_target_advancing(self):
+        adopted = self.git("hash-object", "--no-filters", "--", self.path)
+        self.git("restore", "--source=HEAD", "--worktree", "--", self.path)
+        self.git("merge", "--ff-only", self.target)
+        (self.root / self.path).write_text("newer adopted release\n")
+        self.git("add", self.path)
+        self.git("commit", "-m", "newer adopted target")
+        self.target = self.git("rev-parse", "HEAD")
+        self.git("push", "origin", "main")
+        self.git("reset", "--hard", self.before)
+        (self.root / self.path).write_text("adopted\n")
+        with self.assertRaisesRegex(m.RecoveryError, "UNKNOWN_LOCAL_CONTENT_DENIED"):
+            self.run_reconcile()
+        with patch.dict(m.ADOPTED_EARLIER, {self.path: adopted}):
+            out = self.run_reconcile()
+        self.assertEqual(out["state"], "SOURCE_RECONCILED")
+        self.assertEqual(self.git("show", out["backup_sha"] + ":" + self.path), "adopted")
+        self.assertEqual((self.root / self.path).read_text(), "newer adopted release\n")
+
     def test_unknown_content_and_extra_path_never_discarded(self):
         (self.root / self.path).write_text("unknown\n")
         with self.assertRaisesRegex(m.RecoveryError, "UNKNOWN_LOCAL_CONTENT_DENIED"):

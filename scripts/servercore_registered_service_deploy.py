@@ -13,7 +13,7 @@ import subprocess
 import time
 
 from servercore_service_deploy_admission import (
-    AdmissionError, REGISTRY, SHA, inspect_host,
+    AdmissionError, REGISTRY, SHA, inspect_host, compose_prefix,
 )
 
 
@@ -48,28 +48,48 @@ def wait_for_service_health(container_id, *, timeout_seconds=120, poll_seconds=2
         time.sleep(min(poll_seconds, remaining))
 
 
+def verify_existing_project(prefix, admission, service):
+    """Do not create a new Compose project when targeting an explicit live project."""
+    project = admission.get("compose_project_name")
+    if project is None:
+        return None
+    ids = command([*prefix, "ps", "--all", "--quiet", service], timeout=30).splitlines()
+    if len(ids) != 1 or not re.fullmatch(r"[a-f0-9]{12,64}", ids[0]):
+        raise AdmissionError("EXISTING_COMPOSE_SERVICE_REQUIRED")
+    fmt = ('{{index .Config.Labels "com.docker.compose.project"}}|'
+           '{{index .Config.Labels "com.docker.compose.service"}}|'
+           '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')
+    identity = command(["docker", "inspect", "--format", fmt, ids[0]], timeout=15)
+    if identity != "|".join((project, service, admission["root"])):
+        raise AdmissionError("EXISTING_COMPOSE_PROJECT_MISMATCH")
+    return ids[0]
+
+
 def deploy(registry, repository, target_sha, service, *, apply=False):
     a = inspect_host(registry, repository, target_sha, service)
-    root = a["root"]
-    compose = a["compose_file"]
-    prefix = ["docker", "compose", "--project-directory", root, "-f", str(Path(root) / compose)]
+    prefix = compose_prefix(a)
     # Validate project-owned Compose topology before any apply. No arbitrary service name.
     services = command([*prefix, "config", "--services"], timeout=45).splitlines()
     if service not in services:
         raise AdmissionError("COMPOSE_SERVICE_MISMATCH")
+    before_id = verify_existing_project(prefix, a, service)
     if not apply:
         return {"state": "SERVICE_DEPLOY_PREFLIGHT_PASS", "repository": repository,
                 "service": service, "source_sha": target_sha, "mutation_performed": False}
     # Exact source+Compose hash must still be stable after preflight.
     inspected = inspect_host(registry, repository, target_sha, service)
-    if inspected["compose_digest"] != a["compose_digest"]:
+    if inspected != a:
         raise AdmissionError("COMPOSE_CHANGED_DURING_PREFLIGHT")
+    if verify_existing_project(prefix, a, service) != before_id:
+        raise AdmissionError("COMPOSE_SERVICE_CHANGED_DURING_PREFLIGHT")
     command([*prefix, "up", "--detach", "--no-deps", "--build", service], timeout=900)
     # Docker Compose ps ID must correspond to the registered service (not arbitrary docker ps).
     ids = command([*prefix, "ps", "--quiet", service], timeout=30).splitlines()
     if len(ids) != 1 or not re.fullmatch(r"[a-f0-9]{12,64}", ids[0]):
         raise AdmissionError("COMPOSE_CONTAINER_ID_MISSING")
     container_id = ids[0]
+    if a.get("compose_project_name") and verify_existing_project(prefix, a, service) != container_id:
+        raise AdmissionError("SERVICE_RUNTIME_MISMATCH")
     label = command(["docker", "inspect", "--format",
                      '{{index .Config.Labels "com.docker.compose.service"}}', container_id], timeout=15)
     status = command(["docker", "inspect", "--format", "{{.State.Status}}", container_id], timeout=15)
@@ -92,7 +112,10 @@ def main():
         result = deploy(json.loads(REGISTRY.read_text()), args.repository, args.target_sha,
                         args.service, apply=args.apply)
         print(json.dumps(result, sort_keys=True))
-    except (AdmissionError, OSError, ValueError):
+    except AdmissionError as exc:
+        print(json.dumps({"state": "FAIL", "failure_class": str(exc)}))
+        return 1
+    except (OSError, ValueError):
         print(json.dumps({"state": "FAIL", "failure_class": "SERVICE_DEPLOY_DENIED"}))
         return 1
     return 0

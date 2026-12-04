@@ -269,6 +269,38 @@ def deploy_socket_call(payload, socket_path, timeout=60):
     return result
 
 
+# Only stable, non-sensitive Writer codes cross the authenticated receiver.
+DEPLOY_DIAGNOSTIC_CODES = frozenset({
+    "REPOSITORY_INVALID", "TARGET_SHA_INVALID", "SERVICE_INVALID",
+    "REGISTRY_INVALID", "REGISTERED_REPOSITORY_NOT_UNIQUE",
+    "DELEGATION_DISABLED", "DELEGATION_AUTHORITY_DENIED",
+    "DEPLOY_OPERATION_NOT_REGISTERED", "DEPLOY_RUNTIME_NOT_REGISTERED",
+    "SERVICE_NOT_REGISTERED", "DEPLOY_SERVICE_NOT_REGISTERED",
+    "COMPOSE_PATH_INVALID", "COMPOSE_DIGEST_INVALID",
+    "HOST_REPOSITORY_PATH_DENIED", "COMPOSE_OVERRIDE_REGISTRY_INVALID",
+    "WORKTREE_REGISTRY_INVALID", "WORKTREE_COMPOSE_PROJECT_REQUIRED",
+    "COMPOSE_PROJECT_NAME_INVALID", "COMPOSE_PROJECT_DIRECTORY_MISMATCH",
+    "REGISTERED_REMOTE_INVALID", "REGISTERED_BRANCHES_INVALID",
+    "HOST_CHECKOUT_INVALID", "HOST_WORKTREE_INVALID",
+    "HOST_WORKTREE_COMMON_DIR_MISMATCH", "HOST_GIT_READ_FAILED",
+    "COMPOSE_FILE_NOT_CANONICAL", "COMPOSE_DIGEST_MISMATCH",
+    "COMPOSE_OVERRIDE_FILE_NOT_CANONICAL", "COMPOSE_OVERRIDE_DIGEST_MISMATCH",
+    "HOST_ORIGIN_MISMATCH", "HOST_BRANCH_DENIED", "HOST_SOURCE_SHA_MISMATCH",
+    "HOST_CHECKOUT_DIRTY", "COMPOSE_SERVICE_MISMATCH",
+    "COMPOSE_CHANGED_DURING_PREFLIGHT", "COMPOSE_SERVICE_CHANGED_DURING_PREFLIGHT",
+    "EXISTING_COMPOSE_SERVICE_REQUIRED", "EXISTING_COMPOSE_PROJECT_MISMATCH",
+    "DEPLOY_REQUEST_ID_CONFLICT", "HOST_EXECUTION_FAILED", "HOST_COMMAND_FAILED",
+    "COMPOSE_CONTAINER_ID_MISSING", "SERVICE_RUNTIME_MISMATCH",
+    "SERVICE_HEALTH_NOT_READY", "SERVICE_HEALTH_STATUS_INVALID",
+    "SERVICE_HTTP_HEALTH_NOT_READY", "SERVICE_RUNTIME_IDENTITY_NOT_VERIFIED",
+    "DEPLOY_REGISTRY_READBACK_FAILED", "DEPLOY_REGISTRATION_CHANGED",
+})
+
+
+def deploy_failure_code(value, fallback):
+    return value if isinstance(value, str) and value in DEPLOY_DIAGNOSTIC_CODES else fallback
+
+
 def dispatch_deploy(request, socket_path=DEPLOY_SOCKET):
     result = deploy_socket_call({
         "schema": "gace.servercore-service-deploy.request/v1",
@@ -279,8 +311,10 @@ def dispatch_deploy(request, socket_path=DEPLOY_SOCKET):
     }, socket_path)
     if result.get("ok") is not True:
         # Lock contention is transient; every admission denial is terminal.
-        fail("DEPLOY_EXECUTOR_BUSY" if result.get("error") == "DEPLOY_LOCK_BUSY" else "DEPLOY_ADMISSION_DENIED",
-             503 if result.get("error") == "DEPLOY_LOCK_BUSY" else 422)
+        error = result.get("error")
+        if error == "DEPLOY_LOCK_BUSY":
+            fail("DEPLOY_EXECUTOR_BUSY", 503)
+        fail(deploy_failure_code(error, "DEPLOY_ADMISSION_DENIED"), 422)
     if result.get("request_id") != request["id"] or result.get("state") not in {
             "SERVICE_DEPLOY_ACCEPTED", "SERVICE_DEPLOY_DUPLICATE"}:
         fail("DEPLOY_RESULT_MISMATCH", 503)
@@ -295,13 +329,16 @@ def dispatch_deploy_status(request, socket_path=DEPLOY_SOCKET):
     }, socket_path)
     if result.get("ok") is not True:
         fail("DEPLOY_REQUEST_UNKNOWN", 422)
+    if (result.get("request_id") != request["deploy_request_id"]
+            or result.get("source_sha") != request["expected_sha"]):
+        fail("DEPLOY_RESULT_MISMATCH", 422)
     state = result.get("state")
     if state in {"QUEUED", "RUNNING"}:
         fail("DEPLOY_IN_PROGRESS", 503)  # retryable until terminal
-    if state != "SERVICE_DEPLOY_PASS" or result.get("source_sha") != request["expected_sha"]:
-        fail("DEPLOY_FAILED_OR_SHA_MISMATCH", 422)
+    if state != "SERVICE_DEPLOY_PASS":
+        fail(deploy_failure_code(result.get("failure_class"), "DEPLOY_FAILED_OR_SHA_MISMATCH"), 422)
     keep = ("repository", "service", "source_sha", "container_id", "health", "http_health",
-            "compose_digest", "recreated", "state")
+            "compose_digest", "compose_override_digests", "recreated", "state")
     return {**{k: result[k] for k in keep if k in result}, "command_id": request["command_id"],
             "read_only": True}
 

@@ -57,6 +57,27 @@ class SecretPatternGuardTests(unittest.TestCase):
         ])
         self.assertEqual(locations, ["dir/config.json:4:literal"])
 
+
+    def test_exact_host_request_false_positives_only(self):
+        import json
+        request = ".github/chat-host-requests/req_" + "1"*24 + ".json:1:"
+        def record(command):
+            return request + '    "command": ' + json.dumps(command)
+        for name in ("add_special_tokens", "skip_special_tokens"):
+            expression = name + "=" + name
+            self.assertEqual(guard.classify_grep_line(record("f(x, " + expression + ")")), "code")
+            self.assertEqual(guard.classify_grep_line(line("f(x, " + expression + ")")), "literal")
+            self.assertEqual(guard.classify_grep_line(record("f(x, " + name + "='"
+                + name + "')")), "literal")
+            self.assertEqual(guard.classify_grep_line(record("f(x, " + expression
+                + "); " + assignment("password", "correct", "horse", "battery"))), "literal")
+        marker = "PUBLIC_OWNER_" + "SESSION" + "=" + "NOT_VERIFIED_"
+        self.assertEqual(guard.classify_grep_line(record('print("' + marker + '"+str(e))')), "code")
+        self.assertEqual(guard.classify_grep_line(record('print("' + marker
+            + 'extra_value")')), "literal")
+        self.assertEqual(guard.classify_grep_line(record('print("' + marker + '"+str(e)); '
+            + assignment("password", "correct", "horse", "battery"))), "literal")
+
     def test_current_tree_has_no_literal_hits(self):
         scan = subprocess.run(
             [
