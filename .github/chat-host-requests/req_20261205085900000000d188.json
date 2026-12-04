@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/106679489d7c68b8705b775964511e38eb5f62f2",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst assert=require('node:assert/strict');\nconst {isolatedOperations}=require('/app/server/control/sandbox-patch-candidate.js');\n(async()=>{\nconst base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\nfor(const [id,hash] of [['run_mx9m3huf_a6149b8f0b','e17e4e0ad7c2e5fb9c94f9f18706b1ffaf6e78feb94cedfbbbcb34679d4fe56f'],['run_mx9mj8xf_257373b00b','671b1c285184a2bf2cf00e21abfa7b42f45b516fb20b6adaa413b0de3095445b'],['run_mx9mfvbd_33f3a4cfe4','cb2e468bc8ca11935a907d1fed03f811b1d4e97edcbcc2976c99238efa9e972d']]){\nconst r=await fetch(base+'/v1/codegen-benchmark/status/'+id,{signal:AbortSignal.timeout(5000)});assert.equal(r.status,200);const v=await r.json();assert.equal(v.state,'DONE');assert.equal(v.candidate.candidate_hash,hash);\nconst ops=isolatedOperations(v.candidate).operations;assert.equal(ops.length,1);assert.equal(ops[0].type,'create');assert.ok(ops[0].content_utf8.length<5000);\nconsole.log(JSON.stringify({run:id,hash,path:ops[0].path,source:ops[0].content_utf8,telemetry:v.patch_engineer_runtime?.telemetry||null}));\n}\nconst b=await fetch(base+'/v1/investigation-benchmark/status/realdebug_e42de146c8bf478eb394b086fa2f9b07',{signal:AbortSignal.timeout(5000)});assert.equal(b.status,200);const v=await b.json();console.log(JSON.stringify({benchmark:v.benchmark_id,state:v.state,current:v.current,summary:v.summary}));\n})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\n",
+    "parallel_resources": [
+      "data:dq-coder-candidate-readback",
+      "data:dq-realdebug-benchmark"
+    ]
+  }
+}
