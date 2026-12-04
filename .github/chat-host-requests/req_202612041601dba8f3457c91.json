@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "python3 -B - <<'PY'\nimport socket, concurrent.futures, errno\ndef probe(pair):\n    host,port=pair\n    try:\n        addresses=socket.getaddrinfo(host,port,socket.AF_INET,socket.SOCK_STREAM)\n        results=[]\n        for family,kind,proto,_,address in addresses[:2]:\n            with socket.socket(family,kind,proto) as sock:\n                sock.settimeout(4)\n                try:\n                    sock.connect(address)\n                    results.append(\"OPEN\")\n                except OSError as e:\n                    results.append(errno.errorcode.get(e.errno,type(e).__name__))\n        return f\"{host}:{port} IPv4 \"+\",\".join(results)\n    except OSError as e:\n        return f\"{host}:{port} DNS \"+type(e).__name__\npairs=[(\"gmail-smtp-in.l.google.com\",25),(\"mta5.am0.yahoodns.net\",25),(\"aspmx.l.google.com\",25),(\"smtp.gmail.com\",587),(\"smtp.gmail.com\",465)]\nwith concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:\n    for result in pool.map(probe,pairs): print(result)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
