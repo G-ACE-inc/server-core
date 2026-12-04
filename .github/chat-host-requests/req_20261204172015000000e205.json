@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/eaf2adb4a73a52b3047315bee0de82102141f758"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport sys,json,subprocess as s\nfrom pathlib import Path\nrepo=Path(r'F:\\G-ACE-KB\\repo')\nhead='eaf2adb4a73a52b3047315bee0de82102141f758'\nassert s.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()==head\nassert not s.check_output(['git','-C',str(repo),'status','--porcelain','--untracked-files=no']).strip()\nsys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_public_intake import read_direct_native_training_range,SARGEDEV_REPO,SARGEDEV_REVISION,SARGEDEV_TRAIN_SHA256,SARGEDEV_ROWS,sargedev_offsets\nfrom learning_asset_store import build_direct_decision_training_plan,next_native_training\nsource={'repo':SARGEDEV_REPO,'revision':SARGEDEV_REVISION,'file':'train.jsonl','file_sha256':SARGEDEV_TRAIN_SHA256,'row_count':SARGEDEV_ROWS}\n# Non-activated candidate sizing only; 14 GiB is a provisional screening cap, not an approved training reservation.\nmodel={'target_model':'Qwen/Qwen3.5-4B','dev_holdout_digest':'a'*64,'memory_reservation_bytes':14*1024**3}\nplan=build_direct_decision_training_plan([source],model,16)\nq=plan['queue'];spans=plan['direct_sources_by_version'];offset=0;prior=None\nfor item in q:\n    span=spans[item['dataset_version']]\n    assert span['row_start']==offset and 0<span['row_count']<=16 and item['previous_version']==prior\n    offset+=span['row_count'];prior=item['run_id']\nassert offset==SARGEDEV_ROWS\nassert next_native_training([],lambda:q,interleaved=True)==q[0]\nassert next_native_training([q[0]['run_id']],lambda:q,interleaved=True)==q[1]\nrows=[]\nfor item in q[:2]:\n    rows+=read_direct_native_training_range(repo.parent,spans[item['dataset_version']],dataset_version=item['dataset_version'],target_model=model['target_model'])\nassert [r['source_locator']['row_index'] for r in rows]==list(range(32))\nassert all(json.loads(r['messages'][1]['content'])['target']==r['original']['target'] for r in rows)\nprint(json.dumps({'status':'ACTUAL_CHUNK_CURSOR_PASS','rows':offset,'jobs':len(q),'batch_size':16,'first_two_original_rows':len(rows),'duplicates':0,'gap':0,'rights_granted':False,'formal_dev_admitted':False,'activation':False,'provisional_budget_only':True},sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/jev-distill-corpus-v3-chunk-qualification"
+    ]
+  }
+}
