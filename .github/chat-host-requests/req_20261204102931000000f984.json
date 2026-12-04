@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport subprocess,concurrent.futures as cf\nfrom tumblrkit.telegram_bridge_client import telegram_owner_from_env\nsql=\"\"\"BEGIN READ ONLY;\nSELECT board_key, topic_id, message_thread_id, enabled, (verified_at IS NOT NULL AND verified_by IS NOT NULL) FROM posting_topics WHERE purpose='announcement' AND board_key IN ('area_bbs','video_chat','gay_board') AND message_thread_id IN (0,1) AND title LIKE '%運営からのお知らせ%' ORDER BY board_key,topic_id;\nCOMMIT;\"\"\"\np=subprocess.run([\"docker\",\"exec\",\"-i\",\"deploy-postgres-1\",\"sh\",\"-c\",'exec psql -X -q -U \"$POSTGRES_USER\" -d gaybbs -At -F \"|\" -v ON_ERROR_STOP=1 -f -'],input=sql,text=True,capture_output=True,timeout=25)\nif p.returncode: raise SystemExit(\"ANNOUNCEMENT_REGISTRY_READ_FAILED\")\nboards=(\"area_bbs\",\"video_chat\",\"gay_board\")\nrows={b:[] for b in boards}\nfor line in p.stdout.splitlines():\n    parts=line.split(\"|\")\n    if len(parts)==5 and parts[0] in rows: rows[parts[0]].append(parts[1:])\nowner=telegram_owner_from_env()\ndef check(board):\n    candidates=rows[board]\n    if len(candidates)!=1: return board+\":REGISTRY_MATCH_COUNT=\"+str(len(candidates))\n    ident,thread,enabled,verified=candidates[0]\n    if not ident.isdecimal() or int(ident)<=0 or enabled!=\"t\" or verified!=\"t\": return board+\":REGISTRY_NOT_VERIFIED\"\n    if owner is None: return board+\":OWNER_BRIDGE_NOT_CONFIGURED\"\n    try:\n        data=owner.transport({\"action\":\"campaign_capabilities\",\"destination\":ident})\n        passed=data.get(\"verified\") is True and data.get(\"contract\")==\"tumblr-gate-v1\" and data.get(\"account_link\") is True and data.get(\"campaign_status\") is True\n    except Exception: passed=False\n    return board+\":POSTING_TOPIC_ID=\"+ident+\":THREAD=\"+thread+\":CAPABILITY=\"+(\"PASS\" if passed else \"FAIL\")\nwith cf.ThreadPoolExecutor(max_workers=3) as pool:\n    for result in pool.map(check,boards): print(result,flush=True)\nprint(\"PUBLIC_POSTS=ZERO;DM_SENDS=ZERO;AI_GENERATION=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
