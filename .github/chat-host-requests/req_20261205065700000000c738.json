@@ -1,0 +1,35 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/27",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nPYTHONPATH=. python3 -B - <<'PY'\nimport pathlib, subprocess, shutil, urllib.request, urllib.error\nfrom scripts.tumblr_release import request\nfrom tumblrkit.campaign_contacts import SMTPMail\nfor path in ('/privacy','/privacy/request'):\n    code,body=request(8081,path)\n    print('LOCAL',path,code,flush=True)\nprint('MAIL_READY',SMTPMail().ready(),flush=True)\nfor path in ('/privacy','/privacy/request'):\n    try:\n        res=urllib.request.urlopen('https://tumblr.hentaigay.org'+path,timeout=7)\n    except urllib.error.HTTPError as e:\n        res=e\n    except (urllib.error.URLError,OSError) as e:\n        print('PUBLIC',path,type(e).__name__);continue\n    with res:\n        h={k.lower():str(v) for k,v in res.headers.items()}\n        b=res.read(8192)\n        print('PUBLIC',path,res.status,'APP_CSP',\"frame-ancestors 'none'\" in h.get('content-security-policy',''),'APP_FORBIDDEN',b.strip()==b'forbidden','CF_CHALLENGE',bool(h.get('cf-mitigated')),'CF_ACCESS',b'cloudflare access' in b.lower(),'CF_1020',b'1020' in b,'CF_1033',b'1033' in b,flush=True)\npaths=[pathlib.Path('/etc/cloudflared/config.yml'),pathlib.Path('/etc/cloudflared/config.yaml'),pathlib.Path.home()/'.cloudflared/config.yml',pathlib.Path.home()/'.cloudflared/config.yaml']\nfound=False\nfor p in paths:\n    try: text=p.read_text()\n    except (OSError,UnicodeError):continue\n    if not any('hostname:' in line and 'tumblr.hentaigay.org' in line for line in text.splitlines()):continue\n    found=True\n    if shutil.which('cloudflared'):\n        try:\n            q=subprocess.run(['cloudflared','tunnel','--config',str(p),'ingress','rule','https://tumblr.hentaigay.org/privacy'],capture_output=True,text=True,timeout=5)\n            out=q.stdout+q.stderr\n            print('LOCAL_TUNNEL_RULE_VALID',q.returncode==0,'LOOPBACK_8081',any(s in out for s in ('http://127.0.0.1:8081','http://localhost:8081')),flush=True)\n        except (OSError,subprocess.SubprocessError):print('LOCAL_TUNNEL_RULE_CHECK_UNAVAILABLE')\n    else:print('LOCAL_TUNNEL_BINARY_ABSENT')\nprint('EXACT_HOSTNAME_LOCAL_CONFIG',found)\nprint('CLOUDFLARED_PROCESS',subprocess.run(['pgrep','-x','cloudflared'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0)\nprint('NO_CONFIG_CHANGES')\nPY\n",
+    "parallel_resources": [
+      "service:tgtumbler-operation-app"
+    ]
+  }
+}
