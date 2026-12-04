@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/6cffde6db98b2c713a788c82eb535cfc1484d173",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.training_writer import resource_snapshot,GIB\nr=resource_snapshot()\np=Path('/sys/fs/cgroup/ai-core.slice')\nkeys={'anon','file','kernel','shmem','inactive_file','active_file','slab_reclaimable','slab_unreclaimable','file_mapped'}\nstats={k:int(v) for k,v in (line.split() for line in (p/'memory.stat').read_text().splitlines()) if k in keys}\nprint(json.dumps({'status':'AI_CORE_RESOURCE_BREAKDOWN','current_bytes':r['current'],'high_bytes':r['high'],'host_available_bytes':r['host_available'],'swap_bytes':r['swap'],'oom':r['oom'],'oom_kill':r['oom_kill'],'reservation_bytes':14*GIB,'reservation_shortfall_bytes':max(0,r['current']+14*GIB-r['high']),'memory_stat':stats,'resource_limits_changed':False},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/ai-core-resource-observation"
+    ]
+  }
+}
