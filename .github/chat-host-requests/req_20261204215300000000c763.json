@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/96dc562e971b46a67f00b467bb30e3b02d5a48bf",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{\n const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\n const read=async path=>{let r=await fetch(base+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('DQ_READBACK_'+r.status);return r.json()};\n const b=await read('/v1/investigation-benchmark/status/realdebug_e42de146c8bf478eb394b086fa2f9b07');\n console.log(JSON.stringify({benchmark:b.benchmark_id,state:b.state,summary:b.summary,current:b.current?{case_id:b.current.case_id,phase:b.current.phase,run_id:b.current.run_id}:null,results:b.results.map(r=>({id:r.id,run_id:r.run_id,state:r.state,error_code:r.error_code,repair_pass:r.repair_pass,review_pass:r.review_pass,cause_accuracy:r.cause_accuracy}))}));\n const item=b.results.find(r=>r.id==='L3-01');\n if(item?.run_id){\n  const i=await read('/v1/status/'+encodeURIComponent(item.run_id));\n  console.log(JSON.stringify({l3_status:i}));\n  const v=await read('/v1/inspect/'+encodeURIComponent(item.run_id));\n  console.log(JSON.stringify({l3_inspect_keys:Object.keys(v),phase:v.phase||null,diagnostics:v.diagnostics||v.error||v.failure||null,roles:v.roles||v.role_states||null}));\n }\n})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\n",
+    "parallel_resources": [
+      "data:debug-ai-real-debug-benchmark"
+    ]
+  }
+}
