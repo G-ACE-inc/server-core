@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/9d855e4d40365d913696a840e6b6b2211990cfd9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' \"$name\")\" = 9d855e4d40365d913696a840e6b6b2211990cfd9\ndocker exec -i \"$name\" node - <<'JS'\nconst assert=require('node:assert/strict');\n(async()=>{\n const e=process.env;assert.equal(e.DEBUG_AI_COMMAND_EXTERNAL_QUALIFICATION,'false');\n const base='http://127.0.0.1:'+(e.DEBUG_AI_PORT||8787),id='run_mx3wkwy0_1e284ec8ec';\n const read=async()=>{const r=await fetch(base+'/v1/status/'+id,{signal:AbortSignal.timeout(8000)});assert.equal(r.status,200);return (await r.json()).durable};\n const a=await read();\n const response=await fetch(base+'/v1/inspect/'+id,{signal:AbortSignal.timeout(8000)});assert.equal(response.status,200);const v=await response.json(),p=v.artifacts?.ai_invocation?.payload||{},f=v.artifacts?.execution_failure?.payload||{};\n const safe=(x)=>typeof x==='string'&&/^[A-Za-z0-9_.:-]{1,100}$/.test(x)?x:null;\n const numeric=(x)=>typeof x==='number'&&Number.isFinite(x)?x:null;\n console.log(JSON.stringify({generation:a.generation,job:a.job_status,step:a.workflow_cursor?.step_id,active:a.active_in_process,artifact_types:Object.keys(v.artifacts||{}),invocation:{role:safe(p.role),model:safe(p.model),code:safe(p.code),duration_ms:numeric(p.duration_ms),queue_wait_ms:numeric(p.queue_wait_ms),input_tokens:numeric(p.input_tokens),output_tokens:numeric(p.output_tokens)},failure:{code:safe(f.code),role:safe(f.role),timeout_class:safe(f.timeout_class),attempts:numeric(f.attempts),upstream_http_status:numeric(f.upstream_http_status)}}));\n})().catch(e=>{console.error(e.code||e.name);process.exitCode=1});\nJS\n",
+    "parallel_resources": [
+      "data:seigo-gace/debug-ai-recovery-observation"
+    ]
+  }
+}
