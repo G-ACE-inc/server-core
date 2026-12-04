@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/blob/main/docs/SERVER_CORE_DESIGN.md",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess\nfrom pathlib import Path\ndef read(args):\n    try:\n        p=subprocess.run(args,capture_output=True,text=True,timeout=8)\n        return p.stdout.strip() if p.returncode==0 else None\n    except (OSError,subprocess.TimeoutExpired):\n        return None\nfmt='{{.Id}}|{{.Image}}|{{.Config.Image}}|{{index .Config.Labels \"com.docker.compose.project\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}'\nfor name in ('server-core-bounded-host','server-core-gateway-tunnel'):\n    print(json.dumps({'container':name,'identity':read(['docker','inspect','--format',fmt,name])}))\nfor name in ('gace-servercore-service-deploy.service','gace-servercore-result-sink.service'):\n    print(json.dumps({'unit':name,'state':read(['systemctl','--user','show',name,'--property=ActiveState,SubState,FragmentPath','--value'])}))\nroot=Path('/home/admin1/logs/servercore-service-deploy')\ncounts={}\nfor p in root.glob('req_*.json'):\n    try:\n        v=json.loads(p.read_text()); k=v.get('state','UNKNOWN'); counts[k]=counts.get(k,0)+1\n    except (OSError,ValueError): counts['UNREADABLE']=counts.get('UNREADABLE',0)+1\nprint(json.dumps({'ledger_states':counts,'pending_publications':sum(1 for _ in root.glob('req_*.publish-pending'))}))\nPY\n"
+  }
+}
