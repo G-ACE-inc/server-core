@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nfrom pathlib import Path\nfrom tumblrkit.account_runtime import PrivateTokenStore, OAuthNetwork, load_owner_blog\nfrom tumblrkit.oauth import USER_INFO,read_owner_client_credentials\nfrom tumblrkit.tumblr_read import normalize_blog\nimport time\nfolder=Path.home()/\".config/tgtumbler/tumblr-oauth\"\nif not folder.is_dir():\n    print(\"OWNER_OAUTH_DIRECTORY=ABSENT\");raise SystemExit(0)\ntry:\n    read_owner_client_credentials(folder)\n    print(\"OWNER_OAUTH_CLIENT_CONFIGURED=TRUE\")\nexcept (OSError,ValueError,UnicodeError):\n    print(\"OWNER_OAUTH_CLIENT_CONFIGURED=FALSE\")\ntry:\n    store=PrivateTokenStore(folder)\n    record=store.read()\n    if record is None:\n        print(\"OWNER_OAUTH_GRANT=ABSENT\");raise SystemExit(0)\n    print(\"OWNER_OAUTH_GRANT=PRESENT\")\n    print(\"OWNER_OAUTH_WRITE_SCOPE=\"+str(\"write\" in record.get(\"scopes\",[])))\n    selected=load_owner_blog(folder)\n    if selected and selected!=record.get(\"blog\"):\n        print(\"OWNER_OAUTH_BLOG_BINDING=FAIL\");raise SystemExit(1)\n    if record.get(\"expires_at\") and record[\"expires_at\"]<=time.time()+120:\n        print(\"OWNER_OAUTH_LIVE_READ=NOT_VERIFIED_TOKEN_EXPIRED\");raise SystemExit(0)\n    result=OAuthNetwork().get_json(USER_INFO,record[\"access_token\"])\n    blogs=result.get(\"response\",{}).get(\"user\",{}).get(\"blogs\",[])\n    verified=False\n    for blog in blogs:\n        try:\n            if isinstance(blog,dict) and normalize_blog(blog.get(\"name\",\"\"))==record[\"blog\"]:verified=True\n        except (TypeError,ValueError):pass\n    print(\"OWNER_OAUTH_LIVE_IDENTITY=\"+(\"PASS\" if verified else \"UNVERIFIED\"))\nexcept (OSError,ValueError,TypeError,AttributeError,KeyError) as exc:\n    print(\"OWNER_OAUTH_LIVE_READ=UNVERIFIED:\"+type(exc).__name__)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
