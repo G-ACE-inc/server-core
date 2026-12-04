@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\np=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\ntimeout 35 \"$p\" -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; function IPNum($s){$a=$null;if(-not [Net.IPAddress]::TryParse($s,[ref]$a) -or $a.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork){return $null};$b=$a.GetAddressBytes();return ([uint64]$b[0]*16777216+[uint64]$b[1]*65536+[uint64]$b[2]*256+[uint64]$b[3])}; function ScopeMatch($scope,$ip){$v=IPNum $ip;if($scope -eq \"Any\"){return \"MATCH\"};if($scope -match \"^([^/]+)/([0-9]{1,2})$\"){$a=IPNum $Matches[1];$n=[int]$Matches[2];if($null -eq $a -or $n -gt 32){return \"UNKNOWN\"};$size=[Math]::Pow(2,32-$n);if([Math]::Floor($v/$size) -eq [Math]::Floor($a/$size)){return \"MATCH\"};return \"NO_MATCH\"};if($scope -match \"^([0-9.]+)-([0-9.]+)$\"){$a=IPNum $Matches[1];$b=IPNum $Matches[2];if($null -eq $a -or $null -eq $b -or $a -gt $b){return \"UNKNOWN\"};if($v -ge $a -and $v -le $b){return \"MATCH\"};return \"NO_MATCH\"};$a=IPNum $scope;if($null -ne $a){if($a -eq $v){return \"MATCH\"};return \"NO_MATCH\"};return \"UNKNOWN\"}; function PortMatch($ports){foreach($port in @($ports)){if($port -eq \"Any\" -or $port -eq \"25\" -or ($port -match \"^(\\d+)-(\\d+)$\" -and [int]$Matches[1] -le 25 -and [int]$Matches[2] -ge 25)){return $true}};return $false}; $hosts=@(\"gmail-smtp-in.l.google.com\",\"outlook-com.olc.protection.outlook.com\");$targets=@{};foreach($h in $hosts){$targets[$h]=@([Net.Dns]::GetHostAddresses($h)|Where-Object {$_.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork}|ForEach-Object {$_.IPAddressToString}|Sort-Object -Unique);if($targets[$h].Count -eq 0){throw \"NO_IPV4\"}}; $n=0;foreach($r in @(Get-NetFirewallRule -PolicyStore ActiveStore -Enabled True -Direction Outbound -Action Block)){$pf=$r|Get-NetFirewallPortFilter;if($pf.Protocol -in @(\"TCP\",\"6\",\"Any\",\"256\") -and (PortMatch $pf.RemotePort)){$n++;$scopes=@(($r|Get-NetFirewallAddressFilter).RemoteAddress);foreach($h in $hosts){$matches=0;$unknown=0;foreach($ip in $targets[$h]){$results=@($scopes|ForEach-Object {ScopeMatch $_ $ip});if($results -contains \"MATCH\"){$matches++}elseif($results -contains \"UNKNOWN\"){$unknown++}}; $label=if($h -eq $hosts[0]){\"GOOGLE\"}else{\"MICROSOFT\"};\"RULE=\"+$n+\" MX=\"+$label+\" ADDRESSES=\"+$targets[$h].Count+\" MATCH=\"+$matches+\" UNKNOWN=\"+$unknown}; \"RULE=\"+$n+\" SCOPE_COUNT=\"+$scopes.Count}};\"RULES=\"+$n;try{$h=$hosts[0];$route=Find-NetRoute -RemoteIPAddress $targets[$h][0]|Where-Object {$_.PSObject.Properties[\"NextHop\"]}|Select-Object -First 1;$adapter=Get-NetAdapter -InterfaceIndex $route.InterfaceIndex;$bindings=@(Get-NetAdapterBinding -Name $adapter.Name -AllBindings -ErrorAction Stop|Where-Object {$_.Enabled -and ($_.DisplayName -match \"Windscribe|WireGuard|Wintun|TAP\" -or $_.ComponentID -match \"windscribe|wireguard|wintun\")});\"VPN_FILTER_BINDING_COUNT=\"+$bindings.Count}catch{\"VPN_FILTER_BINDING_READ_UNAVAILABLE\"}' 2>/dev/null || echo WINDOWS_SCOPE_DIAGNOSTIC_UNAVAILABLE\n",
+    "parallel_resources": [
+      "data:seigo-gace/tgtumbler-mail-windows-diagnostic"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
