@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request,time\nfrom pathlib import Path\nfrom runtime.model_gate import backend_http_connection\nfrom runtime.training_control import writer_status\nh={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']}\ndef get(path):\n with urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18184'+path,headers=h),timeout=5) as r:return json.load(r)\nfor i in range(2):\n a=get('/internal/handoff/status');b=get('/internal/resources/status')\n slots={}\n for model in a['resident']:\n    c=backend_http_connection({'backend_socket':'/run/ai-core-backend/'+model+'.sock'},timeout=5)\n    try:\n        c.request('GET','/slots');r=c.getresponse();data=json.loads(r.read(65536)) if r.status==200 else None\n        slots[model]={'http':r.status,'items':[{'id':x.get('id'),'processing':x.get('is_processing'),'n_decoded':x.get('n_decoded'),'n_past':x.get('n_past')} for x in data]} if isinstance(data,list) else {'http':r.status}\n    finally:c.close()\n print(json.dumps({'active':a['active'],'resident':a['resident'],'queued':b['queued'],'admission_inflight':b['admission_inflight'],'pending':a['recovery_pending'],'slots':slots,'memory_current':b['memory']['memory.current']},sort_keys=True),flush=True)\n if i==0:time.sleep(5)\nPY\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{let r=await fetch('http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787)+'/v1/investigation-benchmark/status/realdebug_e42de146c8bf478eb394b086fa2f9b07',{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('DQ_STATUS_FAILED');let b=await r.json();console.log(JSON.stringify({state:b.state,active:b.active_in_process,summary:b.summary,current:b.current?{case_id:b.current.case_id,phase:b.current.phase,run_id:b.current.run_id}:null}));})().catch(()=>process.exit(1))\nJS\n",
+    "parallel_resources": [
+      "data:ai-core-resource-observation",
+      "data:debug-ai-real-debug-benchmark"
+    ]
+  }
+}
