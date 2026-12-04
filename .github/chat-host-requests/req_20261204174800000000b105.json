@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nkey=\"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"\ntest -f \"$key\" && test ! -L \"$key\"\ntest \"$(stat -c '%a' \"$key\")\" = 600\nimage=tgtumbler-browser-acceptance:20261204-pw151\ndocker image inspect \"$image\" >/dev/null\n# Use the existing external HTTPS route; never print token, DOM, request or response bodies.\ndocker run --rm -i --memory=1g --cpus=2 --shm-size=256m --cap-drop ALL --security-opt no-new-privileges --mount \"type=bind,source=$key,target=/run/tumblr-test-token,readonly\" --entrypoint python \"$image\" - <<'PY'\nfrom pathlib import Path\nfrom urllib.parse import urlsplit\nfrom playwright.sync_api import sync_playwright,expect\norigin='https://tumblr.hentaigay.org'\nsha='76ccc80c686fb6ddc7be6b3cb98706eed4539f2b'\nstep='START'\ntry:\n    with sync_playwright() as pw:\n        browser=pw.chromium.launch()\n        try:\n            for viewport in ({'width':1280,'height':900},{'width':390,'height':844}):\n                context=browser.new_context(viewport=viewport)\n                try:\n                    page=context.new_page(); page.set_default_timeout(12000)\n                    errors=[]; page.on('pageerror',lambda _:errors.append(1))\n                    page.route('**/*',lambda route:route.continue_() if urlsplit(route.request.url).scheme=='https' and urlsplit(route.request.url).netloc=='tumblr.hentaigay.org' else route.abort())\n                    step='EXTERNAL_LOGIN_PAGE'\n                    response=page.goto(origin+'/login',wait_until='domcontentloaded',timeout=15000)\n                    assert response and response.status==200 and page.url==origin+'/login'\n                    token_field=page.locator('#token'); expect(token_field).to_be_visible()\n                    form=token_field.locator('xpath=ancestor::form'); assert form.get_attribute('method').lower()=='post'\n                    assert form.evaluate('(f) => new URL(f.action, location.href).origin')==origin\n                    step='EXTERNAL_LOGIN_AUTH'\n                    token_field.fill(Path('/run/tumblr-test-token').read_text().strip())\n                    page.get_by_role('button',name='ログイン').click()\n                    expect(page.locator('#chat-form')).to_be_visible()\n                    assert urlsplit(page.url).netloc=='tumblr.hentaigay.org'\n                    assert page.locator('#revision').get_attribute('data-commit')==sha\n                    assert any(c['secure'] and c['httpOnly'] and c['sameSite']=='Strict' for c in context.cookies(origin))\n                    step='EXTERNAL_GOALS'\n                    assert page.locator('#goal-grid .goal').all_text_contents()==['巡回','投稿','キャンペーン','集計','メディア']\n                    buttons=page.locator('#goal-grid .goal')\n                    expect(buttons.nth(0)).to_have_attribute('aria-pressed','false')\n                    buttons.nth(0).click(); buttons.nth(3).click()\n                    expect(buttons.nth(0)).to_have_attribute('aria-pressed','true')\n                    expect(buttons.nth(3)).to_have_attribute('aria-pressed','true')\n                    page.locator('#clear-goals').click()\n                    assert buttons.evaluate_all('(items) => items.every(x => x.getAttribute(\"aria-pressed\") === \"false\")')\n                    step='EXTERNAL_LIBRARY_READ'\n                    with page.expect_response(lambda res: urlsplit(res.url).path=='/library' and res.request.method=='GET') as result:\n                        page.locator('#show-library').click()\n                    assert result.value.status==200 and result.value.json().get('verified') is True\n                    expect(page.locator('.library-panel').first).to_be_visible()\n                    step='EXTERNAL_DRAFT_LIST_READ'\n                    with page.expect_response(lambda res: urlsplit(res.url).path=='/drafts' and res.request.method=='GET') as result:\n                        page.locator('#show-drafts').click()\n                    assert result.value.status==200\n                    expect(page.locator('#chat-form')).to_be_visible()\n                    assert not errors\n                    print('EXTERNAL_AUTHENTICATED_CHROMIUM_READ_UI=PASS viewport='+str(viewport['width']),flush=True)\n                finally: context.close()\n        finally: browser.close()\nexcept Exception as exc:\n    print('EXTERNAL_AUTHENTICATED_CHROMIUM=FAIL step='+step+' class='+type(exc).__name__,flush=True)\n    raise SystemExit(1) from None\nprint('EXTERNAL_AUTHENTICATED_CHROMIUM=PASS; MUTATING_ACTIONS=ZERO; PHYSICAL_DEVICE=NOT_VERIFIED',flush=True)\nPY\n",
+    "parallel_resources": [
+      "service:seigo-gace/tumblr-integration",
+      "image:seigo-gace/tgtumbler-browser"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
