@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/865edfa02e574576f3173bdb58952433f24ac2c8",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,struct,math\nfrom runtime.training_writer import resource_snapshot,GIB\nfrom runtime.run_teacher_sft_v1 import BASE\nr=resource_snapshot()\ntargets={'in_proj_qkv','in_proj_z','out_proj','q_proj','k_proj','v_proj','o_proj','gate_proj','up_proj','down_proj'}\nrank=16\nnames=set();n=0;ln=0;vision=0;parts={}\nfor f in sorted(BASE.glob('*.safetensors')):\n    with f.open('rb') as h:\n        size=struct.unpack('<Q',h.read(8))[0]\n        assert 0<size<=100000000\n        d=json.loads(h.read(size))\n    for key,t in d.items():\n        if key=='__metadata__':continue\n        assert key not in names;names.add(key)\n        shape=t['shape'];count=math.prod(shape);n+=count\n        isvision=any(v in key.split('.') for v in ('visual','vision_tower','vision_model'))\n        if isvision:vision+=count;continue\n        if len(shape)==2 and key.endswith('.weight') and key.split('.')[-2] in targets and 'layers' in key.split('.'):\n            target=key.split('.')[-2];parts[target]=parts.get(target,0)+rank*sum(shape);ln+=rank*sum(shape)\ncfg=json.loads((BASE/'config.json').read_bytes());cfg=cfg.get('text_config',cfg)\nhead=24*(cfg['hidden_size']+1)\nassert n and ln and head\ntrain=ln+head\n# FP32 trainable weights, gradients, two Adam moments, one checkpoint clone, one moment-copy allowance for restore.\n# This is accounting for explicit tensors, NOT a full-process peak or admission.\nknown=6*4*train\navail=max(0,min(r['high']-r['current'],r['host_available']-4*GIB))\nprint(json.dumps({'status':'DECISION_TRAINABLE_TENSOR_BUDGET','all_checkpoint_elements':n,'excluded_vision_elements':vision,'rank':rank,'lora_elements':ln,'head_elements':head,'lora_breakdown':parts,'bf16_text_weight_bytes_upper':2*(n-vision),'explicit_fp32_trainable_tensor_budget_bytes':known,'additional_available_bytes':avail,'remaining_after_known_tensors_bytes':avail-2*(n-vision)-known,'activation_kernel_cache_load_peak_unmeasured':True,'formal_admission':False,'limits_changed':False,'swap':r['swap'],'oom':r['oom']},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-weight-budget"
+    ]
+  }
+}
