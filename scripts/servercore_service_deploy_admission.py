@@ -69,7 +69,11 @@ def require_registered(registry, repository, target_sha, service, *, permission=
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise AdmissionError("COMPOSE_DIGEST_INVALID")
     path = entry.get("server_project_path")
-    if not isinstance(path, str) or not path.startswith("/home/admin1/projects/") or ".." in Path(path).parts:
+    core_receiver = (repository == "G-ACE-inc/server-core" and path == "/home/admin1/server-core"
+                     and service == "receiver" and compose == "compose.chat-host.yml"
+                     and runtime.get("compose_project_name") == "server-core-chat-host")
+    if (not isinstance(path, str) or ".." in Path(path).parts
+            or not (path.startswith("/home/admin1/projects/") or core_receiver)):
         raise AdmissionError("HOST_REPOSITORY_PATH_DENIED")
     # Existing protected Docker registry override schema, in exact declared order.
     overrides = runtime.get("compose_overrides", [])
@@ -128,6 +132,11 @@ def compose_prefix(admission):
     """Only use files resolved from the protected registry, never request flags."""
     root = admission["root"]
     prefix = ["docker", "compose", "--project-directory", root]
+    if root == "/home/admin1/server-core" and admission["compose_file"] == "compose.chat-host.yml":
+        target = admission.get("target_sha")
+        if not isinstance(target, str) or not SHA.fullmatch(target):
+            raise AdmissionError("TARGET_SHA_INVALID")
+        prefix = ["env", "GACE_CHAT_HOST_IMAGE=server-core-bounded-host:hostsha-" + target, *prefix]
     if admission.get("compose_project_name"):
         prefix.extend(["--project-name", admission["compose_project_name"]])
     prefix.extend(["-f", str(Path(root) / admission["compose_file"])])
@@ -197,7 +206,12 @@ def inspect_host(registry, repository, target_sha, service):
         raise AdmissionError("HOST_BRANCH_DENIED")
     if read_git(root, "rev-parse", "HEAD") != target_sha:
         raise AdmissionError("HOST_SOURCE_SHA_MISMATCH")
-    if read_git(root, "status", "--porcelain"):
+    # The core receiver consumes a prebuilt exact-source image and a pinned
+    # Compose file, never the untracked request spool as a build context.
+    status_args = ["status", "--porcelain"]
+    if repository == "G-ACE-inc/server-core":
+        status_args.append("--untracked-files=no")
+    if read_git(root, *status_args):
         raise AdmissionError("HOST_CHECKOUT_DIRTY")
     return {**admission, "state": "DEPLOY_ADMISSION_PREFLIGHT_PASS", "mutation_performed": False}
 

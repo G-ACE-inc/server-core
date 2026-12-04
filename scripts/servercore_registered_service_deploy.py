@@ -73,6 +73,15 @@ def deploy(registry, repository, target_sha, service, *, apply=False):
     if service not in services:
         raise AdmissionError("COMPOSE_SERVICE_MISMATCH")
     before_id = verify_existing_project(prefix, a, service)
+    core = repository == "G-ACE-inc/server-core"
+    image = None
+    if core:
+        tag = "server-core-bounded-host:hostsha-" + target_sha
+        image = command(["docker", "image", "inspect", "--format", "{{.Id}}", tag], timeout=15)
+        revision = command(["docker", "image", "inspect", "--format",
+                            '{{index .Config.Labels "org.opencontainers.image.revision"}}', image], timeout=15)
+        if not re.fullmatch(r"sha256:[a-f0-9]{64}", image) or revision != target_sha:
+            raise AdmissionError("SERVICE_IMAGE_SOURCE_MISMATCH")
     if not apply:
         return {"state": "SERVICE_DEPLOY_PREFLIGHT_PASS", "repository": repository,
                 "service": service, "source_sha": target_sha, "mutation_performed": False}
@@ -82,7 +91,8 @@ def deploy(registry, repository, target_sha, service, *, apply=False):
         raise AdmissionError("COMPOSE_CHANGED_DURING_PREFLIGHT")
     if verify_existing_project(prefix, a, service) != before_id:
         raise AdmissionError("COMPOSE_SERVICE_CHANGED_DURING_PREFLIGHT")
-    command([*prefix, "up", "--detach", "--no-deps", "--build", service], timeout=900)
+    flags = ["--no-build", "--pull", "never"] if core else ["--build"]
+    command([*prefix, "up", "--detach", "--no-deps", *flags, service], timeout=900)
     # Docker Compose ps ID must correspond to the registered service (not arbitrary docker ps).
     ids = command([*prefix, "ps", "--quiet", service], timeout=30).splitlines()
     if len(ids) != 1 or not re.fullmatch(r"[a-f0-9]{12,64}", ids[0]):
@@ -96,6 +106,9 @@ def deploy(registry, repository, target_sha, service, *, apply=False):
     if label != service or status != "running":
         raise AdmissionError("SERVICE_RUNTIME_MISMATCH")
     health = wait_for_service_health(container_id)
+    if core and (health != "healthy" or command(
+            ["docker", "inspect", "--format", "{{.Image}}", container_id], timeout=15) != image):
+        raise AdmissionError("SERVICE_IMAGE_SOURCE_MISMATCH")
     return {"state": "SERVICE_DEPLOY_RUNTIME_RUNNING", "repository": repository,
             "service": service, "source_sha": target_sha, "container_id": container_id,
             "health": health, "mutation_performed": True}

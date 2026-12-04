@@ -8,10 +8,12 @@ services:
     environment:
       GACE_BOUNDED_HOST_HMAC_KEY_FILE: /run/secrets/bounded-host-delivery
       GACE_BOUNDED_HOST_SIGNATURE_TOLERANCE_SECONDS: "300"
+      GACE_GSERVER_RESULT_HMAC_KEY_FILE: /run/secrets/gserver-result-delivery
     volumes:
       - /run/gace:/run/gace:ro
       - /home/admin1/server-core:/home/admin1/server-core:ro
       - /home/admin1/.config/gace-bounded-host-hmac-key:/run/secrets/bounded-host-delivery:ro
+      - /home/admin1/.config/gace-gserver-result-hmac:/run/secrets/gserver-result-delivery:ro
     networks: [gace-internal]
     read_only: true
     tmpfs: ["/tmp:size=32m,mode=1777"]
