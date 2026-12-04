@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/106679489d7c68b8705b775964511e38eb5f62f2",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' independent-chat-20261128-debug-ai-1)\" = 106679489d7c68b8705b775964511e38eb5f62f2\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto'),assert=require('node:assert/strict');\nconst {isolatedOperations}=require('/app/server/control/sandbox-patch-candidate.js');\nconst {prepareSandboxJob,waitSandboxResult}=require('/app/server/control/sandbox-runtime.js');\n(async()=>{\n const id='run_mx9kwlon_adf425a7ee',base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\n const response=await fetch(base+'/v1/codegen-benchmark/status/'+id,{signal:AbortSignal.timeout(5000)});assert.equal(response.status,200);\n const v=await response.json();assert.equal(v.state,'DONE');const c=v.candidate;\n assert.equal(c.id,'patch_75816a5975922fbd09e7e360');assert.equal(c.candidate_hash,'75816a5975922fbd09e7e36009aaea7a76f87ebcc40cab2c05983c434ea2ac06');\n assert.equal(c.repo,'/workspace/debug-ai');const ops=isolatedOperations(c).operations;\n assert.equal(ops.length,1);assert.equal(ops[0].type,'create');assert.equal(ops[0].path,'.debugai_codegen_benchmark/s01.py');\n const root=fs.mkdtempSync(path.join(os.tmpdir(),'dq-codegen-oracle-'));const jobRoot=process.env.DEBUG_AI_SANDBOX_JOB_ROOT||'/sandbox-jobs';\n try{\n  fs.mkdirSync(path.join(root,'.debugai_codegen_benchmark'));\n  fs.writeFileSync(path.join(root,'package.json'),JSON.stringify({name:'dq-s01-contract-fixture',version:'1.0.0',private:true,scripts:{test:'python3 -I -B oracle.py'}}));\n  fs.writeFileSync(path.join(root,'oracle.py'),[\n   'import runpy',\n   'f=runpy.run_path(\".debugai_codegen_benchmark/s01.py\")[\"select_latest_version\"]',\n   'cases=[([],None),([\"v0\"],\"v0\"),([\"v2\",\"v10\",\"v9\"],\"v10\"),([\"v101\",\"v1\",\"v100\"],\"v101\"),([\"v0002\",\"v1\"],\"v0002\"),([\"v1\",\"v1\"],\"v1\"),([\"v\"+str(10**45),\"v999\"],\"v\"+str(10**45))]',\n   'for inp,expected in cases:',\n   '    actual=f(inp)',\n   '    assert actual==expected, (actual,expected)',\n   'print(\"S01_INDEPENDENT_CONTRACT_7_PASS\")'\n  ].join('\\n')+'\\n');\n  const requiredPaths=['package.json','oracle.py'];\n  const {job_id,request}=prepareSandboxJob({sourceRepo:root,jobRoot,action:'package.test',args:{},timeoutMs:15000,requiredPaths,candidate:{operations:ops,patch_candidate_ref:{id:c.id,candidate_hash:c.candidate_hash}}});\n  const result=await waitSandboxResult({jobRoot,jobId:job_id,timeoutMs:22000});\n  assert.equal(result.job_id,job_id);assert.equal(result.candidate_construction,'MATERIALIZED_VERIFIED');assert.equal(result.candidate_snapshot.digest,request.candidate_snapshot.digest);assert.deepEqual(result.candidate_snapshot.patch_candidate_ref,{id:c.id,candidate_hash:c.candidate_hash});assert.equal(result.snapshot.manifest.digest,request.source_snapshot.manifest.digest);\n  const pass=result.pass===true&&result.code===0&&!result.timed_out&&result.isolation.backend==='sidecar+landlock+seccomp'&&result.stdout.split(/\\r?\\n/).includes('S01_INDEPENDENT_CONTRACT_7_PASS');\n  isolatedOperations(c);assert.equal(fs.existsSync(path.join(c.repo,ops[0].path)),false);\n  console.log(JSON.stringify({run_id:id,candidate_id:c.id,candidate_hash:c.candidate_hash,job_id,source_sha256:crypto.createHash('sha256').update(ops[0].content_utf8).digest('hex'),oracle_sha256:crypto.createHash('sha256').update(fs.readFileSync(path.join(root,'oracle.py'))).digest('hex'),case:'s01',independent_functional_pass:pass,code:result.code,timeout:result.timed_out,oracle_marker:result.stdout.includes('S01_INDEPENDENT_CONTRACT_7_PASS'),isolation:result.isolation.backend,source_unchanged:true,normal_project_verification:v.candidate_verification.status,scope:'STANDALONE_SYNTHETIC_CONTRACT_ONLY'}));\n  if(!pass)process.exitCode=1;\n }finally{fs.rmSync(root,{recursive:true,force:true})}\n})().catch(e=>{console.error(String(e.message).slice(0,160));process.exit(1)})\nJS\n",
+    "parallel_resources": [
+      "data:dq-coder-benchmark",
+      "service:debug-ai-isolated-sandbox"
+    ]
+  }
+}
