@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/blob/main/docs/SERVER_CORE_DESIGN.md",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "repo_sha": "5cf73359c98124916d98ac9ad12a0c24e8a82867",
+    "command": "set -eu\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport json,subprocess,stat\nroot=Path('/home/admin1/server-core')\ndef git(*args):\n    return subprocess.check_output(['git','--no-optional-locks','-C',str(root),*args],text=True,timeout=10).strip()\nold={'operations/github-project-bounded-host.json':'f81bd23915842caa3eedff93440dcb92928b40fb','scripts/chat_cu_continuation.py':'6cd601d94553e774b8f4f0e50bf27c4246339730','scripts/servercore_bounded_result_poll.py':'ac314333fba3510355490b03a43f4d075a148e43','scripts/servercore_result_target.py':'e1e128046d0df98accac95745eca67ebba9920aa','scripts/servercore_result_sink.py':'5cdeaf6d7cee32097cc94b0ad49e6e97501a583d'}\ndirty=set(git('diff','--no-renames','--name-only','-z').split('\\0'))-{''}\nprint(json.dumps({'head':git('rev-parse','HEAD'),'branch':git('branch','--show-current'),'staged':bool(git('diff','--cached','--name-only')),'tracked_dirty':len(dirty),'unknown_dirty':len(dirty-set(old))}),flush=True)\nfor path,expected in old.items():\n    p=root/path\n    regular=p.is_file() and not p.is_symlink() and p.resolve()==p\n    actual=git('hash-object','--no-filters','--',path) if regular else None\n    mode=git('ls-files','--stage','--',path).split()\n    print(json.dumps({'path':path,'dirty':path in dirty,'regular':regular,'exact_prior_adopted_blob':actual==expected,'index_mode_matches':bool(regular and len(mode)==4 and mode[0]==('100755' if p.stat().st_mode&stat.S_IXUSR else '100644') and mode[2]=='0')}),flush=True)\nPY\n"
+  }
+}
