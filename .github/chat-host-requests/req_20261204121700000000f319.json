@@ -1,0 +1,19 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport json,subprocess as s,urllib.request,urllib.parse,shlex\napp=\"independent-chat-20261128-debug-ai-1\"\nrun=\"run_mx3wkwy0_1e284ec8ec\"\nrepo=\"/workspace/debug-ai/.worktrees/dq-practical-20261201-01\"\nhead=\"04de979fe27ac07d4e4f4daef19cb75beca8fe6a\"\ndef docker(*args):\n    return s.check_output([\"sg\",\"docker\",\"-c\",shlex.join([\"docker\",*args])],text=True,timeout=15).strip()\nfor name in (app,\"independent-chat-20261128-sandbox-runner-1\"):\n    assert docker(\"inspect\",\"--format\",'{{index .Config.Labels \"org.gace.dq.head\"}}',name)==head\n    assert docker(\"inspect\",\"--format\",\"{{.State.Running}}\",name)==\"true\"\nwith urllib.request.urlopen(\"http://127.0.0.1:18787/v1/status/\"+urllib.parse.quote(run,safe=\"\"),timeout=10) as f:\n    v=json.load(f)\nassert v[\"run_id\"]==run and v[\"project_dir\"]==repo and v[\"project_id\"]==\"dq-practical-20261201-01\"\nd=v[\"durable\"];c=d[\"workflow_cursor\"];failure=d.get(\"last_execution_failure\") or {}\n# Status only; no repeat of an unresolved or potentially non-idempotent effect.\nprint(json.dumps({\"status\":\"DQ_EXISTING_RUN_READBACK\",\"run\":run,\"generation\":d[\"generation\"],\"epoch\":d[\"execution_epoch\"],\"job_status\":d[\"job_status\"],\"active\":d[\"active_in_process\"],\"step\":c[\"step_id\"],\"phase\":c[\"step_phase\"],\"failure\":failure.get(\"code\"),\"role\":failure.get(\"role\"),\"http\":failure.get(\"upstream_http_status\"),\"upstream_code\":failure.get(\"upstream_reported_code\"),\"dispatch_mode\":failure.get(\"dispatch_mode\"),\"source\":head},sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/debug-ai",
+      "service:seigo-gace/dq-independent-chat",
+      "data:seigo-gace/dq-practical-20261201-01"
+    ]
+  }
+}
