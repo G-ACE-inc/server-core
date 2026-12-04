@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/96dc562e971b46a67f00b467bb30e3b02d5a48bf",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' \"$name\")\" = 96dc562e971b46a67f00b467bb30e3b02d5a48bf\ndocker exec -i \"$name\" node - <<'JS'\nconst assert=require('node:assert/strict');\n(async()=>{\nconst id='realdebug_e42de146c8bf478eb394b086fa2f9b07',run='run_mx8tj2j5_73109258d1',base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\nconst r=await fetch(base+'/v1/investigation-benchmark/status/'+id,{signal:AbortSignal.timeout(8000)});assert.equal(r.status,200);\nconst b=await r.json();assert.equal(b.benchmark_id,id);\nconst current=b.current||null;\nconsole.log(JSON.stringify({benchmark_id:id,state:b.state,active:b.active_in_process,summary:b.summary,current:current?{case_id:current.case_id,run_id:current.run_id,phase:current.phase}:null,results:(b.results||[]).map(x=>({id:x.id,state:x.state,repair_pass:x.repair_pass,review_pass:x.review_pass,error_code:x.error_code,cause_accuracy:x.cause_accuracy,public_red:x.public_red,public_green:x.public_green,holdout_green:x.holdout_green}))}));\n})().catch(e=>{console.error(e.code||e.name);process.exitCode=1});\nJS\n",
+    "parallel_resources": [
+      "data:debug-ai-real-debug-benchmark"
+    ]
+  }
+}
