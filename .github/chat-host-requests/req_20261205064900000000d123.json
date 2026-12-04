@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/e413e0fc2b6d434984447b5dafc3670ba06826d9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os,time,hashlib\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent,stop_requested,dispatch_path\nfrom runtime.training_job import read_job\nfrom runtime.training_writer import resource_snapshot\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.qwen_distillation import OptimizerCheckpoint\nfolder=Path('/run/ai-core');w=writer_status(folder);r=w['record']\nassert r and r['run_id']=='decision-3dae069d14a1254cdafe23f3afbd502cdcbbd0d7'\nout,_=run_paths(r['run_id'],model_key=r['model']);cp=out.with_name(out.name+'.optimizer');ref=read_intent(cp/'latest.json')\nstate=cp/ref['directory']/'state.pt';OptimizerCheckpoint._private(state.parent,directory=True);OptimizerCheckpoint._private(state)\nwith state.open('rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()==ref['state_sha256']\njob=read_job(folder,read_intent(dispatch_path(folder,r['epoch']-1))['packet_digest'])\nprint(json.dumps({'writer':w['state'],'stop_requested':stop_requested(folder,r),'kernel_lock':w['kernel_lock'],'dispatch':w['dispatch'],'pid_exists':(Path('/proc')/str(r['process_id'])).exists(),'checkpoint_step':ref['step'],'checkpoint_sha256':ref['state_sha256'],'checkpoint_bytes':state.stat().st_size,'resume_run_id':r['run_id'],'memory':resource_snapshot(),'job_params':{k:v for k,v in job['params'].items() if k in ('cpu_threads','dtype','lora_rank','max_length','max_batch_tokens')},'reservation_bytes':job['memory_reservation_bytes']},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics",
+      "data:ai-core-training-owner"
+    ]
+  }
+}
