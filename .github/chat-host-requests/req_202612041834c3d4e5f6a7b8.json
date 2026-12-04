@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "parallel_resources": [
+      "network:gserver/egress"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess\ntry:\n    result=subprocess.run(['sudo','-n','ufw','status','verbose'],capture_output=True,text=True,timeout=8)\nexcept (OSError,subprocess.TimeoutExpired) as exc:\n    print('UFW_READBACK_UNAVAILABLE='+type(exc).__name__)\nelse:\n    if result.returncode:\n        print('UFW_READBACK_UNAVAILABLE_RC='+str(result.returncode))\n    else:\n        lines=result.stdout.splitlines()\n        print('UFW_STATUS='+next((x.split(':',1)[1].strip() for x in lines if x.startswith('Status:')),'unknown'))\n        print('UFW_OUTBOUND_DEFAULT='+next((x.split(':',1)[1].strip() for x in lines if x.startswith('Default:')),'unknown'))\n        print('UFW_EXPLICIT_OUTBOUND_25_DENY='+str(any('25' in x.split() and ('DENY OUT' in x or 'REJECT OUT' in x) for x in lines)))\nprint('NETWORK_CONFIG_MUTATION=ZERO')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
