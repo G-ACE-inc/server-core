@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,subprocess,sys,time,types\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB');repo=root/'repo';data=root/'data'/'learning'\nhead='5914729eda7bac4e925f29f64560d4d908b25f78'\nassert subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()==head\nassert not subprocess.check_output(['git','-C',str(repo),'diff','HEAD','--name-only']).strip()\nlive=data/'authority.py';stage=data/'authority-next-direct-native-qwen35-exact-budget-20261204.py'\nfor p in (root,data.parent,data,live,stage):\n    assert not p.is_symlink() and not getattr(p.lstat(),'st_file_attributes',0)&0x400\nraw=stage.read_bytes();live_bytes=live.read_bytes()\nassert hashlib.sha256(live_bytes).hexdigest()=='99207ec5cee0ae2043ccbf3fe53b3cb85b184fcd3dcc37105f2f4b2713c2b1ad'\nassert hashlib.sha256(raw).hexdigest()=='cf7f4bd355313fe9e3cdd47ffb682f327718aa27b048dfd6f491542c3d2614e9'\nassert raw.startswith(live_bytes+b'\\n_native_config=')\n# Existing local owner only. No grant is created, no authority is activated.\nsys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_contract import LearningAssetContractError\nfrom learning_asset_store import direct_source_right\nfrom learning_asset_public_intake import SARGEDEV_REPO,SARGEDEV_REVISION,SARGEDEV_TRAIN_SHA256,SARGEDEV_ROWS\nm=types.ModuleType('_existing_kb_owner_candidate_preflight');m.__file__=str(stage)\nexec(compile(raw,str(stage),'exec',dont_inherit=True),m.__dict__)\nsource={'repo':SARGEDEV_REPO,'revision':SARGEDEV_REVISION,'file':'train.jsonl','file_sha256':SARGEDEV_TRAIN_SHA256,'row_count':SARGEDEV_ROWS,'row_start':0}\nmodel='Qwen/Qwen3.5-4B'\ntry:\n    grant=direct_source_right(root,source,model,'local_learning',m.read_rights)\n    right='ALLOWED'\nexcept LearningAssetContractError:\n    right='NOT_ADMITTED'\nqueue=m.read_native_training_queue([])\ndecision=[x for x in queue if x.get('objective')=='decision-v1']\n# Inspect only existing validation split metadata. No answers, rows or credentials are emitted.\nbase=root.parent/'deep-qwen-public-datasets'/'public-decision-teacher'/SARGEDEV_REPO/SARGEDEV_REVISION\np=base/'validation.jsonl'\nassert p.is_file() and not p.is_symlink()\nrows=0; gold_rows=0; ids=set(); kinds={}; fields=set()\nwith p.open('rb') as f:\n    for raw_line in f:\n        row=json.loads(raw_line);rows+=1;fields.update(row.keys())\n        gold_rows+=row.get('gold') is not None\n        if isinstance(row.get('id'),str):ids.add(row['id'])\n        k=row.get('kind')\n        if k in ('choice','noul','score'):kinds[k]=kinds.get(k,0)+1\nassert live.read_bytes()==live_bytes and stage.read_bytes()==raw\nprint(json.dumps({'status':'DECISION_OWNER_AND_VALIDATION_PREFLIGHT','rights':right,'decision_jobs':len(decision),'train_rows':SARGEDEV_ROWS,'validation_rows':rows,'gold_present':gold_rows,'unique_validation_ids':len(ids),'kinds':kinds,'fields':sorted(fields),'activation':False,'independent_dev_admitted':False,'live_unchanged':True},sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/jev-distill-corpus-v3",
+      "data:seigo-gace/gace-dev-kb-learning"
+    ]
+  }
+}
