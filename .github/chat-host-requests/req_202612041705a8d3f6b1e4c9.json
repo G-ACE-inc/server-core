@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "parallel_resources": [
+      "network:gserver/egress"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport concurrent.futures, ipaddress, json, shlex\nfrom urllib.parse import urlencode\nfrom urllib.request import Request, urlopen\n\ndef lookup(name, kind):\n    query = urlencode({\"name\": name, \"type\": kind})\n    req = Request(\"https://cloudflare-dns.com/dns-query?\" + query, headers={\"accept\": \"application/dns-json\"})\n    with urlopen(req, timeout=8) as response:\n        data = json.load(response)\n    assert data.get(\"Status\") == 0, \"DNS_LOOKUP_FAILED\"\n    code = {\"TXT\": 16, \"A\": 1, \"PTR\": 12}[kind]\n    return [\"\".join(shlex.split(row[\"data\"])) if kind == \"TXT\" else row[\"data\"] for row in data.get(\"Answer\", []) if row.get(\"type\") == code]\n\ndef validate(spf, dkim, dmarc, address, ip):\n    assert spf == [\"v=spf1 ip4:\" + ip + \" -all\"] and address == [ip], \"SPF_OR_A_EGRESS_MISMATCH\"\n    assert len(dkim) == 1 and dkim[0].startswith(\"v=DKIM1;\") and \"p=\" in dkim[0], \"DKIM_PUBLIC_RECORD_MISSING\"\n    fields = dict(x.strip().split(\"=\", 1) for x in dmarc[0].split(\";\") if \"=\" in x) if len(dmarc) == 1 else {}\n    assert all(fields.get(k) == v for k, v in {\"v\": \"DMARC1\", \"p\": \"none\", \"adkim\": \"s\", \"aspf\": \"s\", \"pct\": \"100\"}.items()), \"DMARC_MISMATCH\"\n\nwith urlopen(\"https://api.ipify.org\", timeout=8) as response:\n    ip = str(ipaddress.IPv4Address(response.read(64).decode().strip()))\nqueries = [(\"hentaigay.org\", \"TXT\"), (\"campaign._domainkey.hentaigay.org\", \"TXT\"), (\"_dmarc.hentaigay.org\", \"TXT\"), (\"mail.hentaigay.org\", \"A\"), (ipaddress.IPv4Address(ip).reverse_pointer, \"PTR\")]\nwith concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:\n    spf, dkim, dmarc, address, ptr = list(pool.map(lambda q: lookup(*q), queries))\nvalidate(spf, dkim, dmarc, address, ip)\nprint(\"PUBLIC_SPF_DKIM_DMARC_A_CURRENT_EGRESS=PASS\")\nprint(\"PTR_MATCH=\" + str(any(x.rstrip(\".\").lower() == \"mail.hentaigay.org\" for x in ptr)))\nprint(\"DNS_MUTATION=ZERO; MAIL_SENT=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
