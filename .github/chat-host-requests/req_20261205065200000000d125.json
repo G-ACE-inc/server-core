@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/e413e0fc2b6d434984447b5dafc3670ba06826d9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport os,time,signal,json,hashlib\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent,stop_requested,dispatch_path\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.qwen_distillation import OptimizerCheckpoint\nfolder=Path('/run/ai-core');w=writer_status(folder);r=w['record']\nassert r and r['run_id']=='decision-3dae069d14a1254cdafe23f3afbd502cdcbbd0d7' and r['epoch']==5\nassert stop_requested(folder,r) and w['dispatch'] is None\nout,_=run_paths(r['run_id'],model_key=r['model']);cp=out.with_name(out.name+'.optimizer')\ndef verify():\n ref=read_intent(cp/'latest.json');p=cp/ref['directory']/'state.pt'\n assert ref['step']>=1 and ref['epoch']==5 and ref['writer_id']==r['writer_id']\n OptimizerCheckpoint._private(p.parent,directory=True);OptimizerCheckpoint._private(p)\n with p.open('rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()==ref['state_sha256']\n return ref\nref=verify();method='cooperative'\nif w['state']=='ACTIVE':\n assert w['kernel_lock']=='EXCLUSIVE_HELD'\n spawn=read_intent(folder/'training-owner-spawn-4.json')\n assert spawn['state']=='SPAWNED' and spawn['pid']==r['process_id']\n pid=r['process_id'];proc=Path('/proc')/str(pid)\n def identity():\n  return int((proc/'stat').read_text().rsplit(')',1)[1].split()[19])==spawn['start_ticks']\n fd=os.pidfd_open(pid)\n try:\n  assert identity() and writer_status(folder)==w and not out.exists() and read_intent(cp/'latest.json')==ref\n  # The durable manual stop is already accepted but the CPU kernel has not\n  # reached a fence. Interrupt only this exact checkpointed owner child.\n  signal.pidfd_send_signal(fd,signal.SIGINT)\n  method='checkpointed_worker_interrupt'\n  for _ in range(20):\n   time.sleep(.5)\n   v=writer_status(folder)\n   if v['kernel_lock']=='SHARED_AVAILABLE':break\n  else:\n   assert identity() and writer_status(folder)['record']==r and stop_requested(folder,r) and verify()==ref and not out.exists()\n   signal.pidfd_send_signal(fd,signal.SIGTERM)\n   method='checkpointed_worker_termination'\n   for _ in range(20):\n    time.sleep(.5)\n    if writer_status(folder)['kernel_lock']=='SHARED_AVAILABLE':break\n finally:os.close(fd)\nv=writer_status(folder);after=verify()\nassert v['state'] in ('STOPPED','FAILED','RECOVERY_REQUIRED') and v['kernel_lock']=='SHARED_AVAILABLE' and v['dispatch'] is None\nassert after['step']>=ref['step'] and not out.exists()\nprint(json.dumps({'method':method,'writer_state':v['state'],'journal_state':v['record']['state'],'kernel_lock':v['kernel_lock'],'checkpoint_step':after['step'],'checkpoint_sha256':after['state_sha256'],'checkpoint_verified':True,'manual_stop_preserved':stop_requested(folder,v['record']),'same_run_recovery_required':True,'pid_exists':(Path('/proc')/str(r['process_id'])).exists()},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics",
+      "data:ai-core-training-owner"
+    ]
+  }
+}
