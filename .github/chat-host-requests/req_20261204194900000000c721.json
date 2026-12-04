@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/6e8cd1390813202d693678a6698d52f6e5ddfadb"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport json,subprocess,hashlib\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB');data=root/'data'/'learning'\nlive=data/'authority.py';stage=data/'authority-next-jev-public-local-20261204.py'\nassert live.read_bytes()==stage.read_bytes()\npin=hashlib.sha256(live.read_bytes()).hexdigest()\nscript=r\"\"\"\n$ErrorActionPreference='Stop'\n$t=Get-ScheduledTask -TaskPath '\\' -TaskName 'G-ACE-KB-TrainingOwnerTransport'\n$i=Get-ScheduledTaskInfo -TaskPath '\\' -TaskName 'G-ACE-KB-TrainingOwnerTransport'\n$a=$t.Actions[0]\nif($a.Arguments -notmatch '--authority-sha256\\s+\"?([a-f0-9]{64})'){throw 'TASK_PIN_MISSING'}\n$pin=$Matches[1]\n$p=@(Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^python' -and $_.CommandLine -match 'learning_asset_core_transport\\.py' -and $_.CommandLine -match '--supervise'})\n[pscustomobject]@{pin=$pin;state=[string]$t.State;process_count=$p.Count;last_result=$i.LastTaskResult}|ConvertTo-Json -Compress\n\"\"\"\np=subprocess.run([r'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe','-NoProfile','-NonInteractive','-Command',script],capture_output=True,text=True,timeout=15,check=True)\nv=json.loads(p.stdout);assert v['pin']==pin\nprint(json.dumps(v,sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:kb-training-owner-status"
+    ]
+  }
+}
