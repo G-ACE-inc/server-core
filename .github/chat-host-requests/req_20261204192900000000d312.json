@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport socket,ssl,smtplib\nfrom concurrent.futures import ThreadPoolExecutor\ndef check(target):\n    host,port=target\n    try:\n        if port==465:\n            with smtplib.SMTP_SSL(host,port,timeout=8,context=ssl.create_default_context()) as s:\n                code,_=s.ehlo()\n                return (host,port,code==250,s.has_extn(\"auth\"),\"TLS_VERIFIED\")\n        with smtplib.SMTP(host,port,timeout=8) as s:\n            code,_=s.ehlo()\n            if code!=250 or not s.has_extn(\"starttls\"):\n                return (host,port,False,False,\"STARTTLS_UNAVAILABLE\")\n            s.starttls(context=ssl.create_default_context())\n            code,_=s.ehlo()\n            return (host,port,code==250,s.has_extn(\"auth\"),\"TLS_VERIFIED\")\n    except (OSError,smtplib.SMTPException) as e:\n        return (host,port,False,False,type(e).__name__)\nwith ThreadPoolExecutor(max_workers=3) as pool:\n    for host,port,ok,auth,state in pool.map(check,[(\"in-v3.mailjet.com\",465),(\"in-v3.mailjet.com\",587),(\"smtp-relay.brevo.com\",587)]):\n        print(f\"{host}:{port} SMTP_EHLO={ok} AUTH_ADVERTISED={auth} STATUS={state}\")\nprint(\"AUTH_ATTEMPT=ZERO;MAIL_SENT=ZERO\")\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/tgtumbler-mail-relay-readiness"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
