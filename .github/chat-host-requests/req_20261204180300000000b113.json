@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "parallel_resources": [
+      "service:seigo-gace/tumblr-integration",
+      "data:seigo-gace/tumblr-discovery"
+    ],
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom urllib.request import Request,urlopen\nfrom scripts.tumblr_release import source_token\nfrom tumblrkit.action_catalog import BY_ID\nbase='http://127.0.0.1:8081'\ntoken=source_token(Path.home()/'.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token')\ndef call(path,payload=None):\n    req=Request(base+path,data=None if payload is None else json.dumps(payload,ensure_ascii=False).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})\n    with urlopen(req,timeout=25) as r: return json.loads(r.read(4000000))\ndef operation(ident,fields=()):\n    return call('/assistant',{'message':'\\n'.join([BY_ID[ident].name]+[k+': '+v for k,v in fields])})\nassert call('/version').get('commit')=='76ccc80c686fb6ddc7be6b3cb98706eed4539f2b','PRODUCTION_VERSION_MISMATCH'\nturn=operation('discovery.03')\nassert turn.get('state')=='completed' and turn.get('action')=='tumblr.discover','FOLLOWING_READ_UNVERIFIED'\nassert turn.get('next_action_id')=='discovery.03' and turn.get('next_context',{}).get('target')=='following','FOLLOWING_CONTEXT_MISMATCH'\nprint('PRODUCTION_FOLLOWING_CONTEXT=PASS',flush=True)\nturn=operation('discovery.07',[('対象','following')])\nassert turn.get('state')=='completed' and turn.get('action')=='discovery.07','FOLLOWING_DIFF_UNVERIFIED'\nassert turn.get('next_context',{}).get('target')=='following','FOLLOWING_DIFF_CONTEXT_MISMATCH'\nprint('PRODUCTION_FOLLOWING_DIFF_CONTEXT=PASS',flush=True)\nturn=operation('library.06')\nassert turn.get('state')=='completed' and turn.get('action')=='library.06','LIBRARY_RESUME_UNVERIFIED'\nview=turn.get('view') or {}\nif view.get('kind')=='library_viewer':\n    assert turn.get('next_context',{}).get('candidate_id')==view.get('item',{}).get('candidate_id') and view.get('item',{}).get('candidate_id'),'LIBRARY_RESUME_CONTEXT_MISMATCH'\n    print('PRODUCTION_LIBRARY_RESUME_CONTEXT=PASS',flush=True)\nelse:\n    print('PRODUCTION_LIBRARY_RESUME_CONTEXT=NOT_VERIFIED_NO_SAVED_VIEW',flush=True)\nprint('PROVIDER_MUTATIONS=ZERO; PUBLICATION=ZERO; MAIL_SENT=ZERO',flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
