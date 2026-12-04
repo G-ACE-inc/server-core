@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -eu\ncd \"$HOME/server-core\"\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_202612041655e5a8b3c6d9f2 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\" || printf '%s\\n' 'RECOVERY_FAILED_req_202612041655e5a8b3c6d9f2'\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_202612041655f6b9c4d7e1a3 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\" || printf '%s\\n' 'RECOVERY_FAILED_req_202612041655f6b9c4d7e1a3'\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_202612041641d6b2f8a4c9e0 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\" || printf '%s\\n' 'RECOVERY_FAILED_req_202612041641d6b2f8a4c9e0'\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_202612041637a7e4c2b8d9f0 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\" || printf '%s\\n' 'RECOVERY_FAILED_req_202612041637a7e4c2b8d9f0'\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_202612041623d58c4b91e7a0 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\" || printf '%s\\n' 'RECOVERY_FAILED_req_202612041623d58c4b91e7a0'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
