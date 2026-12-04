@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "python3 -B - <<'PY'\nimport subprocess,json,re,base64,hashlib,concurrent.futures,urllib.request,urllib.parse\nfrom pathlib import Path\nname=\"tgtumbler-send-only-mail\"\ndef docker(args):return subprocess.run([\"docker\",*args],capture_output=True,text=True,timeout=10,check=True).stdout\nassert docker([\"inspect\",\"-f\",\"{{.State.Health.Status}}\",name]).strip()==\"healthy\"\npublic=docker([\"exec\",name,\"cat\",\"/var/lib/tgtumbler-mail/dkim/campaign.txt\"])\nassert \"PRIVATE KEY\" not in public\nkey=re.search(r\"\\bp=([A-Za-z0-9+/=]+)\", \"\".join(re.findall(r'\"([^\"]+)\"',public))).group(1)\nassert len(base64.b64decode(key,validate=True))>200\nprint(\"DKIM_PUBLIC_KEY_PRESENT=TRUE\")\ndef dns(domain):\n    u=\"https://cloudflare-dns.com/dns-query?\"+urllib.parse.urlencode({\"name\":domain,\"type\":\"TXT\"})\n    req=urllib.request.Request(u,headers={\"accept\":\"application/dns-json\"})\n    with urllib.request.urlopen(req,timeout=8) as r:result=json.load(r)\n    assert result.get(\"Status\") in (0,3)\n    return [\"\".join(re.findall(r'\"([^\"]*)\"',x[\"data\"])) for x in result.get(\"Answer\",[]) if x.get(\"type\")==16]\nfor label,domain in ((\"SPF\",\"hentaigay.org\"),(\"DKIM\",\"campaign._domainkey.hentaigay.org\"),(\"DMARC\",\"_dmarc.hentaigay.org\")):\n    try:\n        values=dns(domain)\n        print(label+\"_TXT_COUNT=\"+str(len(values)))\n        if label==\"DKIM\":print(\"DKIM_DNS_MATCH=\"+str(any(\"p=\"+key in x for x in values)))\n    except Exception as e:print(label+\"_DNS_CHECK=\"+type(e).__name__)\ndef probe(host):\n    r=subprocess.run([\"docker\",\"exec\",name,\"timeout\",\"5\",\"bash\",\"-c\",'exec 3<>/dev/tcp/\"$1\"/25',\"bash\",host],capture_output=True,timeout=9)\n    return host+\":25 \"+(\"OPEN\" if r.returncode==0 else \"TIMEOUT\" if r.returncode==124 else \"FAILED\")\nwith concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:\n    for v in ex.map(probe,[\"gmail-smtp-in.l.google.com\",\"mta5.am0.yahoodns.net\"]):print(v)\nprint(\"LOCAL_MAIL_OPT_IN_PRESENT=\"+str((Path.home()/\".config/tgtumbler/tumblr-operation-app/mail-runtime.json\").exists()))\nprint(\"DOCUMENTED_VAULT_AUTH_PATH_PRESENT=\"+str(Path(\"/home/admin1/.config/libral-vault/internal-token\").is_file()))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
