@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/f85e3acfe5847fbabf4c08c539bb8e3d914b75e8",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' \"$name\")\" = f85e3acfe5847fbabf4c08c539bb8e3d914b75e8\ndocker exec -i \"$name\" node - <<'JS'\nconst assert=require('node:assert/strict');\n(async()=>{\n assert.equal(process.env.DEBUG_AI_COMMAND_EXTERNAL_QUALIFICATION,'false');\n // A benchmark must not initiate a paid teacher workflow. Refuse if automatic teaching is enabled.\n if(process.env.DEBUG_AI_CHAT_ENABLED==='true'){console.log(JSON.stringify({status:'REFUSED_AUTOMATIC_TEACHING_ENABLED',started:false}));process.exitCode=4;return}\n const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\n const r=await fetch(base+'/v1/investigation-benchmark/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({suite:'real-debug',case_ids:['L1-01']}),signal:AbortSignal.timeout(8000)});\n const b=await r.json();\n if(r.status!==202){console.log(JSON.stringify({status:'BENCHMARK_ADMISSION_REFUSED',http:r.status,code:b.code||null,started:false}));process.exitCode=4;return}\n assert.match(b.benchmark_id,/^realdebug_[a-f0-9]{32}$/);assert.equal(b.total,1);\n console.log(JSON.stringify({status:'REAL_DEBUG_BENCHMARK_ACCEPTED',benchmark_id:b.benchmark_id,total:b.total,scope:'ISOLATED_NO_APPLY_NO_ADOPTION'}));\n const s=await fetch(base+'/v1/investigation-benchmark/status/'+b.benchmark_id,{signal:AbortSignal.timeout(8000)});assert.equal(s.status,200);\n const v=await s.json();console.log(JSON.stringify({status:v.state,benchmark_id:v.benchmark_id,current:v.current?{case_id:v.current.case_id,phase:v.current.phase,run_id:v.current.run_id}:null,completed:v.summary?.completed??null,repair_pass:v.summary?.repair_pass??null}));\n})().catch(e=>{console.error(e.code||e.name);process.exitCode=1});\nJS\n",
+    "parallel_resources": [
+      "resource:ai-core-inference",
+      "data:debug-ai-real-debug-benchmark"
+    ]
+  }
+}
