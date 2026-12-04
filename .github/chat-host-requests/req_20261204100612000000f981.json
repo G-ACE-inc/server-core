@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport concurrent.futures as cf\nimport json\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token, request\ntoken=source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\nsha=\"52f090bae74e24390665c4608cd72d65d64bb4d6\"\nstatus,body=request(8081,\"/healthz\")\nif status!=200 or json.loads(body).get(\"commit\")!=sha:\n    raise SystemExit(\"REVISION_MISMATCH\")\ndef get(path):\n    status,body=request(8081,path,token)\n    if status!=200:\n        return status,{}\n    try:\n        data=json.loads(body)\n        return status,data if isinstance(data,dict) else {}\n    except (ValueError,TypeError):\n        return status,{}\nchecks={\n \"library_media\":[(\"library_search\",\"/library?filter=all&offset=0&limit=1&query=gace-acceptance-nonexistent\",lambda d:d.get(\"verified\") is True and d.get(\"query\")==\"gace-acceptance-nonexistent\" and d.get(\"limit\")==1 and isinstance(d.get(\"items\"),list)),(\"media_history\",\"/media/jobs?offset=0&limit=1\",lambda d:d.get(\"verified\") is True and isinstance(d.get(\"jobs\"),list) and len(d[\"jobs\"])<=1),(\"media_capacity\",\"/media/capacity\",lambda d:d.get(\"verified\") is True and isinstance(d.get(\"disk_free_bytes\"),int) and isinstance(d.get(\"safe_to_begin\"),bool))],\n \"analytics_history\":[(\"engagement_history\",\"/engagement/history?offset=0&limit=1\",lambda d:d.get(\"verified\") is True and isinstance(d.get(\"items\"),list) and len(d[\"items\"])<=1),(\"analytics_compare\",\"/analytics/compare?period=week\",lambda d:d.get(\"verified\") is True and d.get(\"period\")==\"week\" and d.get(\"current\",{}).get(\"from\")==d.get(\"previous\",{}).get(\"to\")),(\"follower_history\",\"/analytics/followers\",lambda d:d.get(\"provider_calls\")==0 and isinstance(d.get(\"rows\"),list))],\n \"campaign_scheduler\":[(\"campaign_list\",\"/campaigns\",lambda d:isinstance(d.get(\"campaigns\"),list)),(\"schedule_list\",\"/schedules\",lambda d:isinstance(d.get(\"schedules\"),list)),(\"catalog_binding\",\"/action-catalog\",lambda d:d.get(\"total\")==79 and len({a.get(\"id\") for a in d.get(\"actions\",[])})==79 and len({a.get(\"domain\") for a in d.get(\"actions\",[])})==9)]\n}\ndef run(group):\n    result=[]\n    for name,path,check in checks[group]:\n        try:\n            status,data=get(path)\n            passed=status==200 and check(data)\n            result.append((name,status,bool(passed)))\n        except Exception:\n            result.append((name,0,False))\n    return group,result\nfailed=False\nwith cf.ThreadPoolExecutor(max_workers=3) as pool:\n    for f in cf.as_completed([pool.submit(run,g) for g in checks]):\n        group,results=f.result()\n        for name,status,ok in results:\n            print(f\"{group}:{name}:HTTP={status}:RESULT={'PASS' if ok else 'FAIL'}\",flush=True)\n            failed|=not ok\nprint(\"READ_ONLY_ACCEPTANCE_GROUPS=3\")\nprint(\"EXTERNAL_PROVIDER_CALLS=ZERO_BY_ROUTE\")\nraise SystemExit(int(failed))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
