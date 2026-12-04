@@ -373,14 +373,17 @@ class ServiceDeployTransportTests(unittest.TestCase):
     def test_status_requires_terminal_pass_and_exact_sha(self):
         status = receiver.validate_request(sender.validate_cli(
             "service.deploy_status", self.SHA, self.CONTRACT, deploy_request_id="req_" + "1" * 24), self.CONTRACT)
-        passed = {"ok": True, "state": "SERVICE_DEPLOY_PASS", "source_sha": self.SHA, "service": "api",
+        identity = {"ok": True, "request_id": status["deploy_request_id"], "source_sha": self.SHA}
+        passed = {**identity, "state": "SERVICE_DEPLOY_PASS", "service": "api",
                   "repository": "seigo-gace/webhook-gateway", "recreated": False, "http_health": "HTTP_200"}
         with patch.object(receiver, "deploy_socket_call", return_value=passed):
             self.assertEqual(receiver.dispatch_deploy_status(status)["state"], "SERVICE_DEPLOY_PASS")
         for reply, code, http in (
-                ({"ok": True, "state": "RUNNING"}, "DEPLOY_IN_PROGRESS", 503),
-                ({"ok": True, "state": "FAIL"}, "DEPLOY_FAILED_OR_SHA_MISMATCH", 422),
-                ({**passed, "source_sha": "d" * 40}, "DEPLOY_FAILED_OR_SHA_MISMATCH", 422),
+                ({**identity, "state": "RUNNING"}, "DEPLOY_IN_PROGRESS", 503),
+                ({**identity, "state": "FAIL"}, "DEPLOY_FAILED_OR_SHA_MISMATCH", 422),
+                ({**passed, "source_sha": "d" * 40}, "DEPLOY_RESULT_MISMATCH", 422),
+                ({**passed, "request_id": "req_" + "2" * 24}, "DEPLOY_RESULT_MISMATCH", 422),
+                ({"ok": True, "state": "RUNNING"}, "DEPLOY_RESULT_MISMATCH", 422),
                 ({"ok": False, "error": "DEPLOY_REQUEST_UNKNOWN"}, "DEPLOY_REQUEST_UNKNOWN", 422)):
             with patch.object(receiver, "deploy_socket_call", return_value=reply):
                 with self.assertRaises(receiver.ReceiverError) as raised:
