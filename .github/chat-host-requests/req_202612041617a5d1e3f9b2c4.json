@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "python3 -B - <<'PY'\nimport shutil,subprocess,platform\np=shutil.which(\"powershell.exe\")\nprint(\"WINDOWS_INTEROP=\"+str(bool(p)))\nprint(\"WSL_KERNEL=\"+str(\"microsoft\" in platform.release().lower()))\nif p:\n    script=r'''\n$targets=@(@(\"gmail-smtp-in.l.google.com\",25),@(\"mta5.am0.yahoodns.net\",25),@(\"smtp.gmail.com\",587))\nforeach($pair in $targets) {\n  $tcp=$null\n  try {\n    $ip=[System.Net.Dns]::GetHostAddresses($pair[0]) | Where-Object {$_.AddressFamily -eq \"InterNetwork\"} | Select-Object -First 1\n    if(-not $ip){throw \"DNS_NO_IPV4\"}\n    $tcp=[System.Net.Sockets.TcpClient]::new([System.Net.Sockets.AddressFamily]::InterNetwork)\n    $task=$tcp.ConnectAsync($ip,[int]$pair[1])\n    if($task.Wait(4000) -and $tcp.Connected){$state=\"OPEN\"}else{$state=\"TIMEOUT\"}\n  } catch {$state=\"FAILED\"} finally {if($tcp){$tcp.Dispose()}}\n  Write-Output (\"WINDOWS \"+$pair[0]+\":\"+$pair[1]+\" \"+$state)\n}\n'''\n    result=subprocess.run([p,\"-NoProfile\",\"-NonInteractive\",\"-Command\",script],capture_output=True,text=True,timeout=30)\n    for line in result.stdout.splitlines():\n        if line.startswith(\"WINDOWS \"):print(line.strip())\n    print(\"WINDOWS_PROBE_EXIT=\"+str(result.returncode))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
