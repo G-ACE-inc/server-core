@@ -1,0 +1,19 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/972068a9423f579b4e76b4ebebb072976c6dbc2b"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport subprocess as s,sys\nfrom pathlib import Path\nrepo=Path(r'F:\\G-ACE-KB\\repo')\nold='6e8cd1390813202d693678a6698d52f6e5ddfadb'\nnew='972068a9423f579b4e76b4ebebb072976c6dbc2b'\ndef git(*args):\n    return s.check_output(['git','-C',str(repo),*args],text=True,stderr=s.PIPE,timeout=30).strip()\nassert git('symbolic-ref','--short','HEAD')=='codex/main/dev-kb-learning-20261128'\nassert not git('status','--porcelain','--untracked-files=no')\nhead=git('rev-parse','HEAD')\nassert head in (old,new)\nif head==old:\n    git('fetch','--no-tags','origin',new)\n    git('merge-base','--is-ancestor',old,new)\n    git('merge','--ff-only',new)\nassert git('rev-parse','HEAD')==new\nassert not git('status','--porcelain','--untracked-files=no')\ns.run([sys.executable,'-B','-m','unittest','discover','-s','tests','-p','test_learning_asset_decision_dev.py'],cwd=repo,check=True,timeout=30)\nprint('KB_DECISION_DEV_SOURCE_REFLECT_PASS',new,flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/gace-dev-kb",
+      "data:seigo-gace/kb-decision-dev"
+    ]
+  }
+}
