@@ -1,0 +1,17 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,os,shutil,urllib.request,re\nfrom pathlib import Path\nrepo=\"SargeDev/jev-distill-corpus-v3\"\nrev=\"75111a13a8455032f0435050bfc7e0c9026ecfe8\"\nurl=\"https://huggingface.co/api/datasets/\"+repo+\"/revision/\"+rev+\"?blobs=true\"\nwith urllib.request.urlopen(url,timeout=15) as f: info=json.load(f)\nassert info[\"sha\"]==rev and info.get(\"cardData\",{}).get(\"license\")==\"apache-2.0\"\nbase=Path(r\"F:\\deep-qwen-public-datasets\")\nassert base.is_dir()\nroot=base/\"public-decision-teacher\"/repo/rev\nroot.mkdir(parents=True,exist_ok=True)\nfiles={x[\"rfilename\"]:x for x in info[\"siblings\"]}\n# Acquire original splits unchanged; keep evaluation partitions separate.\nfor name in (\"validation.jsonl\",\"calibration.jsonl\",\"test.jsonl\",\"ood.jsonl\",\"test_set_30k.jsonl\",\"train.jsonl\"):\n    item=files[name];size=item[\"size\"]\n    assert 0<size<600*1024**2\n    p=root/name;partial=root/(name+\".partial\")\n    assert not p.is_symlink() and not partial.is_symlink()\n    if not p.exists():\n        assert shutil.disk_usage(root).free>size+1024**3\n        n=partial.stat().st_size if partial.exists() else 0\n        assert n<=size\n        if n<size:\n            req=urllib.request.Request(\"https://huggingface.co/datasets/\"+repo+\"/resolve/\"+rev+\"/\"+name,headers={\"Range\":\"bytes=\"+str(n)+\"-\"} if n else {})\n            with urllib.request.urlopen(req,timeout=20) as response:\n                if n:assert response.status==206 and response.headers.get(\"Content-Range\",\"\").startswith(\"bytes \"+str(n)+\"-\")\n                with partial.open(\"ab\" if n else \"xb\") as out:\n                    while chunk:=response.read(1024*1024):out.write(chunk)\n                    out.flush();os.fsync(out.fileno())\n        assert partial.stat().st_size==size\n        candidate=partial\n    else:candidate=p\n    assert candidate.stat().st_size==size\n    with candidate.open(\"rb\") as f:sha=hashlib.file_digest(f,\"sha256\").hexdigest()\n    if item.get(\"lfs\"):assert sha==item[\"lfs\"][\"sha256\"]\n    else:\n        h=hashlib.sha1((\"blob \"+str(size)+\"\\0\").encode())\n        with candidate.open(\"rb\") as f:\n            while chunk:=f.read(1024*1024):h.update(chunk)\n        assert h.hexdigest()==item[\"blobId\"]\n    if candidate==partial:\n        assert not p.exists()\n        partial.rename(p)\n    print(\"PUBLIC_DECISION_ORIGINAL_VERIFIED\",name,size,sha,flush=True)\nprint(\"SARGEDEV_ORIGINALS_VERIFIED\",rev,flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/jev-distill-corpus-v3"
+    ]
+  }
+}
