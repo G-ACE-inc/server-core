@@ -13,7 +13,7 @@ import subprocess
 import time
 
 from servercore_service_deploy_admission import (
-    AdmissionError, REGISTRY, SHA, inspect_host,
+    AdmissionError, REGISTRY, SHA, inspect_host, compose_prefix,
 )
 
 
@@ -50,9 +50,7 @@ def wait_for_service_health(container_id, *, timeout_seconds=120, poll_seconds=2
 
 def deploy(registry, repository, target_sha, service, *, apply=False):
     a = inspect_host(registry, repository, target_sha, service)
-    root = a["root"]
-    compose = a["compose_file"]
-    prefix = ["docker", "compose", "--project-directory", root, "-f", str(Path(root) / compose)]
+    prefix = compose_prefix(a)
     # Validate project-owned Compose topology before any apply. No arbitrary service name.
     services = command([*prefix, "config", "--services"], timeout=45).splitlines()
     if service not in services:
@@ -62,7 +60,7 @@ def deploy(registry, repository, target_sha, service, *, apply=False):
                 "service": service, "source_sha": target_sha, "mutation_performed": False}
     # Exact source+Compose hash must still be stable after preflight.
     inspected = inspect_host(registry, repository, target_sha, service)
-    if inspected["compose_digest"] != a["compose_digest"]:
+    if inspected != a:
         raise AdmissionError("COMPOSE_CHANGED_DURING_PREFLIGHT")
     command([*prefix, "up", "--detach", "--no-deps", "--build", service], timeout=900)
     # Docker Compose ps ID must correspond to the registered service (not arbitrary docker ps).
@@ -92,7 +90,10 @@ def main():
         result = deploy(json.loads(REGISTRY.read_text()), args.repository, args.target_sha,
                         args.service, apply=args.apply)
         print(json.dumps(result, sort_keys=True))
-    except (AdmissionError, OSError, ValueError):
+    except AdmissionError as exc:
+        print(json.dumps({"state": "FAIL", "failure_class": str(exc)}))
+        return 1
+    except (OSError, ValueError):
         print(json.dumps({"state": "FAIL", "failure_class": "SERVICE_DEPLOY_DENIED"}))
         return 1
     return 0

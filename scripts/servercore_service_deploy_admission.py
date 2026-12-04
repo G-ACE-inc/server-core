@@ -66,11 +66,36 @@ def require_registered(registry, repository, target_sha, service, *, permission=
     digest = runtime.get("compose_digest")
     if not isinstance(compose, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.ya?ml", compose):
         raise AdmissionError("COMPOSE_PATH_INVALID")
-    if not isinstance(digest, str) or not SHA.fullmatch(digest) and not re.fullmatch(r"[0-9a-f]{64}", digest):
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise AdmissionError("COMPOSE_DIGEST_INVALID")
     path = entry.get("server_project_path")
     if not isinstance(path, str) or not path.startswith("/home/admin1/projects/") or ".." in Path(path).parts:
         raise AdmissionError("HOST_REPOSITORY_PATH_DENIED")
+    # Existing protected Docker registry override schema, in exact declared order.
+    overrides = runtime.get("compose_overrides", [])
+    if not isinstance(overrides, list) or len(overrides) > 4:
+        raise AdmissionError("COMPOSE_OVERRIDE_REGISTRY_INVALID")
+    seen = {str(Path(path) / compose)}
+    for item in overrides:
+        if (not isinstance(item, dict) or set(item) != {"path", "sha256"}
+                or not isinstance(item["path"], str)
+                or not item["path"].startswith("/home/admin1/")
+                or ".." in Path(item["path"]).parts
+                or str(Path(item["path"])) != item["path"]
+                or not re.fullmatch(r"[A-Za-z0-9_.-]+\.ya?ml", Path(item["path"]).name)
+                or not isinstance(item["sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", item["sha256"])
+                or item["path"] in seen):
+            raise AdmissionError("COMPOSE_OVERRIDE_REGISTRY_INVALID")
+        seen.add(item["path"])
+    common = runtime.get("git_common_dir")
+    if "git_common_dir" in runtime:
+        if (not isinstance(common, str) or not common.startswith("/home/admin1/projects/")
+                or str(Path(common)) != common or ".." in Path(common).parts
+                or Path(common).name != ".git"
+                or Path(path) == Path(common).parent
+                or Path(common).parent not in Path(path).parents):
+            raise AdmissionError("WORKTREE_REGISTRY_INVALID")
     remote = entry.get("remote")
     branches = entry.get("allowed_branches")
     if not isinstance(remote, str) or remote != "https://github.com/" + repository + ".git":
@@ -80,32 +105,82 @@ def require_registered(registry, repository, target_sha, service, *, permission=
     return {"remote": remote, "allowed_branches": list(branches),
             "repository": repository, "target_sha": target_sha, "service": service,
             "root": path, "compose_file": compose, "compose_digest": digest,
-            "health_service": runtime.get("health_service"), "health_url": runtime.get("health_url")}
+            "health_service": runtime.get("health_service"), "health_url": runtime.get("health_url"),
+            "compose_overrides": [dict(item) for item in overrides], "git_common_dir": common}
+
+
+def compose_prefix(admission):
+    """Only use files resolved from the protected registry, never request flags."""
+    root = admission["root"]
+    prefix = ["docker", "compose", "--project-directory", root,
+              "-f", str(Path(root) / admission["compose_file"])]
+    for item in admission.get("compose_overrides", []):
+        prefix.extend(["-f", item["path"]])
+    return prefix
+
+
+def read_git(root, *args):
+    cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+           "-c", "safe.directory=" + str(root), "-C", str(root)]
+    result = subprocess.run([*cmd, *args], capture_output=True, text=True, timeout=15)
+    if result.returncode:
+        raise AdmissionError("HOST_GIT_READ_FAILED")
+    return result.stdout.strip()
+
+
+def verify_checkout_layout(admission):
+    root = Path(admission["root"])
+    marker = root / ".git"
+    if not root.is_dir() or root.resolve() != root or marker.is_symlink():
+        raise AdmissionError("HOST_CHECKOUT_INVALID")
+    common = admission.get("git_common_dir")
+    if common is None:
+        if not marker.is_dir():
+            raise AdmissionError("HOST_CHECKOUT_INVALID")
+        common = str(marker)
+    else:
+        # Opt-in only: an owner-registered linked worktree within the same repo.
+        registered = Path(common)
+        if (not marker.is_file() or not registered.is_dir()
+                or registered.resolve() != registered
+                or registered.parent not in root.parents):
+            raise AdmissionError("HOST_WORKTREE_INVALID")
+        gitdir = Path(read_git(root, "rev-parse", "--absolute-git-dir"))
+        worktrees = registered / "worktrees"
+        if (gitdir.resolve() != gitdir or not gitdir.is_dir()
+                or gitdir.parent != worktrees or worktrees.resolve() != worktrees):
+            raise AdmissionError("HOST_WORKTREE_INVALID")
+    if read_git(root, "rev-parse", "--show-toplevel") != str(root):
+        raise AdmissionError("HOST_CHECKOUT_INVALID")
+    if read_git(root, "rev-parse", "--path-format=absolute", "--git-common-dir") != common:
+        raise AdmissionError("HOST_WORKTREE_COMMON_DIR_MISMATCH")
+    return root
+
+
+def verify_compose_files(admission):
+    root = Path(admission["root"])
+    files = [(root / admission["compose_file"], admission["compose_digest"])]
+    files.extend((Path(item["path"]), item["sha256"])
+                 for item in admission.get("compose_overrides", []))
+    for index, (path, digest) in enumerate(files):
+        prefix = "COMPOSE" if index == 0 else "COMPOSE_OVERRIDE"
+        if not path.is_file() or path.resolve() != path or path.is_symlink():
+            raise AdmissionError(prefix + "_FILE_NOT_CANONICAL")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise AdmissionError(prefix + "_DIGEST_MISMATCH")
 
 
 def inspect_host(registry, repository, target_sha, service):
     admission = require_registered(registry, repository, target_sha, service)
-    root = Path(admission["root"])
-    if root.is_symlink() or not root.is_dir() or not (root / ".git").is_dir():
-        raise AdmissionError("HOST_CHECKOUT_INVALID")
-    compose = root / admission["compose_file"]
-    if compose.is_symlink() or not compose.is_file() or compose.resolve().parent != root.resolve():
-        raise AdmissionError("COMPOSE_FILE_NOT_CANONICAL")
-    if hashlib.sha256(compose.read_bytes()).hexdigest() != admission["compose_digest"]:
-        raise AdmissionError("COMPOSE_DIGEST_MISMATCH")
-    cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "safe.directory=" + str(root), "-C", str(root)]
-    def read_git(*args):
-        result = subprocess.run([*cmd, *args], capture_output=True, text=True, timeout=15)
-        if result.returncode:
-            raise AdmissionError("HOST_GIT_READ_FAILED")
-        return result.stdout.strip()
-    if read_git("remote", "get-url", "origin") != admission["remote"]:
+    root = verify_checkout_layout(admission)
+    verify_compose_files(admission)
+    if read_git(root, "remote", "get-url", "origin") != admission["remote"]:
         raise AdmissionError("HOST_ORIGIN_MISMATCH")
-    if read_git("symbolic-ref", "--short", "HEAD") not in admission["allowed_branches"]:
+    if read_git(root, "symbolic-ref", "--short", "HEAD") not in admission["allowed_branches"]:
         raise AdmissionError("HOST_BRANCH_DENIED")
-    if read_git("rev-parse", "HEAD") != target_sha:
+    if read_git(root, "rev-parse", "HEAD") != target_sha:
         raise AdmissionError("HOST_SOURCE_SHA_MISMATCH")
-    if read_git("status", "--porcelain"):
+    if read_git(root, "status", "--porcelain"):
         raise AdmissionError("HOST_CHECKOUT_DIRTY")
     return {**admission, "state": "DEPLOY_ADMISSION_PREFLIGHT_PASS", "mutation_performed": False}
 
@@ -120,7 +195,10 @@ def main():
     try:
         result = inspect_host(json.loads(REGISTRY.read_text()), args.repository, args.target_sha, args.service)
         print(json.dumps(result, sort_keys=True))
-    except (AdmissionError, OSError, ValueError, subprocess.TimeoutExpired):
+    except AdmissionError as exc:
+        print(json.dumps({"state": "FAIL", "failure_class": str(exc)}))
+        return 1
+    except (OSError, ValueError, subprocess.TimeoutExpired):
         print(json.dumps({"state":"FAIL", "failure_class":"DEPLOY_ADMISSION_DENIED"}))
         return 1
     return 0

@@ -145,6 +145,23 @@ class AcceptTests(Fixture):
         self.assertEqual(again["state"], "SERVICE_DEPLOY_DUPLICATE")
         self.assertEqual(run.call_count, calls)
 
+    def test_same_id_with_different_target_is_denied(self):
+        with patch.object(m, "deploy", return_value={"state": "x"}), \
+             patch.object(m, "runtime_identity", return_value=None), \
+             patch.object(m, "http_health", return_value="HTTP_200"):
+            self.accept()
+            with self.assertRaisesRegex(m.AdmissionError, "DEPLOY_REQUEST_ID_CONFLICT"):
+                self.accept({**REQ, "target_sha": "b"*40})
+
+    def test_duplicate_appearing_during_preflight_is_not_reapplied(self):
+        saved = {"request_id": REQ["id"], "repository": REQ["repository"],
+                 "service": REQ["service"], "source_sha": REQ["target_sha"],
+                 "state": "SERVICE_DEPLOY_PASS"}
+        with patch.object(m, "read_result", side_effect=[None, saved]), \
+             patch.object(m, "deploy", return_value={"state": "x"}) as run:
+            self.assertEqual(self.accept()["state"], "SERVICE_DEPLOY_DUPLICATE")
+        self.assertEqual(run.call_count, 1)
+
     def test_status_readback_and_unknown(self):
         with patch.object(m, "deploy", return_value={"state": "x"}), \
              patch.object(m, "runtime_identity", return_value=None), \

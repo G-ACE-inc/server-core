@@ -86,4 +86,25 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(out["container_id"],"a"*64)
 
 
+    def test_same_overrides_used_for_preflight_and_apply(self):
+        registered = {**A, "compose_overrides": [
+            {"path": "/home/admin1/projects/debug-ai/owner.yml", "sha256": "b"*64}]}
+        with patch.object(m, "inspect_host", return_value=registered), \
+             patch.object(m, "command", side_effect=cmd) as run:
+            m.deploy({}, "seigo-gace/debug-ai", SHA, "debug-ai", apply=True)
+        compose_calls = [c.args[0] for c in run.call_args_list if c.args[0][:2] == ["docker", "compose"]]
+        self.assertEqual(len(compose_calls), 3)
+        for call in compose_calls:
+            self.assertIn("/home/admin1/projects/debug-ai/owner.yml", call)
+            self.assertEqual(call.count("-f"), 2)
+
+    def test_changed_override_mapping_blocks_apply(self):
+        after = {**A, "compose_overrides": [
+            {"path": "/home/admin1/projects/debug-ai/other.yml", "sha256": "b"*64}]}
+        with patch.object(m, "inspect_host", side_effect=[A, after]), \
+             patch.object(m, "command", side_effect=cmd) as run:
+            with self.assertRaisesRegex(m.AdmissionError, "COMPOSE_CHANGED_DURING_PREFLIGHT"):
+                m.deploy({}, "seigo-gace/debug-ai", SHA, "debug-ai", apply=True)
+        self.assertEqual(run.call_count, 1)
+
 if __name__=="__main__":unittest.main()
