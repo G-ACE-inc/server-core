@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "python3 -B - <<'PY'\nimport socket, subprocess, shutil, concurrent.futures, os\ndef probe(pair):\n    host,port=pair\n    try:\n        with socket.create_connection((host,port),timeout=4):\n            return f\"{host}:{port} OPEN\"\n    except OSError as e:\n        return f\"{host}:{port} {type(e).__name__} errno={e.errno}\"\npairs=[(\"gmail-smtp-in.l.google.com\",25),(\"mta5.am0.yahoodns.net\",25),(\"smtp.gmail.com\",587),(\"www.google.com\",443)]\nwith concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:\n    for result in pool.map(probe,pairs): print(result)\nfor tool in (\"docker\",\"apt-get\",\"dpkg\",\"systemctl\",\"ip\"):\n    print(tool.upper()+\"=\"+str(bool(shutil.which(tool))))\nif shutil.which(\"docker\"):\n    r=subprocess.run([\"docker\",\"info\",\"--format\",\"{{.ServerVersion}}\"],capture_output=True,text=True,timeout=8)\n    print(\"DOCKER_DAEMON_ACCESS=\"+str(r.returncode==0))\nif shutil.which(\"ip\"):\n    for family in (\"-4\",\"-6\"):\n        r=subprocess.run([\"ip\",family,\"route\",\"show\",\"default\"],capture_output=True,text=True,timeout=3)\n        print(\"DEFAULT_ROUTE\"+family+\"=\"+str(bool(r.stdout.strip())))\nprint(\"HOST_SENDMAIL_WRITABLE_PARENT=\"+str(os.access(\"/usr/sbin\",os.W_OK)))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
