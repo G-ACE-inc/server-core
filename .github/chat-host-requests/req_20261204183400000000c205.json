@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\np=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\ntimeout 30 \"$p\" -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; try { $ps=@(Get-NetConnectionProfile); foreach($profile in $ps){$f=Get-NetFirewallProfile -PolicyStore ActiveStore -Name $profile.NetworkCategory.ToString().Replace(\"DomainAuthenticated\",\"Domain\"); \"WINDOWS_ACTIVE_PROFILE=\"+$f.Name+\"; ENABLED=\"+$f.Enabled+\"; DEFAULT_OUTBOUND=\"+$f.DefaultOutboundAction}; } catch { \"WINDOWS_PROFILE_READ_UNAVAILABLE\" }; try { $n=0; $w=0; $a=@(Get-NetFirewallRule -PolicyStore ActiveStore -Enabled True -Direction Outbound -Action Block); foreach($r in $a){$p=$r | Get-NetFirewallPortFilter; if($p.Protocol -in @(\"TCP\",\"6\",\"Any\",\"256\")){ foreach($port in @($p.RemotePort)){ if($port -eq \"Any\" -or $port -eq \"25\" -or ($port -match \"^(\\d+)-(\\d+)$\" -and [int]$Matches[1] -le 25 -and [int]$Matches[2] -ge 25)){ $n++; if($r.DisplayName -match \"Windscribe\"){ $w++ }; break } } } }; \"TCP25_OR_ANY_BLOCK_RULE_CANDIDATES=\"+$n; \"WINDSCRIBE_BLOCK_RULE_CANDIDATES=\"+$w } catch { \"WINDOWS_RULE_READ_UNAVAILABLE\" }; try { $ip=[Net.Dns]::GetHostAddresses(\"outlook-com.olc.protection.outlook.com\") | Where-Object {$_.AddressFamily -eq \"InterNetwork\"} | Select-Object -First 1; $route=Find-NetRoute -RemoteIPAddress $ip.IPAddressToString | Where-Object {$_.PSObject.Properties[\"NextHop\"]} | Select-Object -First 1; $adapter=Get-NetAdapter -InterfaceIndex $route.InterfaceIndex; if($adapter.InterfaceDescription -match \"Windscribe|WireGuard|Wintun|TAP\"){ \"WINDOWS_MX_ROUTE=VPN\" } else { \"WINDOWS_MX_ROUTE=NON_VPN_ADAPTER\" }; $c=New-Object Net.Sockets.TcpClient([Net.Sockets.AddressFamily]::InterNetwork); try {$t=$c.ConnectAsync($ip,25); if($t.Wait(6000) -and $c.Connected){\"WINDOWS_SECOND_IPV4_MX=PASS\"} else {\"WINDOWS_SECOND_IPV4_MX=TIMEOUT\"}} catch {\"WINDOWS_SECOND_IPV4_MX=FAIL\"} finally {$c.Dispose()} } catch { \"WINDOWS_MX_ROUTE_OR_TEST_UNAVAILABLE\" }' 2>/dev/null || echo WINDOWS_DIAGNOSTIC_UNAVAILABLE\n",
+    "parallel_resources": [
+      "data:seigo-gace/tgtumbler-mail-windows-diagnostic"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
