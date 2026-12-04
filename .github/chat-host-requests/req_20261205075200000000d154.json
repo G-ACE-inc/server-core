@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/abe86732cc8b394461eb5bfbdf580602c69ad812",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess as s,json\ndef out(*a):return s.check_output(a,text=True,timeout=12).strip()\nfor n in ('ai-core-model-gate','ai-core-training-owner','independent-chat-20261128-debug-ai-1','ai-coder','ai-qwen35'):\n x=json.loads(out('docker','inspect',n))[0];h=x['HostConfig'];lab=x['Config']['Labels']\n head=out('docker','image','inspect','--format','{{index .Config.Labels \"org.gace.ai-core.head\"}}',x['Image']) if n in ('ai-core-model-gate','ai-core-training-owner') else lab.get('org.gace.dq.head')\n print(json.dumps({'service':n,'head':head,'running':x['State']['Running'],'cpu':h['NanoCpus'],'memory':h['Memory'],'swap':h['MemorySwap'],'cpuset':h['CpusetCpus']},sort_keys=True))\nPY\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,stop_requested,read_intent\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.training_writer import resource_snapshot\nfrom runtime.qwen_distillation import OptimizerCheckpoint\np=Path('/run/ai-core');w=writer_status(p);r=w['record']\nassert r['run_id']=='decision-3dae069d14a1254cdafe23f3afbd502cdcbbd0d7'\nassert w['kernel_lock']=='SHARED_AVAILABLE' and w['dispatch'] is None and stop_requested(p,r)\no,_=run_paths(r['run_id'],model_key=r['model']);cp=o.with_name(o.name+'.optimizer');ref=read_intent(cp/'latest.json');f=cp/ref['directory']/'state.pt'\nOptimizerCheckpoint._private(f.parent,directory=True);OptimizerCheckpoint._private(f)\nwith f.open('rb') as stream:assert hashlib.file_digest(stream,'sha256').hexdigest()==ref['state_sha256']=='984e38de7c674b757489c526ee9acb457e8c32da768890590d01a9ff916fa5af'\nprint(json.dumps({'checkpoint':ref['step'],'sha_verified':True,'state':w['state'],'resources':resource_snapshot()},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-training-owner",
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
