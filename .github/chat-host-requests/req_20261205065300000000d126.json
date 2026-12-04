@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/e413e0fc2b6d434984447b5dafc3670ba06826d9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os,time,inspect,importlib.util,hashlib\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nw=writer_status(Path('/run/ai-core'))\nassert w['kernel_lock']=='SHARED_AVAILABLE' and w['state'] in ('STOPPED','FAILED','RECOVERY_REQUIRED') and w['dispatch'] is None\nimport torch,transformers\nfrom transformers.models.qwen3_5 import modeling_qwen3_5 as m\nfrom transformers import AutoConfig\ncfg=AutoConfig.from_pretrained('/home/admin1/projects/ai-core/models/Qwen3.5-4B-hf-851bf6e8',local_files_only=True,trust_remote_code=False)\nc=getattr(cfg,'text_config',cfg)\nflags=set()\nfor line in Path('/proc/cpuinfo').read_text().splitlines():\n if line.startswith('flags'):flags=set(line.split(':',1)[1].split());break\nprint(json.dumps({'torch':torch.__version__,'transformers':transformers.__version__,'cpu_features':sorted(flags&{'avx2','avx512f','avx512_bf16','amx_bf16','avx_vnni','fma','avx512_vnni'}),'cpu_affinity':len(os.sched_getaffinity(0)),'fast_packages':{k:importlib.util.find_spec(k) is not None for k in ('fla','causal_conv1d','triton','py_spy')},'fast_path':getattr(m,'is_fast_path_available',None),'config':{k:getattr(c,k,None) for k in ('hidden_size','num_hidden_layers','linear_num_key_heads','linear_num_value_heads','linear_key_head_dim','linear_value_head_dim','layer_types')}},sort_keys=True),flush=True)\nfor name in ('torch_chunk_gated_delta_rule','torch_recurrent_gated_delta_rule'):\n f=getattr(m,name,None)\n if callable(f):\n  lines=inspect.getsource(f).splitlines()\n  print(json.dumps({'kernel':name,'signature':str(inspect.signature(f)),'source_sha256':hashlib.sha256('\\n'.join(lines).encode()).hexdigest(),'serial_loops':[x.strip() for x in lines if 'for ' in x and ('range(' in x or 'chunk' in x)],'casts':[x.strip() for x in lines if '.float(' in x or 'float32' in x]},sort_keys=True),flush=True)\nif getattr(m,'torch_chunk_gated_delta_rule',None):\n fn=m.torch_chunk_gated_delta_rule\n heads=4;d=int(getattr(c,'linear_key_head_dim',128));v=int(getattr(c,'linear_value_head_dim',128))\n # Synthetic bounded CPU fallback timing, not training or dataset access.\n for threads in (1,6):\n  torch.set_num_threads(threads);torch.manual_seed(42)\n  q=torch.randn(1,64,heads,d,requires_grad=True);k=torch.randn_like(q,requires_grad=True);val=torch.randn(1,64,heads,v,requires_grad=True)\n  g=-torch.rand(1,64,heads,requires_grad=True);beta=torch.rand(1,64,heads,requires_grad=True)\n  start=time.perf_counter();o,_=fn(q,k,val,g,beta,output_final_state=False,use_qk_l2norm_in_kernel=True);mid=time.perf_counter();o.square().mean().backward();end=time.perf_counter()\n  print(json.dumps({'threads':threads,'kernel':'torch_chunk_gated_delta_rule','tokens':64,'heads':heads,'forward_ms':round(1000*(mid-start),2),'backward_ms':round(1000*(end-mid),2),'finite':bool(torch.isfinite(o).all())},sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics",
+      "cpu:ai-core-profile"
+    ]
+  }
+}
