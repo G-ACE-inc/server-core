@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/11",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess,json,re\nnames=('ai-core-model-gate','ai-core-training-owner')\nfor name in names:\n    image=subprocess.check_output(['docker','inspect','--format','{{.Image}}',name],text=True).strip()\n    head=subprocess.check_output(['docker','image','inspect','--format','{{index .Config.Labels \"org.gace.ai-core.head\"}}',image],text=True).strip()\n    p=subprocess.run(['docker','logs','--since','20m','--tail','300',name],capture_output=True,text=True,timeout=12)\n    codes={}\n    for line in (p.stdout+'\\n'+p.stderr).splitlines():\n        for code in set(re.findall(r'\\b(?:TRAINING_[A-Z0-9_]+|DECISION_[A-Z0-9_]+|NATIVE_[A-Z0-9_]+|LEARNING_[A-Z0-9_]+)\\b',line)):\n            codes[code]=codes.get(code,0)+1\n    print(json.dumps({'name':name,'deployed_head':head,'diagnostic_codes':codes,'log_exit':p.returncode},sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
