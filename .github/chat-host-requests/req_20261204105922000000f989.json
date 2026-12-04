@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nwork=\"$(mktemp -d)\"\ntrap 'rm -rf -- \"$work\"' EXIT\ngit clone --quiet --no-tags --single-branch --branch feat/initial-modular-core https://github.com/seigo-gace/tumblr-integration.git \"$work/source\"\ncd \"$work/source\"\ntest \"$(git rev-parse HEAD)\" = 3db1cde38d03edff2bfdcfb0c10138e25e49eedb\nmkdir -m 700 \"$work/home\"\nenv -i PATH=\"$PATH\" HOME=\"$work/home\" PYTHONPATH=. python3 -B -m unittest tests.test_assistant.GeminiWritingContractTests -v\necho GEMINI_FOCUSED_TEST=PASS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
