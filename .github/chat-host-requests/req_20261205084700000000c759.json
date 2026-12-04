@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/32",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nPYTHONPATH=. python3 -B - <<'PY'\nimport json,http.client,os,time,re\nfrom pathlib import Path\nfrom scripts.tumblr_release import request,source_token\nfrom tumblrkit.discovery_store import DiscoveryStore\nroot=Path.home()/\".config/tgtumbler\"\ntoken=source_token(root/\"tumblr-operation-app/tumblr-app-access-token\")\nrev=\"5322d3c6889a9d90ff764fc24bd81760e7c66651\"\nstatus,raw=request(8081,\"/healthz\")\nassert status==200 and json.loads(raw)[\"commit\"]==rev\ndef turn(data):\n    conn=http.client.HTTPConnection(\"127.0.0.1\",8081,timeout=28)\n    try:\n        conn.request(\"POST\",\"/assistant\",json.dumps(data).encode(),{\"Authorization\":\"Bearer \"+token,\"Content-Type\":\"application/json\"})\n        r=conn.getresponse()\n        assert r.status==200\n        return json.loads(r.read())\n    finally:conn.close()\nstore=DiscoveryStore(root/\"tumblr-oauth/discovery.sqlite3\")\ntags=store.registered_tags()\nshown=turn({\"message\":\"登録タグ一覧\"})\nassert shown[\"state\"]==\"completed\"\nassert {r[\"name\"] for v in shown.get(\"views\",[]) for r in v.get(\"rows\",[])}=={\"#\"+t for t in tags}\nprint(\"LIVE_REGISTERED_LIST_MATCH\",len(tags),flush=True)\nprompt=turn({\"message\":\"登録タグを追加\"})\nassert prompt[\"state\"]==\"input_required\" and prompt.get(\"request_id\")\nassert turn({\"abort\":True,\"request_id\":prompt[\"request_id\"]})[\"state\"]==\"aborted\"\nassert set(store.registered_tags())==set(tags)\nprint(\"LIVE_IMPORT_PROMPT_AND_ABORT=PASS\",flush=True)\nr=turn({\"message\":\"登録タグを巡回してフォローして\"})\nm=re.search(r\"登録タグ (\\d+)件：取得確認 (\\d+)件、失敗 (\\d+)件、未巡回 (\\d+)件\",r.get(\"text\",\"\"))\nprint(\"LIVE_PATROL_COUNTS\",list(map(int,m.groups())) if m else None,flush=True)\nprint(\"LIVE_PATROL_STATE\",r.get(\"state\"),\"LOCAL_RESUME_DELAY\",r.get(\"patrol_resume_after_seconds\"),flush=True)\nif r.get(\"state\")==\"input_required\" and type(r.get(\"patrol_resume_after_seconds\")) is int and 1<=r[\"patrol_resume_after_seconds\"]<=60:\n    state={\"revision\":rev,\"request_id\":r[\"request_id\"],\"not_before\":time.time()+r[\"patrol_resume_after_seconds\"],\"initial_count\":len(tags)}\n    path=root/\"tumblr-operation-app/.patrol-acceptance-c759.json\"\n    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)\n    with os.fdopen(fd,\"w\") as f:json.dump(state,f)\n    print(\"LIVE_CONTINUATION_LOCATOR_SAVED\",True,flush=True)\nelif r.get(\"request_id\"):\n    assert turn({\"abort\":True,\"request_id\":r[\"request_id\"]})[\"state\"]==\"aborted\"\nprint(\"FOLLOW_WRITES_REQUESTED=ZERO\",flush=True)\nPY\n",
+    "parallel_resources": [
+      "service:tgtumbler-operation-app",
+      "data:tgtumbler-operation-app"
+    ]
+  }
+}
