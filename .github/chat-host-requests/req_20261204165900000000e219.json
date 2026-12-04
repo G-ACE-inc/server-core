@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/b9b9b58dbc9fec587d4ad9bd4c06c95de0d26bdf"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport subprocess as s\nfrom pathlib import Path\nrepo=Path(r'F:\\G-ACE-KB\\repo')\nold='eaf2adb4a73a52b3047315bee0de82102141f758'\nnew='b9b9b58dbc9fec587d4ad9bd4c06c95de0d26bdf'\ndef git(*args):\n    return s.check_output(['git','-C',str(repo),*args],text=True,stderr=s.PIPE,timeout=30).strip()\nassert git('rev-parse','HEAD')==old\nassert git('symbolic-ref','--short','HEAD')=='codex/main/dev-kb-learning-20261128'\nassert not git('status','--porcelain','--untracked-files=no')\ngit('fetch','--no-tags','origin',new)\ngit('merge-base','--is-ancestor',old,new)\ngit('merge','--ff-only',new)\nassert git('rev-parse','HEAD')==new\nassert not git('status','--porcelain','--untracked-files=no')\nprint('KB_DECISION_PRIORITY_SOURCE_REFLECT_PASS',new,flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/gace-dev-kb"
+    ]
+  }
+}
