@@ -1,0 +1,19 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport os,subprocess,json,shlex,re\nfrom pathlib import Path\nroot=Path('/home/admin1/projects/ai-core')\ncheckout=root/'.worktrees/qwen35-decision-distill-20261203'\nhead='65895a3c11819f11dbed6310e9ea0722b831c8e9'\ntag='ai-core-model-gate:offline-65895a3'\ndef run(args,timeout=15):\n    p=subprocess.run(args,capture_output=True,text=True,timeout=timeout)\n    if p.returncode: raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n    return p.stdout.strip()\ndef docker(*args):return run(['sg','docker','-c',shlex.join(['docker',*args])])\nassert run(['id','-un'])=='admin1'\nassert run(['git','-C',str(checkout),'rev-parse','HEAD'])==head\nassert not run(['git','-C',str(checkout),'status','--porcelain','--untracked-files=all'])\nassert docker('image','inspect','--format','{{index .Config.Labels \"org.gace.ai-core.head\"}}',tag)==head\nnames=('ai-core-model-gate','ai-core-training-owner')\nobservations={}\nfor name in names:\n    fmt='{{.State.Running}}|{{.Image}}|{{index .Config.Labels \"com.docker.compose.project\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}|{{index .Config.Labels \"com.docker.compose.project.environment_file\"}}'\n    running,image,project,files,envfile=docker('inspect','--format',fmt,name).split('|')\n    assert running=='true' and project=='ai-core-gate'\n    observations[name]={'image':image,'files':files.split(','),'env_file':envfile}\n    assert all(p=='-' or p=='/dev/stdin' or str(root)+'/' in p for p in files.split(','))\nkeys=('COMPOSE_FILE','AI_CORE_TRAINING_WORKER_SHA256','AI_CORE_TRAINING_AUTHORITY_SHA256')\nenv_path=root/'.env'\npresent={k:False for k in keys}\nif env_path.is_file() and not env_path.is_symlink():\n    for line in env_path.read_text().splitlines():\n        m=re.match(r'^\\s*(?:export\\s+)?([A-Z_][A-Z0-9_]*)\\s*=\\s*(.*)$',line)\n        if m and m.group(1) in present:\n            present[m.group(1)]=bool(m.group(2).strip())\nbindings={k:bool(os.environ.get(k)) for k in keys}\nprint(json.dumps({'owner_ssh_authenticated':True,'candidate_source':head,'candidate_verified':True,'live_compose_metadata':observations,'owner_env_present':bindings,'owner_env_file_keys_present':present,'mutation':False},sort_keys=True),flush=True)\nif all(bindings.values()):\n    p=subprocess.run(['sg','docker','-c',shlex.join(['bash',str(checkout/'scripts/host_gate_refresh.sh'),head,tag,'--preflight'])],capture_output=True,text=True,timeout=90)\n    print('CORE_OWNER_PREFLIGHT_EXIT='+str(p.returncode),flush=True)\n    for line in p.stdout.splitlines():\n        if line.startswith(('AI_CORE_PAIR_PREFLIGHT=','AI_CORE_BASELINE_KB_STATE=')):print(line,flush=True)\n    raise SystemExit(p.returncode)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/ai-core",
+      "service:seigo-gace/ai-core-gate",
+      "service:seigo-gace/ai-core-training-owner"
+    ]
+  }
+}
