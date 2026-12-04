@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport os, grp, pwd, subprocess, shlex, json\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core')\ndef run(args):\n    p=subprocess.run(args,capture_output=True,text=True,timeout=12)\n    return p.returncode,p.stdout.strip(),p.stderr.lower()\nu=pwd.getpwuid(os.geteuid()).pw_name\ng=grp.getgrnam('docker')\nmember=g.gr_gid in os.getgrouplist(u,pwd.getpwnam(u).pw_gid)\nprint(json.dumps({'owner':u=='admin1' and root.stat().st_uid==os.geteuid(),'docker_member':member,'docker_process_group':g.gr_gid in os.getgroups()}))\nfmt='{{index .Config.Labels \"com.docker.compose.project\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.Image}}'\nif member:\n    args=['docker','inspect','--format',fmt,'server-core-bounded-host']\n    rc,out,err=run(['sg','docker','-c',shlex.join(args)])\n    print(json.dumps({'existing_group_access':rc==0,'identity':out if rc==0 else None,'permission_denied':'permission denied' in err}))\nelse:\n    rc,out,err=run(['docker','inspect','--format',fmt,'server-core-bounded-host'])\n    print(json.dumps({'direct_access':rc==0,'identity':out if rc==0 else None,'permission_denied':'permission denied' in err}))\nPY\n"
+  }
+}
