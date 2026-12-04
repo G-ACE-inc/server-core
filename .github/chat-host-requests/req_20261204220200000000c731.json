@@ -1,0 +1,35 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/26",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nPYTHONPATH=. python3 -B - <<'PY'\nimport os, json, http.client\nfrom pathlib import Path\nfrom tumblrkit.campaign_contacts import SMTPMail, _local_mail_config, approved_privacy_text\nfrom scripts.tumblr_release import request\ns,b=request(8081,\"/healthz\")\nprint(\"APP_REVISION_MATCH\",s==200 and json.loads(b).get(\"commit\")==\"c7018ce6d48ebdd11b5e24e6ad33ce8d177a30fc\")\np=Path.home()/\".config/tgtumbler/tumblr-operation-app/mail-runtime.json\"\nprint(\"MAIL_RUNTIME_EXISTS\",p.is_file())\ntry:\n    result=_local_mail_config(os.environ)\n    print(\"MAILJET_CONFIGURED\",isinstance(result,dict) and result.get(\"host\")==\"in-v3.mailjet.com\")\nexcept (ValueError,OSError) as e:\n    print(\"MAIL_CONFIG_ERROR\",str(e) if isinstance(e,ValueError) and str(e).startswith(\"campaign_mail_\") else type(e).__name__)\nprint(\"MAIL_READY\",SMTPMail().ready())\nprint(\"PRIVACY_APPROVED_FILE\",approved_privacy_text(os.environ) is not None)\ns,b=request(8081,\"/privacy\")\nprint(\"LOCAL_PRIVACY_HTTP\",s)\nprint(\"SEND_CALLS=ZERO\")\nPY\n",
+    "parallel_resources": [
+      "service:tgtumbler-operation-app"
+    ]
+  }
+}
