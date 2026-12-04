@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\ntarget=2f06dcfd4595ce432b5e6b3d86d112d887da79ae\nrun=47281278060\ntest \"$(gh api repos/$repo/pulls/14 --jq '.head.sha+\" \"+(.merged|tostring)')\" = \"$target true\"\ntest \"$(gh run view \"$run\" -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$target completed success\"\ntest \"$(git branch --show-current)\" = feat/initial-modular-core\ntest -z \"$(git status --porcelain)\"\nkey=\"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"\ntest -f \"$key\" && test ! -L \"$key\"\ngit fetch --no-tags origin refs/heads/feat/campaign-notification-choice-20261204\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$target\"\ngit merge --ff-only FETCH_HEAD\npython3 -B scripts/tumblr_release.py --token-file \"$key\" --target-sha \"$target\"\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom scripts.tumblr_release import source_token,request\nsha=\"2f06dcfd4595ce432b5e6b3d86d112d887da79ae\"\ns,b=request(8081,\"/healthz\")\nassert s==200 and json.loads(b).get(\"commit\")==sha\ntoken=source_token(Path.home()/\".config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\")\ns,b=request(8081,\"/ai/status\",token)\nd=json.loads(b) if s==200 else {}\nassert d.get(\"configured\") is True and d.get(\"live_enabled\") is True and d.get(\"quota_configured\") is True and d.get(\"routing_mode\")==\"legacy_split\" and set(d.get(\"providers\",[]))=={\"gemini\",\"groq\",\"openrouter\"} and d.get(\"configuration_error\") is None\nprint(\"PRODUCTION_AI_CONFIGURATION=PASS\")\ns,b=request(8081,\"/participate/style.css\")\nassert s==200 and b\"min-height:48px\" in b and b\"max-width:480px\" in b and b\"font-size:16px\" in b\nprint(\"PRODUCTION_PARTICIPANT_MOBILE_CSS=PASS\")\nimport http.client,hashlib\nfor kind,n,digest in ((\"win\",608423,\"42fb90d4e12b020d3113c944e2fa9964069bdc874909ce409e6375fdfd15d70f\"),(\"lose\",521297,\"a8c5dcf578875fd8002551527f72184751848d656a7113f75e2eb24f7d97b1a9\")):\n    conn=http.client.HTTPConnection(\"127.0.0.1\",8081,timeout=10)\n    try:\n        conn.request(\"GET\",\"/participate/animation/\"+kind+\".mp4\")\n        resp=conn.getresponse();body=resp.read(n+1)\n        assert resp.status==200 and len(body)==n and hashlib.sha256(body).hexdigest()==digest\n        print(\"PRODUCTION_RESULT_VIDEO_\"+kind.upper()+\"=PASS\")\n    finally:conn.close()\nstatus,body=request(8081,\"/participate/style.css\")\nassert status==200 and b\"notification-options\" in body and b\"notice-email:checked\" in body\nprint(\"PRODUCTION_NOTIFICATION_RADIO_CSS=PASS\")\nprint(\"PUBLICATION=ZERO;DM=ZERO;AI_GENERATION=ZERO;MEDIA_DOWNLOAD=ZERO\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
