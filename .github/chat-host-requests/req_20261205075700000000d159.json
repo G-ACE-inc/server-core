@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/106679489d7c68b8705b775964511e38eb5f62f2",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787),id='run_mx9kwlon_adf425a7ee';\nconst r=await fetch(base+'/v1/codegen-benchmark/status/'+id,{signal:AbortSignal.timeout(5000)});\nconst v=await r.json(); console.log(JSON.stringify({run_id:id,http:r.status,state:v.state,error:v.error,case_id:v.case_id,duration_ms:v.duration_ms,candidate:v.candidate?{id:v.candidate.id,files:v.candidate.files}:null,candidate_verification:v.candidate_verification,qualified:v.candidate_qualified,role_runtime:v.patch_engineer_runtime}));\n})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\npython3 -B - <<'PY'\nimport json,subprocess as s,time\nfrom pathlib import Path\ndef group(name):\n pid=int(s.check_output(['docker','inspect','--format','{{.State.Pid}}',name],text=True))\n assert pid>0\n path=Path('/proc')/str(pid)/'cgroup'\n x=next(l.split(':',2)[2] for l in path.read_text().splitlines() if l.startswith('0::'))\n assert x.startswith('/ai.slice/ai-core.slice/')\n return Path('/sys/fs/cgroup')/x.lstrip('/')\ndef stat(p):\n return dict((k,int(v)) for k,v in (line.split() for line in (p/'cpu.stat').read_text().splitlines()))\nps={n:group(n) for n in ('ai-core-training-owner','ai-coder')}\nstart=time.monotonic();a={n:stat(p) for n,p in ps.items()};time.sleep(8);b={n:stat(p) for n,p in ps.items()};elapsed=time.monotonic()-start\nprint(json.dumps({'seconds':elapsed,'cpu':{n:{'cores':(b[n]['usage_usec']-a[n]['usage_usec'])/1e6/elapsed,'limit':(p/'cpu.max').read_text().strip(),'throttled_periods':b[n]['nr_throttled']-a[n]['nr_throttled'],'memory_current':int((p/'memory.current').read_text())} for n,p in ps.items()}},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:dq-coder-benchmark",
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
