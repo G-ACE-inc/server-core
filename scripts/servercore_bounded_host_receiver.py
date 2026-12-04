@@ -294,6 +294,16 @@ DEPLOY_DIAGNOSTIC_CODES = frozenset({
     "SERVICE_HEALTH_NOT_READY", "SERVICE_HEALTH_STATUS_INVALID",
     "SERVICE_HTTP_HEALTH_NOT_READY", "SERVICE_RUNTIME_IDENTITY_NOT_VERIFIED",
     "DEPLOY_REGISTRY_READBACK_FAILED", "DEPLOY_REGISTRATION_CHANGED",
+    "TERMINAL_MAINTENANCE_TARGET_DENIED", "TERMINAL_MAINTENANCE_NOT_REGISTERED",
+    "TERMINAL_MAINTENANCE_BUSY", "TERMINAL_MAINTENANCE_LAUNCH_FAILED",
+    "TERMINAL_EXACT_MAIN_CI_NOT_PASS", "TERMINAL_RELEASE_SOURCE_ADVANCED",
+    "TERMINAL_RECEIVER_TOPOLOGY_MISMATCH", "TERMINAL_RECEIVER_NOT_HEALTHY",
+    "TERMINAL_EXTERNAL_EXECUTOR_CHANGE", "TERMINAL_EXTERNAL_EXECUTOR_DIRTY",
+    "TERMINAL_RECONCILIATION_FAILED", "TERMINAL_SOURCE_READBACK_MISMATCH",
+    "TERMINAL_SOURCE_IDENTITY_MISMATCH", "TERMINAL_SOURCE_NOT_FAST_FORWARD",
+    "TERMINAL_PRESTATE_CHANGED", "TERMINAL_WORKER_NOT_ACTIVE",
+    "TERMINAL_WORKER_SOCKET_NOT_READY", "TERMINAL_RECEIVER_PRESTATE_NOT_HEALTHY",
+    "TERMINAL_WORKER_PRESTATE_NOT_ACTIVE", "TERMINAL_RELEASE_INTERNAL_ERROR",
 })
 
 
@@ -338,7 +348,8 @@ def dispatch_deploy_status(request, socket_path=DEPLOY_SOCKET):
     if state != "SERVICE_DEPLOY_PASS":
         fail(deploy_failure_code(result.get("failure_class"), "DEPLOY_FAILED_OR_SHA_MISMATCH"), 422)
     keep = ("repository", "service", "source_sha", "container_id", "health", "http_health",
-            "compose_digest", "compose_override_digests", "recreated", "state")
+            "compose_digest", "compose_override_digests", "recreated", "state",
+            "activated_sha", "maintenance")
     return {**{k: result[k] for k in keep if k in result}, "command_id": request["command_id"],
             "read_only": True}
 

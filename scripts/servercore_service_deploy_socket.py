@@ -193,6 +193,12 @@ def accept_request(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, result
     existing = read_result(request["id"], result_dir)
     if existing is not None:  # Gateway retry/duplicate: idempotent, never redeploys
         return deploy_duplicate(request, existing)
+    if request["repository"] == "G-ACE-inc/server-core" and request["service"] == "terminal-release":
+        from servercore_terminal_release import enqueue, RecoveryError
+        try:
+            return enqueue(request, registry_path, lock_path, result_dir)
+        except RecoveryError as exc:
+            raise AdmissionError(str(exc)) from None
     registry = json.loads(Path(registry_path).read_text(encoding="utf-8"))
     # Dry-run first: fails closed before any lock, result or mutation.
     deploy(registry, request["repository"], request["target_sha"], request["service"])
