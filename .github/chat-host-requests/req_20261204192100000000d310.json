@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport socket,subprocess\nmail='mail.hentaigay.org'\nips=sorted({v[4][0] for v in socket.getaddrinfo(mail,25,socket.AF_INET,socket.SOCK_STREAM)})\nprint('CONFIGURED_MAIL_A_COUNT='+str(len(ips)))\nfor ip in ips:\n    try:ptr=socket.gethostbyaddr(ip)[0].rstrip('.').lower()\n    except (OSError,socket.herror):print('PTR_PRESENT=False');continue\n    print('PTR_PRESENT=True')\n    print('PTR_MATCHES_MAIL_HOST='+str(ptr==mail))\n    print('PTR_WITHIN_SENDER_DOMAIN='+str(ptr=='hentaigay.org' or ptr.endswith('.hentaigay.org')))\n    try:forward={v[4][0] for v in socket.getaddrinfo(ptr,25,socket.AF_INET,socket.SOCK_STREAM)}\n    except OSError:forward=set()\n    print('PTR_FORWARD_CONFIRMED='+str(ip in forward))\ntry:\n    r=subprocess.run(['docker','exec','tgtumbler-send-only-mail','postconf','-hx','smtp_helo_name'],capture_output=True,text=True,check=True,timeout=5)\n    print('SMTP_HELO_MATCHES_MAIL_HOST='+str(r.stdout.strip().lower().rstrip('.')==mail))\nexcept (OSError,subprocess.SubprocessError):print('SMTP_HELO_READ_UNAVAILABLE')\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/tgtumbler-mail-reverse-dns",
+      "service:seigo-gace/tgtumbler-send-only-mail"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
