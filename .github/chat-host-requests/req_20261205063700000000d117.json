@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/e413e0fc2b6d434984447b5dafc3670ba06826d9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request,urllib.error,yaml\nfrom pathlib import Path\np=yaml.safe_load(Path('/app/runtime/model-policy.yaml').read_text())\nport=p['models']['coder']['gate_port']\ndata={'model':'coder//models/qwen2.5-coder-7b-instruct-q4_k_m.gguf','messages':[{'role':'user','content':'Return JSON with code containing a Python function add(a,b) that returns a+b.'}],'temperature':0,'max_tokens':128,'stream':False,'response_format':{'type':'json_object'}}\nreq=urllib.request.Request('http://127.0.0.1:%d/v1/chat/completions'%port,data=json.dumps(data).encode(),headers={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY'],'Content-Type':'application/json','X-AI-Core-Client':'debug-ai'},method='POST')\ntry:\n with urllib.request.urlopen(req,timeout=600) as res:\n  result=json.load(res)\n  print(json.dumps({'http_status':res.status,'result':result.get('choices',[{}])[0].get('message',{}).get('content'),'usage':result.get('usage')},sort_keys=True))\nexcept urllib.error.HTTPError as e:\n v=json.loads(e.read());print(json.dumps({'http_status':e.code,'error_code':v.get('error',{}).get('code')},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics",
+      "model:coder"
+    ]
+  }
+}
