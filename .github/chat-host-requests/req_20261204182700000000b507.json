@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/839ea65bca8d2e4b21e170f82b629581accb5bd1"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,subprocess,sys,time,types\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB');repo=root/'repo';data=root/'data'/'learning'\nhead='839ea65bca8d2e4b21e170f82b629581accb5bd1'\nassert subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()==head\nfrom urllib.request import urlopen,Request\nrev='75111a13a8455032f0435050bfc7e0c9026ecfe8'\nurl='https://huggingface.co/api/datasets/SargeDev/jev-distill-corpus-v3/revision/'+rev\nwith urlopen(Request(url,headers={'User-Agent':'G-ACE-KB-source-license-check'}),timeout=20) as res:\n    raw=res.read(1024*1024+1)\nassert len(raw)<=1024*1024\nv=json.loads(raw)\nassert v.get('sha')==rev and v.get('id')=='SargeDev/jev-distill-corpus-v3'\nlicense=v.get('cardData',{}).get('license')\nassert license=='apache-2.0'\np=root.parent/'deep-qwen-public-datasets'/'public-decision-teacher'/'SargeDev'/'jev-distill-corpus-v3'/rev/'train.jsonl'\nassert p.is_file() and not p.is_symlink()\nsys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_public_intake import SARGEDEV_TRAIN_SHA256\nwith urlopen(Request('https://huggingface.co/datasets/SargeDev/jev-distill-corpus-v3/resolve/'+rev+'/README.md',headers={'User-Agent':'G-ACE-KB-source-license-check'}),timeout=20) as res:\n    card=res.read(1024*1024+1)\nassert len(card)<=1024*1024\nprint(json.dumps({'status':'PINNED_PUBLIC_LICENSE_EVIDENCE','repo':v['id'],'revision':rev,'license':license,'dataset_card_sha256':hashlib.sha256(card).hexdigest(),'api_metadata_sha256':hashlib.sha256(raw).hexdigest(),'local_train_size':p.stat().st_size,'known_screened_train_sha256':SARGEDEV_TRAIN_SHA256,'rights_granted':False},sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:seigo-gace/jev-distill-corpus-v3"
+    ]
+  }
+}
