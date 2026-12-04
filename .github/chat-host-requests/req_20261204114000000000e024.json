@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/blob/main/docs/SERVER_CORE_DESIGN.md",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/webhook-gateway",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "fd7e6eb02cab190d25095aadc8ee854057b0d6a8",
+    "parallel_resources": [
+      "repo:seigo-gace/webhook-gateway"
+    ],
+    "command": "python3 -B -c 'import time,json; start=time.time_ns(); time.sleep(35); print(json.dumps({\"lane\":\"B\",\"start_ns\":start,\"end_ns\":time.time_ns()}))'"
+  }
+}
