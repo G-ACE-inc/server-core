@@ -140,11 +140,17 @@
       ],
       "allowed_operations": [
         "reflect",
-        "host.command"
+        "host.command",
+        "terminal.maintenance"
       ],
       "allowed_scopes": [
-        "gace.source.reflect"
+        "gace.source.reflect",
+        "gace.terminal.maintenance"
       ],
+      "terminal_maintenance": {
+        "kind": "terminal_release_v1",
+        "service": "terminal-release"
+      },
       "runtime_target": {
         "id": "servercore.source",
         "kind": "source_only"

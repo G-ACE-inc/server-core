@@ -73,6 +73,8 @@ def require_maintenance(registry, request):
             or e.get("allow_production") is not True
             or e.get("delegation_mode") != "MASTER_INTERNAL_PERSISTENT"
             or e.get("authority") != "gace-master"
+            or e.get("issuer") != "master:seigo-gace"
+            or e.get("request_identity") != "debugai.authenticated-control"
             or e.get("master_principal") != "seigo-gace"
             or e.get("server_project_path") != str(ROOT)
             or e.get("remote") != "https://github.com/G-ACE-inc/server-core.git"
@@ -212,7 +214,7 @@ def restart_workers():
 
 
 def activate_receiver(project, image):
-    compose(project, image, "up", "--detach", "--no-deps", "--no-build", "receiver")
+    compose(project, image, "up", "--detach", "--no-deps", "--no-build", "--pull", "never", "receiver")
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
         identity = receiver_identity()
@@ -350,12 +352,83 @@ def enqueue(request, registry_path, lock_path, result_dir):
     return {"state": "SERVICE_DEPLOY_ACCEPTED"}
 
 
+def status_readback(record, result_dir=None, lock_path=WRITER_LOCK):
+    """A lost one-shot is unknown, never a second execution."""
+    if (record.get("maintenance") is not True or record.get("bootstrap") is True
+            or record.get("state") not in {"QUEUED", "RUNNING"}):
+        return record
+    from servercore_service_deploy_socket import read_result, write_result
+    try:
+        with locked(lock_path, wait=0):
+            rid = record["request_id"]
+            if not REQ.fullmatch(rid):
+                return record
+            current = read_result(rid, result_dir)
+            if not current or current.get("state") not in {"QUEUED", "RUNNING"}:
+                return current or record
+            outcome = subprocess.run(
+                ["systemctl", "--user", "show", "gace-terminal-release-" + rid + ".service",
+                 "--property=LoadState", "--property=ActiveState"],
+                capture_output=True, text=True, timeout=5, check=False)
+            fields = dict(line.split("=", 1) for line in outcome.stdout.splitlines() if "=" in line)
+            if fields.get("LoadState") == "not-found" or fields.get("ActiveState") in {"inactive", "failed"}:
+                latest = read_result(rid, result_dir)
+                if latest and latest.get("state") in {"QUEUED", "RUNNING"}:
+                    result = {**latest, "state": "FAIL", "failure_class": "TERMINAL_MAINTENANCE_RESULT_UNKNOWN",
+                              "rollback": "NOT_VERIFIED"}
+                    write_result(rid, result, result_dir, durable=True)
+                    return result
+                return latest or current
+            return current
+    except (OSError, RecoveryError, subprocess.TimeoutExpired):
+        return record
+
+
 def main():
     from servercore_service_deploy_socket import read_result, write_result
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--request-id", required=True)
+    ap.add_argument("--bootstrap", action="store_true")
+    ap.add_argument("--expected-before")
+    ap.add_argument("--target-sha")
     args = ap.parse_args()
     if not REQ.fullmatch(args.request_id):
+        return 1
+    if args.bootstrap:
+        # One-time initial admission by the existing authenticated OS owner.
+        # Never dispatch through the currently unadmitted active Terminal.
+        if (not sys.stdin.isatty() or not args.expected_before or not args.target_sha
+                or not SHA.fullmatch(args.expected_before) or not SHA.fullmatch(args.target_sha)):
+            print(json.dumps({"state": "FAIL", "failure_class": "INITIAL_HOST_INSTALLATION_REQUIRED"}))
+            return 1
+        try:
+            checked_local_root(ROOT)
+            checked_main(args.expected_before, args.target_sha)
+            script = Path(__file__).resolve()
+            if git("hash-object", "--no-filters", "--", str(script)) != git(
+                    "rev-parse", args.target_sha + ":scripts/servercore_terminal_release.py"):
+                raise RecoveryError("INITIAL_RELEASE_SOURCE_MISMATCH")
+            request = {"id": args.request_id, "repository": REPOSITORY, "service": SERVICE,
+                       "target_sha": args.target_sha}
+            require_maintenance(registry_at(args.target_sha), request)
+            if read_result(args.request_id) is not None:
+                raise RecoveryError("INITIAL_REQUEST_ALREADY_EXISTS")
+            record = {"request_id": args.request_id, "repository": REPOSITORY, "service": SERVICE,
+                      "source_sha": args.target_sha, "before_sha": args.expected_before,
+                      "maintenance": True, "bootstrap": True, "state": "RUNNING"}
+            write_result(args.request_id, record, durable=True)
+            try:
+                result = rollout(request, args.expected_before, bootstrap=True)
+            except Exception as exc:
+                result = {"state": "FAIL", "failure_class": str(exc) if isinstance(exc, RecoveryError)
+                          else "TERMINAL_RELEASE_INTERNAL_ERROR"}
+            write_result(args.request_id, {**record, **result}, durable=True)
+            print(json.dumps({**record, **result}, sort_keys=True))
+            return 0 if result.get("state") == "SERVICE_DEPLOY_PASS" else 1
+        except RecoveryError as exc:
+            print(json.dumps({"state": "FAIL", "failure_class": str(exc)}))
+            return 1
+    if args.expected_before or args.target_sha:
         return 1
     record = read_result(args.request_id)
     if (not isinstance(record, dict) or record.get("state") != "QUEUED"

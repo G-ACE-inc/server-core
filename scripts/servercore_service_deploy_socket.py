@@ -236,6 +236,9 @@ def status_request(value, *, result_dir=None):
     result = read_result(request["id"], result_dir)
     if result is None:
         raise AdmissionError("DEPLOY_REQUEST_UNKNOWN")
+    if result.get("maintenance") is True:
+        from servercore_terminal_release import status_readback
+        return status_readback(result, result_dir)
     return result
 
 

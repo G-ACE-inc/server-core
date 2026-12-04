@@ -304,6 +304,7 @@ DEPLOY_DIAGNOSTIC_CODES = frozenset({
     "TERMINAL_PRESTATE_CHANGED", "TERMINAL_WORKER_NOT_ACTIVE",
     "TERMINAL_WORKER_SOCKET_NOT_READY", "TERMINAL_RECEIVER_PRESTATE_NOT_HEALTHY",
     "TERMINAL_WORKER_PRESTATE_NOT_ACTIVE", "TERMINAL_RELEASE_INTERNAL_ERROR",
+    "TERMINAL_MAINTENANCE_RESULT_UNKNOWN",
 })
 
 
@@ -322,7 +323,7 @@ def dispatch_deploy(request, socket_path=DEPLOY_SOCKET):
     if result.get("ok") is not True:
         # Lock contention is transient; every admission denial is terminal.
         error = result.get("error")
-        if error == "DEPLOY_LOCK_BUSY":
+        if error in {"DEPLOY_LOCK_BUSY", "TERMINAL_MAINTENANCE_BUSY"}:
             fail("DEPLOY_EXECUTOR_BUSY", 503)
         fail(deploy_failure_code(error, "DEPLOY_ADMISSION_DENIED"), 422)
     if result.get("request_id") != request["id"] or result.get("state") not in {

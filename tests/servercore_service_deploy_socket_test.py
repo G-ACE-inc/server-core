@@ -221,5 +221,96 @@ class HostCommandUmaskTests(unittest.TestCase):
         self.assertIn('"umask 0022; " + command_text', source)
         self.assertIn("old = os.umask(0o117)", source)
 
+
+class TerminalReleaseTests(Fixture):
+    def setUp(self):
+        super().setUp()
+        import servercore_terminal_release as release
+        self.release = release
+        self.request = {**REQ, "repository": release.REPOSITORY, "service": release.SERVICE}
+        self.entry = {
+            "repository": release.REPOSITORY, "enabled": True, "revoked": False,
+            "allow_production": True, "delegation_mode": "MASTER_INTERNAL_PERSISTENT",
+            "authority": "gace-master", "issuer": "master:seigo-gace",
+            "master_principal": "seigo-gace", "request_identity": "debugai.authenticated-control",
+            "server_project_path": str(release.ROOT),
+            "remote": "https://github.com/G-ACE-inc/server-core.git",
+            "allowed_branches": ["main"], "allowed_operations": ["reflect", "terminal.maintenance"],
+            "allowed_scopes": [release.SCOPE], "terminal_maintenance": release.DESCRIPTOR,
+        }
+        self.registry.write_text(json.dumps({"repositories": [self.entry]}))
+
+    def test_old_source_only_grant_cannot_launch_maintenance(self):
+        self.registry.write_text(json.dumps({"repositories": [
+            {**self.entry, "allowed_operations": ["reflect", "host.command"]}]}))
+        with patch.object(self.release, "launch_unit") as launch:
+            with self.assertRaisesRegex(m.AdmissionError, "TERMINAL_MAINTENANCE_NOT_REGISTERED"):
+                self.accept(self.request)
+        launch.assert_not_called()
+        self.assertIsNone(m.read_result(REQ["id"], self.dir))
+
+    def test_fixed_queue_is_durable_and_never_relaunched(self):
+        def launch(rid):
+            self.assertEqual(m.read_result(rid, self.dir)["state"], "QUEUED")
+        with patch.object(self.release, "git", return_value="b"*40), \
+             patch.object(self.release, "launch_unit", side_effect=launch) as run:
+            self.assertEqual(self.accept(self.request)["state"], "SERVICE_DEPLOY_ACCEPTED")
+            self.assertEqual(self.accept(self.request)["state"], "SERVICE_DEPLOY_DUPLICATE")
+            with self.assertRaisesRegex(m.AdmissionError, "DEPLOY_REQUEST_ID_CONFLICT"):
+                self.accept({**self.request, "target_sha": "c"*40})
+        run.assert_called_once_with(REQ["id"])
+
+    def test_launch_failure_is_terminal_and_not_replayed(self):
+        with patch.object(self.release, "git", return_value="b"*40), \
+             patch.object(self.release, "launch_unit", side_effect=OSError) as run:
+            with self.assertRaisesRegex(m.AdmissionError, "TERMINAL_MAINTENANCE_LAUNCH_FAILED"):
+                self.accept(self.request)
+            self.assertEqual(self.accept(self.request)["recorded_state"], "FAIL")
+        self.assertEqual(run.call_count, 1)
+
+    def test_fixed_unit_has_no_caller_command(self):
+        with patch.object(self.release, "command") as command:
+            self.release.launch_unit(REQ["id"])
+            args = command.call_args.args
+            self.assertEqual(args[:3], ("systemd-run", "--user", "--collect"))
+            self.assertIn("/usr/bin/sg", args)
+            with self.assertRaisesRegex(self.release.RecoveryError, "TARGET_DENIED"):
+                self.release.launch_unit("req_;id")
+        self.assertEqual(command.call_count, 1)
+
+    def test_exact_ci_requires_all_successful_push_checks(self):
+        runs = [{"name": name, "head_sha": SHA, "event": "push", "head_branch": "main",
+                 "status": "completed", "conclusion": "success", "id": n}
+                for n, name in enumerate(sorted(self.release.CHECKS), 1)]
+        with patch.object(self.release, "gh_binary", return_value="gh"), \
+             patch.object(self.release, "command", return_value=json.dumps({"workflow_runs": runs})):
+            self.release.verify_ci(SHA)
+        for altered in (runs[:-1], [{**r, "head_sha": "b"*40} for r in runs],
+                        [{**r, "conclusion": "failure"} for r in runs]):
+            with patch.object(self.release, "gh_binary", return_value="gh"), \
+                 patch.object(self.release, "command", return_value=json.dumps({"workflow_runs": altered})):
+                with self.assertRaisesRegex(self.release.RecoveryError, "EXACT_MAIN_CI_NOT_PASS"):
+                    self.release.verify_ci(SHA)
+
+    def test_lost_unit_is_unknown_and_not_replayed(self):
+        from types import SimpleNamespace
+        with patch.object(self.release, "git", return_value="b"*40), \
+             patch.object(self.release, "launch_unit"):
+            self.accept(self.request)
+        record = m.read_result(REQ["id"], self.dir)
+        with patch.object(self.release.subprocess, "run", return_value=SimpleNamespace(
+                stdout="LoadState=not-found\nActiveState=inactive\n")):
+            result = self.release.status_readback(record, self.dir, self.lock)
+        self.assertEqual(result["state"], "FAIL")
+        self.assertEqual(result["failure_class"], "TERMINAL_MAINTENANCE_RESULT_UNKNOWN")
+        self.assertEqual(m.read_result(REQ["id"], self.dir), result)
+
+    def test_source_registry_grant_is_fixed_not_generic_deploy(self):
+        entry = self.release.require_maintenance(json.loads(
+            (SCRIPTS.parent / "operations/master-internal-repositories.json").read_text()), self.request)
+        self.assertNotIn("deploy", entry["allowed_operations"])
+        self.assertEqual(entry["runtime_target"]["kind"], "source_only")
+
+
 if __name__ == "__main__":
     unittest.main()
