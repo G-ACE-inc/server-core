@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/4f8f99a1387e81b3958a5f8fbdce2afb0cb0403c",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport subprocess as s\ntarget='4f8f99a1387e81b3958a5f8fbdce2afb0cb0403c'\ns.run(['git','fetch','--no-tags','--no-write-fetch-head','origin',target],check=True,capture_output=True,timeout=20)\nassert s.check_output(['git','rev-parse',target],text=True).strip()==target\nmods=['runtime.decision_distillation','runtime.decision_inference','tests.test_decision_inference','tests.test_decision_distillation']\nsource={n:s.check_output(['git','show',target+':'+n.replace('.','/')+'.py'],text=True) for n in mods}\nbench=\"\"\nfor n,v in source.items():compile(v,n,'exec')\ncompile(bench,'benchmark','exec')\npayload=\"import sys,types,unittest\\nimport runtime\\n\"\npayload+=\"sources=\"+repr(source)+\"\\n\"\npayload+=\"for n,v in sources.items():\\n m=types.ModuleType(n);m.__package__=n.rpartition('.')[0];sys.modules[n]=m;exec(compile(v,n,'exec'),m.__dict__)\\n\"\npayload+=\"result=unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite([unittest.defaultTestLoader.loadTestsFromModule(sys.modules[n]) for n in sources if n.startswith('tests.')]));assert result.wasSuccessful()\\n\"\npayload+=bench\ns.run(['docker','exec','-i','ai-core-training-owner','python3','-B','-'],input=payload,text=True,check=True,timeout=145)\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-decision-inference-regression"
+    ]
+  }
+}
