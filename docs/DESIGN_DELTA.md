@@ -1331,3 +1331,7 @@ Restore queued/running workflow identity before an Artifact exists; recover the 
 ## 2026-12-05 — Primary observation isolation
 
 Preserve the existing rolling work plan and independent readbacks when the original Run observation fails; never promote unknown evidence or redispatch the original request.
+
+## 2026-12-05 — Handoff execution entry
+
+Clarify current-branch recovery after merged PRs and the readback-to-action transition. Handoff preserves exact existing next actions and independent ready work; no new gate, runtime, authorization or record.
