@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7436685919",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "repo_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "command": "set -eu\ndocker exec ai-core-training-owner python3 -B -c 'import json; from pathlib import Path; from runtime.training_control import writer_status; from runtime.training_writer import resource_snapshot; w=writer_status(Path(\"/run/ai-core\")); r=w.get(\"record\") or {}; print(json.dumps(dict(writer=w[\"state\"],generation=r.get(\"epoch\"),run=r.get(\"run_id\"),lock=w[\"kernel_lock\"],resource=resource_snapshot())))'\n",
+    "parallel_resources": [
+      "data:ai-core-training-readback"
+    ]
+  }
+}
