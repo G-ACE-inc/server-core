@@ -276,3 +276,9 @@ assert "Issue #17の本文全体を欠落・途中切断なしで読んでから
 assert "Current→Notion決定→設計" not in agent_design
 assert "そのTurnで新たに生じた有意味な差分をNotion議事録へ増分記録" not in agent_design
 assert "独立した**読取のみ**" not in agent_design
+# Reference-only handoff uses the existing Current, not a duplicated task state.
+assert "### GitHub Current参照によるCHAT引継ぎ" in routine
+assert "Current: <所有Currentの実在URL>" in routine
+assert "保存できなかった再開必須の事実のみ例外" in routine
+assert "新規台帳・引継ぎ専用Issue・重複Currentは作らない" in routine
+assert "短いCurrent URL引継ぎ" in router and "短いCurrent URL引継ぎ" in agent_design

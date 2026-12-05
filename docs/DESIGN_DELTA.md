@@ -1339,3 +1339,7 @@ Clarify current-branch recovery after merged PRs and the readback-to-action tran
 ## 2026-12-05 — CHAT execution contract reconciliation
 
 Unify active bootstrap and recovery around Work Routine §6; remove competing historical Notion/remote-Host/stop instructions, preserve existing owner-designated checkpoints and actual authorization. Connect readback to available GitHub write/test/CI operations. Forward the existing strict entry/design evidence through the CHAT gate and reject contradictory profiles. No new service, gate, permission or ledger.
+
+## 2026-12-05 — Current-link CHAT handoff
+
+Use the existing owning Current as the only mutable handoff state; the resume message contains the exact Current URL and execution instruction, with a minimal exception for essential unsaved facts. No duplicate record or runtime.
