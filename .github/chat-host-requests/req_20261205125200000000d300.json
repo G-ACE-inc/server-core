@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7431333028",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent,stop_requested\nfrom runtime.training_writer import resource_snapshot\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.training_job import read_job\np=Path('/run/ai-core');w=writer_status(p);r=w.get('record') or {};res=resource_snapshot()\nout={'writer':w['state'],'run_id':r.get('run_id'),'generation':r.get('epoch'),'kernel_lock':w['kernel_lock'],'dispatch':w['dispatch'] is not None,'resource':res}\nif r.get('run_id')=='decision-ef5e335e2caaec9b0e8a55912b39a5a6e6c78811':\n    target,_=run_paths(r['run_id'],model_key=r['model']);cp=target.with_name(target.name+'.optimizer');ref=read_intent(cp/'latest.json') or {};out['checkpoint_step']=ref.get('step');out['manual_stop']=stop_requested(p,r)\n    marker=read_intent(cp/'resource-pause-7.json')\n    if marker:\n        job=read_job(p,marker['packet_digest']);reserve=job['memory_reservation_bytes'];out['pause']={k:marker.get(k) for k in ('schema','scope','current_bytes','high_bytes','margin_bytes','total_steps')};out['reservation']=reserve;out['parent_headroom_pass']=res['current']+reserve<=res['high'];out['host_headroom_pass']=res['host_available']>=reserve+4*1024**3;out['owner_headroom_pass']=res['owner_current']+marker['margin_bytes']<min(reserve,res['owner_max'] or reserve)\nprint(json.dumps(out,sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics",
+      "data:ai-core-training-state"
+    ]
+  }
+}
