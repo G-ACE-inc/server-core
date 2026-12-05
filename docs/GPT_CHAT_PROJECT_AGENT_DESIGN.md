@@ -38,11 +38,11 @@ Masterの追加要件は **design-first**: 着手時・再開時・主要変更�
 
 ## 4. 正常・異常・中断時のAgent Loop
 
-実行遷移の正本は [Workspace §6](G_ACE_WORKSPACE.md#6-development-routine) の RESTORE → READY (PLAN → ACT) → OBSERVE → RECOVER / ACCEPT → READY 又は STOP。Rule #17の9項目を各状態の判断に組み込む。ここで別の実行手順を定義しない。
+実行遷移の正本は [Workspace §6](G_ACE_WORKSPACE.md#6-development-routine) の単一5状態遷移（RESTORE → READY (PLAN → ACT) → OBSERVE → RECOVER / ACCEPT → READY 又は STOP）であり、Rule #17の9項目を各状態の判断に組み込む。ここで別の実行手順を定義しない。
 
-技術契約：既存work_items（id/action/status/depends_on/resources/evidence、Run照合用source_sha）で依存・競合・実行枠を表す。PENDINGは既存認可・scope確認済み、RUNNINGは元の結果参照、VERIFIED/BLOCKEDは実証参照を保持する。UNKNOWNは対象資源を予約し再送を防ぐが、稼働枠を占有しない。完了未検証のRunも元IDを保持し、受入確認前にVERIFIEDにしない。resumeは元Run/Artifactを照合し、最新状態から独立作業を選択する。run_ready_workは認可済みcallbackが供給されたときだけ実行する。通常CHATのconnector呼出しにhelperの起動・結果票は不要。HTTP 202・CI成功・証拠URLは単独ではHost/Runtime/受入の実証ではない。出力欠損はOUTPUT_PARTIALとし、元IDで回収する。
+技術契約：既存 `work_items`（`id/action/status/depends_on/resources/evidence`、Run照合用 `source_sha`）で依存・競合・実行枠を表す。`PENDING` は既存認可・scope確認済み、`RUNNING` は元の結果参照、`VERIFIED`/`BLOCKED` は実証参照を保持する。`UNKNOWN` は対象資源を予約し再送を防ぐが、稼働枠を占有しない。完了未検証のRunも元IDを保持し、受入確認前に `VERIFIED` にしない。`resume` は元Run/Artifactを照合した後、観測によって解放された実行枠へ同一呼出し内で認可済みcallback（`action_handlers`）を即座に再投入し、`evaluate_transition` による5状態遷移・`loop_health`（読取のみ停止拒否・重複読込・停滞兆候）を返す。`EXECUTION_LIMIT` は観測可能な実制限を要し、思考時間・規模・読込のみ等の自己制限を拒否する。通常CHATのconnector呼出しにhelperの起動・結果票は不要。HTTP 202・CI成功・証拠URLは単独ではHost/Runtime/受入の実証ではない。出力欠損は `OUTPUT_PARTIAL` とし、元IDで回収する。
 
-通常ChatGPTのTool選択・回答送信を制御するhookは確認されていない。技術部品の回帰と通常CHATの実動受入は区別する。
+通常ChatGPTのTool選択・回答送信を制御するプラットフォームHookは確認されていない。技術部品の回帰と通常CHATの実動受入は厳密に区別する。
 
 ## 5. 設計優先のドリフト防止
 - 調査時は採用設計URL/SHA・Current purpose・CU acceptanceを対照し、要求外の実装を弾く。設計変更が必要なら既存設計PRと議事録に変更理由・代替・影響を残し、確定してから実装。

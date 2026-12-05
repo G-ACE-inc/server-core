@@ -606,5 +606,181 @@ class DecisionTests(unittest.TestCase):
         )
         self.assertEqual(gate.evaluate(good), "PASS")
 
+class TransitionAndLoopHealthTests(unittest.TestCase):
+    EVIDENCE = "https://github.com/G-ACE-inc/server-core/issues/40"
+
+    def test_evaluate_transition_rejects_read_only_stop_and_surfaces_parallel_batch(self):
+        items = [
+            work("read-rules", "VERIFIED"),
+            work("edit-a", deps=["read-rules"], resources=["file:a"]),
+            work("edit-b", deps=["read-rules"], resources=["file:b"]),
+        ]
+        state = dict(
+            phase="STOP",
+            stop_reason="ALL_ACTIONS_BLOCKED",
+            stop_evidence=self.EVIDENCE,
+            same_cu_actions_reviewed=True,
+            next_action_decision="NO_RUNNABLE_ACTIONS",
+            runnable_actions_inventory_verified=True,
+            work_items=items,
+            turn_actions=["READ"],
+            consecutive_no_progress_turns=2,
+        )
+        tr = gate.evaluate_transition(state)
+        self.assertEqual(tr["gate_outcome"], "STOP_RUNNABLE_ACTIONS_REMAIN")
+        self.assertEqual(tr["current_state"], "ACCEPT")
+        self.assertEqual(tr["next_state"], "READY")
+        self.assertFalse(tr["stop_allowed"])
+        self.assertEqual(tr["stop_denial_reason"], "STOP_RUNNABLE_ACTIONS_REMAIN")
+        self.assertEqual([i["id"] for i in tr["dispatch_batch"]], ["edit-a", "edit-b"])
+        self.assertTrue(tr["loop_health"]["read_only_stop_rejected"])
+        self.assertTrue(tr["loop_health"]["stall_detected"])
+        self.assertIn("READ_ONLY_STOP_REJECTED", tr["loop_health"]["warnings"])
+        self.assertIn("STALL_DETECTED_FORCE_READY_ACTION", tr["loop_health"]["warnings"])
+
+    def test_evaluate_transition_detects_avoidable_duplicate_reads_unless_refresh_reason(self):
+        state = dict(
+            phase="OBSERVE",
+            source_evidence=self.EVIDENCE,
+            work_items=[work("edit-a", resources=["file:a"])],
+            observed_artifacts=["manifest:sha1", "rule:17:sha2"],
+            planned_reads=["rule:17:sha2", "src/app.py"],
+        )
+        tr = gate.evaluate_transition(state)
+        self.assertEqual(tr["gate_outcome"], "PASS")
+        self.assertEqual(tr["next_state"], "READY")
+        self.assertTrue(tr["loop_health"]["duplicate_read_detected"])
+        self.assertEqual(tr["loop_health"]["redundant_reads"], ["rule:17:sha2"])
+        self.assertIn("DUPLICATE_READ_AVOIDABLE", tr["loop_health"]["warnings"])
+
+        refreshed = gate.evaluate_transition({**state, "refresh_reason": "Rule #17 updated"})
+        self.assertFalse(refreshed["loop_health"]["duplicate_read_detected"])
+        self.assertEqual(refreshed["loop_health"]["redundant_reads"], [])
+
+    def test_evaluate_transition_routes_unknown_to_recover_and_running_to_observe(self):
+        unknown_state = dict(
+            phase="OBSERVE",
+            source_evidence=self.EVIDENCE,
+            work_items=[work("ambiguous", "UNKNOWN", resources=["A"])],
+        )
+        tr_unknown = gate.evaluate_transition(unknown_state)
+        self.assertEqual(tr_unknown["next_state"], "RECOVER")
+        self.assertEqual([i["id"] for i in tr_unknown["reconcile_unknown"]], ["ambiguous"])
+        self.assertEqual(tr_unknown["observe_pending"], [])
+
+        running_state = dict(
+            phase="OBSERVE",
+            source_evidence=self.EVIDENCE,
+            work_items=[work("ci-run", "RUNNING", resources=["A"])],
+        )
+        tr_running = gate.evaluate_transition(running_state)
+        self.assertEqual(tr_running["next_state"], "OBSERVE")
+        self.assertEqual([i["id"] for i in tr_running["observe_pending"]], ["ci-run"])
+        self.assertEqual(tr_running["reconcile_unknown"], [])
+
+    def test_execution_limit_rejects_unsubstantiated_self_excuses(self):
+        base = dict(
+            phase="STOP",
+            stop_reason="EXECUTION_LIMIT",
+            same_cu_actions_reviewed=True,
+            next_action_decision="EXECUTION_LIMIT_REACHED",
+            runnable_actions_inventory_verified=True,
+            work_items=[work("ci", "RUNNING")],
+        )
+        for excuse in (
+            "spent the turn reading rules",
+            "elapsed thinking time",
+            "mission size too big",
+            "今回はここまで",
+            "次に続ける",
+        ):
+            with self.subTest(excuse=excuse):
+                self.assertEqual(
+                    gate.evaluate({**base, "stop_evidence": excuse}),
+                    "STOP_LIMIT_EVIDENCE_UNSUBSTANTIATED",
+                )
+        self.assertEqual(gate.evaluate({**base, "stop_evidence": "Observed platform HTTP 429 rate limit"}), "PASS")
+        self.assertEqual(gate.evaluate({**base, "stop_evidence": self.EVIDENCE}), "PASS")
+
+    def test_invalid_telemetry_fails_closed(self):
+        base = dict(phase="OBSERVE", source_evidence=self.EVIDENCE, remaining_actions=["Edit file"])
+        for bad in (
+            {"turn_actions": ["INVALID_KIND"]},
+            {"consecutive_no_progress_turns": -1},
+            {"consecutive_no_progress_turns": True},
+            {"observed_artifacts": [""]},
+            {"refresh_reason": "   "},
+        ):
+            with self.subTest(bad=bad):
+                self.assertEqual(gate.evaluate({**base, **bad}), "GATE_TELEMETRY_INVALID")
+
+    def test_run_ready_work_respects_active_limit_with_running_and_unknown_items(self):
+        import threading
+        active = 0
+        peak = 0
+        lock = threading.Lock()
+        started = threading.Event()
+        release = threading.Event()
+
+        def handler(item):
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            started.set()
+            release.wait(2)
+            with lock:
+                active -= 1
+            return {"status": "VERIFIED", "evidence": self.EVIDENCE}
+
+        items = [
+            work("existing-run", "RUNNING", resources=["R0"]),
+            work("unknown-lock", "UNKNOWN", resources=["R1"]),
+            work("conflict-r1", "PENDING", resources=["R1"]),
+            work("job-1", "PENDING", resources=["R2"]),
+            work("job-2", "PENDING", resources=["R3"]),
+            work("job-3", "PENDING", resources=["R4"]),
+        ]
+        # limit=3, existing-run takes 1 RUNNING slot -> at most 2 callbacks concurrently!
+        state = dict(phase="OBSERVE", source_evidence=self.EVIDENCE, parallel_limit=3, work_items=items)
+        def releaser():
+            started.wait(2)
+            release.set()
+        t = threading.Thread(target=releaser)
+        t.start()
+        result = gate.run_ready_work(state, {"conflict-r1": handler, "job-1": handler, "job-2": handler, "job-3": handler})
+        t.join(2)
+        self.assertLessEqual(peak, 2)
+        self.assertEqual(set(result["executed"]), {"job-1", "job-2", "job-3"})
+        self.assertEqual(result["work_plan"]["unmet"], ["existing-run", "unknown-lock", "conflict-r1"])
+
+    def test_cli_emits_chat_loop_transition_json(self):
+        import contextlib
+        import io
+        import json
+        import tempfile
+        from unittest.mock import patch
+
+        state = dict(
+            phase="OBSERVE",
+            source_evidence=self.EVIDENCE,
+            work_items=[work("write-code", resources=["src/a.py"])],
+            turn_actions=["READ"],
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "state.json"
+            p.write_text(json.dumps(state), encoding="utf-8")
+            out = io.StringIO()
+            with patch("sys.argv", ["gate", "--state", str(p)]), contextlib.redirect_stdout(out):
+                rc = gate.main()
+        self.assertEqual(rc, 0)
+        lines = dict(line.split("=", 1) for line in out.getvalue().strip().splitlines())
+        self.assertEqual(lines["CHAT_WORKFLOW_DECISION_GATE"], "PASS")
+        self.assertIn("CHAT_LOOP_TRANSITION", lines)
+        tr = json.loads(lines["CHAT_LOOP_TRANSITION"])
+        self.assertEqual(tr["next_state"], "READY")
+        self.assertFalse(tr["stop_allowed"])
+
+
 if __name__ == "__main__":
     unittest.main()

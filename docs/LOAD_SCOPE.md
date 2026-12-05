@@ -24,7 +24,7 @@ SERVER_AIは通常のVS/editor/shell/test機能を使用する。GPTアプリ用
 
 このProfileのAgent LoopとNotion参照・記録はGPTアプリのチャットに限定する。サーバーAIへこのCHAT手順をロード・適用せず、委任先にNotion記録を要求しない。詳細の適用範囲はWork Routine §6を参照する。
 
-**Development procedure owner:** `docs/G_ACE_WORKSPACE.md` §6. Parallel/continuation rules are fully available in GitHub; no Notion read is required for the Agent Loop. Use the owning GitHub Project/CU Current and the necessary Source, design and evidence; reload changed information, not the entire active Rule #17 profile each turn. For execution requests, follow the readback-to-action transition in Workspace §6 directly using existing CHAT connectors; do not treat bootstrap, a gate receipt or a helper invocation as a deliverable.
+**Development procedure owner:** `docs/G_ACE_WORKSPACE.md` §6. Parallel/continuation rules are fully available in GitHub; no Notion read is required for the Agent Loop. On a fresh CHAT or context loss, fetch Manifest, Rule #17, Workspace §6 and the owning GitHub Project/CU Current in **one parallel batch**, reuse already-verified unchanged rules within the same CHAT without re-reading, and immediately transition from RESTORE into READY using existing CHAT connectors. Do not treat bootstrap, readback, a gate receipt or a helper invocation as a deliverable.
 
 **GPT CHAT delegation boundary:** Starting another server AI, coding agent or AI review always needs Master's explicit permission for that individual purpose/scope. General technical autonomy and efficiency do not grant it. Ordinary common Host shell commands and deterministic CI remain directly usable within actual admission.
 

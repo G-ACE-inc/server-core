@@ -45,17 +45,14 @@ for token in (
     "## 6. Development Routine",
     "### GPT CHAT-only evidence integrity and completion contract",
     "Refresh only changed or missing facts",
-    "Refresh only changed or missing facts",
     "文書はCHATの送信を機械的に禁止できず",
     "Retain PROFILE, owning Current",
     "Do not impose a report/checkpoint per operation",
     "### GPT CHAT-only per-turn re-anchor and anti-drift loop",
     "Report actual effects, failed/unverified conditions and evidence",
     "test doubles and CI prove only their tested scope",
-    "Report actual effects, failed/unverified conditions and evidence",
     "Standalone explanation requests remain explanation-only",
     "retains the active execution task unless Master expressly suspends or replaces it",
-    "### GPT CHAT-only evidence integrity and completion contract",
     "### Mission / Change Unit pre-dispatch",
     "MISSION",
     "IN_SCOPE / OUT_OF_SCOPE",
@@ -248,8 +245,6 @@ for retired_id in ("project.source_reflect", "service.deploy", "service.deploy_s
                    "project.file_inspect", "docker.logs", "docker.operation"):
     assert f'"$command_id" == "{retired_id}"' not in chat_actions
 
-print("GITHUB_PROJECT_RULE_PLANE=PASS")
-
 # The CHAT loop is self-contained in GitHub; historical per-turn Notion duties must not return.
 agent_design = (ROOT / "docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md").read_text(encoding="utf-8")
 assert "no Notion read is required for the Agent Loop" in router
@@ -257,14 +252,25 @@ assert "Notion is not an execution dependency for the CHAT loop or parallel sche
 assert "「毎ターンNotion議事録」の運用要求は維持する" not in agent_design
 assert "毎ターンNotion書込の既存ルールは尊重" not in agent_design
 
-# Resume from the owning Current and live PR/HEAD rather than a stale README.
-assert "再開時の実行遷移（GPT CHAT）" in routine
+# Single canonical five-state Agent Loop, Pre-Stop Gate and anti-bloat guards.
+assert "単一Agent Loop（GPT CHAT・再開時の実行遷移）" in routine
 assert "未完了報告へ遷移しない" in routine
+assert "Pre-Stop Gate" in routine
 assert "A new numbered CU is not required merely because its last PR merged" in routine
 assert "historical branch instructions as navigation, not mutation authority" in router
+assert "one parallel batch" in router
 assert "PLAN → ACT" in agent_design
-for marker in ("| RESTORE |", "| READY |", "| OBSERVE |", "| RECOVER |", "| ACCEPT |", "①確実なマッピング", "②過剰再確認禁止", "③最大並列化", "④過剰検証禁止", "⑤障害対応効率化", "⑥目的すり替え禁止", "⑦未完成中断禁止", "⑧過剰細分化禁止", "⑨合格検証の繰り返し禁止"):
+for marker in (
+    "| RESTORE |", "| READY |", "| OBSERVE |", "| RECOVER |", "| ACCEPT |",
+    "①確実なマッピング", "②過剰再確認禁止", "③最大並列化", "④過剰検証禁止",
+    "⑤障害対応効率化", "⑥目的すり替え禁止", "⑦未完成中断禁止", "⑧過剰細分化禁止", "⑨合格検証の繰り返し禁止",
+):
     assert marker in routine, marker
+for state in ("RESTORE", "READY", "OBSERVE", "RECOVER", "ACCEPT"):
+    assert routine.count(f"| {state} |") == 1, f"duplicate CHAT transition row: {state}"
+assert routine.index("| RESTORE |") < routine.index("### GitHub Current参照によるCHAT引継ぎ")
+section_6 = routine.split("## 6. Development Routine", 1)[1].split("## 7. Documentation Gate", 1)[0]
+assert len(section_6.encode("utf-8")) < 28000, f"Workspace §6 regrew too large: {len(section_6.encode('utf-8'))} bytes"
 assert "ここで別の実行手順を定義しない" in agent_design
 registry_text = (ROOT / "docs/WORKSPACE_REGISTRY.md").read_text(encoding="utf-8")
 tumblr_entry = next(line for line in registry_text.splitlines() if line.startswith("| Tumblr Integration |"))
@@ -286,11 +292,17 @@ assert "保存できなかった再開必須の事実のみ短く追記" in rout
 assert "新規台帳・引継ぎ専用Issue・重複Currentは作らない" in routine
 assert "固定実行指示" in router and "固定実行指示付きCurrent参照引継ぎ" in agent_design
 handoff = routine.split("### GitHub Current参照によるCHAT引継ぎ", 1)[1].split("### Execution responsibility", 1)[0]
-for required in ("#開発モード", "適用Profile：GPT_CHAT", "絶対遵守9項目", "既存Agent Loop",
-                 "実行可能な作業から直ちに実働へ移行",
-                 "同一GPT CHAT自身が3～5系統", "監修・作業選定 → 並列実働 → 個別結果回収・評価 → 修正・後続実行 → 次の実働投入",
-                 "実行可能な作業が残る限りAgent Loopへ戻る", "Current URLだけを渡す形式にしない"):
+for required in (
+    "#開発モード", "適用Profile：GPT_CHAT", "絶対遵守9項目",
+    "最初の実働：［Currentの具体的な対象ファイル・PR又は元Run ID",
+    "1バッチ並列", "同一CHATで確認済みの正本は再取得しない",
+    "同一ターン内で「最初の実働」を実Toolで実行する",
+    "同一GPT CHAT自身が独立した実装・検証・配備・結果回収を3〜5系統目安で並列投入",
+    "実行可能作業が残る限りREADYへ戻る", "Current URLだけを渡す形式にしない",
+):
     assert required in handoff, required
 assert "rule reread/refresh request" in routine
-assert "最初の実働：［Currentに記録済みの具体的な対象・変更／検証／元ID回収操作］" in handoff
-assert "最初の実働を現行証拠と照合し、変更がなければ直ちに実行する" in handoff
+handoff_prompt = handoff.split("```text", 1)[1].split("```", 1)[0]
+assert len(handoff_prompt) < 2000, f"handoff prompt too long: {len(handoff_prompt)} chars"
+
+print("GITHUB_PROJECT_RULE_PLANE=PASS")

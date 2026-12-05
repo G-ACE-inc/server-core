@@ -14,6 +14,12 @@ from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 
 PHASES = {"START", "OBSERVE", "FAILURE", "STOP"}
 STOP_REASONS = {"MASTER_INTERRUPT", "MASTER_ONLY_ACTION", "VERIFIED_COMPLETE", "ALL_ACTIONS_BLOCKED", "EXECUTION_LIMIT"}
+TURN_ACTION_KINDS = {"READ", "WRITE", "TEST", "OBSERVE", "RECOVER"}
+PHASE_TO_LOOP_STATE = {"START": "RESTORE", "OBSERVE": "OBSERVE", "FAILURE": "RECOVER", "STOP": "ACCEPT"}
+UNSUBSTANTIATED_LIMIT_PATTERNS = (
+    re.compile(r"\b(?:thinking\s+time|elapsed\s+time|mission\s+size|self[- ]imposed|spent\s+(?:the\s+)?turn\s+reading|read[- ]?only|next\s+turn)\b", re.I),
+    re.compile(r"(?:今回はここまで|次に続ける|次ターン|読込のみ|読み込みのみ|思考時間|作業規模)"),
+)
 
 # A locator is only a syntax check: no network readback or provenance claim.
 EVIDENCE_LOCATOR = re.compile(
@@ -43,6 +49,8 @@ ALLOWED_KEYS = {
     "mission_acceptance_verified", "same_cu_actions_reviewed", "next_action_decision",
     "runnable_actions_inventory_verified", "master_action_ready", "master_action_evidence",
     "work_items", "parallel_limit",
+    "observed_artifacts", "planned_reads", "refresh_reason",
+    "turn_actions", "consecutive_no_progress_turns",
 } | ENTRY_EVIDENCE_KEYS
 
 
@@ -79,6 +87,31 @@ def evaluate_design_turn(state: dict) -> str:
 
 def valid_actions(actions):
     return isinstance(actions, list) and all(isinstance(a, str) and a.strip() for a in actions)
+
+
+def _unsubstantiated_limit_excuse(evidence):
+    if not isinstance(evidence, str) or evidence_locator(evidence):
+        return False
+    return any(pattern.search(evidence) for pattern in UNSUBSTANTIATED_LIMIT_PATTERNS)
+
+
+def _validate_telemetry(state):
+    for key in ("observed_artifacts", "planned_reads"):
+        if key in state and not valid_actions(state[key]):
+            return False
+    if "refresh_reason" in state:
+        reason = state["refresh_reason"]
+        if not isinstance(reason, str) or not reason.strip():
+            return False
+    if "turn_actions" in state:
+        actions = state["turn_actions"]
+        if not isinstance(actions, list) or any(a not in TURN_ACTION_KINDS for a in actions):
+            return False
+    if "consecutive_no_progress_turns" in state:
+        turns = state["consecutive_no_progress_turns"]
+        if type(turns) is not int or turns < 0:
+            return False
+    return True
 
 
 def plan_work(items, parallel_limit=5, *, eligible_ids=None):
@@ -176,23 +209,25 @@ def run_ready_work(state, handlers):
                                                for key, fn in handlers.items())):
         raise ValueError("WORK_HANDLER_INVALID")
     limit = state.get("parallel_limit", 5)
+    effective_limit = min(5, limit)
     executed, errors = [], {}
     inflight = {}
-    with ThreadPoolExecutor(max_workers=min(5, limit)) as pool:
+    with ThreadPoolExecutor(max_workers=effective_limit) as pool:
         while True:
-            plan = plan_work(items, max(1, min(5, limit) - len(inflight)), eligible_ids=set(handlers))
-            for action in plan["dispatch"]:
-                if len(inflight) + sum(i["status"] == "RUNNING" for i in items) >= min(5, limit):
-                    break
-                item = by_id[action["id"]]
-                snapshot = {**item, "depends_on": list(item["depends_on"]),
-                            "resources": list(item["resources"])}
-                # Reserve before invoking. UNKNOWN is deliberately not runnable.
-                item["status"] = "UNKNOWN"
-                item.pop("evidence", None)
-                future = pool.submit(handlers[item["id"]], snapshot)
-                inflight[future] = item
-                executed.append(item["id"])
+            running_count = sum(i["status"] == "RUNNING" for i in items)
+            available = effective_limit - (len(inflight) + running_count)
+            if available > 0:
+                plan = plan_work(items, available + running_count, eligible_ids=set(handlers))
+                for action in plan["dispatch"][:available]:
+                    item = by_id[action["id"]]
+                    snapshot = {**item, "depends_on": list(item["depends_on"]),
+                                "resources": list(item["resources"])}
+                    # Reserve before invoking. UNKNOWN is deliberately not runnable.
+                    item["status"] = "UNKNOWN"
+                    item.pop("evidence", None)
+                    future = pool.submit(handlers[item["id"]], snapshot)
+                    inflight[future] = item
+                    executed.append(item["id"])
             if not inflight:
                 break
             completed, _ = wait(inflight, return_when=FIRST_COMPLETED)
@@ -233,6 +268,8 @@ def _structured_state(state):
 def evaluate(state):
     if not isinstance(state, dict) or set(state) - ALLOWED_KEYS:
         return "GATE_STATE_INVALID"
+    if not _validate_telemetry(state):
+        return "GATE_TELEMETRY_INVALID"
     phase = state.get("phase")
     if phase not in PHASES:
         return "GATE_PHASE_INVALID"
@@ -353,6 +390,8 @@ def evaluate(state):
                 return "STOP_RUNNABLE_ACTIONS_INVENTORY_NOT_VERIFIED"
             if reason == "ALL_ACTIONS_BLOCKED" and not evidence_locator(state.get("stop_evidence")):
                 return "STOP_EVIDENCE_NOT_VERIFIED"
+            if reason == "EXECUTION_LIMIT" and _unsubstantiated_limit_excuse(state.get("stop_evidence")):
+                return "STOP_LIMIT_EVIDENCE_UNSUBSTANTIATED"
         # Prepare an evidence-backed Master decision, not technical debugging
         # or command selection pushed onto a nontechnical user.
         if reason == "MASTER_ONLY_ACTION":
@@ -470,6 +509,145 @@ def next_agent_action(state):
         return remaining[0] if remaining else "CONTINUE_OWNED_CU"
     return "RECHECK_CURRENT"
 
+def evaluate_transition(state):
+    """Return a deterministic 5-state Agent Loop transition and loop-health summary."""
+    if not isinstance(state, dict):
+        return {
+            "gate_outcome": "GATE_STATE_INVALID",
+            "current_state": "RESTORE",
+            "next_state": "RESTORE",
+            "next_action": "RECHECK_CURRENT",
+            "stop_allowed": False,
+            "stop_denial_reason": None,
+            "dispatch_batch": [],
+            "observe_pending": [],
+            "reconcile_unknown": [],
+            "blocked": [],
+            "waiting": [],
+            "unmet": [],
+            "loop_health": {
+                "progress_required": True,
+                "read_only_stop_rejected": False,
+                "duplicate_read_detected": False,
+                "redundant_reads": [],
+                "stall_detected": False,
+                "warnings": ["GATE_STATE_INVALID"],
+            },
+        }
+    outcome = evaluate(state)
+    action = next_agent_action(state)
+    phase = state.get("phase")
+    current_state = PHASE_TO_LOOP_STATE.get(phase, "RESTORE")
+    plan = None
+    if "work_items" in state and outcome != "GATE_STATE_INVALID":
+        try:
+            plan, _ = _structured_state(state)
+        except ValueError:
+            plan = None
+    dispatch_batch = plan["dispatch"] if plan is not None else []
+    observe_all = plan["observe"] if plan is not None else []
+    reconcile_unknown = [i for i in observe_all if i.get("status") == "UNKNOWN"]
+    observe_pending = [i for i in observe_all if i.get("status") != "UNKNOWN"]
+    blocked = plan["blocked"] if plan is not None else []
+    waiting = plan["waiting"] if plan is not None else []
+    unmet = plan["unmet"] if plan is not None else []
+
+    stop_allowed = (phase == "STOP" and outcome == "PASS")
+    stop_denial_reason = outcome if (phase == "STOP" and not stop_allowed) else None
+
+    if stop_allowed:
+        next_state = "STOP"
+    elif phase not in PHASES or outcome == "GATE_TELEMETRY_INVALID":
+        next_state = "RESTORE"
+    elif plan is not None:
+        if phase == "START" and outcome != "PASS":
+            next_state = "RESTORE"
+        elif phase == "OBSERVE" and outcome != "PASS":
+            next_state = "RESTORE"
+        elif phase == "FAILURE" and outcome != "PASS":
+            next_state = "RECOVER"
+        elif dispatch_batch:
+            next_state = "READY"
+        elif reconcile_unknown:
+            next_state = "RECOVER"
+        elif observe_pending:
+            next_state = "OBSERVE"
+        elif waiting or blocked:
+            next_state = "RECOVER"
+        else:
+            next_state = "ACCEPT"
+    else:
+        if phase == "START":
+            next_state = "READY" if outcome == "PASS" else "RESTORE"
+        elif phase == "OBSERVE":
+            if outcome != "PASS":
+                next_state = "RESTORE"
+            elif state.get("remaining_actions"):
+                next_state = "READY"
+            else:
+                next_state = "ACCEPT"
+        elif phase == "FAILURE":
+            if action in {"INSPECT_FAILURE_EVIDENCE", "RECHECK_MISSION_ACCEPTANCE"}:
+                next_state = "RECOVER"
+            else:
+                next_state = "READY"
+        else:  # STOP rejected without structured work_items
+            remaining = state.get("remaining_actions")
+            if isinstance(remaining, list) and remaining and valid_actions(remaining):
+                next_state = "READY"
+            else:
+                next_state = "ACCEPT"
+
+    warnings = []
+    redundant_reads = []
+    if _validate_telemetry(state):
+        observed_set = set(state.get("observed_artifacts") or [])
+        planned_reads = state.get("planned_reads") or []
+        if planned_reads and observed_set and not state.get("refresh_reason"):
+            redundant_reads = [item for item in planned_reads if item in observed_set]
+        turn_actions = state.get("turn_actions") or []
+        no_progress = state.get("consecutive_no_progress_turns", 0)
+    else:
+        turn_actions = []
+        no_progress = 0
+        warnings.append("GATE_TELEMETRY_INVALID")
+
+    duplicate_read_detected = bool(redundant_reads)
+    read_only_stop_rejected = bool(
+        phase == "STOP" and not stop_allowed and turn_actions and set(turn_actions) == {"READ"}
+    )
+    stall_detected = bool(no_progress >= 2 and not stop_allowed)
+    if duplicate_read_detected:
+        warnings.append("DUPLICATE_READ_AVOIDABLE")
+    if read_only_stop_rejected:
+        warnings.append("READ_ONLY_STOP_REJECTED")
+    if stall_detected:
+        warnings.append("STALL_DETECTED_FORCE_READY_ACTION")
+
+    return {
+        "gate_outcome": outcome,
+        "current_state": current_state,
+        "next_state": next_state,
+        "next_action": action,
+        "stop_allowed": stop_allowed,
+        "stop_denial_reason": stop_denial_reason,
+        "dispatch_batch": dispatch_batch,
+        "observe_pending": observe_pending,
+        "reconcile_unknown": reconcile_unknown,
+        "blocked": blocked,
+        "waiting": waiting,
+        "unmet": unmet,
+        "loop_health": {
+            "progress_required": not stop_allowed,
+            "read_only_stop_rejected": read_only_stop_rejected,
+            "duplicate_read_detected": duplicate_read_detected,
+            "redundant_reads": redundant_reads,
+            "stall_detected": stall_detected,
+            "warnings": warnings,
+        },
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", required=True)
@@ -483,6 +661,8 @@ def main():
         outcome = "GATE_INPUT_UNREADABLE"
     print("CHAT_WORKFLOW_DECISION_GATE=" + outcome)
     print("CHAT_NEXT_ACTION=" + next_agent_action(state) if isinstance(state, dict) else "CHAT_NEXT_ACTION=RECHECK_CURRENT")
+    if isinstance(state, dict):
+        print("CHAT_LOOP_TRANSITION=" + json.dumps(evaluate_transition(state), ensure_ascii=False, sort_keys=True))
     if (isinstance(state, dict) and "work_items" in state
             and ((outcome == "PASS" and state.get("phase") in {"START", "OBSERVE", "FAILURE"})
                  or (state.get("phase") == "STOP" and outcome in {

@@ -28,9 +28,13 @@ except ModuleNotFoundError:
     from servercore_terminal_late_receipt import recover as recover_late_receipt
 
 try:
-    from scripts.github_project_chat_turn_gate import valid_actions, next_agent_action, plan_work, run_ready_work
+    from scripts.github_project_chat_turn_gate import (
+        valid_actions, next_agent_action, plan_work, run_ready_work, evaluate_transition,
+    )
 except ModuleNotFoundError:
-    from github_project_chat_turn_gate import valid_actions, next_agent_action, plan_work, run_ready_work
+    from github_project_chat_turn_gate import (
+        valid_actions, next_agent_action, plan_work, run_ready_work, evaluate_transition,
+    )
 
 RUN_URL = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/actions/runs/([1-9][0-9]*)\Z")
 
@@ -300,8 +304,6 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
                 execution = independent.result()
     else:
         current, checkpoint, restored_checkpoint, restore_error, result = observe_primary(checkpoint)
-        if action_handlers is not None:
-            execution = execute_independent()
     if restored_checkpoint is not None:
         result["restored_checkpoint"] = restored_checkpoint
     if restore_error is not None:
@@ -336,7 +338,28 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
             if observation is not None:
                 item["status"] = ("UNKNOWN" if observation["status"] in {"UNKNOWN", "completed"}
                                   else "RUNNING")
+        # Observation may release a worker slot (including parallel_limit=1) while
+        # retaining UNKNOWN resource locks and original Run IDs. Refill released
+        # capacity immediately using only the caller's admitted handlers.
+        if action_handlers is not None:
+            followup = run_ready_work(
+                {"phase": "OBSERVE", "source_evidence": url,
+                 "work_items": items,
+                 "parallel_limit": checkpoint.get("parallel_limit", 5)},
+                action_handlers,
+            )
+            items = followup["work_items"]
+            execution = {
+                **followup,
+                "executed": (execution["executed"] if execution else []) + followup["executed"],
+                "errors": {**(execution["errors"] if execution else {}), **followup["errors"]},
+            }
         result["work_plan"] = work_plan = plan_work(items, checkpoint.get("parallel_limit", 5))
+        result["loop_transition"] = evaluate_transition(
+            {"phase": "OBSERVE", "source_evidence": url,
+             "work_items": items,
+             "parallel_limit": checkpoint.get("parallel_limit", 5)}
+        )
         if execution is not None:
             result["work_execution"] = execution
         result["restored_checkpoint"] = {**checkpoint, "work_items": items}

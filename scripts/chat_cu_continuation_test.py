@@ -203,6 +203,53 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(resumed["restored_checkpoint"]["work_items"][0]["status"], "RUNNING")
         self.assertEqual(calls, ["repos/G-ACE-inc/server-core/actions/runs/123"] * 2)
 
+    def test_resume_refills_released_slot_with_admitted_callback_and_chains_dependent(self):
+        calls = []
+        cp = {**BASE, "parallel_limit": 1, "work_items": [
+            dict(id="original", action="Observe A", status="RUNNING", depends_on=[],
+                 resources=["A"], evidence=BASE["next_tool_target"]),
+            dict(id="conflict", action="Write A", status="PENDING", depends_on=[], resources=["A"]),
+            dict(id="independent", action="Write B", status="PENDING", depends_on=[], resources=["B"]),
+            dict(id="verify-b", action="Test B", status="PENDING", depends_on=["independent"], resources=["B"])]}
+        def unavailable(path):
+            calls.append(path)
+            raise OSError("transport unavailable")
+        def execute(item):
+            calls.append(item["id"])
+            return {"status": "VERIFIED", "evidence": BASE["next_tool_target"]}
+        result = resume(cp, api=unavailable,
+                        action_handlers={"conflict": execute, "independent": execute, "verify-b": execute})
+        self.assertEqual(result["work_execution"]["executed"], ["independent", "verify-b"])
+        self.assertEqual(result["work_plan"]["unmet"], ["original", "conflict"])
+        self.assertEqual(result["loop_transition"]["next_state"], "RECOVER")
+        self.assertFalse(result["loop_transition"]["stop_allowed"])
+        self.assertEqual([i["id"] for i in result["loop_transition"]["reconcile_unknown"]], ["original"])
+        self.assertEqual(calls, ["repos/G-ACE-inc/server-core/actions/runs/123", "independent", "verify-b"])
+
+    def test_resume_parallel_limit_gt1_refills_slot_released_by_completed_primary(self):
+        calls = []
+        cp = {**BASE, "parallel_limit": 2, "work_items": [
+            dict(id="original", action="Observe A", status="RUNNING", depends_on=[],
+                 resources=["A"], evidence=BASE["next_tool_target"]),
+            dict(id="first-indep", action="Run B", status="PENDING", depends_on=[], resources=["B"]),
+            dict(id="second-indep", action="Write C", status="PENDING", depends_on=[], resources=["C"])]}
+        def api(path):
+            calls.append(path)
+            return {"head_sha": BASE["source_sha"], "status": "completed", "conclusion": "success"}
+        def run_b(item):
+            calls.append(item["id"])
+            # Stays RUNNING, consuming 1 slot during pass 1; original held slot 2 until observation completed.
+            return {"status": "RUNNING", "evidence": "https://github.com/G-ACE-inc/server-core/actions/runs/456"}
+        def write_c(item):
+            calls.append(item["id"])
+            return {"status": "VERIFIED", "evidence": BASE["next_tool_target"]}
+        result = resume(cp, api=api, action_handlers={"first-indep": run_b, "second-indep": write_c})
+        self.assertEqual(result["work_execution"]["executed"], ["first-indep", "second-indep"])
+        self.assertEqual(result["work_plan"]["unmet"], ["original", "first-indep"])
+        self.assertEqual(result["loop_transition"]["next_state"], "RECOVER")
+        self.assertEqual([i["id"] for i in result["loop_transition"]["observe_pending"]], ["first-indep"])
+        self.assertEqual([i["id"] for i in result["loop_transition"]["reconcile_unknown"]], ["original"])
+
     def test_secondary_read_starts_while_primary_is_waiting(self):
         import threading
         ready = threading.Event()

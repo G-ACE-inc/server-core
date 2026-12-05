@@ -1381,3 +1381,8 @@ Consolidate repeated evidence, continuity, reporting and failure handling in Wor
 ## 2026-12-05 CU40 — integrate Rule #17 with the sole Agent Loop
 
 Map all nine rules to executable state transitions in Workspace §6, keep technical contracts in the design, remove dated audit narratives from active design (Git history retains them), and update static assertions to check the consolidated obligations. No new gate, schema, API agent or protected-boundary change. Native CHAT acceptance remains FAIL pending actual retest.
+
+
+## 2026-12-05 CU40 — Agent Loop and Rule Plane structural overhaul
+
+Consolidate Workspace §6 into one canonical five-state transition table (`RESTORE`/`READY`/`OBSERVE`/`RECOVER`/`ACCEPT`) with an explicit Pre-Stop Gate, cut redundant §6 prose by >35% (41.3 KB -> ~26.6 KB), and adopt a compact (<2,000-char) action-first handoff using one-batch parallel bootstrap without re-reading unchanged rules. Fix `run_ready_work` active-slot accounting (`inflight + RUNNING`), refill released slots immediately after observation in `resume` (including `parallel_limit=1`), reject unsubstantiated `EXECUTION_LIMIT` self-excuses, and add deterministic `evaluate_transition` / `loop_health` diagnostics (`read_only_stop_rejected`, `duplicate_read_detected`, `stall_detected`). Strengthen `github_project_rule_plane_test.py` with anti-duplication and anti-bloat guards and move final PASS output to script completion. All existing security, approval, Userbot, Host admission and SERVER_AI #16 isolation boundaries remain intact. Native ChatGPT Web execution acceptance remains NOT_VERIFIED until observed in a live conversation.
