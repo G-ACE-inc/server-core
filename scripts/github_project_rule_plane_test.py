@@ -265,6 +265,9 @@ assert "historical branch instructions as navigation, not mutation authority" in
 assert "PLAN → ACT" in agent_design
 for marker in ("| RESTORE |", "| READY |", "| OBSERVE |", "| RECOVER |", "| ACCEPT |", "①確実なマッピング", "②過剰再確認禁止", "③最大並列化", "④過剰検証禁止", "⑤障害対応効率化", "⑥目的すり替え禁止", "⑦未完成中断禁止", "⑧過剰細分化禁止", "⑨合格検証の繰り返し禁止"):
     assert marker in routine, marker
+for state in ("RESTORE", "READY", "OBSERVE", "RECOVER", "ACCEPT"):
+    assert routine.count(f"| {state} |") == 1, f"duplicate CHAT transition: {state}"
+assert routine.index("| RESTORE |") < routine.index("### GitHub Current参照によるCHAT引継ぎ")
 assert "ここで別の実行手順を定義しない" in agent_design
 registry_text = (ROOT / "docs/WORKSPACE_REGISTRY.md").read_text(encoding="utf-8")
 tumblr_entry = next(line for line in registry_text.splitlines() if line.startswith("| Tumblr Integration |"))
@@ -286,11 +289,12 @@ assert "保存できなかった再開必須の事実のみ短く追記" in rout
 assert "新規台帳・引継ぎ専用Issue・重複Currentは作らない" in routine
 assert "固定実行指示" in router and "固定実行指示付きCurrent参照引継ぎ" in agent_design
 handoff = routine.split("### GitHub Current参照によるCHAT引継ぎ", 1)[1].split("### Execution responsibility", 1)[0]
-for required in ("#開発モード", "適用Profile：GPT_CHAT", "絶対遵守9項目", "既存Agent Loop",
-                 "実行可能な作業から直ちに実働へ移行",
-                 "同一GPT CHAT自身が3～5系統", "監修・作業選定 → 並列実働 → 個別結果回収・評価 → 修正・後続実行 → 次の実働投入",
-                 "実行可能な作業が残る限りAgent Loopへ戻る", "Current URLだけを渡す形式にしない"):
+for required in ("#開発モード", "適用Profile：GPT_CHAT", "絶対遵守9項目",
+                 "最初の実働：［Currentの具体的な対象ファイル又は元Run ID",
+                 "Currentと現行Branch/HEAD、採用設計、対象Sourceを照合したら、最初の実働を実際のToolで開始する",
+                 "同一GPT CHAT自身が独立した実装・検証・結果回収を3～5系統目安で進める",
+                 "未達作業が実行可能なら§6のREADYへ戻る", "正式な終了条件が成立した場合だけ終了する"):
     assert required in handoff, required
 assert "rule reread/refresh request" in routine
-assert "最初の実働：［Currentに記録済みの具体的な対象・変更／検証／元ID回収操作］" in handoff
-assert "最初の実働を現行証拠と照合し、変更がなければ直ちに実行する" in handoff
+handoff_prompt = handoff.split("```text", 1)[1].split("```", 1)[0]
+assert len(handoff_prompt) < 2400, "handoff should remain an executable entry, not a case history"

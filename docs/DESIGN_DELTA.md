@@ -1381,3 +1381,7 @@ Consolidate repeated evidence, continuity, reporting and failure handling in Wor
 ## 2026-12-05 CU40 — integrate Rule #17 with the sole Agent Loop
 
 Map all nine rules to executable state transitions in Workspace §6, keep technical contracts in the design, remove dated audit narratives from active design (Git history retains them), and update static assertions to check the consolidated obligations. No new gate, schema, API agent or protected-boundary change. Native CHAT acceptance remains FAIL pending actual retest.
+
+## 2026-12-05 CU40 — single CHAT transition and short handoff
+
+Fresh Tumblr and Deep＋Qwen CHAT handoffs ended after restoring rules and Current, without an executable product action. The §6 resume table and nine-rule state table duplicated the same decision; merge them into one table and put the exact first Tool operation at the top of a compact Current-linked handoff. Keep the existing authority and final-response boundaries. Static checks verify one row per state and bound the handoff text; native CHAT execution remains unverified for this revision.

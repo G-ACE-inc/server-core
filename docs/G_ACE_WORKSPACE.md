@@ -116,18 +116,17 @@ READMEから、存在する場合は次へ直接到達できる状態を標準�
 
 ## 6. Development Routine
 
-**再開時の実行遷移（GPT CHAT）:** 通常CHATの実行依頼は、回答作成ではなく次の認可済みTool操作を選ぶ状態として扱う。正本はこの判断に必要な入力であり、読込完了は実行完了ではない。 実行可能な未達作業がある場合は未完了報告へ遷移しない。以下の遷移を実際のTool呼出しで実施する。既存Python helperの利用は任意であり、通常CHATの直接connector実行を代替・制限しない。
+**再開時の実行遷移（GPT CHAT）:** Rule #17の絶対遵守9項目を次の一つのAgent Loopに適用する。正本の読込や計画は実働の準備であり、実行可能な未達作業がある場合は未完了報告へ遷移しない。各状態は次の既存Tool操作又は下記の正式な終了条件へ進む。通常CHATはconnectorを直接使い、Python helperやgateの呼出しを開始条件にしない。
 
-| 現在の結果 | 次に実行する既存Tool操作 |
-|---|---|
-| 再開指示・正本取得 | 保持中の元案件Current/採用設計/Sourceと未達受入を照合し、必要な差分だけ取得 |
-| Current/Source取得・変更可能な範囲が確定 | 次の具体的な書込又は検証Toolを呼ぶ。現行Branch/HEADで既存ファイルを編集し、関連変更はtree/commit/ref更新等でまとめる。新Branchが必要な場合も作成→変更を連鎖 |
-| Source書込成功 | 差分読戻しと必要なテスト、既存又は新規PR・CIへ接続 |
-| CI/Host受付・実行中 | 元Run/Requestを回収しつつ、競合しない実装・検証を投入 |
-| 検証成功・失敗・結果不明 | 次の受入検証／対象修正／元IDの結果回収。全受入実証まで循環 |
-| 読込・計画・途中結果しかなく未達作業を認識 | 最終報告の候補ではなく、上記の次の実行可能な操作へ戻る |
+| 状態 | 適用するRule #17 | 今ある結果から次に行う操作 |
+|---|---|---|
+| RESTORE | ①確実なマッピング・②過剰再確認禁止 | 再開時は元案件Current、採用設計、現行Branch/HEAD、未達受入、実行中IDの必要差分を取得する。既知の証拠を再利用し、確認できた作業をREADYへ渡す。 |
+| READY | ③最大並列化・⑧過剰細分化禁止 | Current/Sourceと変更範囲が確定したら、対象Sourceの書込又は未検証機能の検証Toolを実際に呼ぶ。現行Branch/HEADで関連変更をまとめ、新Branchが必要なら作成から変更まで接続する。独立した実装・検証・結果回収は利用可能な枠で3〜5系統を目安に進め、並列不可なら逐次実行する。 |
+| OBSERVE | ④過剰検証禁止・⑨合格検証の繰り返し禁止 | Source書込後は差分と必要なテスト、PR・CIへ進む。CI/Host受付後は元Run/Requestの結果を回収し、既存の有効な合格証拠を再利用する。個別結果から未達受入と次操作を判断し、成功はREADY又はACCEPT、失敗・不明はRECOVERへ進む。 |
+| RECOVER | ⑤障害対応効率化 | 入力不備、通信、競合、実際の拒否を区別し、修正可能な操作を直して実行する。結果不明なら元IDを回収し、二重実行しない。影響を受けないREADYの作業を続け、復旧後は元操作へ戻る。 |
+| ACCEPT | ⑥目的すり替え禁止・⑦未完成中断禁止 | 元Missionと全受入条件を照合する。実行可能な未達はREADY、未回収結果はOBSERVE/RECOVERへ戻す。正式な終了条件が成立した場合だけSTOPする。 |
 
-利用可能なGitHub connectorの操作（例：fetch_file/get_pr_info、create_tree/create_commit/update_ref、create_pull_request、CI結果取得）を選ぶ。読取APIだけを呼んだ事実は書込不能の証拠ではない。実際に利用できる書込操作が表示されていなければ既存Toolを探索し、認可済み操作があれば実行する。書込前のOwner・HEAD・範囲・承認は維持する。独立操作を同時に、依存操作を同一Tool内で安全に連鎖できる場合はまとめる。新しいTool・許可・記録票は不要。途中報告は非終端。終了の唯一の判断は本節のFinal response boundary。
+⑥は全状態で適用する。読取だけを並列実働と数えない。利用可能なGitHub connectorの操作（例：fetch_file/get_pr_info、create_tree/create_commit/update_ref、create_pull_request、CI結果取得）を選ぶ。読取APIだけを呼んだ事実は書込不能の証拠ではない。書込操作が見えなければ既存Toolを探索し、実際に認可済みなら実行する。書込前のOwner・HEAD・範囲・承認は維持する。新しいTool・許可・記録票は不要。途中報告は非終端。終了の唯一の判断は本節のFinal response boundary。
 
 **適用範囲（Master clarification 2026-10-17）:** 本節のAgent Loop、会話の継続・報告、Notionの参照・議事録記録は、GPTアプリのチャットで開発を進めるオーケストレーターに適用する。Cursor AI、Codex、SERVER_AIや委任されたサーバー実行主体へ、このCHAT手順やNotion義務を適用しない。サーバー側の実行は既存のRule #16、対象Current、共通の権限・Secret・GitHub作業履歴の境界に従い、通常の開発機能を使用する。委任結果は実際のSource/CI/Runtime証拠として返し、必要なNotion記録はGPT CHAT側が担当する。
 
@@ -137,52 +136,20 @@ READMEから、存在する場合は次へ直接到達できる状態を標準�
 
 引継ぎ作成依頼では、既存の所有Current（Issue又は既存の正式なPR checkpoint）をSource/CI/Runtimeの実証と照合し、変更された事実、未達受入、Owner/CU、Branch/PR/HEAD、実行中ID、次の具体的Tool操作を必要な範囲だけ保存・読戻しする。採用設計・詳細仕様・有効な証拠は正確な参照先を保持し、全文を転記しない。新規台帳・引継ぎ専用Issue・重複Currentは作らない。
 
-引継ぎ出力には以下の固定実行指示を省略せず保持する。短縮対象は案件固有の詳細・履歴・証拠の転載であり、初動・実働・並列監修・継続・終了の指示ではない。Current URLだけを渡す形式にしない。案件情報は実在する所有Currentの直接URLで参照し、既存CurrentのEXACT_NEXT_GATEから実行可能な最初の具体的操作を一行だけ記入する（対象と操作。確認済みの回収対象なら元ID）。これは新たな優先順位・認可ではない。保存できなかった再開必須の事実のみ短く追記する。
+引継ぎ出力には以下の固定実行指示を保持する。案件情報は実在する所有Currentの直接URLで参照し、EXACT_NEXT_GATEから最初の具体的Tool操作を一行で記入する（対象・操作・必要なら元ID）。広い未達一覧や過去の会話を引継ぎ文へ転載せず、必要な詳細はCurrentから作業時に取得する。最初の実働が古ければ現行証拠から次の実行可能な操作を選ぶ。これは新たな優先順位・認可ではない。保存できなかった再開必須の事実のみ短く追記する。
 
 ```text
 #開発モード
 
-前CHATの開発継続実行指示である。元の目的・全受入条件・採用設計・実装計画を維持し、完成まで開発を継続しろ。
-
 適用Profile：GPT_CHAT
-
+前CHATの元目的・全受入条件・採用設計・実装計画を維持し、開発を継続しろ。
 Current：［所有Currentの直接URL］
-最初の実働：［Currentに記録済みの具体的な対象・変更／検証／元ID回収操作］
+最初の実働：［Currentの具体的な対象ファイル又は元Run IDと、変更・検証・結果回収の操作］
 
-## 1. 必須読込・絶対遵守
-
-以下の現行正本を実際に取得し、絶対遵守9項目を含む該当ルール・開発方法・方針・既存Agent Loopを適用する。
-
-- [Rule Plane Manifest](https://github.com/G-ACE-inc/server-core/blob/main/operations/github-project-rule-plane.json)
-- [Rule #17](https://github.com/G-ACE-inc/server-core/issues/17)
-- [LOAD_SCOPE](https://github.com/G-ACE-inc/server-core/blob/main/docs/LOAD_SCOPE.md) の該当入口
-- [Workspace §6](https://github.com/G-ACE-inc/server-core/blob/main/docs/G_ACE_WORKSPACE.md#6-development-routine)
-
-案件の詳細・実行状態・未達条件・次操作は指定Currentとその参照先から復元する。確認済み情報と有効な検証証拠を再利用する。最初の実働を現行証拠と照合し、変更がなければ直ちに実行する。
-
-## 2. 開発実行・継続型並列化
-
-Owner・現行Branch・HEAD・採用設計・対象Source・未達条件を照合し、実行可能な作業から直ちに実働へ移行する。
-
-**同一GPT CHAT自身が3～5系統を目安に、独立した実装・検証・配備・結果回収を最大限並列化する。**
-
-**監修・作業選定 → 並列実働 → 個別結果回収・評価 → 修正・後続実行 → 次の実働投入**
-
-このAgent Loopを同一ターン内で継続する。全件の完了を待たず、個別結果から次の具体的なToolを実行し、空いた実行枠へ後続作業を投入する。
-
-障害・競合・承認待ち・結果待ちは該当操作だけに限定する。元IDの結果回収と独立作業を継続し、復旧後は元の未達作業へ戻る。並列化できない部分も逐次実行する。
-
-外部AIへの委任を並列開発の前提にしない。通常の技術判断・実装・修正・障害対応・検証はGPT自身が担当し、既存の承認・権限境界を維持する。
-
-## 3. 継続・終了判断
-
-読込・整理・計画・Branch作成・途中報告・個別作業完了・CI成功・PR・記録だけで終了してはならない。
-
-最終回答前に全受入条件・未達条件・実行中処理・未回収結果を照合し、実行可能な作業が残る限りAgent Loopへ戻る。
-
-終了はWorkspace §6の正式な終了条件が実際に成立した場合に限る。
-
-引継ぎの説明・評価・再作成ではなく、この指示に従い実際の開発を開始しろ。
+初回は [Manifest](https://github.com/G-ACE-inc/server-core/blob/main/operations/github-project-rule-plane.json) のGPT_CHAT選択、[Rule #17](https://github.com/G-ACE-inc/server-core/issues/17) の絶対遵守9項目、[LOAD_SCOPE](https://github.com/G-ACE-inc/server-core/blob/main/docs/LOAD_SCOPE.md) のGPT_CHAT入口、[Workspace §6](https://github.com/G-ACE-inc/server-core/blob/main/docs/G_ACE_WORKSPACE.md#6-development-routine) の単一遷移表と終了境界を必要範囲だけ取得・適用する。確認済みの同一内容は再利用する。
+Currentと現行Branch/HEAD、採用設計、対象Sourceを照合したら、最初の実働を実際のToolで開始する。読込・計画・状態報告は実働の代わりにしない。
+同一GPT CHAT自身が独立した実装・検証・結果回収を3～5系統目安で進める。並列不可なら逐次実行し、個別結果から後続のToolを投入する。外部AI委任と保護操作の既存承認・権限境界を維持する。
+途中の質問・障害・承認待ちは該当操作だけに限定し、元IDの回収と独立作業を続ける。最終回答前に全受入条件と実行状態を照合し、未達作業が実行可能なら§6のREADYへ戻る。正式な終了条件が成立した場合だけ終了する。
 ```
 
 新CHATは指定Currentから必要な状態を復元する。引継ぎ文の再作成・全履歴探索・Notion一括読込を開始条件にしない。複数CUの場合のみ各所有Current URLを列挙する。Masterが明示した引継ぎ作成だけの依頼は、保存・読戻し・上記実行指示の出力が成果であり、元開発を完成扱いしない。
@@ -221,17 +188,7 @@ Retain PROFILE, owning Current, MISSION, CHANGE_UNIT, MUTATION_OWNER, ADOPTED_DE
 
 **Evidence-efficient Tool execution (preserve the Agent Loop):** Before another Tool call, identify the *new* fact or effect needed and reuse the exact in-turn Issue/PR/commit SHA, Run ID, returned data and correlated Host result already obtained. A Run's existence, state and conclusion are separate evidence: once its ID is known, read that Run directly; inspect only failed/relevant Jobs and bounded log ranges, not repeated global scans or full Issue histories. Re-read rules/Source/Current when revisions, scope, ownership or material facts change; unchanged sections do not need repeated full fetching within the same CU. Batch independent reads and execute independent authorized implementation, test and result-recovery actions in parallel whenever feasible. Serialize only dependent actions or conflicting writes to the same owned target; retain existing mutation ownership. Group related changes into one coherent Source diff and targeted CI verification instead of unnecessary fragmented commits or rapid status polls. Reuse already-passing verification evidence when its target, dependencies, conditions and acceptance remain applicable; do not rerun it unless an affected change, invalidated evidence, or explicit Master instruction requires it. Verify only the necessary affected and still-unverified scope. One commit legitimately spawning multiple different Workflow Runs is not evidence of duplicate tool calls. When a Tool reports rate limits, timeout or transport failure, retain the original request/Run correlation and inspect that outcome before attempting any resubmission; never blindly create new Host requests or rerun successful work. Do not set a numerical Tool-call quota, skip required checks or reduce genuine multi-repository coverage: optimize **useful progress per call**, not the total number of calls alone.
 
-**継続型並列開発・監修実働ループ（GPT CHAT）:** Rule #17の絶対遵守9項目は以下の実行判断そのものに適用する。別の審査・読込・報告工程を設けない。
-
-| 状態 | 判断基準（Rule #17） | 実行と遷移 |
-|---|---|---|
-| RESTORE | ①確実なマッピング・②過剰再確認禁止 | 元Mission/Current・Owner・採用設計・対象Source/HEAD・未達受入・実行中IDを必要差分だけ復元し、READYへ |
-| READY | ③最大並列化・⑧過剰細分化禁止 | 依存・競合資源・既存認可を照合し、独立した実装・検証・配備・回収を3〜5系統目安で実際のToolに投入する。並列不可なら逐次実行。読取のみは実働ではない |
-| OBSERVE | ④過剰検証禁止・⑨合格検証の繰り返し禁止 | 個別結果を受領するたびに影響範囲・未達受入と照合。既存の有効な合格証拠を再利用し、成功は後続READY、不合格・不明はRECOVERへ |
-| RECOVER | ⑤障害対応効率化 | 該当操作の入力・通信・競合・実際の拒否を区別し、元ID保持・必要修正・回収を実行。独立READYは並行して進め、復旧後は元操作へ |
-| ACCEPT | ⑥目的すり替え禁止・⑦未完成中断禁止 | 元Missionと全受入条件で判定する。実行可能な未達はREADY、回収可能な結果はOBSERVE/RECOVER、正式終了条件成立のみSTOP |
-
-⑥は全状態で適用する。Toolは既存connectorを直接使用し、work_items/CHAT_WORK_PLANなどのhelperは任意。新しい台帳・確認票・外部AIは不要。実行中の質問や途中報告は状態を失わせない。独立した実働は個別結果から後続投入し、全件待ちを前提にしない。外部AI委任・保護操作の既存境界は維持する。
+**継続型並列開発・監修実働ループ（GPT CHAT）:** 上の単一遷移表に従い、独立した実働の個別結果から後続を投入する。全件待ちを前提にせず、実行中の質問や途中報告でも元の未達作業を保持する。外部AI委任・保護操作の既存境界は維持する。
 
 **Continue after results:** For an action request, execute the next feasible action if one remains. 状態遷移の出力は次のTool呼出し又は正式なSTOPであり、途中報告ではない。
 
