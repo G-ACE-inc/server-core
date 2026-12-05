@@ -44,18 +44,18 @@ router = (ROOT / "docs/LOAD_SCOPE.md").read_text(encoding="utf-8")
 for token in (
     "## 6. Development Routine",
     "### GPT CHAT-only evidence integrity and completion contract",
-    "Reuse verified rule/Current/source information when unchanged",
-    "Refresh only a missing or materially changed fact",
-    "no external hook intercepting ordinary ChatGPT replies is asserted",
-    "PROFILE=#17",
-    "does not impose a new external read, checklist, receipt or formal report on every turn",
+    "Refresh only changed or missing facts",
+    "Refresh only changed or missing facts",
+    "文書はCHATの送信を機械的に禁止できず",
+    "Retain PROFILE, owning Current",
+    "Do not impose a report/checkpoint per operation",
     "### GPT CHAT-only per-turn re-anchor and anti-drift loop",
-    "Never claim that a command, test, CI run, Host readback, Runtime check, user test, approval or record was performed",
-    "Test doubles are allowed only when explicitly identified as test-only",
-    "A completion report must state what was actually completed",
-    "Explanation-only termination is permitted for a standalone explanation request",
-    "a question, correction, complaint or status request during active development does not suspend that development",
-    "This is an execution and communication contract for GPT CHAT",
+    "Report actual effects, failed/unverified conditions and evidence",
+    "test doubles and CI prove only their tested scope",
+    "Report actual effects, failed/unverified conditions and evidence",
+    "Standalone explanation requests remain explanation-only",
+    "retains the active execution task unless Master expressly suspends or replaces it",
+    "### GPT CHAT-only evidence integrity and completion contract",
     "### Mission / Change Unit pre-dispatch",
     "MISSION",
     "IN_SCOPE / OUT_OF_SCOPE",
@@ -263,6 +263,9 @@ assert "未完了報告へ遷移しない" in routine
 assert "A new numbered CU is not required merely because its last PR merged" in routine
 assert "historical branch instructions as navigation, not mutation authority" in router
 assert "PLAN → ACT" in agent_design
+for marker in ("| RESTORE |", "| READY |", "| OBSERVE |", "| RECOVER |", "| ACCEPT |", "①確実なマッピング", "②過剰再確認禁止", "③最大並列化", "④過剰検証禁止", "⑤障害対応効率化", "⑥目的すり替え禁止", "⑦未完成中断禁止", "⑧過剰細分化禁止", "⑨合格検証の繰り返し禁止"):
+    assert marker in routine, marker
+assert "ここで別の実行手順を定義しない" in agent_design
 registry_text = (ROOT / "docs/WORKSPACE_REGISTRY.md").read_text(encoding="utf-8")
 tumblr_entry = next(line for line in registry_text.splitlines() if line.startswith("| Tumblr Integration |"))
 assert "blob/main/docs/NINE_MODULE_SOURCE_MAP.md" in tumblr_entry

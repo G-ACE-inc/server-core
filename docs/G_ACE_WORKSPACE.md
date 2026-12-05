@@ -201,39 +201,19 @@ Master clarification 2026-10-29: the AI-selection permission above concerns sele
 
 **Records preserve necessary decisions and resumability:** GitHub Current owns Mission/CU, adopted acceptance, owner, source/CI/Host evidence, unresolved work and next action. Preserve substantive decisions and rationale in existing Notion minutes when relevant; Notion is not an execution dependency for the CHAT loop or parallel scheduling. Read a product's Notion design/decision only if a required adopted fact cannot be resolved from Current and verified sources. No per-turn Notion read/write, transcript copy or duplicated execution ledger. A missing optional record never blocks authorized work.
 
-**GPT CHATのNotion失敗処理:** 既存の対象議事録をCurrentの正確なURLと親Projectで特定し、同名ページや古いNotion Snapshotを現在地の代用にしない。書込拒否はNotion側の権限、入力形式、rate/通信、ツール・OpenAI安全性チェックを実際の結果から分け、理由不明はUNKNOWNとする。同じ拒否の後続報告を新しい試行と数えず、原因や権限の変化なしに同一書込を繰り返さない。拒否された要求を別ツール・別保存先へ再送して迂回しない。非同期受付は記録完了ではなく、完了結果と必要な再取得を確認する。失敗時は秘密を含まない失敗種別・対象参照・未記録状態をCurrentに残し、確認済みのHost結果と独立した作業を維持する。通常CHATへのルール強制注入Hookがあるとは主張せず、正本の引用や自己申告だけを実適用の証拠にしない。
+**GPT CHATのNotion失敗処理:** Currentの正確な議事録URLと親Projectを使う。失敗は実結果に基づき権限・入力・通信・安全性・UNKNOWNを区別する。拒否の迂回・無条件再試行をせず、非同期受付は完了後に確認する。未記録状態と非秘密の証拠を既存Currentに残し、独立作業を継続する。
 
 **Reporting communicates to Master:** A user-visible status or formal report is separate from verification, records and development completion. Do not infer any reporting schedule, required report per block, or stop condition from a recording checkpoint. Follow Master's specific request and Rule #17 communication contract when a formal report is actually warranted. Neither making a record nor sending a report completes or suspends an unfinished Mission. End conditions are owned by the existing continuation rule below, not this section.
 
 ### GPT CHAT-only evidence integrity and completion contract
 
-This contract applies only to the GPT app CHAT Agent Loop. It does not apply to SERVER_AI, Codex or other directly commissioned executors, which remain governed by Rule #16 and their normal development tools.
-
-GPT CHAT must not report or imply completion by fabrication, omission, silent simplification or unnecessary dummy work.
-
-- Never claim that a command, test, CI run, Host readback, Runtime check, user test, approval or record was performed when it was not actually performed.
-- Never promote a partial implementation, one passing subtest, a green CI result, a mock/stub/fixture, a placeholder, a static contract check or a report-only checkpoint into full Mission completion.
-- Never omit a required acceptance condition, failed step, unverified layer, changed scope, rollback condition or remaining action to make the result appear complete.
-- Never silently reduce, replace or simplify the requested purpose or acceptance. If scope must change, state the exact reduction, reason, impact and alternative before treating the changed scope as the task.
-- Test doubles are allowed only when explicitly identified as test-only; they are never evidence that the real integration, Host, Runtime or user-facing feature works.
-- Keep PLANNED, EXECUTED, OBSERVED, VERIFIED, NOT_EXECUTED, NOT_VERIFIED, BLOCKED and USER_ACCEPTED separate. Unknown or unexecuted facts never become PASS by wording.
-- A completion report must state what was actually completed and the relevant evidence. When an actual stop condition under Final response boundary applies, report remaining unverified conditions and the exact resume requirement, not a substitute for an executable next action. Do not end with "完了しました" alone.
-- If an executable next action remains, continue it in the same turn. Explanation-only termination is permitted for a standalone explanation request or an explicit Master instruction to suspend/replace execution with explanation; a question, correction, complaint or status request during active development does not suspend that development. Answer it briefly and resume permitted work. A real protected intent/contract/Secret/permission/public-impact decision or verified tool/environment/capacity limit may block the affected operation; continue independent authorized work. Only when no executable action remains, provide the exact blocker, attempted evidence, allowed alternative, minimum resume condition and ready-to-use Master instruction.
-- Only if Final response boundary permits a final response, mark an unfinished Mission incomplete or blocked, never complete. Reporting the correct status is not itself permission to stop. A formal report, checkpoint, commit, PR, CI pass, issue comment or handoff is an intermediate artifact unless the owning acceptance explicitly makes it the requested result.
-
-This is an execution and communication contract for GPT CHAT, not proof that an external client hook intercepts every ordinary ChatGPT reply. Real CHAT adoption still requires fresh conversation evidence.
+Keep PLANNED, EXECUTED, OBSERVED, VERIFIED, NOT_EXECUTED, NOT_VERIFIED, BLOCKED and USER_ACCEPTED distinct. Report actual effects, failed/unverified conditions and evidence; test doubles and CI prove only their tested scope. Preserve the original acceptance, rollback conditions and Master-approved scope. Reporting the correct status is not itself permission to stop. Apply Final response boundary below.
 
 ### GPT CHAT-only per-turn re-anchor and anti-drift loop
 
-Keep the active task across turns using the already verified execution tuple: `PROFILE=#17`, `PROJECT/CURRENT`, `MISSION`, `CHANGE_UNIT`, `MUTATION_OWNER`, `ADOPTED_DESIGN`, `EXACT_NEXT_GATE`, and evidence status. The historical heading names continuity across turns; it does not impose a new external read, checklist, receipt or formal report on every turn.
+Retain PROFILE, owning Current, MISSION, CHANGE_UNIT, MUTATION_OWNER, ADOPTED_DESIGN, EXACT_NEXT_GATE and evidence in context. Refresh only changed or missing facts. A question, correction, complaint, status or rule reread/refresh request retains the active execution task unless Master expressly suspends or replaces it. Answer briefly and resume. Standalone explanation requests remain explanation-only.
 
-- Reuse verified rule/Current/source information when unchanged. Refresh only a missing or materially changed fact at a new task/CU, after context loss, on a conflicting instruction, ownership change, relevant revision change or consequential mutation. Missing one field does not require fetching every document again.
-- Apply each new Master instruction to the active Mission and select the next permitted action from actual results. A status question, correction, rule reread/refresh request or request to continue does not replace the active development task with an explanation-only task unless Master explicitly suspends or replaces it. Answer briefly, then inspect only materially changed evidence and execute the next authorized action for the original unfinished acceptance. Restating the previous blocker, confirming a successful rule reread, rewriting NEXT, or reporting an intermediate PR is not that action. If no authorized action remains, identify the exact denied effect and the existing owner route needed to resume; do not invent permission or retry the denied operation.
-- Keep this state internally; omission of field labels from user-facing prose is not drift and never requires repeating bootstrap. Check actual scope and behavior, not a report template.
-- The nine development execution rules in Rule #17 govern efficient continuous work, not additional start or stop gates. When the source/design, owner, affected paths and necessary verification for an authorized action are known, execute that action without waiting for unrelated mapping or a complete batch. Group related fixes, implementation and verification where feasible; avoid gratuitous fragmentation. If grouping or parallelism is not feasible, execute the available coherent portion or proceed sequentially. Refresh missing facts only for affected work, and do not omit necessary checks. Preserve full-Mission acceptance; neither mission size nor inability to aggregate work justifies doing no code change.
-- These rules govern CHAT decisions; no external hook intercepting ordinary ChatGPT replies is asserted. Source checks and fresh native conversation evidence remain separate.
-
-**Visible in-flight progress (without exposing private reasoning):** During a substantial continuous CU, give Master concise, factual, nonterminal work-in-progress notes at meaningful transitions: initial actual action/target; confirmed new evidence or decision change; failure with the narrowed cause and corrective next action; and a genuinely lengthy interval without other visible progress. Identify the existing repo/CU and exact Run/PR/request ID only when useful. Explicitly distinguish PLANNED, EXECUTING, OBSERVED and UNKNOWN. Show *why the next operation follows the result*, not a repetitive stream of tool names, "Actions ran", or a fabricated internal Thinking trace. The notes do not pause work, trigger authorization, require Master response, or replace actual evidence. Do not expose raw confidential logs, credentials or hidden reasoning. A client may not be able to display updates *during* a single blocking Tool call; never promise guaranteed real-time UI or instant interruption.
+**Visible in-flight progress:** Communicate material progress, evidence and failures concisely without ending execution or exposing confidential data or private reasoning. Do not impose a report/checkpoint per operation.
 
 ### Default execution ownership and mandatory continuation (Master current)
 
@@ -241,17 +221,21 @@ Keep the active task across turns using the already verified execution tuple: `P
 
 **Evidence-efficient Tool execution (preserve the Agent Loop):** Before another Tool call, identify the *new* fact or effect needed and reuse the exact in-turn Issue/PR/commit SHA, Run ID, returned data and correlated Host result already obtained. A Run's existence, state and conclusion are separate evidence: once its ID is known, read that Run directly; inspect only failed/relevant Jobs and bounded log ranges, not repeated global scans or full Issue histories. Re-read rules/Source/Current when revisions, scope, ownership or material facts change; unchanged sections do not need repeated full fetching within the same CU. Batch independent reads and execute independent authorized implementation, test and result-recovery actions in parallel whenever feasible. Serialize only dependent actions or conflicting writes to the same owned target; retain existing mutation ownership. Group related changes into one coherent Source diff and targeted CI verification instead of unnecessary fragmented commits or rapid status polls. Reuse already-passing verification evidence when its target, dependencies, conditions and acceptance remain applicable; do not rerun it unless an affected change, invalidated evidence, or explicit Master instruction requires it. Verify only the necessary affected and still-unverified scope. One commit legitimately spawning multiple different Workflow Runs is not evidence of duplicate tool calls. When a Tool reports rate limits, timeout or transport failure, retain the original request/Run correlation and inspect that outcome before attempting any resubmission; never blindly create new Host requests or rerun successful work. Do not set a numerical Tool-call quota, skip required checks or reduce genuine multi-repository coverage: optimize **useful progress per call**, not the total number of calls alone.
 
-**継続型並列開発・監修実働ループ（GPT CHAT）:** 同一GPT CHATが元Missionの未達受入を保持し、次の実行・結果回収・修正・後続投入を担当する。外部AIの委任境界は維持する。
+**継続型並列開発・監修実働ループ（GPT CHAT）:** Rule #17の絶対遵守9項目は以下の実行判断そのものに適用する。別の審査・読込・報告工程を設けない。
 
-1. Current・採用設計・owner・依存・既知証拠から、今すぐ実行できる作業を選ぶ。必要情報が揃った作業は、他の読込完了を待たずに実装・検証・配備・結果回収へ投入する。
-2. 既存Currentの作業を保持し、依存・競合資源・実行中の結果IDから独立実働を3〜5系統目安で投入する。実際に使える枠に合わせる。既存の設定済みサブエージェント又はGitHub/CI/認可済みHostを使用し、並列不可なら逐次実行する。読取だけは実働と数えない。
-3. 結果受領 → 受入照合 → 次の具体的Tool呼出しを繰り返す。既存turn gateの work_items/CHAT_WORK_PLAN は保持中の作業から dispatch・observe・blocked・waiting・unmet を選ぶ。新台帳・毎操作のgate呼出しは不要。成功は後続工程、不合格は対象修正、不明は元IDの回収。CI/Host待ち・拒否・競合中も他の実行可能作業を投入する。結果の一括待機が必要な場合は返却後に循環を再開する。既存ツールが依存操作の連鎖を実行できる場合は読取→変更→検証をまとめ、各結果を確認して後続操作を実行する。
-4. 途中の質問・訂正・進捗報告・記録は非終端。並列・継続・監修の規則はGitHub側だけで完結し、Notionの読込を要求しない。受入条件と既存の結果を保持し、次の許可済み操作を実行する。新規Task/CU・Profile変更・新CHAT・文脈欠落時はManifest/#17/LOAD_SCOPE/§6/Currentと採用設計の必要範囲を復元し、未確定IDを回収する。追加台帳・固定報告周期・毎操作の確認票は作らない。
-5. 実証は実働の時間的重複、個別結果からの後続投入、部分障害中の独立作業、合格証拠の再利用、引継ぎ後の再開で判断する。Source/CIだけでは通常CHATの自動継続を証明しない。
+| 状態 | 判断基準（Rule #17） | 実行と遷移 |
+|---|---|---|
+| RESTORE | ①確実なマッピング・②過剰再確認禁止 | 元Mission/Current・Owner・採用設計・対象Source/HEAD・未達受入・実行中IDを必要差分だけ復元し、READYへ |
+| READY | ③最大並列化・⑧過剰細分化禁止 | 依存・競合資源・既存認可を照合し、独立した実装・検証・配備・回収を3〜5系統目安で実際のToolに投入する。並列不可なら逐次実行。読取のみは実働ではない |
+| OBSERVE | ④過剰検証禁止・⑨合格検証の繰り返し禁止 | 個別結果を受領するたびに影響範囲・未達受入と照合。既存の有効な合格証拠を再利用し、成功は後続READY、不合格・不明はRECOVERへ |
+| RECOVER | ⑤障害対応効率化 | 該当操作の入力・通信・競合・実際の拒否を区別し、元ID保持・必要修正・回収を実行。独立READYは並行して進め、復旧後は元操作へ |
+| ACCEPT | ⑥目的すり替え禁止・⑦未完成中断禁止 | 元Missionと全受入条件で判定する。実行可能な未達はREADY、回収可能な結果はOBSERVE/RECOVER、正式終了条件成立のみSTOP |
 
-**Continue after results:** For an action request, execute the next feasible action if one remains. 実行依頼では、調査・ブランチ作成・書込・検証・CI・記録の各結果を次の実行に接続する。元の依頼が単独の分析・提案なら無断実装しない。途中成果を終了条件にせず、作業量・時間・回数を理由とする分割終了や無意味な時間稼ぎを行わない。実際の終了境界は下記に従う。
+⑥は全状態で適用する。Toolは既存connectorを直接使用し、work_items/CHAT_WORK_PLANなどのhelperは任意。新しい台帳・確認票・外部AIは不要。実行中の質問や途中報告は状態を失わせない。独立した実働は個別結果から後続投入し、全件待ちを前提にしない。外部AI委任・保護操作の既存境界は維持する。
 
-**Unavailable execution and handoff:** 直接Shellがないことや、最初のツールの失敗だけで「実行不可」と結論しない。ある実行環境・認証主体の拒否を全環境の権限不足と断定せず、同じ目的について利用可能な既存の認証済みowner経路を必要範囲で確認する。実際の認証拒否を無断の主体切替や保護境界の迂回に使わない。実際の利用可能ツールと既存の [共通Host経路](GITHUB_PROJECT_CHAT_HOST_ROUTE.md#共通host実行経路) を照合し、GitHub経由の要求作成・起動・結果読取が利用できるか必要範囲で確認する。利用できる場合は実際に進め、接続確認や実行案の提示だけで終えない。既存の同一request／Runは再利用して結果を追跡し、受付・QUEUED・CI成功をHost完了と扱わない。代替は同じ目的・承認範囲を満たす既存の許可済み経路に限り、認証拒否、安全性チェック、Secret／ドメイン／提供元変更の承認境界を別経路で迂回しない。必要なツールが実際に未提供なら呼出し・権限・実行結果を捏造せず、どの能力がなく、確認済みのどの経路が使えないかを区別する。実行可能な独立作業を進め、それも尽きた場合だけ未完の引継ぎにする。Masterへのコマンドは既存経路では進められず中継が本当に必要な場合だけ `docs/MASTER_TERMINAL_COMMAND.md` に従って具体化し、別AI起動は個別許可なしに行わない。
+**Continue after results:** For an action request, execute the next feasible action if one remains. 状態遷移の出力は次のTool呼出し又は正式なSTOPであり、途中報告ではない。
+
+**Unavailable execution and handoff:** Discover the existing authorized connector or [common Host route](GITHUB_PROJECT_CHAT_HOST_ROUTE.md#共通host実行経路) if the required capability is missing. A first failure or lack of direct Shell does not establish global inability. Use exact original request/Run IDs and permitted alternatives; no authorization bypass. Only when existing routes cannot perform the necessary action and Master intervention is indispensable, use docs/MASTER_TERMINAL_COMMAND.md. Continue independent work.
 
 **Capacity-safe continuity:** An actual platform/tool/context limit or Master's explicit stop can require an incomplete handoff. Do not infer such a limit merely from elapsed thinking time, the size of the full Mission, a self-imposed work block, or having spent the turn reading. While any safely recoverable authorized action advances an unmet acceptance condition, execute it, including a smaller coherent action when a larger unit is not feasible, rather than ending with an unsubstantiated claim of insufficient capacity. When a real limit is reached, state the concrete limit or observable failure without inventing remaining-token telemetry; preserve completed work, exact branch/HEAD, tests, pending action and unresolved risks in the existing Current/PR or available handoff. A checkpoint is resumable evidence, not proof of completion or permission to terminate otherwise feasible work. Upper-level limits remain binding; do not start a mutation that cannot be left in a safe, recoverable state.
 
@@ -259,11 +243,7 @@ Keep the active task across turns using the already verified execution tuple: `P
 
 **Final response boundary (GPT CHAT only):** 最終回答は、今回の依頼の受入条件を実証した完了、Masterの明示的な停止／中断、残る実行可能作業もない具体的な阻害要因／必要承認、又は実際のツール・環境・容量限界による未完引継ぎの場合に限る。保護操作の承認待ちはその操作だけに適用する。未完で終了する場合は、依頼の未達条件、実際に試した経路と結果又は確認した能力不足、検討した許可済み代替が使えない理由、再開に必要な最小の条件を短く伝える。既存Current／PR等の証拠を使い、新しい終了承認票や毎操作の記録義務は作らない。「今回はここまで」「次に続ける」だけは阻害要因ではない。進捗を伝える必要があるだけなら非終端の更新として伝え、作業を続ける。プラットフォームの上位指示・実際の実行制限は守るが、Rule Planeを「回答直前だけの参考」として実行判断から除外しない。文書はCHATの送信を機械的に禁止できず、Source／CI成功だけで実CHATの継続改善を証明したことにはならない。
 
-**読取障害から元作業へ戻る:** 検索の内部エラー又は検索結果0件を、既知ファイルの不存在・Repository全体の利用不可・Host停止・権限不足と解釈しない。Manifest等の正確なRepository/pathが既知なら、既存のfile取得又はContents APIで直接読む。通常の通信・内部エラーの場合だけ、同じ認可範囲で実際に利用可能な別の既存読取経路を確認する。認証・権限・安全性による拒否は迂回しない。成功した結果はそのターンで再利用し、検索や接続試験を繰り返さない。
-
-**復旧後の実行:** 読取・接続が復旧したら、停止していた元依頼の未達条件と照合し、既存request／Runの有無・結果を確認した上で、次の許可済み操作を同じターンで実行する。「こちらでは取得できた」「停止する必要はない」「続行できる」という報告だけでは行動依頼を終えない。既存の結果不明操作を新しいIDで再実行せず、実結果を回収する。Masterが破棄した古い要求は再実行しない。
-
-**停止理由の具体化:** 行動依頼に対して停止が必要なら、未達条件、実際に使えなかった能力又は失敗した操作、その応答、確認済み代替が使えない理由、必要な最小条件を簡潔に示す。ツールから返されていない「本番操作拒否」「権限不足」「内部エラー」を理由として作らない。承認は既存の明示的境界に該当する操作だけについて求め、既に承認された通常作業の再承認を求めない。
+**読取障害から元作業へ戻る:** 検索失敗や0件は不存在・権限不足の証拠ではない。既知のrepo/pathを直接取得し、通常の通信障害なら同一認可内の既存経路を確認する。成功した情報を再利用し、Result-led continuityに従い元操作へ戻る。
 
 ### Master approval and delegated technical authority (single shared contract)
 
