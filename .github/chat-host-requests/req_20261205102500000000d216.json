@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/408c368a4c480516c992a699d0358edfb3d23322",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport subprocess as s,json\ntarget='408c368a4c480516c992a699d0358edfb3d23322'\ns.run(['git','fetch','--no-tags','--no-write-fetch-head','origin',target],check=True,capture_output=True,timeout=20)\nassert s.check_output(['git','rev-parse',target],text=True).strip()==target\npaths=['runtime/decision_distillation.py','runtime/decision_inference.py','runtime/training_control.py','runtime/training_owner.py','runtime/model_gate.py','tests/test_decision_route.py','tests/test_decision_inference.py']\nsource={n:s.check_output(['git','show',target+':'+n],text=True) for n in paths}\nfor n,v in source.items():compile(v,n,'exec')\npayload=\"sources=\"+repr(source)+\"\\n\"+\"\"\"\nimport sys,tempfile,shutil,unittest\nfrom pathlib import Path\nwith tempfile.TemporaryDirectory(prefix='decision-route-') as tmp:\n root=Path(tmp)\n shutil.copytree('/app/runtime',root/'runtime')\n (root/'tests').mkdir()\n (root/'tests'/'__init__.py').touch()\n for n,v in sources.items():\n  p=root/n;p.write_text(v)\n sys.path.insert(0,tmp)\n suite=unittest.TestSuite()\n loader=unittest.defaultTestLoader\n suite.addTests(loader.loadTestsFromName('tests.test_decision_route'))\n suite.addTests(loader.loadTestsFromName('tests.test_decision_inference.DecisionInferenceTests.test_merge_is_private_once_and_fenced'))\n suite.addTests(loader.loadTestsFromName('tests.test_decision_inference.DecisionInferenceTests.test_systemone_cross_state_batch_and_option_order'))\n assert unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()\n print('EXACT_CANDIDATE_ROUTE_AND_MERGE_TESTS_PASS')\n\"\"\"\ncompile(payload,'candidate-tests','exec')\ns.run(['docker','exec','-i','ai-core-training-owner','python3','-B','-'],input=payload,text=True,check=True,timeout=75)\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-decision-inference-regression"
+    ]
+  }
+}
