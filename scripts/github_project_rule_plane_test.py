@@ -263,3 +263,8 @@ assert "未完了報告へ遷移しない" in routine
 assert "A new numbered CU is not required merely because its last PR merged" in routine
 assert "historical branch instructions as navigation, not mutation authority" in router
 assert "PLAN → ACT" in agent_design
+registry_text = (ROOT / "docs/WORKSPACE_REGISTRY.md").read_text(encoding="utf-8")
+tumblr_entry = next(line for line in registry_text.splitlines() if line.startswith("| Tumblr Integration |"))
+assert "blob/main/docs/NINE_MODULE_SOURCE_MAP.md" in tumblr_entry
+assert "feat/initial-modular-core" not in tumblr_entry
+assert "GitHub-only remote edits" in routine and "not for a remote-only edit" in routine

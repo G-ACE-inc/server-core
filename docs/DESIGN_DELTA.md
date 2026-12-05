@@ -1334,4 +1334,4 @@ Preserve the existing rolling work plan and independent readbacks when the origi
 
 ## 2026-12-05 — Handoff execution entry
 
-Clarify current-branch recovery after merged PRs and the readback-to-action transition. Handoff preserves exact existing next actions and independent ready work; no new gate, runtime, authorization or record.
+Clarify current-branch recovery after merged PRs and the readback-to-action transition; correct the stale registry entry and distinguish remote GitHub edits from Host filesystem operations. Handoff preserves exact existing next actions and independent ready work; no new gate, runtime, authorization or record.
