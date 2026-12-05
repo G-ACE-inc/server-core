@@ -91,6 +91,65 @@ class RollingWorkTests(unittest.TestCase):
                                        "mission_acceptance_verified": True}),
                          "WORK_MISSION_ACCEPTANCE_CONTRADICTORY")
 
+    def test_execute_refills_on_individual_result_before_other_finishes(self):
+        import tempfile
+        import threading
+        from pathlib import Path
+        evidence = "https://github.com/G-ACE-inc/server-core/issues/40"
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "source.txt"
+            verified = threading.Event()
+            def write_source(item):
+                path.write_text("changed", encoding="utf-8")
+                return {"status": "VERIFIED", "evidence": evidence}
+            def verify_source(item):
+                self.assertEqual(path.read_text(encoding="utf-8"), "changed")
+                verified.set()
+                return {"status": "VERIFIED", "evidence": evidence}
+            def independent(item):
+                if not verified.wait(5):
+                    raise RuntimeError("successor was not dispatched while independent work ran")
+                return {"status": "VERIFIED", "evidence": evidence}
+            state = dict(phase="OBSERVE", source_evidence=evidence, parallel_limit=2,
+                         work_items=[work("write", resources=["A"]),
+                                     work("verify", deps=["write"], resources=["A"]),
+                                     work("other", resources=["B"])])
+            result = gate.run_ready_work(state, {"write": write_source, "verify": verify_source,
+                                                 "other": independent})
+            self.assertEqual(set(result["executed"]), {"write", "verify", "other"})
+            self.assertEqual(result["errors"], {})
+            self.assertEqual(result["work_plan"]["unmet"], [])
+            self.assertEqual(state["work_items"][0]["status"], "PENDING")
+
+    def test_execute_unknown_effect_not_replayed_or_unblocks_dependents(self):
+        evidence = "https://github.com/G-ACE-inc/server-core/issues/40"
+        calls = []
+        def uncertain(item):
+            calls.append(item["id"])
+            raise OSError("transport failed after possible write")
+        def succeed(item):
+            calls.append(item["id"])
+            return {"status": "VERIFIED", "evidence": evidence}
+        items = [work("unknown", resources=["A"]), work("dependent", deps=["unknown"]),
+                 work("conflict", resources=["A"]), work("unmapped"),
+                 work("independent", resources=["B"])]
+        state = dict(phase="OBSERVE", source_evidence=evidence, work_items=items)
+        handlers = {"unknown": uncertain, "dependent": succeed, "conflict": succeed,
+                    "independent": succeed}
+        result = gate.run_ready_work(state, handlers)
+        self.assertEqual(set(calls), {"unknown", "independent"})
+        self.assertEqual(result["errors"], {"unknown": "OSError"})
+        self.assertEqual(result["work_items"][0]["status"], "UNKNOWN")
+        self.assertEqual(result["work_plan"]["observe"][0]["status"], "UNKNOWN")
+        result2 = gate.run_ready_work({**state, "work_items": result["work_items"]}, handlers)
+        self.assertEqual(result2["executed"], [])
+        self.assertEqual(set(calls), {"unknown", "independent"})
+        stopped = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED", stop_evidence=evidence,
+                       work_items=result["work_items"])
+        self.assertNotEqual(gate.evaluate(stopped), "PASS")
+        with self.assertRaisesRegex(ValueError, "WORK_EXECUTION_STATE_INVALID"):
+            gate.run_ready_work(stopped, handlers)
+
     def test_invalid_inventory_fails_closed(self):
         for items in ([work("x"), work("x")], [work("x", deps=["missing"])],
                       [work("x", deps=["y"]), work("y", deps=["x"])],
@@ -139,6 +198,19 @@ class DecisionTests(unittest.TestCase):
         for delta in ({"independent_actions": ["Repair", None]}, {"completed_actions": "Repair"},
                       {"completed_actions": ["Other"]}, {"remaining_actions": [None]}):
             self.assertEqual(gate.next_agent_action({**state, **delta}), "INSPECT_FAILURE_EVIDENCE")
+
+    def test_pr_checkpoint_is_a_valid_locator_but_not_proof(self):
+        self.assertTrue(gate.evidence_locator("https://github.com/owner/repo/pull/47#issuecomment-123"))
+        self.assertFalse(gate.evidence_locator("https://github.com/../repo/pull/47#issuecomment-123"))
+
+    def test_invalid_stop_reason_and_contradictory_failure_do_not_select_action(self):
+        self.assertEqual(gate.next_agent_action(dict(phase="STOP", stop_reason="NO_RESPONSE",
+                         remaining_actions=["Edit source"])), "RECHECK_STOP_EVIDENCE")
+        state = dict(phase="FAILURE", independent_actions=["Repair"], completed_actions=[])
+        self.assertEqual(gate.next_agent_action({**state, "next_action": "unrelated"}),
+                         "INSPECT_FAILURE_EVIDENCE")
+        self.assertEqual(gate.next_agent_action({**state, "mission_acceptance_verified": True}),
+                         "RECHECK_MISSION_ACCEPTANCE")
 
     def test_invalid_stop_backlog_never_becomes_a_tool_action(self):
         for backlog in ([None], [False], [""], ["Valid action", None], "Action"):

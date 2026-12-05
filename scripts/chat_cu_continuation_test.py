@@ -107,6 +107,47 @@ class ContinuationTests(unittest.TestCase):
             resume({**cp, "remaining_actions": []}, api=api)
         self.assertEqual(len(calls), 1)
 
+    def test_resume_executes_admitted_independent_callbacks_and_successors(self):
+        calls = []
+        cp = {**BASE, "work_items": [
+            dict(id="original", action="Recover original", status="RUNNING",
+                 depends_on=[], resources=["A"], evidence=BASE["next_tool_target"]),
+            dict(id="write", action="Write B", status="PENDING", depends_on=[], resources=["B"]),
+            dict(id="test", action="Verify B", status="PENDING", depends_on=["write"], resources=["B"])]}
+        def api(path):
+            calls.append("read")
+            return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+        def execute(item):
+            calls.append(item["id"])
+            return {"status": "VERIFIED", "evidence": BASE["cu_issue_url"]}
+        result = resume(cp, api=api, action_handlers={"write": execute, "test": execute})
+        self.assertCountEqual(calls, ["read", "write", "test"])
+        self.assertLess(calls.index("write"), calls.index("test"))
+        self.assertEqual(result["work_execution"]["executed"], ["write", "test"])
+        self.assertEqual(result["work_plan"]["unmet"], ["original"])
+        self.assertEqual(result["restored_checkpoint"]["work_items"][1]["status"], "VERIFIED")
+        self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
+        self.assertNotIn("independent_next_action", result)
+
+    def test_independent_execution_does_not_wait_for_primary(self):
+        import threading
+        executed = threading.Event()
+        cp = {**BASE, "parallel_limit": 2, "work_items": [
+            dict(id="primary", action="Observe A", status="RUNNING", depends_on=[], resources=["A"],
+                 evidence=BASE["next_tool_target"]),
+            dict(id="write", action="Write B", status="PENDING", depends_on=[], resources=["B"])]}
+        def api(path):
+            if not executed.wait(5):
+                raise OSError("independent execution was serialized")
+            return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+        def write(item):
+            executed.set()
+            return {"status": "VERIFIED", "evidence": BASE["cu_issue_url"]}
+        result = resume(cp, api=api, action_handlers={"write": write})
+        self.assertEqual(result["observation"], "RUN_NOT_FINISHED")
+        self.assertEqual(result["work_execution"]["executed"], ["write"])
+        self.assertEqual(result["work_plan"]["unmet"], ["primary"])
+
     def test_parallel_readback_reuses_primary_and_isolates_failed_run(self):
         calls = []
         def api(path):
@@ -139,6 +180,37 @@ class ContinuationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ORIGINAL_RUN_MISSING"):
             resume({**cp, "work_items": cp["work_items"][1:]}, api=api)
         self.assertEqual(len(calls), 3)
+
+    def test_secondary_read_starts_while_primary_is_waiting(self):
+        import threading
+        ready = threading.Event()
+        calls = []
+        def api(path):
+            calls.append(path)
+            if path.endswith("/123"):
+                if not ready.wait(5):
+                    raise OSError("secondary observation was serialized")
+                return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+            ready.set()
+            return {"id": 124, "repository": {"full_name": BASE["repository"]},
+                    "head_sha": "c"*40, "status": "completed", "conclusion": "success"}
+        cp = {**BASE, "parallel_limit": 2, "work_items": [
+            dict(id="primary", action="Recover A", status="RUNNING", depends_on=[], resources=["A"],
+                 evidence=BASE["next_tool_target"]),
+            dict(id="secondary", action="Observe B", status="RUNNING", depends_on=[], resources=["B"],
+                 evidence=BASE["next_tool_target"].replace("/123", "/124"), source_sha="c"*40)]}
+        result = resume(cp, api=api)
+        self.assertEqual(result["observation"], "RUN_NOT_FINISHED")
+        self.assertEqual([i["status"] for i in result["run_observations"]], ["in_progress", "completed"])
+        self.assertEqual(len(calls), 2)
+
+    def test_legacy_remaining_actions_survive_primary_observation_failure(self):
+        def api(path):
+            raise OSError("transport unavailable")
+        result = resume({**BASE, "remaining_actions": ["Implement B"]}, api=api)
+        self.assertEqual(result["observation"], "PRIMARY_OBSERVATION_UNAVAILABLE")
+        self.assertEqual(result["independent_next_action"], "Implement B")
+        self.assertIsNone(result["verified_host_output"])
 
     def test_primary_observation_failure_keeps_independent_work(self):
         for failure in (OSError("transport unavailable"), ValueError("invalid JSON"),
