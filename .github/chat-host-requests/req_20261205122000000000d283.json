@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7430864400",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst assert=require('node:assert/strict');\n(async()=>{const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\nconst get=async p=>{const r=await fetch(base+p,{signal:AbortSignal.timeout(5000)});assert.equal(r.status,200);return r.json()};\nconst b=await get('/v1/investigation-benchmark/status/realdebug_907e8e0353004a6889c2912a104891c8');\nconsole.log(JSON.stringify({state:b.state,summary:b.summary,current:b.current,results:(b.results||[]).map(x=>({id:x.id,state:x.state,error_code:x.error_code,analysis_step:x.analysis_step}))}));\nconst v=await get('/v1/status/run_mx9satd0_1198e84a65'); const d=v.durable||{};\nconsole.log(JSON.stringify({run_id:'run_mx9satd0_1198e84a65',failure:d.last_execution_failure,job_status:d.job_status,role_invocations:(d.role_invocations||[]).map(x=>({role:x.role,phase:x.phase,failure_code:x.failure_code,telemetry:x.telemetry&&{prompt_tokens:x.telemetry.prompt_tokens_known_sum,completion_tokens:x.telemetry.completion_tokens_known_sum}}))}));\n})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\npython3 -B - <<'PY'\nimport subprocess,json,re\nfor name in ('ai-core-training-owner','ai-core-model-gate'):\n    p=subprocess.run(['docker','logs','--since','35m','--tail','800',name],capture_output=True,text=True,timeout=12)\n    events=[]\n    for line in (p.stdout+'\\n'+p.stderr).splitlines():\n        f=re.search(r'File \"([^\"]+/(?:runtime/)?[a-zA-Z0-9_]+\\.py)\", line (\\d+), in ([a-zA-Z0-9_<>]+)',line)\n        if f and ('/runtime/' in f[1] or '/app/' in f[1]):\n            events.append({'file':f[1].rsplit('/',1)[-1],'line':int(f[2]),'function':f[3]})\n        e=re.search(r'((?:[a-zA-Z_][a-zA-Z0-9_]*\\.)*(?:AdmissionError|ImportError|ModuleNotFoundError|AttributeError|TypeError|ValueError|KeyError|BrokenPipeError|TimeoutError|RuntimeError)):\\s*([A-Z][A-Z0-9_]{5,100})',line)\n        if e:events.append({'exception':e[1],'code':e[2]})\n        elif re.search(r'(?:Traceback \\(most recent call last\\)|Exception occurred during processing of request)',line):\n            events.append({'traceback':True})\n    print(json.dumps({'name':name,'trace_events':events[-40:],'log_exit':p.returncode},sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:dq-realdebug-benchmark",
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
