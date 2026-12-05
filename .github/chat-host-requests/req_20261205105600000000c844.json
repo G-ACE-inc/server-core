@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/41",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "sha=\"df54f721c403b9d7b5667ff59b3f6cf04278cc5a\"\nset -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(git branch --show-current)\" = feat/initial-modular-core\ntest -z \"$(git status --porcelain)\"\ngit fetch --no-tags origin main\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$sha\"\ngit merge --ff-only \"$sha\"\nPYTHONPATH=. python3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --target-sha \"$sha\" --source-branch main\nPYTHONPATH=. python3 -B - \"$sha\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nfrom scripts.tumblr_release import request\nfrom tumblrkit.discovery_store import DiscoveryStore\ncode,body=request(8081,\"/healthz\")\nassert code==200 and json.loads(body)[\"commit\"]==sys.argv[1]\npath=Path.home()/\".config\"/\"tgtumbler\"/\"tumblr-oauth\"/\"discovery.sqlite3\"\nassert path.is_file()\nstore=DiscoveryStore(path)\nold=set(store.registered_tags())\nif \"下記タグ\" in old:\n    store.set_registered_tags([\"下記タグ\"],False)\nassert set(store.registered_tags())==old-{\"下記タグ\"}\nprint(\"LIVE_SHORTCUT_TAG_FOLLOW_REVISION_AND_TAG_REPAIR=PASS\")\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:tgtumbler-operation-app",
+      "data:tgtumbler-operation-app"
+    ]
+  }
+}
