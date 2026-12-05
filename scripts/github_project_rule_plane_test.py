@@ -278,7 +278,13 @@ assert "そのTurnで新たに生じた有意味な差分をNotion議事録へ�
 assert "独立した**読取のみ**" not in agent_design
 # Reference-only handoff uses the existing Current, not a duplicated task state.
 assert "### GitHub Current参照によるCHAT引継ぎ" in routine
-assert "Current: <所有Currentの実在URL>" in routine
-assert "保存できなかった再開必須の事実のみ例外" in routine
+assert "Current：［所有Currentの直接URL］" in routine
+assert "保存できなかった再開必須の事実のみ短く追記" in routine
 assert "新規台帳・引継ぎ専用Issue・重複Currentは作らない" in routine
-assert "短いCurrent URL引継ぎ" in router and "短いCurrent URL引継ぎ" in agent_design
+assert "固定実行指示" in router and "固定実行指示付きCurrent参照引継ぎ" in agent_design
+handoff = routine.split("### GitHub Current参照によるCHAT引継ぎ", 1)[1].split("### Execution responsibility", 1)[0]
+for required in ("#開発モード", "適用Profile：GPT_CHAT", "絶対遵守9項目", "既存Agent Loop",
+                 "実行可能な作業から直ちに実働へ移行",
+                 "同一GPT CHAT自身が3～5系統", "監修・作業選定 → 並列実働 → 個別結果回収・評価 → 修正・後続実行 → 次の実働投入",
+                 "実行可能な作業が残る限りAgent Loopへ戻る", "Current URLだけを渡す形式にしない"):
+    assert required in handoff, required

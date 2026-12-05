@@ -1343,3 +1343,7 @@ Unify active bootstrap and recovery around Work Routine §6; remove competing hi
 ## 2026-12-05 — Current-link CHAT handoff
 
 Use the existing owning Current as the only mutable handoff state; the resume message contains the exact Current URL and execution instruction, with a minimal exception for essential unsaved facts. No duplicate record or runtime.
+
+## 2026-12-05 — Preserve executable handoff instructions
+
+Correct the reference-only handoff output: retain explicit initial execution, parallel supervision, result-led continuation and stopping instructions; reference project-specific state through the existing Current. No duplicate task record or new execution authority.
