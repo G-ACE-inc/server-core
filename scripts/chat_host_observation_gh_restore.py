@@ -91,7 +91,7 @@ def valid_repository(repository):
             and all(part not in {".", ".."} for part in repository.split("/")))
 
 
-def restore(repository, run_id, request_id, run=subprocess.run, *, run_info=None):
+def restore(repository, run_id, request_id, run=subprocess.run):
     if (not valid_repository(repository)
             or type(run_id) is not int or run_id <= 0):
         raise ValueError("RUN_ID_OR_REPOSITORY_INVALID")
@@ -102,8 +102,7 @@ def restore(repository, run_id, request_id, run=subprocess.run, *, run_info=None
                        timeout=25, check=True)
         return json.loads(response.stdout)
 
-    # Reuse the exact Run already read by the continuation loop.
-    info = run_info if run_info is not None else api(f"repos/{repository}/actions/runs/{run_id}")
+    info = api(f"repos/{repository}/actions/runs/{run_id}")
     if (not isinstance(info, dict) or info.get("id") != run_id
             or not isinstance(info.get("repository"), dict)
             or info["repository"].get("full_name", "").lower() != repository.lower()
@@ -113,13 +112,6 @@ def restore(repository, run_id, request_id, run=subprocess.run, *, run_info=None
     source_sha = info.get("head_sha")
     if not isinstance(source_sha, str) or not ARTIFACT_SHA.fullmatch(source_sha):
         raise ValueError("RUN_SHA_UNVERIFIED")
-    # A queued/in-progress workflow has no final observation Artifact yet.
-    # Retain its exact identity without scanning or retrying its dispatch.
-    if info.get("status") in {"queued", "in_progress", "waiting", "requested", "pending"}:
-        return {"repository": repository, "run_id": run_id, "artifact_id": None,
-                "source_sha": source_sha, "request_id": request_id,
-                "observation": "RUN_NOT_FINISHED", "result_verified": False,
-                "output_complete": False, "result_url": None}
     artifact_name = "chat-host-observation-" + source_sha
     artifacts = paginated_list(
         f"repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100", "artifacts", api)
@@ -249,9 +241,8 @@ def private_host_output(run_id, request_id, expected_streams, run=subprocess.run
 def continuation_checkpoint(result, cu_issue_url):
     """Emit a bounded, evidence-backed next step; never mutate Issue/Host here."""
     if not isinstance(cu_issue_url, str) or not re.fullmatch(
-        r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:issues/[1-9][0-9]*(?:#issuecomment-[1-9][0-9]*)?|pull/[1-9][0-9]*#issuecomment-[1-9][0-9]*)",
-        cu_issue_url
-    ) or not valid_repository("/".join(cu_issue_url.split("/")[3:5])):
+        r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[1-9][0-9]*", cu_issue_url
+    ):
         raise ValueError("CU_ISSUE_URL_INVALID")
     if result["result_verified"] is not True:
         phase, next_action = "OBSERVE", "RECHECK_EXISTING_RUN_AND_HOST_RESULT"

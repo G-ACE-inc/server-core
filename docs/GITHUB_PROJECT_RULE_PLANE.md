@@ -35,7 +35,7 @@ Cost順序:
 
 Canonical item: Issue #17.
 
-GPT CHAT / ChatGPT Work coordinatorの実開発時の起動・再開・差分取得はLOAD_SCOPEのGPT_CHAT入口とWork Routine §6を正本とする。新規・再開では現行Manifest/#17/必要なCurrentを確認し、既に確認済みの変更のない全文は再読しない。Issue・CIの記述だけで実CHATのルール適用を証明したと扱わない。
+GPT CHAT / ChatGPT Work coordinatorはFresh main ManifestでGPT_CHAT Profileを確定し、Issue #17の本文全体を欠落・途中切断なしで読んでからGitHub Project #1 / owning Current / 固定目的を確認する。以後はRule変更分とCurrent差分だけ再取得し、Workspace/server controlが必要なTaskだけserver-coreを読む。Issue・CIの記述だけで実CHATのルール適用を証明したと扱わない。
 GPT CHAT拡張Ruleはserver AIの常時Contextへ複製しない。
 
 ## Authority ownership
@@ -117,7 +117,7 @@ Both executor profiles share the **location invariant**, but maintain their own 
 ## Minimal-context decision routing
 
 - SERVER_AI: use Issue #16 (MINIMAL) and the target Current. Read SERVER_CORE_PROTOCOL and the exact Master Internal registry entry only for approval/deploy/Host-routing decisions; never default-load Issue #17 or unrelated historical evidence.
-- GPT_CHAT: for actual registered Project development use Issue #17 (EXTENDED), LOAD_SCOPE, Work Routine §6 and the relevant Project Current. Additional server-core capability/authority material is conditional on the affected operation.
+- GPT_CHAT: use Issue #17 (EXTENDED) and relevant Project Current. Load this server-core control-room material only when Workspace/server capability, authorization or runtime governance is involved.
 - Runtime capability: read the canonical `operations/master-internal-repositories.json` enrollment and the owning DebugAI Current/actual Host evidence only when necessary. Project membership alone never grants delegation.
 - Delegate-specific status is evidence-bound: a verified DebugAI internal Host admission does not authorize another Repo, a commercial client, or this ChatGPT application's direct connector.
 - If the same decision appears in older history or a stale PR, use verified Current and direct Source/Host evidence, preserving historical records instead of copying them into the working Rule payload. Record CONFLICT without silently changing Product/Scope/Gate.
