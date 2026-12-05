@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7432245026",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec independent-chat-20261128-debug-ai-1 node - <<'JS'\nJS\ndocker exec independent-chat-20261128-debug-ai-1 node -e 'const fs=require(\"node:fs\"),p=require(\"node:path\");const root=\"/app/runtime\";const active=require(\"/app/server/command-module/teaching-coordinator.js\").hasActiveUserWork({runtimeRoot:root});const d=p.join(root,\"durable\",p.dirname(require(\"/app/orchestrator/commit-protocol.js\").runStatePath(\"run_path_probe\")));let jobs=[];if(fs.existsSync(d))for(const n of fs.readdirSync(d).filter(n=>n.endsWith(\".json\"))){const f=p.join(d,n);if(!fs.lstatSync(f).isFile())throw Error(\"NOT_FILE\");const v=JSON.parse(fs.readFileSync(f));jobs.push({id:n,status:v.job_status??null})}const q=\"/sandbox-jobs/jobs\";const pending=fs.existsSync(q)?fs.readdirSync(q).filter(n=>fs.existsSync(p.join(q,n,\"request.json\"))&&!fs.existsSync(p.join(q,n,\"result.json\"))):[];const tc=p.join(root,\"teaching-coordinator/coordinator.json\");let teach=null;if(fs.existsSync(tc)){const v=JSON.parse(fs.readFileSync(tc));teach={status:v.status,active:v.active_work_item!==null,running:Object.values(v.work_items??{}).filter(x=>x.status===\"RUNNING\").length}}console.log(JSON.stringify({active,jobs,pending,teach}))'\n",
+    "parallel_resources": [
+      "service:seigo-gace/dq-independent-chat"
+    ]
+  }
+}
