@@ -416,5 +416,59 @@ class BlockedActionsTests(unittest.TestCase):
         self.assertEqual(gate.next_agent_action(s),"RECHECK_STOP_EVIDENCE")
 
 
+
+class PendingActionsTests(unittest.TestCase):
+    def base(self):
+        return dict(phase="FAILURE", failed_step="review settings", failure_evidence="HTTP 403",
+                    independent_actions=["inspect", "CI", "verify"], completed_actions=["inspect"],
+                    next_action="inspect", next_action_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                    remaining_actions=["inspect", "review", "CI", "verify"],
+                    blocked_actions={"review":"HTTP 403"}, pending_actions={"CI":47576649243})
+    def test_independent_and_preservation(self):
+        import copy
+        s=self.base(); before=copy.deepcopy(s)
+        self.assertEqual(gate.next_agent_action(s),"verify")
+        self.assertEqual(s,before)
+        s["independent_actions"].remove("CI")
+        s["independent_actions"].remove("verify")
+        self.assertEqual(gate.next_agent_action(s),"verify")
+    def test_wait_and_result(self):
+        s=self.base(); s["completed_actions"].append("verify")
+        self.assertEqual(gate.next_agent_action(s),"RECOVER_PENDING_RESULTS")
+        del s["pending_actions"]["CI"]
+        s["completed_actions"].append("CI")
+        self.assertEqual(gate.next_agent_action(s),"RECHECK_STOP_EVIDENCE")
+        del s["blocked_actions"]
+        self.assertEqual(gate.next_agent_action(s),"review")
+    def test_failure_recovery(self):
+        s=self.base(); del s["pending_actions"]["CI"]
+        s["blocked_actions"]["CI"]="Run failed; recovery required"
+        s["independent_actions"].append("repair CI")
+        self.assertEqual(gate.next_agent_action(s),"verify")
+        s["completed_actions"].append("verify")
+        self.assertEqual(gate.next_agent_action(s),"repair CI")
+    def test_invalid(self):
+        for value in (None, [], {"unknown":1}, {"review":1}, {"inspect":1}, {"CI":True}, {"CI":""}):
+            s=dict(self.base(),pending_actions=value)
+            self.assertEqual(gate.evaluate(s),"GATE_PENDING_ACTIONS_INVALID")
+            self.assertEqual(gate.next_agent_action(s),"RECHECK_CURRENT")
+    def test_stop(self):
+        s=dict(phase="STOP",stop_reason="ALL_ACTIONS_BLOCKED",remaining_actions=["CI","review"],
+               blocked_actions={"review":"403"},pending_actions={"CI":47576649243},
+               stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+               same_cu_actions_reviewed=True,next_action_decision="NO_RUNNABLE_ACTIONS",runnable_actions_inventory_verified=True)
+        self.assertEqual(gate.evaluate(s),"STOP_PENDING_RESULTS_REMAIN")
+        self.assertEqual(gate.next_agent_action(s),"RECOVER_PENDING_RESULTS")
+        s["remaining_actions"].append("verify")
+        self.assertEqual(gate.next_agent_action(s),"verify")
+        s.update(stop_reason="MASTER_INTERRUPT",stop_evidence="Master explicitly said stop")
+        self.assertEqual(gate.next_agent_action(s),"AWAIT_MASTER")
+        s.update(stop_reason="VERIFIED_COMPLETE",completion_verified=True,mission_acceptance_verified=True)
+        self.assertNotEqual(gate.next_agent_action(s),"MISSION_ACCEPTED")
+    def test_legacy(self):
+        s=self.base(); del s["pending_actions"]
+        self.assertEqual(gate.next_agent_action(s),"CI")
+
+
 if __name__ == "__main__":
     unittest.main()
