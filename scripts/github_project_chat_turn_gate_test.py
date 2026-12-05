@@ -9,6 +9,18 @@ gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
 class DecisionTests(unittest.TestCase):
+    def test_malformed_decision_types_do_not_crash_or_dispatch(self):
+        self.assertEqual(gate.evaluate({"phase": []}), "GATE_PHASE_INVALID")
+        self.assertEqual(gate.evaluate({"phase": "STOP", "stop_reason": {}}),
+                         "STOP_REASON_UNVERIFIED")
+        for actions, completed in [
+            (["repair", None], []), (["repair"], "repair"),
+            (["repair"], ["unrelated"]), (["repair"], [None]),
+        ]:
+            state = dict(phase="FAILURE", independent_actions=actions,
+                         completed_actions=completed)
+            self.assertEqual(gate.next_agent_action(state), "INSPECT_FAILURE_EVIDENCE")
+
     def test_completed_recovery_overlap_does_not_repeat_original_action(self):
         state = dict(phase="FAILURE", failed_step="CI failure",
                      failure_evidence="correlated test failure",
