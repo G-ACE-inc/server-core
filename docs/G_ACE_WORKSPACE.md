@@ -131,6 +131,20 @@ READMEから、存在する場合は次へ直接到達できる状態を標準�
 
 **Gserver Userbot live-test protection (Master approved 2026-11-12):** Every Gserver AI using the resident Telegram Userbot must follow [USERBOT_TEST_SAFETY.md](USERBOT_TEST_SAFETY.md). GPT CHAT must dispatch live tests via the existing admitted Host route to the allowlisted resident-service IPC only; no temporary stop for standalone testing, second shared-session client, logout or forced reauth. Master clarified 2026-11-13: a normal controlled restart needed for maintenance/code activation is permitted when the existing authorized session is preserved with no phone/OTP/re-enrollment, under the safeguards in the shared Userbot safety file. Check pre/post live service and authorization without exposing session contents. Missing IPC or end-state proof is BLOCKED/NOT_VERIFIED, not PASS. This is an effect-specific shared safety rule, not an added SERVER_AI CHAT loop.
 
+### GitHub Current参照によるCHAT引継ぎ
+
+引継ぎ作成依頼では、既存の所有Current（Issue又は既存の正式なPR checkpoint）をSource/CI/Runtimeの実証と照合し、変更された事実、未達受入、Owner/CU、Branch/PR/HEAD、実行中ID、次の具体的Tool操作を必要な範囲だけ保存・読戻しする。採用設計・詳細仕様・有効な証拠は正確な参照先を保持し、全文を転記しない。新規台帳・引継ぎ専用Issue・重複Currentは作らない。
+
+出力は以下の短い再開指示と実在する所有Currentの直接URLだけを標準とする。ProfileはGPT_CHAT。引継ぎID等が既存Currentにあれば本文に重複させない。保存できなかった再開必須の事実のみ例外として短く追記する。
+
+```text
+#開発モード
+次のCurrentから元の開発を再開し、現行GPT_CHATルールとAgent Loopに従って全受入条件を満たすまで実行しろ。
+Current: <所有Currentの実在URL>
+```
+
+新CHATはManifest/#17/LOAD_SCOPE/本節と指定Currentを読み、必要な採用設計・対象Source・最新のBranch/HEAD/未回収Runを直接照合して実働を開始する。引継ぎ文の再作成・要約・全履歴探索・Notion一括読込を開始条件にしない。複数CUの場合のみ必要な各所有Current URLを列挙する。Masterが明示した引継ぎ作成だけの依頼は、保存・読戻し・短い再開指示の出力がその依頼の成果であり、元開発を完成扱いしない。
+
 ### Execution responsibility (common boundary; profile detail stays in its owner)
 
 This G-ACE workspace serves one **nontechnical Master**, not a generic team approval workflow. **Master owns product purpose, priority, user-visible behavior and genuine protected-impact decisions; routine technical implementation choices are AI-owned.** GPT CHAT development progression is owned solely by this Work Routine §6; [GPT CHAT Rule #17](https://github.com/G-ACE-inc/server-core/issues/17) is the active GPT CHAT profile for decision responsibilities, not a second development runbook. SERVER_AI's minimal executor and tool-routing profile has one owner: [SERVER_AI Rule #16](https://github.com/G-ACE-inc/server-core/issues/16). Shared safety and exact authorization remain in `SERVER_CORE_PROTOCOL.md`; GitHub Project Current owns each changing Mission/CU.

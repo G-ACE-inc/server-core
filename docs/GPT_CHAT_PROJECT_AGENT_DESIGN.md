@@ -294,7 +294,7 @@ GitHubのPR Merge/Issue Closeに連動するProjects built-in Status=Doneは、*
 1. **企画→Task**: 一つのProjectの目的・採否をNotionへ記録し、GitHub Issue/CUと設計PRに関連付け、次作業を取り出せる。
 2. **設計→実装**: 採用済み設計SHAを読込んでから、GitHubで変更→CI→Host command→Observation→少なくとももう1回の異なるTool Actionを同一CUで実行できる。
 3. **失敗→継続**: 故意の失敗/巨大ログ/Host API障害のどれかで、実行済みRequestの結果を見失わず、次の有意味なActionへ移れる。
-4. **CHAT引継ぎ**: 別CHATが前CHATの全文やMasterの手書き説明なしに、Current→採用設計→最新Observation→次Toolを復元し、実際の変更・検証・結果回収を実行して次の未達作業へ進む。Notionは不足する製品固有判断のみ参照。
+4. **CHAT引継ぎ**: Workspace §6の短いCurrent URL引継ぎを利用。別CHATが前CHAT全文・重複した引継ぎ情報なしに、Current→採用設計→最新Observation→次Toolを復元し、実際の変更・検証・結果回収を実行して次の未達作業へ進む。Notionは不足する製品固有判断のみ参照。
 5. **事実に基づく完成**: Source/CI/PR mergeとRuntime/consumer/ZEROを対象要求に応じて区別し、完成していないものを完成と言わない。
 
 **運用改善の定量的指標**: 人間による過去CHAT再説明回数、手動コマンド転記回数、Current/Notionの更新欠落数、観測→次Actionまでの実Tool呼出数、設計逸脱による差戻し数、失敗したToolの同一理由再試行回数。比較用Baselineを実測してから改善を判定し、未実測値を捏造しない。
