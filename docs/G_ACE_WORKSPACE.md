@@ -135,15 +135,25 @@ READMEから、存在する場合は次へ直接到達できる状態を標準�
 
 引継ぎ作成依頼では、既存の所有Current（Issue又は既存の正式なPR checkpoint）をSource/CI/Runtimeの実証と照合し、変更された事実、未達受入、Owner/CU、Branch/PR/HEAD、実行中ID、次の具体的Tool操作を必要な範囲だけ保存・読戻しする。採用設計・詳細仕様・有効な証拠は正確な参照先を保持し、全文を転記しない。新規台帳・引継ぎ専用Issue・重複Currentは作らない。
 
-出力は以下の短い再開指示と実在する所有Currentの直接URLだけを標準とする。ProfileはGPT_CHAT。引継ぎID等が既存Currentにあれば本文に重複させない。保存できなかった再開必須の事実のみ例外として短く追記する。
+引継ぎ出力には以下の固定実行指示を省略せず保持する。短縮対象は案件固有の詳細・履歴・証拠の転載であり、初動・実働・並列監修・継続・終了の指示ではない。Current URLだけを渡す形式にしない。案件情報は実在する所有Currentの直接URLで参照し、保存できなかった再開必須の事実のみ短く追記する。
 
 ```text
 #開発モード
-次のCurrentから元の開発を再開し、現行GPT_CHATルールとAgent Loopに従って全受入条件を満たすまで実行しろ。
+
+前CHATの開発継続実行指示である。元の目的・全受入条件・採用設計・実装計画を維持し、完成まで開発を継続しろ。
+
+適用Profile：GPT_CHAT
 Current: <所有Currentの実在URL>
+
+1. [Manifest](https://github.com/G-ACE-inc/server-core/blob/main/operations/github-project-rule-plane.json)・[Rule #17](https://github.com/G-ACE-inc/server-core/issues/17)・[LOAD_SCOPE](https://github.com/G-ACE-inc/server-core/blob/main/docs/LOAD_SCOPE.md)の該当入口・[Workspace §6](https://github.com/G-ACE-inc/server-core/blob/main/docs/G_ACE_WORKSPACE.md#6-development-routine)を取得し、絶対遵守9項目と既存Agent Loopを適用する。案件の詳細・実行中ID・次操作はCurrentとその参照先から復元し、既存の有効な証拠を再利用する。
+2. Owner・現行Branch/HEAD・採用設計・対象Source・未達条件を照合し、実行可能な作業から直ちに具体的な変更・検証・配備・結果回収のToolを実行する。読込・整理・計画・Branch作成・報告だけで終了しない。
+3. 同一GPT CHAT自身が3～5系統を目安に独立した実装・検証・配備・結果回収を最大限並列化し、監修→実働→個別結果回収・評価→修正・後続投入を同一ターン内で継続する。外部AI委任を前提にしない。競合・障害・承認待ちは該当操作だけに限定し、元IDの回収と独立作業を継続する。並列不可部分は逐次実行する。
+4. 通常の技術判断・修正・実行管理・検証はGPT自身が担当し、既存の権限・承認境界を守る。途中報告・質問・個別完了・CI成功・記録を終了条件とせず、全受入条件と未達状態を照合し、実行可能な作業・結果回収が残る限り次の実働に進む。終了はWorkspace §6の正式条件が成立した場合のみ。
+
+引継ぎの説明や再作成ではなく、この指示に従い実際の開発を開始しろ。
 ```
 
-新CHATはManifest/#17/LOAD_SCOPE/本節と指定Currentを読み、必要な採用設計・対象Source・最新のBranch/HEAD/未回収Runを直接照合して実働を開始する。引継ぎ文の再作成・要約・全履歴探索・Notion一括読込を開始条件にしない。複数CUの場合のみ必要な各所有Current URLを列挙する。Masterが明示した引継ぎ作成だけの依頼は、保存・読戻し・短い再開指示の出力がその依頼の成果であり、元開発を完成扱いしない。
+新CHATは指定Currentから必要な状態を復元する。引継ぎ文の再作成・全履歴探索・Notion一括読込を開始条件にしない。複数CUの場合のみ各所有Current URLを列挙する。Masterが明示した引継ぎ作成だけの依頼は、保存・読戻し・上記実行指示の出力が成果であり、元開発を完成扱いしない。
 
 ### Execution responsibility (common boundary; profile detail stays in its owner)
 
