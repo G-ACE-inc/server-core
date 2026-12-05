@@ -9,6 +9,20 @@ gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
 class DecisionTests(unittest.TestCase):
+    def test_completed_recovery_overlap_does_not_repeat_original_action(self):
+        state = dict(phase="FAILURE", failed_step="CI failure",
+                     failure_evidence="correlated test failure",
+                     independent_actions=["Repair source"], completed_actions=["Repair source"],
+                     next_action="Repair source",
+                     next_action_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     remaining_actions=["Repair source", "Run regression"])
+        self.assertEqual(gate.evaluate(state), "PASS")
+        self.assertEqual(gate.next_agent_action(state), "Run regression")
+        self.assertEqual(gate.next_agent_action({**state, "remaining_actions": ["Repair source"]}),
+                         "CONTINUE_OWNED_CU")
+        self.assertEqual(gate.next_agent_action({**state, "next_action_evidence": ""}),
+                         "INSPECT_FAILURE_EVIDENCE")
+
     def test_invalid_stop_backlog_never_becomes_a_tool_action(self):
         for backlog in ([None], [False], [""], ["Valid action", None], "Action"):
             state = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED", remaining_actions=backlog)
