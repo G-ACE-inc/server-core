@@ -336,6 +336,16 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
             if observation is not None:
                 item["status"] = ("UNKNOWN" if observation["status"] in {"UNKNOWN", "completed"}
                                   else "RUNNING")
+        # Observation may release a worker slot after the initial callback pass.
+        # Refill it here using only the same explicitly admitted handlers.
+        if action_handlers is not None:
+            followup = run_ready_work({"phase": "OBSERVE", "source_evidence": url,
+                                       "work_items": items,
+                                       "parallel_limit": checkpoint.get("parallel_limit", 5)}, action_handlers)
+            items = followup["work_items"]
+            execution = {**followup,
+                         "executed": (execution["executed"] if execution else []) + followup["executed"],
+                         "errors": {**(execution["errors"] if execution else {}), **followup["errors"]}}
         result["work_plan"] = work_plan = plan_work(items, checkpoint.get("parallel_limit", 5))
         if execution is not None:
             result["work_execution"] = execution
