@@ -71,7 +71,7 @@ Masterの追加要件は **design-first**: 着手時・再開時・主要変更�
 
 ## 4. 正常・異常・中断時のAgent Loop
 1. **REHYDRATE**: Manifest→#17→Project Current→CU→採用設計/受入条件→最新Source/CI/Host/ZERO evidence。前回からの差分を読む。異なるCHAT/Workerでも同じ入力で同じCUを特定する。
-2. **PLAN**: 未完了受入条件を分解し、既存Toolで実行可能な最小の有意な作業群を選択する。Rule追記/診断だけを完成目的に格上げしない。ここで作業選択をMasterへ返さない。
+2. **PLAN → ACT**: 未完了受入条件から既存Toolで実行可能な有意な作業群を選び、次の具体的Tool呼出しへ接続する。Current・PR/HEADが確定した作業を全件監査の終了まで待たせない。Rule追記/診断だけを完成目的に格上げせず、作業選択をMasterへ返さない。
 3. **ACT**: 登録Repoの正確なSHAと設計一致を確認し、既存GitHub APIまたは`host.command`/`dev.job`で実行。現行経路のみ使用。特定されたOwner/権限範囲は維持。
 4. **OBSERVE**: 完了をHTTP 202/送信成功/Sourceの存在だけで判定しない。request-idとCI/Host exit、結果本文または欠損なしArtifact、変更SHA、影響範囲を読む。出力部分欠損は`OUTPUT_PARTIAL`として扱い診断完了にしない。
 5. **DECIDE → ACT**: 既存gateのSTART/OBSERVE/FAILURE/STOPと、Currentの実行可能な残作業から次操作を選ぶ。work_items は既存作業状態の一時的表現（id/action/status/depends_on/resources/evidence、Run照合用source_sha）。PENDINGは既存認可・scope確認済み、RUNNINGは元の結果参照、VERIFIED/BLOCKEDは実証参照を保持する。依存関係・資源競合・空き枠から並列dispatchを選択し、observeを残す。既存結果回収処理は確定済みRun/SHAを重複なく並列回収し、元Runの読取・出力回収を含む個別失敗を他の作業に波及させない。失敗した観測はUNKNOWNとし、元ID・独立作業を保持する。CI完了は受入検証へ接続し、自動でVERIFIEDにしない。成功・失敗・待機を全体完了と混同せず、選択した許可済みToolを実際に呼び出して再観測する。OBSERVEの証拠URLは所在確認用であり、受入の実証は呼出し側が行う。詳細はWorkspace §6。

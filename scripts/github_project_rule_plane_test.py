@@ -256,3 +256,15 @@ assert "no Notion read is required for the Agent Loop" in router
 assert "Notion is not an execution dependency for the CHAT loop or parallel scheduling" in routine
 assert "「毎ターンNotion議事録」の運用要求は維持する" not in agent_design
 assert "毎ターンNotion書込の既存ルールは尊重" not in agent_design
+
+# Resume from the owning Current and live PR/HEAD rather than a stale README.
+assert "再開時の実行遷移（GPT CHAT）" in routine
+assert "未完了報告へ遷移しない" in routine
+assert "A new numbered CU is not required merely because its last PR merged" in routine
+assert "historical branch instructions as navigation, not mutation authority" in router
+assert "PLAN → ACT" in agent_design
+registry_text = (ROOT / "docs/WORKSPACE_REGISTRY.md").read_text(encoding="utf-8")
+tumblr_entry = next(line for line in registry_text.splitlines() if line.startswith("| Tumblr Integration |"))
+assert "blob/main/docs/NINE_MODULE_SOURCE_MAP.md" in tumblr_entry
+assert "feat/initial-modular-core" not in tumblr_entry
+assert "GitHub-only remote edits" in routine and "not for a remote-only edit" in routine

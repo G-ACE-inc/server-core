@@ -73,6 +73,24 @@ class RollingWorkTests(unittest.TestCase):
         self.assertEqual(gate.next_agent_action(state), "HANDOFF_WITH_LIMIT_EVIDENCE")
         self.assertEqual(gate.evaluate({**state, "work_items": state["work_items"] + [work("independent")]}), "STOP_RUNNABLE_ACTIONS_REMAIN")
 
+    def test_readback_does_not_end_execution_with_ready_changes(self):
+        items = [work("read-owned-source", "VERIFIED"),
+                 work("implement-A", deps=["read-owned-source"], resources=["file:A"]),
+                 work("implement-B", deps=["read-owned-source"], resources=["file:B"]),
+                 work("test-A", deps=["implement-A"], resources=["file:A"])]
+        state = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                     stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     same_cu_actions_reviewed=True,
+                     next_action_decision="NO_RUNNABLE_ACTIONS",
+                     runnable_actions_inventory_verified=True, work_items=items)
+        self.assertEqual(gate.evaluate(state), "STOP_RUNNABLE_ACTIONS_REMAIN")
+        self.assertEqual(gate.next_agent_action(state), "implement-A")
+        self.assertEqual([i["id"] for i in gate.plan_work(items)["dispatch"]],
+                         ["implement-A", "implement-B"])
+        self.assertEqual(gate.evaluate({**state, "stop_reason": "VERIFIED_COMPLETE",
+                                       "mission_acceptance_verified": True}),
+                         "WORK_MISSION_ACCEPTANCE_CONTRADICTORY")
+
     def test_invalid_inventory_fails_closed(self):
         for items in ([work("x"), work("x")], [work("x", deps=["missing"])],
                       [work("x", deps=["y"]), work("y", deps=["x"])],

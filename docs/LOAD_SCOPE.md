@@ -24,7 +24,7 @@ SERVER_AIは通常のVS/editor/shell/test機能を使用する。GPTアプリ用
 
 このProfileのAgent LoopとNotion参照・記録はGPTアプリのチャットに限定する。サーバーAIへこのCHAT手順をロード・適用せず、委任先にNotion記録を要求しない。詳細の適用範囲はWork Routine §6を参照する。
 
-**Development procedure owner:** `docs/G_ACE_WORKSPACE.md` §6. Parallel/continuation rules are fully available in GitHub; no Notion read is required for the Agent Loop. Use the owning GitHub Project/CU Current and the necessary Source, design and evidence; reload changed information, not the entire active Rule #17 profile each turn. Master owns product intent and material protected-impact decisions; AI owns routine technical choices and execution. Verify against Mission and adopted design at meaningful change points; record substantive decisions in existing Notion minutes and executable state in GitHub Current only when needed for accurate continuation. Neither verification nor recording is a completion or stopping gate.
+**Development procedure owner:** `docs/G_ACE_WORKSPACE.md` §6. Parallel/continuation rules are fully available in GitHub; no Notion read is required for the Agent Loop. Use the owning GitHub Project/CU Current and the necessary Source, design and evidence; reload changed information, not the entire active Rule #17 profile each turn. Master owns product intent and material protected-impact decisions; AI owns routine technical choices and execution. Verify against Mission and adopted design at meaningful change points; record substantive decisions in existing Notion minutes and executable state in GitHub Current only when needed for accurate continuation. Neither verification nor recording is a completion or stopping gate. For execution requests, follow the readback-to-action transition in Workspace §6; do not treat bootstrap as a deliverable.
 
 **GPT CHAT delegation boundary:** Starting another server AI, coding agent or AI review always needs Master's explicit permission for that individual purpose/scope. General technical autonomy and efficiency do not grant it. Ordinary common Host shell commands and deterministic CI remain directly usable within actual admission.
 
@@ -74,7 +74,7 @@ Each delegated prompt must carry the **nested allowed / sibling denied** rule, c
 
 ### 3.2 Current/work-location preflight before new source or workspace (mandatory)
 
-Route every new CU, Branch, worktree, Module or same-purpose reimplementation through the **existing** `docs/G_ACE_WORKSPACE.md` §4.2 handoff gate. Read the owning GitHub Project Current/Issue and verify active CU, mutation owner, existing PR/branch, exact HEAD, canonical parent and reuse candidates **before** selecting a mutation location. Missing or conflicting ownership/location means `PREFLIGHT_LOCATION_UNVERIFIED`: suspend only the unsafe creation/mutation; continue read-only research or independent authorized tasks. Never create a top-level sibling as a substitute. Before handing work to Codex/Composer, supply the checked location, owned paths, active CU and Exact Next Gate; record and read back actual branch/HEAD, dirty/stash status (or UNKNOWN), and `EXACT_NEXT_GATE` on handoff. Do not create another tracker or duplicate the Current Issue.
+Route every new CU, Branch, worktree, Module or same-purpose reimplementation through the **existing** `docs/G_ACE_WORKSPACE.md` §4.2 handoff gate. Read the owning GitHub Project Current/Issue and verify active CU, mutation owner, existing PR/branch, exact HEAD, canonical parent and reuse candidates **before** selecting a mutation location. Missing or conflicting required ownership/location means `PREFLIGHT_LOCATION_UNVERIFIED`: suspend only the unsafe creation/mutation; resolve the missing fact via existing authority and continue independent authorized tasks. Distinguish GitHub-only remote edits from Host filesystem mutations under §4.2. Never create a top-level sibling as a substitute. Before handing work to Codex/Composer, supply the checked location, owned paths, active CU and Exact Next Gate; record and read back actual branch/HEAD, dirty/stash status (or UNKNOWN), and `EXACT_NEXT_GATE` on handoff. Do not create another tracker or duplicate the Current Issue.
 
 ## 4. Target Repository Loading
 
@@ -82,7 +82,7 @@ Route every new CU, Branch, worktree, Module or same-purpose reimplementation th
 
 ### Level 0: Repository Entry
 
-Read the target README's actual Current, Design/Tree/Delta/unit-document links and run/test entry. Do not invent missing documents.
+Read the target README's Current, Design/Tree/Delta/unit-document links and run/test entry. Treat historical branch instructions as navigation, not mutation authority: resolve conflicts using the owning Current, actual PR merge/open state and exact remote HEAD under §4.2. Do not invent missing documents or restart an already merged branch.
 
 ### Level 1: Target Boundary
 
