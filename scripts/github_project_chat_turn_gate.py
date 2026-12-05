@@ -68,7 +68,7 @@ def evaluate(state):
     if not isinstance(state, dict) or set(state) - ALLOWED_KEYS:
         return "GATE_STATE_INVALID"
     phase = state.get("phase")
-    if phase not in PHASES:
+    if not isinstance(phase, str) or phase not in PHASES:
         return "GATE_PHASE_INVALID"
     if phase == "START":
         for k in ("manifest_verified", "current_verified",
@@ -116,7 +116,7 @@ def evaluate(state):
             return "FAILURE_NEXT_ACTION_NOT_EXECUTED"
         return "PASS"
     reason = state.get("stop_reason")
-    if reason not in STOP_REASONS:
+    if not isinstance(reason, str) or reason not in STOP_REASONS:
         return "STOP_REASON_UNVERIFIED"
     if not isinstance(state.get("stop_evidence"), str) or not state["stop_evidence"].strip():
         return "STOP_EVIDENCE_MISSING"
@@ -171,10 +171,11 @@ def next_agent_action(state):
     phase = state.get("phase")
     if phase == "FAILURE":
         actions = state.get("independent_actions")
-        if not isinstance(actions, list):
+        if not isinstance(actions, list) or any(not isinstance(a, str) or not a.strip() for a in actions):
             return "INSPECT_FAILURE_EVIDENCE"
-        completed = state.get("completed_actions")
-        completed = completed if isinstance(completed, list) else []
+        completed = state.get("completed_actions", [])
+        if not isinstance(completed, list) or any(not isinstance(a, str) or a not in actions for a in completed):
+            return "INSPECT_FAILURE_EVIDENCE"
         remaining = [a for a in actions if isinstance(a, str) and a.strip() and a not in completed]
         if remaining:
             return remaining[0]
