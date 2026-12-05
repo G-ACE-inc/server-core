@@ -1,0 +1,19 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7433048009",
+    "implementation_context": "verified_source_reflection"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport hashlib,json,re\nfrom pathlib import Path\np=Path('/home/gace/.local/state/gserver-terminal/results/req_20261205145900000000d3ce.json')\nassert p.is_file() and not p.is_symlink()\nv=json.loads(p.read_bytes())\nassert v.get('state')=='COMPLETED'\nr=v['result'];raw=r['stdout'].encode()\nassert hashlib.sha256(raw).hexdigest()=='a76058faecae118d8254dc769219b11134c7076d506b4c58055008d6bc206700'\n# Output contains only fixed labels and the controlled diagnostic schema.\nfor line in raw.decode().splitlines():\n    if re.fullmatch(r'(?:AI_CORE_[A-Z_]+(?:=[A-Za-z0-9_-]+)?|CORE_[A-Z_]+)(?: [A-Za-z0-9_=.-]+)*',line):print(line,flush=True)\n    elif line.startswith('{'):\n        x=json.loads(line)\n        allowed=('suite_state','completed','current','owner_route','existing_compose_metadata_verified','existing_worker_and_authority_pin_verified','deploy_exit','diagnostic_stderr_bytes','deployment_success')\n        print(json.dumps({k:x[k] for k in allowed if k in x},sort_keys=True),flush=True)\nprint('GSERVER_DEPLOY_RECEIPT_DIGEST_MATCH',flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:gserver-deploy-evidence-d3ce"
+    ]
+  }
+}
