@@ -26,6 +26,11 @@ try:
 except ModuleNotFoundError:
     from servercore_terminal_late_receipt import recover as recover_late_receipt
 
+try:
+    from scripts.github_project_chat_turn_gate import valid_actions, next_agent_action
+except ModuleNotFoundError:
+    from github_project_chat_turn_gate import valid_actions, next_agent_action
+
 RUN_URL = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/actions/runs/([1-9][0-9]*)\Z")
 
 
@@ -118,6 +123,9 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
             raise ValueError("PRIVATE_RUN_ID_INVALID")
     if not isinstance(checkpoint, dict) or checkpoint.get("schema") != "gace.chat.cu.handoff.v1":
         raise ValueError("INVALID_CHECKPOINT_SCHEMA")
+    remaining = checkpoint.get("remaining_actions", [])
+    if not valid_actions(remaining):
+        raise ValueError("REMAINING_ACTIONS_INVALID")
     run_id = checkpoint.get("run_id")
     source_sha = checkpoint.get("source_sha")
     request_id = checkpoint.get("request_id")
@@ -280,7 +288,7 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         observed = "HOST_LEDGER_RECOVERY_REQUIRED"
     else:
         observed = "READY_FOR_ACCEPTANCE_VERIFICATION"
-    return {
+    result = {
         "schema": "gace.chat.cu.continuation.v1",
         "cu_issue_url": checkpoint.get("cu_issue_url"),
         "repository": repository, "run_id": run_id, "request_id": request_id,
@@ -311,6 +319,14 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         "observed_host_sha": checkpoint.get("host_sha") if sha_mismatch else None,
         "stale_expected_host_sha": checkpoint.get("expected_sha") if sha_mismatch else None,
     }
+    # The owning CHAT supplies currently runnable, independent work from Current.
+    # Preserve the exact original Run recovery action; never redispatch or infer
+    # that the Host observation authorizes a mutation or completes the Mission.
+    if remaining:
+        result["independent_next_action"] = next_agent_action({
+            "phase": "OBSERVE", "source_evidence": url, "remaining_actions": remaining,
+        })
+    return result
 
 
 def persist_receipt(path, payload):

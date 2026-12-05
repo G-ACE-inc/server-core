@@ -84,6 +84,23 @@ class LateReceiptTests(unittest.TestCase):
 
 
 class ContinuationTests(unittest.TestCase):
+    def test_pending_run_preserves_independent_runnable_work(self):
+        calls = []
+        def api(path):
+            calls.append(path)
+            return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+        cp = {**BASE, "remaining_actions": ["Implement independent feature", "Verify other feature"]}
+        result = resume(cp, api=api)
+        self.assertEqual(calls, ["repos/G-ACE-inc/server-core/actions/runs/123"])
+        self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
+        self.assertEqual(result["independent_next_action"], "Implement independent feature")
+        self.assertEqual(result["request_id"], BASE["request_id"])
+        self.assertNotIn("independent_next_action", resume(BASE, api=api))
+        before = len(calls)
+        with self.assertRaisesRegex(ValueError, "REMAINING_ACTIONS_INVALID"):
+            resume({**cp, "remaining_actions": ["Implement feature", None]}, api=api)
+        self.assertEqual(len(calls), before)
+
     def private_checkpoint(self):
         expected = {name: {"bytes": 0, "chars": 0, "sha256": hashlib.sha256(b"").hexdigest()}
                     for name in ("stdout", "stderr")}
