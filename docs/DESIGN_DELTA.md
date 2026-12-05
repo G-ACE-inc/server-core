@@ -1359,3 +1359,8 @@ Existing resume executes the pending completed Run's correlated Artifact restore
 ## 2026-12-05 — Result-driven callback execution in existing CHAT loop
 
 Execute explicitly supplied authorized callbacks using existing work inventory; refill independent slots after individual results, overlap admitted operations and independent observations with original Run recovery, retain unresolved effects and reservations, and return updated checkpoint. No executable commands in serialized state, new service or authorization. Native CHAT connector binding is not asserted.
+
+
+## 2026-12-05 CU40 — UNKNOWN resource reservation versus execution capacity
+
+Existing turn gate preserves UNKNOWN resources and prevents replay but does not count unresolved effects as active workers. Independent work can continue while original effects are reconciled. No new authority or runtime service; native CHAT acceptance remains separate.

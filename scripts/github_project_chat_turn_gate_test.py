@@ -150,6 +150,18 @@ class RollingWorkTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "WORK_EXECUTION_STATE_INVALID"):
             gate.run_ready_work(stopped, handlers)
 
+    def test_unknown_resources_do_not_exhaust_independent_execution_slots(self):
+        items = [work("unknown-a", "UNKNOWN", resources=["A"]),
+                 work("unknown-b", "UNKNOWN", resources=["B"]),
+                 work("conflict", resources=["A"]), work("independent", resources=["C"])]
+        state = dict(phase="OBSERVE", source_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     parallel_limit=2, work_items=items)
+        self.assertEqual([i["id"] for i in gate.plan_work(items, 2)["dispatch"]], ["independent"])
+        result = gate.run_ready_work(state, {"independent": lambda item: {
+            "status": "VERIFIED", "evidence": state["source_evidence"]}})
+        self.assertEqual(result["executed"], ["independent"])
+        self.assertEqual(result["work_plan"]["unmet"], ["unknown-a", "unknown-b", "conflict"])
+
     def test_invalid_inventory_fails_closed(self):
         for items in ([work("x"), work("x")], [work("x", deps=["missing"])],
                       [work("x", deps=["y"]), work("y", deps=["x"])],

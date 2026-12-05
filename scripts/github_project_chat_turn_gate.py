@@ -134,7 +134,8 @@ def plan_work(items, parallel_limit=5, *, eligible_ids=None):
             break
         blocked.update(inherited)
     dispatch = []
-    slots = max(0, parallel_limit - len(running))
+    # UNKNOWN reserves affected resources, not an active worker slot.
+    slots = max(0, parallel_limit - sum(i["status"] == "RUNNING" for i in running))
     for item in items:
         if (slots and item["status"] == "PENDING" and item["id"] not in blocked
                 and (eligible_ids is None or item["id"] in eligible_ids)
@@ -179,9 +180,9 @@ def run_ready_work(state, handlers):
     inflight = {}
     with ThreadPoolExecutor(max_workers=min(5, limit)) as pool:
         while True:
-            plan = plan_work(items, limit, eligible_ids=set(handlers))
+            plan = plan_work(items, max(1, min(5, limit) - len(inflight)), eligible_ids=set(handlers))
             for action in plan["dispatch"]:
-                if len(inflight) >= min(5, limit):
+                if len(inflight) + sum(i["status"] == "RUNNING" for i in items) >= min(5, limit):
                     break
                 item = by_id[action["id"]]
                 snapshot = {**item, "depends_on": list(item["depends_on"]),

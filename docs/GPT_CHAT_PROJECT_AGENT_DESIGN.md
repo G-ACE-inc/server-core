@@ -40,6 +40,10 @@ Master提示の会話では、ManifestやSource取得に成功した後も「容
 
 機械検証は、元作業の継続、真の判断待ち、実作業が尽きた場合の報告、証拠不足の拒否、Master中断を両方向で試す。新しい常駐AI・承認票・schema・Workflow・Host権限は追加しない。既存helperは観測から次操作を選ぶ部品であり、通常GPTの次Tool呼出しや任意のソース修正を自動実行するランタイムではない。呼出し側の判断・実行・観測の連鎖と実CHATの受入は、Source/CIと区別する。
 
+## CU40 — 結果不明と実行枠の分離（2026-12-05）
+
+UNKNOWN は元操作の重複実行を禁止し、影響資源を保持する。ただし稼働中の worker 数ではない。実行中 RUNNING とローカル callback の実数だけを同時実行上限に計上し、無関係な資源の許可済み作業を進める。UNKNOWN の照合と全受入の確認は引き続き必須。通常CHATのTool選択を強制する仕組みではない。
+
 ## 1. 開発目的・完成の姿
 通常のGPTアプリCHATから、既存のGitHub Project/Repository/Actionsとserver-coreの共通Hostターミナルを介し、Cursor、Codex、IDE内Agentのように**登録済みProjectの開発Change Unit (CU)を継続遂行**する。Rule記述だけで継続を期待するのでなく、実際の状態保存・結果観測・再判断・再実行の連鎖を組み立てる。Masterは要求・製品上の採否を行い、通常のコマンド・実装・テスト・CI・マージの技術判断はCHATへ委任する。
 
