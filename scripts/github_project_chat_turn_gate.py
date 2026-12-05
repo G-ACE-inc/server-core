@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded START/FAILURE/STOP decision gate for workflow checkpoint receipts.
+"""Bounded START/OBSERVE/FAILURE/STOP decision gate for workflow checkpoint receipts.
 
 # STOP is fail-closed when continuation or protected handoff evidence is absent.
 This checks supplied evidence. It cannot intercept a normal ChatGPT reply.
@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-PHASES = {"START", "FAILURE", "STOP"}
+PHASES = {"START", "OBSERVE", "FAILURE", "STOP"}
 STOP_REASONS = {"MASTER_INTERRUPT", "MASTER_ONLY_ACTION", "VERIFIED_COMPLETE", "ALL_ACTIONS_BLOCKED"}
 
 # A locator is only a syntax check: no network readback or provenance claim.
@@ -64,12 +64,29 @@ def evaluate_design_turn(state: dict) -> str:
     return module.evaluate_turn(mapped)
 
 
+def valid_actions(actions):
+    return isinstance(actions, list) and all(isinstance(a, str) and a.strip() for a in actions)
+
+
 def evaluate(state):
     if not isinstance(state, dict) or set(state) - ALLOWED_KEYS:
         return "GATE_STATE_INVALID"
     phase = state.get("phase")
     if phase not in PHASES:
         return "GATE_PHASE_INVALID"
+    if phase in {"START", "OBSERVE"} and "remaining_actions" in state:
+        if not valid_actions(state["remaining_actions"]):
+            return "GATE_REMAINING_ACTIONS_INVALID"
+    if phase == "OBSERVE":
+        # A successful intermediate result is not a STOP decision. The caller
+        # supplies the existing, currently runnable Mission actions, not all pending work.
+        if not evidence_locator(state.get("source_evidence")):
+            return "OBSERVE_EVIDENCE_MISSING"
+        if "remaining_actions" not in state:
+            return "OBSERVE_REMAINING_ACTIONS_UNVERIFIED"
+        if state.get("mission_acceptance_verified") is True and state["remaining_actions"]:
+            return "OBSERVE_MISSION_ACCEPTANCE_CONTRADICTORY"
+        return "PASS"
     if phase == "START":
         for k in ("manifest_verified", "current_verified",
                   "purpose_verified", "cu_verified"):
@@ -166,16 +183,24 @@ def next_agent_action(state):
     Action/observation separation follows the public OpenHands agent pattern.
     The owning CHAT or existing admitted tool route performs the actual action.
     """
-    if not isinstance(state, dict):
+    if not isinstance(state, dict) or set(state) - ALLOWED_KEYS:
         return "RECHECK_CURRENT"
     phase = state.get("phase")
+    if phase == "OBSERVE":
+        if evaluate(state) != "PASS":
+            return "RECHECK_RESULT_AND_CURRENT"
+        remaining = state["remaining_actions"]
+        return remaining[0] if remaining else "RECHECK_MISSION_ACCEPTANCE"
     if phase == "FAILURE":
         actions = state.get("independent_actions")
-        if not isinstance(actions, list):
+        if not valid_actions(actions):
             return "INSPECT_FAILURE_EVIDENCE"
-        completed = state.get("completed_actions")
-        completed = completed if isinstance(completed, list) else []
-        remaining = [a for a in actions if isinstance(a, str) and a.strip() and a not in completed]
+        completed = state.get("completed_actions", [])
+        if not valid_actions(completed) or any(a not in actions for a in completed):
+            return "INSPECT_FAILURE_EVIDENCE"
+        if "remaining_actions" in state and not valid_actions(state["remaining_actions"]):
+            return "INSPECT_FAILURE_EVIDENCE"
+        remaining = [a for a in actions if a not in completed]
         if remaining:
             return remaining[0]
         if evaluate(state) == "PASS":
@@ -204,7 +229,10 @@ def next_agent_action(state):
                 return "REPORT_BLOCKER_WITH_EVIDENCE"
         return "RECHECK_STOP_EVIDENCE"
     if phase == "START":
-        return "CONTINUE_OWNED_CU" if evaluate(state) == "PASS" else "RECHECK_CURRENT_AND_DESIGN"
+        if evaluate(state) != "PASS":
+            return "RECHECK_CURRENT_AND_DESIGN"
+        remaining = state.get("remaining_actions", [])
+        return remaining[0] if remaining else "CONTINUE_OWNED_CU"
     return "RECHECK_CURRENT"
 
 def main():

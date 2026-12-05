@@ -9,6 +9,39 @@ gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
 class DecisionTests(unittest.TestCase):
+    def test_start_dispatches_concrete_owned_work(self):
+        state = dict(phase="START", profile="GPT_CHAT", manifest_verified=True,
+                     rule_plane_read=True, current_verified=True, purpose_verified=True,
+                     cu_verified=True, purpose_cu_aligned=True, source_evidence="github://run/1",
+                     remaining_actions=["Modify owned source", "Run focused tests"])
+        self.assertEqual(gate.next_agent_action(state), "Modify owned source")
+        self.assertEqual(gate.next_agent_action({**state, "current_verified": False}),
+                         "RECHECK_CURRENT_AND_DESIGN")
+        self.assertEqual(gate.next_agent_action({**state, "remaining_actions": [None]}),
+                         "RECHECK_CURRENT_AND_DESIGN")
+
+    def test_observe_refills_after_success_without_stopping(self):
+        state = dict(phase="OBSERVE", source_evidence="https://github.com/G-ACE-inc/server-core/pull/1",
+                     remaining_actions=["Run focused tests", "Implement independent feature"])
+        self.assertEqual(gate.evaluate(state), "PASS")
+        self.assertEqual(gate.next_agent_action(state), "Run focused tests")
+        self.assertEqual(gate.next_agent_action({**state, "remaining_actions": ["Implement independent feature"]}),
+                         "Implement independent feature")
+        self.assertEqual(gate.next_agent_action({**state, "remaining_actions": []}),
+                         "RECHECK_MISSION_ACCEPTANCE")
+        for delta in ({"remaining_actions": [None]}, {"remaining_actions": "Run tests"},
+                      {"source_evidence": ""}, {"mission_acceptance_verified": True}):
+            self.assertNotEqual(gate.evaluate({**state, **delta}), "PASS")
+            self.assertEqual(gate.next_agent_action({**state, **delta}), "RECHECK_RESULT_AND_CURRENT")
+        self.assertEqual(gate.next_agent_action({k:v for k,v in state.items() if k != "remaining_actions"}),
+                         "RECHECK_RESULT_AND_CURRENT")
+
+    def test_invalid_failure_inventory_is_not_selected(self):
+        state = dict(phase="FAILURE", independent_actions=["Repair"], completed_actions=[])
+        for delta in ({"independent_actions": ["Repair", None]}, {"completed_actions": "Repair"},
+                      {"completed_actions": ["Other"]}, {"remaining_actions": [None]}):
+            self.assertEqual(gate.next_agent_action({**state, **delta}), "INSPECT_FAILURE_EVIDENCE")
+
     def test_invalid_stop_backlog_never_becomes_a_tool_action(self):
         for backlog in ([None], [False], [""], ["Valid action", None], "Action"):
             state = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED", remaining_actions=backlog)
