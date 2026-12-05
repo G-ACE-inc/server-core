@@ -268,3 +268,11 @@ tumblr_entry = next(line for line in registry_text.splitlines() if line.startswi
 assert "blob/main/docs/NINE_MODULE_SOURCE_MAP.md" in tumblr_entry
 assert "feat/initial-modular-core" not in tumblr_entry
 assert "GitHub-only remote edits" in routine and "not for a remote-only edit" in routine
+assert "Reporting the correct status is not itself permission to stop" in routine
+assert "create_tree/create_commit/update_ref" in routine
+assert "読取APIだけを呼んだ事実は書込不能の証拠ではない" in routine
+assert "canonical parent/worktree only for affected Host filesystem operations" in router
+assert "Issue #17の本文全体を欠落・途中切断なしで読んでから" not in doc
+assert "Current→Notion決定→設計" not in agent_design
+assert "そのTurnで新たに生じた有意味な差分をNotion議事録へ増分記録" not in agent_design
+assert "独立した**読取のみ**" not in agent_design

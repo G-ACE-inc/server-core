@@ -11,7 +11,7 @@ server-coreはTask routing、共通Authority、shared capability discovery、Git
 
 ## 2. Mandatory Entry
 
-Workspace作業は必ず次から開始する。
+Host上のWorkspace作業は次から開始する。通常GPT CHATのGitHub-only作業はローカルpathの存在確認を追加条件にせず、§6とLOAD_SCOPEのGPT_CHAT入口を使う。
 
 ```text
 /home/admin1/server-core/README.md
@@ -81,9 +81,9 @@ For existing registered owners elsewhere (e.g. `/home/admin1/server-core`), the 
 
 ## 4.2 Mandatory work location and reuse handoff gate (Master decision 2026-10-09)
 
-This is an extension of **the existing** Work Routine and GitHub Project Current, not a new registry, workflow, task tracker, or AI rule plane. The owning Current Issue is the SINGLE mutable record for the active work location and next gate.
+This is an extension of **the existing** Work Routine and GitHub Project Current, not a new registry, workflow, task tracker, or AI rule plane. The owning Current Issue is the SINGLE mutable record for the active work location and next gate. An existing owner-designated PR checkpoint may supply the current work location and evidence for its established CU; verify its ownership, scope and live branch instead of treating a merged PR itself as authority or demanding a duplicate Issue.
 
-**Before any new branch/worktree/module/feature/source mutation**, GPT CHAT and delegated executors must resolve and verify:
+**Before any new branch/worktree/module/feature/source mutation**, GPT CHAT and delegated executors must resolve and verify the applicable fields (Host realpath/worktree/dirty state only for the affected Host operation):
 
 ```text
 OWNER_PROJECT / OWNER_REPOSITORY / CANONICAL_PARENT_REALPATH
@@ -116,7 +116,16 @@ READMEから、存在する場合は次へ直接到達できる状態を標準�
 
 ## 6. Development Routine
 
-**再開時の実行遷移（GPT CHAT）:** 読込は実働の準備。実行依頼では、所有Current・採用設計・対象Source・変更範囲が照合できた作業を選び、次のTool呼出しで変更・検証・配備・元結果回収を実行する。既知の未達修正があり実際の拒否もない状態から、未完了報告へ遷移しない。ブランチ作成後は変更、変更後は必要な検証、合格後は許可済み反映・受入へ進む。依存操作を一つのTool実行で安全に連鎖できる場合はまとめ、独立実働は同時に投入する。途中の説明は非終端の通知に留める。既存Agent Loopと下記終了条件のみを使用し、新規の着手票・終了票・記録義務は作らない。
+**再開時の実行遷移（GPT CHAT）:** 読込は実働の準備。所有Current・採用設計・対象Source・変更範囲が揃ったら、次の実際のToolを呼ぶ。既知の未達修正があり実際の拒否もない状態から未完了報告へ遷移しない。手順の正本は本節のみ。
+
+| 現在の結果 | 次に実行する既存Tool操作 |
+|---|---|
+| Current/Source取得・変更可能な範囲が確定 | GitHub connectorの書込機能を使用する。現行Branch/HEADで既存ファイルを編集し、同一Branchの関連変更はtree/commit/ref更新等で一括実行する。新Branchが必要な場合も作成→変更を連鎖する。 |
+| Source書込成功 | 差分読戻しと必要なテスト、既存又は新規PR・CIへ接続 |
+| CI/Host受付・実行中 | 元Run/Requestを回収しつつ、競合しない実装・検証を投入 |
+| 検証成功・失敗・結果不明 | 次の受入検証／対象修正／元IDの結果回収。全受入実証まで循環 |
+
+利用可能なGitHub connectorの操作（例：fetch_file/get_pr_info、create_tree/create_commit/update_ref、create_pull_request、CI結果取得）を選ぶ。読取APIだけを呼んだ事実は書込不能の証拠ではない。実際に利用できる書込操作が表示されていなければ既存Toolを探索し、認可済み操作があれば実行する。書込前のOwner・HEAD・範囲・承認は維持する。独立操作を同時に、依存操作を同一Tool内で安全に連鎖できる場合はまとめる。新しいTool・許可・記録票は不要。
 
 **適用範囲（Master clarification 2026-10-17）:** 本節のAgent Loop、会話の継続・報告、Notionの参照・議事録記録は、GPTアプリのチャットで開発を進めるオーケストレーターに適用する。Cursor AI、Codex、SERVER_AIや委任されたサーバー実行主体へ、このCHAT手順やNotion義務を適用しない。サーバー側の実行は既存のRule #16、対象Current、共通の権限・Secret・GitHub作業履歴の境界に従い、通常の開発機能を使用する。委任結果は実際のSource/CI/Runtime証拠として返し、必要なNotion記録はGPT CHAT側が担当する。
 
@@ -152,9 +161,9 @@ GPT CHAT must not report or imply completion by fabrication, omission, silent si
 - Never silently reduce, replace or simplify the requested purpose or acceptance. If scope must change, state the exact reduction, reason, impact and alternative before treating the changed scope as the task.
 - Test doubles are allowed only when explicitly identified as test-only; they are never evidence that the real integration, Host, Runtime or user-facing feature works.
 - Keep PLANNED, EXECUTED, OBSERVED, VERIFIED, NOT_EXECUTED, NOT_VERIFIED, BLOCKED and USER_ACCEPTED separate. Unknown or unexecuted facts never become PASS by wording.
-- A completion report must state what was actually completed, what remains unverified, the next executable action, and any decision or operation required from Master. Do not end with "完了しました" alone.
+- A completion report must state what was actually completed and the relevant evidence. When an actual stop condition under Final response boundary applies, report remaining unverified conditions and the exact resume requirement, not a substitute for an executable next action. Do not end with "完了しました" alone.
 - If an executable next action remains, continue it in the same turn. Explanation-only termination is permitted for a standalone explanation request or an explicit Master instruction to suspend/replace execution with explanation; a question, correction, complaint or status request during active development does not suspend that development. Answer it briefly and resume permitted work. A real protected intent/contract/Secret/permission/public-impact decision or verified tool/environment/capacity limit may block the affected operation; continue independent authorized work. Only when no executable action remains, provide the exact blocker, attempted evidence, allowed alternative, minimum resume condition and ready-to-use Master instruction.
-- When the Mission is not complete, the final status must be incomplete or blocked, never complete. A formal report, checkpoint, commit, PR, CI pass, issue comment or handoff is an intermediate artifact unless the owning acceptance explicitly makes it the requested result.
+- Only if Final response boundary permits a final response, mark an unfinished Mission incomplete or blocked, never complete. Reporting the correct status is not itself permission to stop. A formal report, checkpoint, commit, PR, CI pass, issue comment or handoff is an intermediate artifact unless the owning acceptance explicitly makes it the requested result.
 
 This is an execution and communication contract for GPT CHAT, not proof that an external client hook intercepts every ordinary ChatGPT reply. Real CHAT adoption still requires fresh conversation evidence.
 
@@ -274,7 +283,7 @@ server-core command center
   -> approval boundary / verified Host admission
   -> existing server-core CHAT -> GitHub Actions -> Gateway -> Receiver -> Host `host.command` (when Host work is needed and admitted)
   -> exact Actions run/job/request ID and actual Host result readback
-  -> restore the existing health-only target after bounded requests
+  -> retain commit-local Host request identity; do not reset a shared target for isolated requests
   -> record Source / CI / Deploy / Runtime separately
 ```
 

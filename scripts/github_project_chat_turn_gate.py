@@ -23,6 +23,13 @@ EVIDENCE_LOCATOR = re.compile(
 def evidence_locator(value):
     return isinstance(value, str) and bool(EVIDENCE_LOCATOR.fullmatch(value))
 
+ENTRY_EVIDENCE_KEYS = {
+    "manifest_path", "manifest_sha256", "rule_plane_body_sha256",
+    "current_body_sha256", "current_issue", "rule_plane_issue",
+    "design_baseline_path", "design_baseline_section_id",
+    "design_baseline_section_sha256",
+}
+
 ALLOWED_KEYS = {
     "phase", "profile", "manifest_verified", "rule_full_read", "rule_plane_read",
     "rule_plane_profile", "current_verified", "purpose_verified", "cu_verified",
@@ -34,7 +41,7 @@ ALLOWED_KEYS = {
     "mission_acceptance_verified", "same_cu_actions_reviewed", "next_action_decision",
     "runnable_actions_inventory_verified", "master_action_ready", "master_action_evidence",
     "work_items", "parallel_limit",
-}
+} | ENTRY_EVIDENCE_KEYS
 
 
 def _design_gate():
@@ -49,7 +56,7 @@ def evaluate_design_turn(state: dict) -> str:
     module = _design_gate()
     mapped = {
         "manifest_verified": state.get("manifest_verified"),
-        "rule_plane_profile": state.get("rule_plane_profile") or state.get("profile"),
+        "rule_plane_profile": state.get("rule_plane_profile", state.get("profile")),
         "rule_plane_read": state.get("rule_plane_read", state.get("rule_full_read")),
         "current_verified": state.get("current_verified"),
         "purpose_verified": state.get("purpose_verified"),
@@ -62,6 +69,9 @@ def evaluate_design_turn(state: dict) -> str:
         "source_design_aligned": state.get("source_design_aligned"),
         "claimed_adopted_without_merge": state.get("claimed_adopted_without_merge", False),
     }
+    # Forward the existing strict evidence contract; do not drop hashes and
+    # force an otherwise valid caller to repeat its readback.
+    mapped.update({key: state[key] for key in ENTRY_EVIDENCE_KEYS if key in state})
     return module.evaluate_turn(mapped)
 
 
@@ -201,8 +211,11 @@ def evaluate(state):
         # as a fallback; an explicit current-field denial must never be hidden.
         if state.get("rule_plane_read", state.get("rule_full_read")) is not True:
             return "START_RULE_PLANE_READ_NOT_VERIFIED"
-        if state.get("profile") != "GPT_CHAT":
+        if (state.get("profile") != "GPT_CHAT"
+                or state.get("rule_plane_profile", "GPT_CHAT") != "GPT_CHAT"):
             return "START_PROFILE_MISMATCH"
+        if state.get("manifest_path", "operations/github-project-rule-plane.json") != "operations/github-project-rule-plane.json":
+            return "START_MANIFEST_PATH_NOT_CANONICAL"
         if state.get("purpose_cu_aligned") is not True:
             return "START_PURPOSE_CU_ALIGNMENT_NOT_VERIFIED"
         if not isinstance(state.get("source_evidence"), str) or not state["source_evidence"].strip():

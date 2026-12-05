@@ -136,12 +136,12 @@ F. **No-regression**: 旧固定コマンドの使用、新規Token/MCP/Workflow/
 重要な採否・判断変更だけ既存Notion議事録へ記録する。毎ターンの読書き・保存成功は実行条件にしない。記録失敗は未記録として保持する。
 
 ### 9.4 実際の実行順序と軽量チェック
-1. Rehydrate: Current/Owner/目的/採用設計SHA/Acceptance/最終Commit・Host観測/Notion最新決定を必要範囲で読む。Issueコメント全件や過去CHAT全文の走査は禁止。
+1. Rehydrate: Work Routine §6に従い、Current/Owner/目的/採用設計SHA/Acceptance/最終Commit・必要なHost観測を読む。Notionは不足する製品固有判断だけ参照。Issueコメント全件や過去CHAT全文の走査は禁止。
 2. Plan: 未完了Acceptanceに直結するActionを決定。企画/調査/設計/実装のいずれにも同じCU単位を適用。
 3. Act: 既存GitHub/Actions/Host/Notion Toolで実行し、結果・相関ID/shaを観測。
 4. Checkpoint: 重要な意思決定、実行証拠、失敗原因、実行可能な次Actionが変われば既存Issue/Notionの適切な場所へ記録・readback。**記録は開発完了の合図ではなく次Actionへの入力**。
-5. Decide and repeat: Partial outputは不完全扱い、失敗は再診断して異なる有意味なAction、設計との不一致は該当mutationだけ停止してread-only調査は継続。
-6. Stop: 実際のAcceptance全達成、Master明示中断、Master専有判断、または全独立Action遮断時のみ。一般の報告/CI緑/Issue記録だけで終了しない。
+5. Decide and repeat: Partial outputは不完全扱い、失敗は再診断して異なる有意味なAction、設計との不一致は該当mutationだけ停止して独立する実装・検証・結果回収を継続。
+6. Stop: Work Routine §6のFinal response boundaryのみ。一般の報告/CI緑/Issue記録だけで終了しない。
 
 実行選択時のチェックは**現在地/設計が整合するか、受入条件へ進むか、不可逆の保護影響はないか、次Actionが具体的か**の4点に限定し、複数の重複Gate・Masterへの通常技術承認を追加しない。
 
@@ -152,7 +152,7 @@ F. **No-regression**: 旧固定コマンドの使用、新規Token/MCP/Workflow/
 ### 9.6 実装優先度と検証条件（部分完成を完成としない）
 - **P0 Observation readback:** PR #247のHost観測ArtifactをRun/Request IDで検索し、ダウンロード/整合検証して次CHATの決定へ使用する。Artifact名の同一SHA衝突や有効期限も扱う。Source設置のみでは不可。
 - **P0 Lossless Host result:** 既存Host ledger/分割出力/export/assembleを実Actions→CHAT取得へ接続。Unicode stdout/stderrの順序・bytes/hash/completeを厳密一致。Issueコメントへ全文は戻さない。
-- **P1 CU State:** 登録ProjectでCurrent/設計/Notion判断/最新Observationを読み、別CHATから元会話手貼りなしで少なくとも1つ次のTool actionを実行。
+- **P1 CU State:** 登録ProjectでCurrent/採用設計/最新Observationを読み、別CHATから元会話手貼りなしで次の実Tool actionを実行し継続する。Notion判断は製品固有の不足時のみ参照。
 - **P1 Missing record detection:** GitHubイベントに対してCurrent evidence、Notion decision URL、design revisionの欠落を検知・復旧候補へ。存在しないCHAT Hookを機械強制したと報告しない。
 - **P2 Management:** 企画・調査・設計・開発のCU階層と成果EvidenceをGitHub Project/Issue/PRで運用。タスク消化件数でなくAcceptance充足を進捗とする。
 - **P2 Registered Repo/Live/ZERO:** Source/CI/Merge/Host Live/consumer/ZERO検索を別々に証明し、11Repoの読み取り登録をすべての反映資格と誤認しない。
@@ -222,7 +222,7 @@ GitHubのPR Merge/Issue Closeに連動するProjects built-in Status=Doneは、*
 **決定:** 100%同一のIDE/常駐Agentを実現するのではない。MasterがCHATを変更しても説明をやり直さず、既存Toolの組合せで企画・設計・開発の一つのCUを継続できる状態を**実用的な近似完成**と定義する。この章で曖昧な概念を実装可能な入力/出力/失敗経路へ落とす。§16.11/§17のAuthorityおよび既存Ownerを変更しない。
 
 ### 11.1 二層制御：CHATとGitHub/Hostの責務
-- **判断層＝通常GPT CHAT**: Project Currentと採用設計を読み、ユーザーの目的・制約から実行手順を選択し、Toolを呼び、結果を読み次のActionを決定。Notion Toolが使用可能な場合、当該ターンの議論差分を保存する。自動的な次CHAT起動、非公開CHAT履歴の収集は担当させない。
+- **判断層＝通常GPT CHAT**: Project Currentと採用設計を読み、ユーザーの目的・制約から実行手順を選択し、Toolを呼び、結果を読み次のActionを決定。重要な採用判断が変わった場合のみ既存Notion議事録へ必要な差分を保存する。自動的な次CHAT起動、非公開CHAT履歴の収集は担当させない。
 - **耐久制御層＝既存GitHub Project/Issues/PRs/Actions/Artifacts＋TGserver ZERO**: 実行事実（SHA、Run、Result、Status、Artifact）と最小Checkpoint、Owner、受入条件を管理する。既存ActionsはTool送信・検証・観測記録、Hostは任意コマンド/隔離dev.job実行。反復をCHAT側の次Tool呼出とつなぐ。
 - **議論/設計層＝Notion＋Repo設計**: Notionに要求・採否・理由、Repo mainに採用設計、設計PRに未採用の改訂。どちらもHostログDBの代用品にしない。
 - 常駐Agentを新設せず、既存イベントが確定した時点で耐久Checkpointを更新する。CHATが応答を終えても少なくとも次のCHATがSource/Artifactから再開できる。
@@ -294,7 +294,7 @@ GitHubのPR Merge/Issue Closeに連動するProjects built-in Status=Doneは、*
 1. **企画→Task**: 一つのProjectの目的・採否をNotionへ記録し、GitHub Issue/CUと設計PRに関連付け、次作業を取り出せる。
 2. **設計→実装**: 採用済み設計SHAを読込んでから、GitHubで変更→CI→Host command→Observation→少なくとももう1回の異なるTool Actionを同一CUで実行できる。
 3. **失敗→継続**: 故意の失敗/巨大ログ/Host API障害のどれかで、実行済みRequestの結果を見失わず、次の有意味なActionへ移れる。
-4. **CHAT引継ぎ**: 別CHATが前CHATの全文やMasterの手書き説明なしに、Current→Notion決定→設計→最新Observation→次Actionを読んで実際に一つ作業を進める。
+4. **CHAT引継ぎ**: 別CHATが前CHATの全文やMasterの手書き説明なしに、Current→採用設計→最新Observation→次Toolを復元し、実際の変更・検証・結果回収を実行して次の未達作業へ進む。Notionは不足する製品固有判断のみ参照。
 5. **事実に基づく完成**: Source/CI/PR mergeとRuntime/consumer/ZEROを対象要求に応じて区別し、完成していないものを完成と言わない。
 
 **運用改善の定量的指標**: 人間による過去CHAT再説明回数、手動コマンド転記回数、Current/Notionの更新欠落数、観測→次Actionまでの実Tool呼出数、設計逸脱による差戻し数、失敗したToolの同一理由再試行回数。比較用Baselineを実測してから改善を判定し、未実測値を捏造しない。
@@ -380,12 +380,8 @@ Notion側の最初の候補は**既存議事録の再利用＋最小の『Decisi
 採用/却下の履歴は削除・上書きせず、後続決定からSUPERSEDEDを示す。Notionの多重Relation/巨大全文は設計上の必須条件にしない。CurrentやNext Actionの**実行可否**は最新GitHub/Runtimeの読戻しで決める。
 
 ### 13.4 Agent Loop統合手順
-1. `Manifest→Rule #17→GitHub Project Current/Issue CU→採用Repo Design SHA` の現行起動順を維持。
-2. 現在のCU URL／Project／設計変更テーマをキーにNotionから**必要範囲だけ**判断記録を検索。最新レコードの日付だけでなく、採否・正本リンク・更新元を確認。全議事録や全DBを毎回読み込まない。
-3. `RESTORE`: GitHub CurrentのOwner/Acceptance/Next ActionとNotionの採用理由・依存・既知失敗を併記。競合時は自動上書きしない。Notion古いSnapshotはSTALEとして扱う。
-4. `PLAN→ACT→OBSERVE→VERIFY`: 既存のGitHub/Host/TGserver Toolを実行し、SHA/Run/ResultのFresh evidenceを得る。
-5. `CHECKPOINT`: §13.7の全開発工程（アイデア・調査事実・比較案/不採用理由・採用設計・実装変更・障害分析・検証・次Action）について、そのTurnで新たに生じた有意味な差分をNotion議事録へ増分記録する。初期からの経緯を毎回全量複写する必要はないが、採否結論やPR日報だけに省略しない。正式タスク状態とCIはGitHub、Raw LogはTGserver/Artifactへ。NotionにRunの巨大本文を貼らない。
-6. 次CHATはCurrent・採用設計・実行証拠を復元し、必要な製品判断の文脈だけを補完して、**少なくとも一つ実際のTool Action**を続行。
+
+実行順序・継続・終了判断はWork Routine §6に一本化する。Notionは製品固有の採用理由・重要判断が不足した場合の補助文脈であり、復元・実行開始・並列化・終了の条件ではない。重要な判断変更は既存議事録へ必要範囲だけ記録し、実行結果・次Actionは既存Current/PR、Raw LogはTGserver/Artifactに保持する。次CHATは確認済み状態から実Toolを呼び、読取だけで完了としない。
 
 **復元処理の障害境界（2026-10-17）:** 実Notion connectorのstructuredContent／MCP text envelopeを正規化し、正常なpage headerを厳密な出所URLで照合する。`isError`の拒否結果・検索ヒット・別ページを判断記録に昇格しない。任意のNotion補助文脈が不正・拒否・取得不能でも、既存`chat_cu_continuation.py`は確認済みGitHub/Host結果と次Actionを消さず、文脈をUNAVAILABLEとして記録する。これをNotion書込成功や過去の安全性拒否解消とは扱わない。サーバーAIへのNotion義務・新しいGate・Token・同期サービスは追加しない。GPT CHATの記録失敗処理はWork Routine §6を参照する。
 
@@ -511,9 +507,9 @@ Masterは非技術の企画・要求・優先順位・最終完成判断を担�
 
 ### 14.5 時間/情報負荷/有限の外部AI枠の扱い（原文§2・§5・§8）
 
-最新Current/設計revision/Owner/実SHAを必要範囲で復元し、既知のRun/Request/Artifactの直接読取を優先。通常用途でIssue #10の数百～千コメントを全文取得しない。GitHub APIで読めるものをわざわざHostコマンドで往復しない。独立した**読取のみ**必要なら並行、同一CUへの書込はOwnerと正確なRevision/SHAを再確認して直列化。118秒事例と数秒事例を同負荷の改善として宣言しない。測るなら、Gateway受理→配送→Host処理→Result Sink→Actions poll→Artifact受取→CHAT次Toolの各時刻を同じrequestに結び付ける。
+最新Current/設計revision/Owner/実SHAを必要範囲で復元し、既知のRun/Request/Artifactの直接読取を優先。通常用途でIssue #10の数百～千コメントを全文取得しない。GitHub APIで読めるものをわざわざHostコマンドで往復しない。独立した実装・検証・結果回収は並列、同一Branch/資源の競合する書込だけOwner・Revision/SHAを確認して直列化。118秒事例と数秒事例を同負荷の改善として宣言しない。測るなら、Gateway受理→配送→Host処理→Result Sink→Actions poll→Artifact受取→CHAT次Toolの各時刻を同じrequestに結び付ける。
 
-Codexは通常CHATで未解決な限定DebugやローカルIDE認証が有意な場合、Copilot Freeは認証・共通基盤・データ保護など重要修正の**必要な**独立レビューだけに使用。Codexを使ったらCopilotも必須という固定手続きにはしない。両者の利用可能枠は有限（上限の具体的数値は未検証）。新課金/多人数Agent固定化なし。Notionは意味/採否の履歴、GitHub Currentは実行状態、IssueとArtifactsの責務は§10～§13のまま。
+Codexへの委任・Copilot FreeのレビューはRule #17の個別許可・無料枠の条件が実証された場合のみ使用。通常CHATの独立作業を止める理由にしない。Codexを使ったらCopilotも必須という固定手続きにはしない。両者の利用可能枠は有限（上限の具体的数値は未検証）。新課金/多人数Agent固定化なし。Notionは意味/採否の履歴、GitHub Currentは実行状態、IssueとArtifactsの責務は§10～§13のまま。
 
 外部参考の採用範囲： [Codex loop](https://openai.com/index/unrolling-the-codex-agent-loop/)のTool/結果/再推論、[OpenHands SDK](https://github.com/OpenHands/software-agent-sdk)のTool/Agent/Workspace/Event分離、[LangGraph persistence](https://langchain-ai.github.io/langgraph/concepts/durable_execution/)のcheckpoint、[Anthropic agent evals](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)の実行過程評価を参考にする。**概念の借用のみ**でSDK/常駐Runnerを導入せず、外部ベンチマークの点数を現場の開発速度に転換しない。
 

@@ -225,6 +225,52 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(gate.evaluate({**good, "purpose_cu_aligned": None}), "START_PURPOSE_CU_ALIGNMENT_NOT_VERIFIED")
         self.assertEqual(gate.evaluate({**good, "purpose_cu_aligned": "true"}), "START_PURPOSE_CU_ALIGNMENT_NOT_VERIFIED")
 
+    def test_start_rejects_conflicting_explicit_profile(self):
+        state = dict(phase="START", profile="GPT_CHAT", manifest_verified=True,
+                     rule_plane_read=True, current_verified=True, purpose_verified=True,
+                     cu_verified=True, purpose_cu_aligned=True, source_evidence="github://run/1")
+        for conflicting in ("SERVER_AI", None, "", False):
+            with self.subTest(conflicting=conflicting):
+                self.assertEqual(gate.evaluate({**state, "rule_plane_profile": conflicting}),
+                                 "START_PROFILE_MISMATCH")
+        self.assertEqual(gate.evaluate({**state, "rule_plane_profile": "GPT_CHAT"}), "PASS")
+        for invalid_path in ("../other.json", "/tmp/manifest.json", None):
+            with self.subTest(invalid_path=invalid_path):
+                self.assertEqual(gate.evaluate({**state, "manifest_path": invalid_path}),
+                                 "START_MANIFEST_PATH_NOT_CANONICAL")
+
+    def test_start_forwards_existing_strict_entry_and_design_hashes(self):
+        import hashlib
+        from unittest.mock import patch
+        root = Path(__file__).resolve().parents[1]
+        module = gate._design_gate()
+        path = module.DESIGN_BASELINE_CANONICAL_PATH
+        markers = module.DESIGN_BASELINE_SECTIONS["work_routine_section_6"]
+        section = module.extract_marked_section((root / path).read_text(encoding="utf-8"), *markers)
+        state = dict(phase="START", profile="GPT_CHAT", rule_plane_profile="GPT_CHAT",
+                     manifest_verified=True, rule_plane_read=True, current_verified=True,
+                     purpose_verified=True, cu_verified=True, purpose_cu_aligned=True,
+                     source_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     manifest_sha256=hashlib.sha256((root / "operations/github-project-rule-plane.json").read_bytes()).hexdigest(),
+                     rule_plane_issue=17, current_issue=40,
+                     rule_plane_body_sha256=hashlib.sha256(b"body-17").hexdigest(),
+                     current_body_sha256=hashlib.sha256(b"body-40").hexdigest(),
+                     mutation_scope="routine_fix", design_status="DESIGN_VERIFIED",
+                     source_design_aligned=True, design_baseline_path=path,
+                     design_baseline_section_id="work_routine_section_6",
+                     design_baseline_section_sha256=hashlib.sha256(section.encode()).hexdigest())
+        with patch.dict("os.environ", {"GACE_WORK_ROUTINE_REQUIRE_CONTENT_HASH": "1",
+                                       "GACE_WORK_ROUTINE_REPO_ROOT": str(root)}):
+            with patch.object(gate, "_design_gate", return_value=module):
+                with patch.object(module, "gh_issue_body", side_effect=lambda repo, n: f"body-{n}"):
+                    self.assertEqual(gate.evaluate(state), "PASS")
+                    self.assertEqual(gate.evaluate({**state, "current_body_sha256": "0"*64}),
+                                     "START_RULE_ENTRY_CURRENT_HASH_MISMATCH")
+                    self.assertEqual(gate.evaluate({**state, "design_baseline_section_sha256": "0"*64}),
+                                     "START_DESIGN_BASELINE_HASH_MISMATCH")
+                    missing = {k: v for k, v in state.items() if k != "manifest_sha256"}
+                    self.assertEqual(gate.evaluate(missing), "START_RULE_ENTRY_EVIDENCE_HASH_REQUIRED")
+
     def test_failure_replan(self):
         good = dict(phase="FAILURE", failed_step="Host read", failure_evidence="run/42",
                     independent_actions=["Inspect registry"], next_action="Inspect registry",
