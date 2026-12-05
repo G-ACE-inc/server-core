@@ -27,9 +27,9 @@ except ModuleNotFoundError:
     from servercore_terminal_late_receipt import recover as recover_late_receipt
 
 try:
-    from scripts.github_project_chat_turn_gate import valid_actions, next_agent_action
+    from scripts.github_project_chat_turn_gate import valid_actions, next_agent_action, plan_work
 except ModuleNotFoundError:
-    from github_project_chat_turn_gate import valid_actions, next_agent_action
+    from github_project_chat_turn_gate import valid_actions, next_agent_action, plan_work
 
 RUN_URL = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/actions/runs/([1-9][0-9]*)\Z")
 
@@ -126,6 +126,13 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     remaining = checkpoint.get("remaining_actions", [])
     if not valid_actions(remaining):
         raise ValueError("REMAINING_ACTIONS_INVALID")
+    work_plan = None
+    if "work_items" in checkpoint:
+        if "remaining_actions" in checkpoint:
+            raise ValueError("WORK_INVENTORY_AMBIGUOUS")
+        work_plan = plan_work(checkpoint["work_items"], checkpoint.get("parallel_limit", 5))
+    elif "parallel_limit" in checkpoint:
+        raise ValueError("WORK_INVENTORY_REQUIRED")
     run_id = checkpoint.get("run_id")
     source_sha = checkpoint.get("source_sha")
     request_id = checkpoint.get("request_id")
@@ -322,7 +329,11 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     # The owning CHAT supplies currently runnable, independent work from Current.
     # Preserve the exact original Run recovery action; never redispatch or infer
     # that the Host observation authorizes a mutation or completes the Mission.
-    if remaining:
+    if work_plan is not None:
+        result["work_plan"] = work_plan
+        if work_plan["dispatch"]:
+            result["independent_next_action"] = work_plan["dispatch"][0]["action"]
+    elif remaining:
         result["independent_next_action"] = next_agent_action({
             "phase": "OBSERVE", "source_evidence": url, "remaining_actions": remaining,
         })

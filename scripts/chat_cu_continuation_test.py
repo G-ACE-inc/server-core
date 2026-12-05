@@ -84,6 +84,29 @@ class LateReceiptTests(unittest.TestCase):
 
 
 class ContinuationTests(unittest.TestCase):
+    def test_recovery_returns_parallel_work_without_notion_or_duplicate_dispatch(self):
+        calls = []
+        def api(path):
+            calls.append(path)
+            return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+        cp = {**BASE, "parallel_limit": 3, "work_items": [
+            dict(id="original", action="Recover original", status="RUNNING",
+                 depends_on=[], resources=["repo:A"], evidence=BASE["next_tool_target"]),
+            dict(id="dependent", action="Deploy A", status="PENDING",
+                 depends_on=["original"], resources=["repo:A"]),
+            dict(id="other", action="Implement B", status="PENDING", depends_on=[], resources=["repo:B"]),
+            dict(id="third", action="Verify C", status="PENDING", depends_on=[], resources=["repo:C"])]}
+        result = resume(cp, api=api)
+        self.assertEqual(calls, ["repos/G-ACE-inc/server-core/actions/runs/123"])
+        self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
+        self.assertEqual([i["id"] for i in result["work_plan"]["dispatch"]], ["other", "third"])
+        self.assertEqual(result["work_plan"]["observe"], [{"id": "original", "evidence": BASE["next_tool_target"]}])
+        self.assertEqual(result["work_plan"]["waiting"], ["dependent"])
+        self.assertNotIn("notion_context", result)
+        with self.assertRaisesRegex(ValueError, "WORK_INVENTORY_AMBIGUOUS"):
+            resume({**cp, "remaining_actions": []}, api=api)
+        self.assertEqual(len(calls), 1)
+
     def test_pending_run_preserves_independent_runnable_work(self):
         calls = []
         def api(path):

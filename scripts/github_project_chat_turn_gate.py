@@ -143,7 +143,7 @@ def _structured_state(state):
         if "parallel_limit" in state:
             raise ValueError("WORK_INVENTORY_REQUIRED")
         return None, state
-    if "remaining_actions" in state:
+    if {"remaining_actions", "independent_actions", "completed_actions", "next_action", "next_action_evidence"} & state.keys():
         raise ValueError("WORK_INVENTORY_AMBIGUOUS")
     plan = plan_work(state["work_items"], state.get("parallel_limit", 5))
     normalized = {k: v for k, v in state.items() if k not in {"work_items", "parallel_limit"}}
@@ -210,6 +210,13 @@ def evaluate(state):
             return "START_" + design_out
         return "PASS"
     if phase == "FAILURE":
+        if plan is not None:
+            if not all(isinstance(state.get(k), str) and state[k].strip()
+                       for k in ("failed_step", "failure_evidence")):
+                return "FAILURE_EVIDENCE_MISSING"
+            # The structured inventory already owns repair and independent work.
+            # Do not require an already-completed repair before dispatching it.
+            return "PASS"
         if "remaining_actions" in state:
             remaining = state["remaining_actions"]
             if not isinstance(remaining, list) or any(not isinstance(a, str) or not a.strip() for a in remaining):
@@ -302,7 +309,7 @@ def next_agent_action(state):
             return "RECHECK_CURRENT_AND_DESIGN"
         if phase == "OBSERVE" and outcome != "PASS":
             return "RECHECK_RESULT_AND_CURRENT"
-        if phase == "FAILURE" and outcome not in {"PASS", "FAILURE_REPLAN_REQUIRED", "FAILURE_NEXT_ACTION_NOT_COMPLETED", "FAILURE_NEXT_ACTION_NOT_EXECUTED"}:
+        if phase == "FAILURE" and outcome != "PASS":
             return "INSPECT_FAILURE_EVIDENCE"
         if phase == "STOP" and outcome == "PASS":
             return next_agent_action(normalized)
