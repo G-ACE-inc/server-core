@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/commit/f09a5788187640dd9f3b060270db80dc56b51607",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport io,subprocess as s,sys,tempfile,zipfile\nfrom pathlib import Path\nrepo=Path(r'F:\\G-ACE-KB\\repo')\nnew='f09a5788187640dd9f3b060270db80dc56b51607'\ndef git(*args):return s.check_output(['git','-C',str(repo),*args],stderr=s.PIPE,timeout=30)\nold=git('rev-parse','HEAD').decode().strip()\nassert git('symbolic-ref','--short','HEAD').decode().strip()=='codex/main/dev-kb-learning-20261128'\nassert not git('status','--porcelain','--untracked-files=no').strip()\ngit('fetch','--no-tags','--no-write-fetch-head','origin',new)\ngit('merge-base','--is-ancestor',old,new)\nwith tempfile.TemporaryDirectory(prefix='kb-compat-') as d:\n    with zipfile.ZipFile(io.BytesIO(git('archive','--format=zip',new))) as z:z.extractall(d)\n    for pattern in ('test_public_decision_queue.py','test_direct_native_owner.py','test_learning_asset_decision_dev.py'):\n        s.run([sys.executable,'-B','-m','unittest','discover','-s','tests','-p',pattern],cwd=d,check=True,timeout=30)\nassert git('rev-parse','HEAD').decode().strip()==old\nprint('KB_RESERVATION_FREE_COMPAT_STAGE_PASS',old,new,flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/gace-dev-kb",
+      "data:kb-reservation-compat-stage"
+    ]
+  }
+}
