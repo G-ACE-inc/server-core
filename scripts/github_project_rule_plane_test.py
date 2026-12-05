@@ -288,3 +288,6 @@ for required in ("#開発モード", "適用Profile：GPT_CHAT", "絶対遵守9�
                  "同一GPT CHAT自身が3～5系統", "監修・作業選定 → 並列実働 → 個別結果回収・評価 → 修正・後続実行 → 次の実働投入",
                  "実行可能な作業が残る限りAgent Loopへ戻る", "Current URLだけを渡す形式にしない"):
     assert required in handoff, required
+assert "rule reread/refresh request" in routine
+assert "最初の実働：［Currentに記録済みの具体的な対象・変更／検証／元ID回収操作］" in handoff
+assert "最初の実働を現行証拠と照合し、変更がなければ直ちに実行する" in handoff

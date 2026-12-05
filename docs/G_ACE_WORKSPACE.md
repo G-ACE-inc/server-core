@@ -135,7 +135,7 @@ READMEから、存在する場合は次へ直接到達できる状態を標準�
 
 引継ぎ作成依頼では、既存の所有Current（Issue又は既存の正式なPR checkpoint）をSource/CI/Runtimeの実証と照合し、変更された事実、未達受入、Owner/CU、Branch/PR/HEAD、実行中ID、次の具体的Tool操作を必要な範囲だけ保存・読戻しする。採用設計・詳細仕様・有効な証拠は正確な参照先を保持し、全文を転記しない。新規台帳・引継ぎ専用Issue・重複Currentは作らない。
 
-引継ぎ出力には以下の固定実行指示を省略せず保持する。短縮対象は案件固有の詳細・履歴・証拠の転載であり、初動・実働・並列監修・継続・終了の指示ではない。Current URLだけを渡す形式にしない。案件情報は実在する所有Currentの直接URLで参照し、保存できなかった再開必須の事実のみ短く追記する。
+引継ぎ出力には以下の固定実行指示を省略せず保持する。短縮対象は案件固有の詳細・履歴・証拠の転載であり、初動・実働・並列監修・継続・終了の指示ではない。Current URLだけを渡す形式にしない。案件情報は実在する所有Currentの直接URLで参照し、既存CurrentのEXACT_NEXT_GATEから実行可能な最初の具体的操作を一行だけ記入する（対象と操作。確認済みの回収対象なら元ID）。これは新たな優先順位・認可ではない。保存できなかった再開必須の事実のみ短く追記する。
 
 ```text
 #開発モード
@@ -145,6 +145,7 @@ READMEから、存在する場合は次へ直接到達できる状態を標準�
 適用Profile：GPT_CHAT
 
 Current：［所有Currentの直接URL］
+最初の実働：［Currentに記録済みの具体的な対象・変更／検証／元ID回収操作］
 
 ## 1. 必須読込・絶対遵守
 
@@ -155,7 +156,7 @@ Current：［所有Currentの直接URL］
 - [LOAD_SCOPE](https://github.com/G-ACE-inc/server-core/blob/main/docs/LOAD_SCOPE.md) の該当入口
 - [Workspace §6](https://github.com/G-ACE-inc/server-core/blob/main/docs/G_ACE_WORKSPACE.md#6-development-routine)
 
-案件の詳細・実行状態・未達条件・次操作は指定Currentとその参照先から復元する。確認済み情報と有効な検証証拠を再利用する。
+案件の詳細・実行状態・未達条件・次操作は指定Currentとその参照先から復元する。確認済み情報と有効な検証証拠を再利用する。最初の実働を現行証拠と照合し、変更がなければ直ちに実行する。
 
 ## 2. 開発実行・継続型並列化
 
@@ -225,7 +226,7 @@ This is an execution and communication contract for GPT CHAT, not proof that an 
 Keep the active task across turns using the already verified execution tuple: `PROFILE=#17`, `PROJECT/CURRENT`, `MISSION`, `CHANGE_UNIT`, `MUTATION_OWNER`, `ADOPTED_DESIGN`, `EXACT_NEXT_GATE`, and evidence status. The historical heading names continuity across turns; it does not impose a new external read, checklist, receipt or formal report on every turn.
 
 - Reuse verified rule/Current/source information when unchanged. Refresh only a missing or materially changed fact at a new task/CU, after context loss, on a conflicting instruction, ownership change, relevant revision change or consequential mutation. Missing one field does not require fetching every document again.
-- Apply each new Master instruction to the active Mission and select the next permitted action from actual results. A status question, correction or request to continue does not replace the development task with an explanation-only task. Answer briefly, then inspect only materially changed evidence and execute the next authorized action for the original unfinished acceptance. Restating the previous blocker, rewriting NEXT, or reporting an intermediate PR is not that action. If no authorized action remains, identify the exact denied effect and the existing owner route needed to resume; do not invent permission or retry the denied operation.
+- Apply each new Master instruction to the active Mission and select the next permitted action from actual results. A status question, correction, rule reread/refresh request or request to continue does not replace the active development task with an explanation-only task unless Master explicitly suspends or replaces it. Answer briefly, then inspect only materially changed evidence and execute the next authorized action for the original unfinished acceptance. Restating the previous blocker, confirming a successful rule reread, rewriting NEXT, or reporting an intermediate PR is not that action. If no authorized action remains, identify the exact denied effect and the existing owner route needed to resume; do not invent permission or retry the denied operation.
 - Keep this state internally; omission of field labels from user-facing prose is not drift and never requires repeating bootstrap. Check actual scope and behavior, not a report template.
 - The nine development execution rules in Rule #17 govern efficient continuous work, not additional start or stop gates. When the source/design, owner, affected paths and necessary verification for an authorized action are known, execute that action without waiting for unrelated mapping or a complete batch. Group related fixes, implementation and verification where feasible; avoid gratuitous fragmentation. If grouping or parallelism is not feasible, execute the available coherent portion or proceed sequentially. Refresh missing facts only for affected work, and do not omit necessary checks. Preserve full-Mission acceptance; neither mission size nor inability to aggregate work justifies doing no code change.
 - These rules govern CHAT decisions; no external hook intercepting ordinary ChatGPT replies is asserted. Source checks and fresh native conversation evidence remain separate.

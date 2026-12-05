@@ -1347,3 +1347,7 @@ Use the existing owning Current as the only mutable handoff state; the resume me
 ## 2026-12-05 — Preserve executable handoff instructions
 
 Correct the reference-only handoff output: retain explicit initial execution, parallel supervision, result-led continuation and stopping instructions; reference project-specific state through the existing Current. No duplicate task record or new execution authority.
+
+## 2026-12-05 — Resume after rule refresh
+
+Keep an active Mission after a rule refresh unless explicitly suspended; carry one exact first executable action from the existing Current in the handoff. No additional record or authorization.
