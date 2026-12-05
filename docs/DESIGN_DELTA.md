@@ -1327,3 +1327,7 @@ Reuse the current action inventory and evidence locators: START selects concrete
 ## 2026-12-05 — Pending-run continuation
 
 Restore queued/running workflow identity before an Artifact exists; recover the original observation once completed, without redispatch or premature acceptance. Read distinct existing Run/SHA observations concurrently; preserve independent work and acceptance checks. Correct exact non-secret file-reference and numeric telemetry classifier false positives without broad exceptions or historical request edits.
+
+## 2026-12-05 — Primary observation isolation
+
+Preserve the existing rolling work plan and independent readbacks when the original Run observation fails; never promote unknown evidence or redispatch the original request.

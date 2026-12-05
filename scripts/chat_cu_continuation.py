@@ -132,6 +132,8 @@ def observe_parallel_runs(items, primary_url, primary_run, api, parallel_limit):
         expected = item.get("source_sha")
         result = {"id": item["id"], "evidence": url}
         if url == primary_url:
+            if primary_run is None:
+                return {**result, "status": "UNKNOWN", "next_action": "RECOVER_EXISTING_RUN"}
             current = primary_run
         elif not expected:
             return {**result, "status": "UNKNOWN", "next_action": "RESOLVE_EXPECTED_RUN_SHA"}
@@ -206,15 +208,73 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         primary_item = next(i for i in running_runs if i["evidence"] == url)
         if primary_item.get("source_sha", source_sha) != source_sha:
             raise ValueError("ORIGINAL_RUN_SHA_MISMATCH")
-    # The next Tool action is an actual fresh call, never simply a string recommendation.
-    current = api(f"repos/{repository}/actions/runs/{run_id}")
-    if current.get("head_sha") != source_sha or not isinstance(source_sha, str):
-        raise ValueError("STALE_OR_WRONG_SOURCE_SHA")
     if checkpoint.get("next_action") not in (
         "RECHECK_EXISTING_RUN_AND_HOST_RESULT", "RECOVER_HOST_LEDGER_PAYLOAD",
         "RECHECK_ACCEPTANCE_AND_EXECUTE_NEXT_TOOL",
     ):
         raise ValueError("UNSUPPORTED_ACTION")
+    if not isinstance(source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", source_sha):
+        raise ValueError("STALE_OR_WRONG_SOURCE_SHA")
+    current = None
+    try:
+        # Read the original Run exactly once before inspecting its result.
+        candidate = api(f"repos/{repository}/actions/runs/{run_id}")
+        if not isinstance(candidate, dict) or candidate.get("head_sha") != source_sha:
+            raise ValueError("STALE_OR_WRONG_SOURCE_SHA")
+        current = candidate
+        result = _primary_result(checkpoint, current, api, host_output_zip,
+                                 private_output_run_id, recover_private_output)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        if work_plan is None:
+            raise
+        # The primary observation failed; it is not evidence of operation
+        # failure or success. Preserve the original identity and independent
+        # work, without retrying the request or exposing exception text.
+        code = str(exc) if isinstance(exc, ValueError) else ""
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{1,99}", code):
+            code = type(exc).__name__
+        result = {
+            "schema": "gace.chat.cu.continuation.v1",
+            "cu_issue_url": checkpoint.get("cu_issue_url"),
+            "repository": repository, "run_id": run_id, "request_id": request_id,
+            "source_sha": source_sha, "readback_status": current.get("status") if current else "UNKNOWN",
+            "readback_conclusion": current.get("conclusion") if current else None,
+            "observation": "PRIMARY_OBSERVATION_UNAVAILABLE",
+            "observation_error": code,
+            "next_action": "RECHECK_RUN_IDENTITY" if code == "STALE_OR_WRONG_SOURCE_SHA" else "RECOVER_EXISTING_RUN",
+            "evidence_url": url, "verified_host_output": None,
+            "private_output_artifact": None, "host_failure_step": None,
+            "late_host_receipt": None, "observed_host_sha": None,
+            "stale_expected_host_sha": None,
+        }
+    # The owning CHAT supplies currently runnable, independent work from Current.
+    # Preserve the exact original Run recovery action; never redispatch or infer
+    # that the Host observation authorizes a mutation or completes the Mission.
+    if work_plan is not None:
+        result["work_plan"] = work_plan
+        result["run_observations"] = observe_parallel_runs(
+            checkpoint["work_items"], url, current, api, checkpoint.get("parallel_limit", 5))
+        if result["observation"] == "PRIMARY_OBSERVATION_UNAVAILABLE":
+            for observation in result["run_observations"]:
+                if observation["evidence"] == url:
+                    observation.update(status="UNKNOWN", next_action=result["next_action"])
+        if work_plan["dispatch"]:
+            result["independent_next_action"] = work_plan["dispatch"][0]["action"]
+    elif remaining:
+        result["independent_next_action"] = next_agent_action({
+            "phase": "OBSERVE", "source_evidence": url, "remaining_actions": remaining,
+        })
+    return result
+
+
+
+def _primary_result(checkpoint, current, api, host_output_zip, private_output_run_id,
+                    recover_private_output):
+    repository = checkpoint["repository"]
+    run_id = checkpoint["run_id"]
+    request_id = checkpoint["request_id"]
+    source_sha = checkpoint["source_sha"]
+    url = checkpoint["next_tool_target"]
     status = current.get("status")
     conclusion = current.get("conclusion")
     # Distinguish an actual correlated Host-stage failure from an unrelated
@@ -392,19 +452,6 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         "observed_host_sha": checkpoint.get("host_sha") if sha_mismatch else None,
         "stale_expected_host_sha": checkpoint.get("expected_sha") if sha_mismatch else None,
     }
-    # The owning CHAT supplies currently runnable, independent work from Current.
-    # Preserve the exact original Run recovery action; never redispatch or infer
-    # that the Host observation authorizes a mutation or completes the Mission.
-    if work_plan is not None:
-        result["work_plan"] = work_plan
-        result["run_observations"] = observe_parallel_runs(
-            checkpoint["work_items"], url, current, api, checkpoint.get("parallel_limit", 5))
-        if work_plan["dispatch"]:
-            result["independent_next_action"] = work_plan["dispatch"][0]["action"]
-    elif remaining:
-        result["independent_next_action"] = next_agent_action({
-            "phase": "OBSERVE", "source_evidence": url, "remaining_actions": remaining,
-        })
     return result
 
 

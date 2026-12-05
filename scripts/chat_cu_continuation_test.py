@@ -140,6 +140,37 @@ class ContinuationTests(unittest.TestCase):
             resume({**cp, "work_items": cp["work_items"][1:]}, api=api)
         self.assertEqual(len(calls), 3)
 
+    def test_primary_observation_failure_keeps_independent_work(self):
+        for failure in (OSError("transport unavailable"), ValueError("invalid JSON"),
+                        {"head_sha": "c"*40, "status": "completed", "conclusion": "success"}):
+            with self.subTest(failure=type(failure).__name__):
+                calls = []
+                def api(path):
+                    calls.append(path)
+                    if path.endswith("/123"):
+                        if isinstance(failure, Exception):
+                            raise failure
+                        return failure
+                    return {"id": 124, "repository": {"full_name": "G-ACE-inc/server-core"},
+                            "head_sha": "d"*40, "status": "completed", "conclusion": "success"}
+                cp = {**BASE, "work_items": [
+                    dict(id="original", action="Recover A", status="RUNNING", depends_on=[],
+                         resources=["A"], evidence=BASE["next_tool_target"]),
+                    dict(id="other-run", action="Observe B", status="RUNNING", depends_on=[],
+                         resources=["B"], evidence=BASE["next_tool_target"].replace("/123", "/124"),
+                         source_sha="d"*40),
+                    dict(id="dependent", action="Deploy A", status="PENDING", depends_on=["original"], resources=["A"]),
+                    dict(id="independent", action="Implement C", status="PENDING", depends_on=[], resources=["C"])]}
+                result = resume(cp, api=api)
+                self.assertEqual(result["observation"], "PRIMARY_OBSERVATION_UNAVAILABLE")
+                self.assertEqual(result["run_observations"][0]["status"], "UNKNOWN")
+                self.assertEqual(result["run_observations"][1]["status"], "completed")
+                self.assertEqual(result["work_plan"]["waiting"], ["dependent"])
+                self.assertEqual(result["independent_next_action"], "Implement C")
+                self.assertIsNone(result["verified_host_output"])
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(len(set(calls)), 2)
+
     def test_pending_artifact_checkpoint_can_resume_without_mission_acceptance(self):
         from scripts.chat_host_observation_gh_restore import continuation_checkpoint
         restored = dict(repository=BASE["repository"], run_id=BASE["run_id"], artifact_id=None,
