@@ -171,21 +171,56 @@ class ContinuationTests(unittest.TestCase):
                 self.assertEqual(len(calls), 2)
                 self.assertEqual(len(set(calls)), 2)
 
-    def test_pending_artifact_checkpoint_can_resume_without_mission_acceptance(self):
+    def test_pending_artifact_checkpoint_executes_restore_then_replans(self):
         from scripts.chat_host_observation_gh_restore import continuation_checkpoint
         restored = dict(repository=BASE["repository"], run_id=BASE["run_id"], artifact_id=None,
                         source_sha=BASE["source_sha"], request_id=BASE["request_id"],
                         observation="RUN_NOT_FINISHED", result_verified=False,
                         output_complete=False, result_url=None)
-        cp = continuation_checkpoint(restored, BASE["cu_issue_url"])
+        cp = {**continuation_checkpoint(restored, BASE["cu_issue_url"]),
+              "remaining_actions": ["Implement independent feature"]}
+        calls = []
+        current = {"head_sha": BASE["source_sha"], "status": "completed", "conclusion": "success"}
+        def api(path):
+            calls.append(("read", path))
+            return current
+        def restore_existing(repo, run_id, request_id, *, run_info):
+            calls.append(("restore", repo, run_id, request_id))
+            self.assertIs(run_info, current)
+            return {**restored, "artifact_id": 19, "observation": "HOST_LEDGER_RECOVERY_REQUIRED",
+                    "result_verified": True, "exit_code": 0, "output_complete": False}
+        result = resume(cp, api=api, restore_observation=restore_existing)
+        self.assertEqual(calls, [("read", "repos/G-ACE-inc/server-core/actions/runs/123"),
+                                 ("restore", BASE["repository"], 123, BASE["request_id"])])
+        self.assertEqual(result["next_action"], "RECOVER_HOST_LEDGER_PAYLOAD")
+        self.assertEqual(result["independent_next_action"], "Implement independent feature")
+        self.assertEqual(result["restored_checkpoint"]["artifact_id"], 19)
+        self.assertEqual(result["restored_checkpoint"]["remaining_actions"], cp["remaining_actions"])
+        self.assertIsNone(result["verified_host_output"])
+        resume(result["restored_checkpoint"], api=api, restore_observation=restore_existing)
+        self.assertEqual(sum(call[0] == "restore" for call in calls), 1)
+
+    def test_restore_failure_or_wrong_identity_preserves_independent_work(self):
+        cp = {**BASE, "observation": "RUN_NOT_FINISHED", "artifact_id": None,
+              "result_verified": False, "remaining_actions": ["Implement independent feature"]}
         calls = []
         def api(path):
-            calls.append(path)
             return {"head_sha": BASE["source_sha"], "status": "completed", "conclusion": "success"}
-        result = resume(cp, api=api)
-        self.assertEqual(result["next_action"], "RESTORE_CORRELATED_HOST_OBSERVATION")
-        self.assertEqual(len(calls), 1)
-        self.assertIsNone(result["verified_host_output"])
+        def failed(*args, **kwargs):
+            calls.append(args)
+            raise ValueError("ARTIFACT_UNAVAILABLE_OR_AMBIGUOUS")
+        def wrong(*args, **kwargs):
+            calls.append(args)
+            return {**cp, "request_id": "req_"+"c"*24, "artifact_id": 19}
+        for handler, error in ((failed, "ARTIFACT_UNAVAILABLE_OR_AMBIGUOUS"),
+                               (wrong, "RESTORED_OBSERVATION_IDENTITY_MISMATCH")):
+            result = resume(cp, api=api, restore_observation=handler)
+            self.assertEqual(result["next_action"], "RESTORE_CORRELATED_HOST_OBSERVATION")
+            self.assertEqual(result["restore_error"], error)
+            self.assertEqual(result["independent_next_action"], "Implement independent feature")
+            self.assertNotIn("restored_checkpoint", result)
+            self.assertIsNone(result["verified_host_output"])
+        self.assertEqual(len(calls), 2)
 
     def test_pending_run_preserves_independent_runnable_work(self):
         calls = []
