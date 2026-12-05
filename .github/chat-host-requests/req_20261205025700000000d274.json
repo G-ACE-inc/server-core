@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/1fc7accf3a7730c309b4cf39cfb36a90eca04ab9",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst assert=require('node:assert/strict');\n(async()=>{const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\nconst get=async p=>{const r=await fetch(base+p,{signal:AbortSignal.timeout(5000)});assert.equal(r.status,200);return r.json()};\nconst b=await get('/v1/investigation-benchmark/status/realdebug_907e8e0353004a6889c2912a104891c8');\nconst id=b.current?.run_id;\nconsole.log(JSON.stringify({state:b.state,current:b.current,summary:b.summary,active_in_process:b.active_in_process,interrupted:b.interrupted}));\nif(id){const v=await get('/v1/status/'+id);console.log(JSON.stringify({run_id:id,keys:Object.keys(v),durable:v.durable,observation:v.observation,runtime_observation:v.runtime_observation,job_status:v.job_status}).slice(0,24000));}\n})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\n",
+    "parallel_resources": [
+      "data:dq-realdebug-benchmark"
+    ]
+  }
+}
