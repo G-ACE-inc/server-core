@@ -1381,3 +1381,8 @@ Consolidate repeated evidence, continuity, reporting and failure handling in Wor
 ## 2026-12-05 CU40 — integrate Rule #17 with the sole Agent Loop
 
 Map all nine rules to executable state transitions in Workspace §6, keep technical contracts in the design, remove dated audit narratives from active design (Git history retains them), and update static assertions to check the consolidated obligations. No new gate, schema, API agent or protected-boundary change. Native CHAT acceptance remains FAIL pending actual retest.
+
+
+## 2026-12-05 CU40 — observation-to-dispatch continuity
+
+Remove the duplicate entry transition table in Workspace §6; the existing RESTORE/READY/OBSERVE/RECOVER/ACCEPT table remains the execution procedure. Refill released capacity after Run observation using the same admitted callbacks in resume, retaining UNKNOWN resource locks and original Run identity. No new permission, service, or native CHAT hook. Native CHAT acceptance remains unverified.
