@@ -29,11 +29,31 @@ ALLOWED_KEYS = {
     "purpose_cu_aligned", "mutation_scope", "design_status", "design_adoption",
     "implementation_context", "source_design_aligned", "claimed_adopted_without_merge",
     "source_evidence", "failed_step", "failure_evidence", "next_action",
-    "independent_actions", "completed_actions", "next_action_evidence", "stop_reason",
+    "independent_actions", "completed_actions", "blocked_actions", "next_action_evidence", "stop_reason",
     "stop_evidence", "remaining_actions", "completion_verified",
     "mission_acceptance_verified", "same_cu_actions_reviewed", "next_action_decision",
     "runnable_actions_inventory_verified", "master_action_ready", "master_action_evidence",
 }
+
+
+def _blocked_actions(state):
+    """Return evidence-backed blocked actions, or None for an invalid receipt."""
+    blocked = state.get("blocked_actions", {})
+    if not isinstance(blocked, dict):
+        return None
+    if not blocked:
+        return blocked
+    remaining = state.get("remaining_actions", [])
+    independent = state.get("independent_actions", [])
+    completed = state.get("completed_actions", [])
+    if any(not isinstance(items, list) or any(not isinstance(a, str) or not a.strip()
+               for a in items) for items in (remaining, independent, completed)):
+        return None
+    if any(not isinstance(a, str) or not a.strip() or a not in remaining + independent
+           or a in completed or not isinstance(reason, str) or not reason.strip()
+           for a, reason in blocked.items()):
+        return None
+    return blocked
 
 
 def _design_gate():
@@ -70,6 +90,9 @@ def evaluate(state):
     phase = state.get("phase")
     if not isinstance(phase, str) or phase not in PHASES:
         return "GATE_PHASE_INVALID"
+    blocked = _blocked_actions(state)
+    if blocked is None:
+        return "GATE_BLOCKED_ACTIONS_INVALID"
     if phase == "START":
         for k in ("manifest_verified", "current_verified",
                   "purpose_verified", "cu_verified"):
@@ -100,19 +123,20 @@ def evaluate(state):
         independent = state.get("independent_actions")
         if not isinstance(independent, list) or any(not isinstance(a, str) or not a.strip() for a in independent):
             return "FAILURE_ACTIONS_INVALID"
+        eligible = [a for a in independent if a not in blocked]
         next_action = state.get("next_action")
-        if independent and (not isinstance(next_action, str) or not next_action.strip()):
+        if eligible and (not isinstance(next_action, str) or not next_action.strip()):
             return "FAILURE_REPLAN_REQUIRED"
-        if next_action and next_action not in independent:
+        if next_action and next_action not in eligible:
             return "FAILURE_NEXT_NOT_IN_AVAILABLE_ACTIONS"
         completed = state.get("completed_actions")
         if not isinstance(completed, list) or any(not isinstance(a, str) or not a.strip() for a in completed):
             return "FAILURE_COMPLETED_ACTIONS_INVALID"
         if any(a not in independent for a in completed):
             return "FAILURE_COMPLETED_NOT_IN_AVAILABLE_ACTIONS"
-        if independent and next_action not in completed:
+        if eligible and next_action not in completed:
             return "FAILURE_NEXT_ACTION_NOT_COMPLETED"
-        if independent and not evidence_locator(state.get("next_action_evidence")):
+        if eligible and not evidence_locator(state.get("next_action_evidence")):
             return "FAILURE_NEXT_ACTION_NOT_EXECUTED"
         return "PASS"
     reason = state.get("stop_reason")
@@ -123,8 +147,10 @@ def evaluate(state):
     remaining = state.get("remaining_actions")
     if not isinstance(remaining, list) or any(not isinstance(a, str) or not a.strip() for a in remaining):
         return "STOP_REMAINING_ACTIONS_UNVERIFIED"
-    if remaining and reason != "MASTER_INTERRUPT":
+    if reason != "MASTER_INTERRUPT" and any(a not in blocked for a in remaining):
         return "STOP_RUNNABLE_ACTIONS_REMAIN"
+    if reason == "VERIFIED_COMPLETE" and (remaining or blocked):
+        return "STOP_MISSION_ACCEPTANCE_UNVERIFIED"
     if reason != "MASTER_INTERRUPT":
         if state.get("same_cu_actions_reviewed") is not True:
             return "STOP_SAME_CU_ACTIONS_NOT_REVIEWED"
@@ -169,6 +195,9 @@ def next_agent_action(state):
     if not isinstance(state, dict):
         return "RECHECK_CURRENT"
     phase = state.get("phase")
+    blocked = _blocked_actions(state)
+    if blocked is None:
+        return "RECHECK_CURRENT"
     if phase == "FAILURE":
         actions = state.get("independent_actions")
         if not isinstance(actions, list) or any(not isinstance(a, str) or not a.strip() for a in actions):
@@ -176,16 +205,18 @@ def next_agent_action(state):
         completed = state.get("completed_actions", [])
         if not isinstance(completed, list) or any(not isinstance(a, str) or a not in actions for a in completed):
             return "INSPECT_FAILURE_EVIDENCE"
-        remaining = [a for a in actions if isinstance(a, str) and a.strip() and a not in completed]
+        remaining = [a for a in actions if isinstance(a, str) and a.strip() and a not in completed and a not in blocked]
         if remaining:
             return remaining[0]
         if evaluate(state) == "PASS":
             # A verified dependency recovery must not repeat an already
             # completed action even when the original backlog still lists it.
             original_remaining = state.get("remaining_actions", [])
-            pending = [a for a in original_remaining if a not in completed]
+            pending = [a for a in original_remaining if a not in completed and a not in blocked]
             if pending:
                 return pending[0]
+            if blocked:
+                return "RECHECK_STOP_EVIDENCE"
             if actions or original_remaining:
                 return "CONTINUE_OWNED_CU"
         return "INSPECT_FAILURE_EVIDENCE"
@@ -195,7 +226,9 @@ def next_agent_action(state):
         remaining = state.get("remaining_actions")
         if (isinstance(remaining, list) and remaining
                 and all(isinstance(a, str) and a.strip() for a in remaining)):
-            return remaining[0]
+            pending = [a for a in remaining if a not in blocked]
+            if pending:
+                return pending[0]
         if state.get("stop_reason") == "VERIFIED_COMPLETE" and evaluate(state) == "PASS":
             return "MISSION_ACCEPTED"
         if evaluate(state) == "PASS":
