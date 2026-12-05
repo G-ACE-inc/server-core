@@ -55,6 +55,24 @@ class RollingWorkTests(unittest.TestCase):
         self.assertEqual(gate.evaluate(limit), "PASS")
         self.assertEqual(gate.next_agent_action(limit), "HANDOFF_WITH_LIMIT_EVIDENCE")
 
+    def test_failure_selects_repair_and_independent_work_without_legacy_receipt(self):
+        state = dict(phase="FAILURE", failed_step="build", failure_evidence="CI failure",
+                     work_items=[work("repair", resources=["repo:A"]), work("independent", resources=["repo:B"])])
+        self.assertEqual(gate.evaluate(state), "PASS")
+        self.assertEqual(gate.next_agent_action(state), "repair")
+        self.assertEqual([i["id"] for i in gate.plan_work(state["work_items"])["dispatch"]], ["repair", "independent"])
+        self.assertEqual(gate.evaluate({**state, "independent_actions": []}), "WORK_INVENTORY_AMBIGUOUS")
+        self.assertEqual(gate.next_agent_action({"phase": "FAILURE", "parallel_limit": 3, "independent_actions": ["repair"]}), "RECHECK_WORK_INVENTORY")
+
+    def test_actual_execution_limit_preserves_pending_dependencies_but_not_ready_work(self):
+        state = dict(phase="STOP", stop_reason="EXECUTION_LIMIT", stop_evidence="Observed platform limit",
+                     same_cu_actions_reviewed=True, next_action_decision="EXECUTION_LIMIT_REACHED",
+                     runnable_actions_inventory_verified=True,
+                     work_items=[work("ci", "RUNNING"), work("deploy", deps=["ci"])])
+        self.assertEqual(gate.evaluate(state), "PASS")
+        self.assertEqual(gate.next_agent_action(state), "HANDOFF_WITH_LIMIT_EVIDENCE")
+        self.assertEqual(gate.evaluate({**state, "work_items": state["work_items"] + [work("independent")]}), "STOP_RUNNABLE_ACTIONS_REMAIN")
+
     def test_invalid_inventory_fails_closed(self):
         for items in ([work("x"), work("x")], [work("x", deps=["missing"])],
                       [work("x", deps=["y"]), work("y", deps=["x"])],

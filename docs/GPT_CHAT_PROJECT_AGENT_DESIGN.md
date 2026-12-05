@@ -76,7 +76,7 @@ Masterの追加要件は **design-first**: 着手時・再開時・主要変更�
 4. **OBSERVE**: 完了をHTTP 202/送信成功/Sourceの存在だけで判定しない。request-idとCI/Host exit、結果本文または欠損なしArtifact、変更SHA、影響範囲を読む。出力部分欠損は`OUTPUT_PARTIAL`として扱い診断完了にしない。
 5. **DECIDE → ACT**: 既存gateのSTART/OBSERVE/FAILURE/STOPと、Currentの実行可能な残作業から次操作を選ぶ。work_items は既存作業状態の一時的表現（id/action/status/depends_on/resources/evidence）。PENDINGは既存認可・scope確認済み、RUNNINGは元の結果参照、VERIFIED/BLOCKEDは実証参照を保持する。依存関係・資源競合・空き枠から並列dispatchを選択し、observeを残す。成功・失敗・待機を全体完了と混同せず、選択した許可済みToolを実際に呼び出して再観測する。OBSERVEの証拠URLは所在確認用であり、受入の実証は呼出し側が行う。詳細はWorkspace §6。
 6. **VERIFY & PROMOTE**: 対象RepoのPR、exact-SHA CI、必要なら登録Host反映と稼働中consumer確認、関連ZERO event readback。製品要求の受入条件を満たした証拠を揃える。
-7. **CHECKPOINT**: 每ターンの無用な全文コメントではなく、採用設計の変更、重要判断、実装状態/失敗原因/次回復元点の変化を既存Current・Notion議事録・ZEROへ記録。CHAT境界でも復元可能なリンクを残す。
+7. **CHECKPOINT**: 実行状態・未達・結果参照は既存Current、重要な採用判断・理由は必要に応じ既存Notion、実行イベントは既存ZEROへ記録する。毎ターンの複写・全件同時書込は不要。
 8. **STOP**: MASTER_INTERRUPT、受入実証、他の実行・回収が残らない具体的阻害／保護判断、又は実際の実行限界のみ。未回収Run・独立作業・待ち依存を空の実行一覧と混同しない。Workspace §6を正本とする。
 
 重要: ルール／Python gateはChatGPT送信前Hookではなく、CHATの次Tool自動呼出を強制できない。この制約を隠さない。実環境で保証可能な連続操作の境界をLive E2Eで測定する。
@@ -108,7 +108,7 @@ F. **No-regression**: 旧固定コマンドの使用、新規Token/MCP/Workflow/
 
 
 ## 9. 企画・Project/Task管理と記録処理をAgent Loopへ組み込む（2026-10-15採用検討）
-**起点:** MasterはNotionの毎ターン議事録、Notion検討のまとめ、Repo設計正本、Issue、設計Branch/PR/Commit、GitHub Project Current、TGserverを既に運用している。障害は「Toolが存在しない」ことではなく、AIが実作業中にこれらを忘却・省略し、CHAT変更で目的と次作業を再発掘すること。新しいProject管理製品の導入やRuleの追加だけでは解決しない。
+**起点:** 既存Notionの決定記録、Repo設計正本、Issue、設計Branch/PR/Commit、GitHub Project Current、TGserverを再利用する。障害は「Toolが存在しない」ことではなく、AIが実作業中にこれらを忘却・省略し、CHAT変更で目的と次作業を再発掘すること。新しいProject管理製品の導入やRuleの追加だけでは解決しない。
 
 ### 9.1 公開技術を仕組みとして参照する範囲
 - **CodexのAgent Loop:** Action→Tool Observation→次Actionという反復構造を、通常CHATと既存GitHub/Host Toolの間に適用する。参照: https://openai.com/index/unrolling-the-codex-agent-loop/ 、https://github.com/openai/codex 。Codex本体のコピー/移植、別常駐Agentは目的外。

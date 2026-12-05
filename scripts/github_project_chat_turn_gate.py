@@ -173,7 +173,7 @@ def evaluate(state):
                 return "STOP_RUNNABLE_ACTIONS_REMAIN"
             if plan["observe"] and state.get("stop_reason") != "EXECUTION_LIMIT":
                 return "STOP_PENDING_RESULTS_REMAIN"
-            if plan["waiting"]:
+            if plan["waiting"] and state.get("stop_reason") != "EXECUTION_LIMIT":
                 return "STOP_UNRESOLVED_ACTIONS_REMAIN"
             if state.get("stop_reason") in {"ALL_ACTIONS_BLOCKED", "MASTER_ONLY_ACTION"} and not plan["blocked"]:
                 return "STOP_BLOCKER_INVENTORY_EMPTY"
@@ -299,6 +299,8 @@ def next_agent_action(state):
     phase = state.get("phase")
     if phase == "STOP" and state.get("stop_reason") == "MASTER_INTERRUPT":
         return "AWAIT_MASTER" if evaluate(state) == "PASS" else "RECHECK_STOP_EVIDENCE"
+    if "parallel_limit" in state and "work_items" not in state:
+        return "RECHECK_WORK_INVENTORY"
     if "work_items" in state:
         try:
             plan, normalized = _structured_state(state)
@@ -388,7 +390,11 @@ def main():
         outcome = "GATE_INPUT_UNREADABLE"
     print("CHAT_WORKFLOW_DECISION_GATE=" + outcome)
     print("CHAT_NEXT_ACTION=" + next_agent_action(state) if isinstance(state, dict) else "CHAT_NEXT_ACTION=RECHECK_CURRENT")
-    if isinstance(state, dict) and "work_items" in state and outcome == "PASS" and state.get("phase") in {"START", "OBSERVE", "FAILURE"}:
+    if (isinstance(state, dict) and "work_items" in state
+            and ((outcome == "PASS" and state.get("phase") in {"START", "OBSERVE", "FAILURE"})
+                 or (state.get("phase") == "STOP" and outcome in {
+                     "STOP_RUNNABLE_ACTIONS_REMAIN", "STOP_PENDING_RESULTS_REMAIN",
+                     "STOP_UNRESOLVED_ACTIONS_REMAIN"}))):
         plan, _ = _structured_state(state)
         print("CHAT_WORK_PLAN=" + json.dumps(plan, ensure_ascii=False, sort_keys=True))
     return 0 if outcome == "PASS" else 2
