@@ -203,6 +203,25 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(resumed["restored_checkpoint"]["work_items"][0]["status"], "RUNNING")
         self.assertEqual(calls, ["repos/G-ACE-inc/server-core/actions/runs/123"] * 2)
 
+    def test_resume_refills_released_slot_with_admitted_callback(self):
+        calls = []
+        cp = {**BASE, "parallel_limit": 1, "work_items": [
+            dict(id="original", action="Observe A", status="RUNNING", depends_on=[],
+                 resources=["A"], evidence=BASE["next_tool_target"]),
+            dict(id="conflict", action="Write A", status="PENDING", depends_on=[], resources=["A"]),
+            dict(id="independent", action="Write B", status="PENDING", depends_on=[], resources=["B"])]}
+        def unavailable(path):
+            calls.append(path)
+            raise OSError("transport unavailable")
+        def execute(item):
+            calls.append(item["id"])
+            return {"status": "VERIFIED", "evidence": BASE["next_tool_target"]}
+        result = resume(cp, api=unavailable,
+                        action_handlers={"conflict": execute, "independent": execute})
+        self.assertEqual(result["work_execution"]["executed"], ["independent"])
+        self.assertEqual(result["work_plan"]["unmet"], ["original", "conflict"])
+        self.assertEqual(calls, ["repos/G-ACE-inc/server-core/actions/runs/123", "independent"])
+
     def test_secondary_read_starts_while_primary_is_waiting(self):
         import threading
         ready = threading.Event()
