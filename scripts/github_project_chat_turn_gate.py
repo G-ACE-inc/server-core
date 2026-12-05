@@ -257,7 +257,12 @@ def next_agent_action(state):
         remaining = state.get("remaining_actions")
         if (isinstance(remaining, list) and remaining
                 and all(isinstance(a, str) and a.strip() for a in remaining)):
-            pending = [a for a in remaining if a not in blocked and a not in in_flight]
+            completed = state.get("completed_actions", [])
+            if not isinstance(completed, list) or any(
+                    not isinstance(a, str) or not a.strip() for a in completed):
+                return "RECHECK_STOP_EVIDENCE"
+            pending = [a for a in remaining if a not in blocked and a not in in_flight
+                       and a not in completed]
             if pending:
                 return pending[0]
         if in_flight:

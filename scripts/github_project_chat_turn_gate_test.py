@@ -469,6 +469,25 @@ class PendingActionsTests(unittest.TestCase):
         s=self.base(); del s["pending_actions"]
         self.assertEqual(gate.next_agent_action(s),"CI")
 
+    def test_stop_never_reselects_completed_recovery(self):
+        s = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                 stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                 same_cu_actions_reviewed=True, runnable_actions_inventory_verified=True,
+                 next_action_decision="NO_RUNNABLE_ACTIONS",
+                 independent_actions=["record", "verify"], completed_actions=["record"],
+                 remaining_actions=["record", "adopt", "verify"],
+                 blocked_actions={"adopt": "HTTP 403"})
+        self.assertEqual(gate.evaluate(s), "STOP_RUNNABLE_ACTIONS_REMAIN")
+        self.assertEqual(gate.next_agent_action(s), "verify")
+        s["pending_actions"] = {"verify": 123}
+        self.assertEqual(gate.next_agent_action(s), "RECOVER_PENDING_RESULTS")
+        del s["pending_actions"]
+        s["remaining_actions"].remove("verify")
+        self.assertEqual(gate.evaluate(s), "STOP_RUNNABLE_ACTIONS_REMAIN")
+        self.assertEqual(gate.next_agent_action(s), "RECHECK_STOP_EVIDENCE")
+        s["completed_actions"] = None
+        self.assertEqual(gate.next_agent_action(s), "RECHECK_CURRENT")
+
 
 if __name__ == "__main__":
     unittest.main()
