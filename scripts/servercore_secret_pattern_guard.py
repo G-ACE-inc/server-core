@@ -71,6 +71,22 @@ def known_host_request_expression(content, match):
                 and content[start-1:start] in ("(", ",", " ")
                 and content[match.end():match.end()+1] in (")", ",")):
             return True
+    # Numeric telemetry properties, not authentication token values.
+    for key in ("prompt_tokens", "completion_tokens"):
+        expression = key + ":x.telemetry." + key + "_known_sum"
+        start = match.start() - len(key) + len("tokens")
+        if (start >= 0 and content[start:match.end()] == expression
+                and content[start-1:start] in ("{", ",")
+                and content[match.end():match.end()+1] in (",", "}")):
+            return True
+    # Fixed verification filename in a shell assignment and file test.
+    # No arbitrary paths or session credential values are exempted.
+    session_ref = "session=" + "deploy/secrets/userbot_verify.session"
+    if (match.group(0) == session_ref
+            and re.search(r'(?:^|\\n)[ \t]*$', content[:match.start()])
+            and content[match.end():].startswith(r"\n")
+            and r'test -f \"$session\"' in content):
+        return True
     marker = 'print(' + r'\"' + "PUBLIC_OWNER_" + "SESSION" + "=" + "NOT_VERIFIED_" + r'\"' + "+"
     start = match.start() - len('print(' + r'\"' + "PUBLIC_OWNER_")
     return start >= 0 and content[start:start+len(marker)] == marker

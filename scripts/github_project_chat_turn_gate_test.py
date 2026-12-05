@@ -8,7 +8,120 @@ spec = importlib.util.spec_from_file_location("gate", module_path)
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
+def work(id, status="PENDING", deps=(), resources=()):
+    item = dict(id=id, action=id, status=status, depends_on=list(deps), resources=list(resources))
+    if status != "PENDING":
+        item["evidence"] = "https://github.com/G-ACE-inc/server-core/actions/runs/123"
+    return item
+
+
+class RollingWorkTests(unittest.TestCase):
+    def test_parallel_selection_refills_after_individual_result(self):
+        items = [work("source-A", resources=["repo:A"]), work("test-A", deps=["source-A"], resources=["repo:A"]),
+                 work("source-B", resources=["repo:B"]), work("source-C", resources=["repo:A"]),
+                 work("source-D", resources=["repo:D"])]
+        plan = gate.plan_work(items, 3)
+        self.assertEqual([i["id"] for i in plan["dispatch"]], ["source-A", "source-B", "source-D"])
+        items[0] = work("source-A", "VERIFIED", resources=["repo:A"])
+        items[2] = work("source-B", "RUNNING", resources=["repo:B"])
+        items[4] = work("source-D", "RUNNING", resources=["repo:D"])
+        plan = gate.plan_work(items, 3)
+        self.assertEqual([i["id"] for i in plan["dispatch"]], ["test-A"])
+        self.assertEqual([i["id"] for i in plan["observe"]], ["source-B", "source-D"])
+        self.assertIn("source-C", plan["waiting"])
+
+    def test_blocked_dependency_does_not_stop_unrelated_work(self):
+        items = [work("protected", "BLOCKED"), work("dependent", deps=["protected"]), work("independent")]
+        state = dict(phase="OBSERVE", source_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     work_items=items)
+        self.assertEqual(gate.evaluate(state), "PASS")
+        self.assertEqual(gate.next_agent_action(state), "independent")
+        self.assertEqual(gate.plan_work(items)["blocked"], ["protected", "dependent"])
+        self.assertEqual(gate.evaluate({**state, "mission_acceptance_verified": True}), "WORK_MISSION_ACCEPTANCE_CONTRADICTORY")
+
+    def test_pending_observation_rejects_stop_even_with_no_dispatch(self):
+        state = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                     stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     same_cu_actions_reviewed=True, next_action_decision="NO_RUNNABLE_ACTIONS",
+                     runnable_actions_inventory_verified=True, work_items=[work("ci", "RUNNING")])
+        self.assertEqual(gate.evaluate(state), "STOP_PENDING_RESULTS_REMAIN")
+        self.assertEqual(gate.next_agent_action(state), "RECOVER_PENDING_RESULTS")
+        self.assertEqual(gate.evaluate({**state, "stop_reason": "MASTER_INTERRUPT"}), "PASS")
+        self.assertEqual(gate.next_agent_action({**state, "stop_reason": "MASTER_INTERRUPT"}), "AWAIT_MASTER")
+        blocked = {**state, "work_items": [work("protected", "BLOCKED")]}
+        self.assertEqual(gate.evaluate(blocked), "PASS")
+        self.assertEqual(gate.next_agent_action(blocked), "REPORT_BLOCKER_WITH_EVIDENCE")
+        limit = {**state, "stop_reason": "EXECUTION_LIMIT", "next_action_decision": "EXECUTION_LIMIT_REACHED"}
+        self.assertEqual(gate.evaluate(limit), "PASS")
+        self.assertEqual(gate.next_agent_action(limit), "HANDOFF_WITH_LIMIT_EVIDENCE")
+
+    def test_failure_selects_repair_and_independent_work_without_legacy_receipt(self):
+        state = dict(phase="FAILURE", failed_step="build", failure_evidence="CI failure",
+                     work_items=[work("repair", resources=["repo:A"]), work("independent", resources=["repo:B"])])
+        self.assertEqual(gate.evaluate(state), "PASS")
+        self.assertEqual(gate.next_agent_action(state), "repair")
+        self.assertEqual([i["id"] for i in gate.plan_work(state["work_items"])["dispatch"]], ["repair", "independent"])
+        self.assertEqual(gate.evaluate({**state, "independent_actions": []}), "WORK_INVENTORY_AMBIGUOUS")
+        self.assertEqual(gate.next_agent_action({"phase": "FAILURE", "parallel_limit": 3, "independent_actions": ["repair"]}), "RECHECK_WORK_INVENTORY")
+
+    def test_actual_execution_limit_preserves_pending_dependencies_but_not_ready_work(self):
+        state = dict(phase="STOP", stop_reason="EXECUTION_LIMIT", stop_evidence="Observed platform limit",
+                     same_cu_actions_reviewed=True, next_action_decision="EXECUTION_LIMIT_REACHED",
+                     runnable_actions_inventory_verified=True,
+                     work_items=[work("ci", "RUNNING"), work("deploy", deps=["ci"])])
+        self.assertEqual(gate.evaluate(state), "PASS")
+        self.assertEqual(gate.next_agent_action(state), "HANDOFF_WITH_LIMIT_EVIDENCE")
+        self.assertEqual(gate.evaluate({**state, "work_items": state["work_items"] + [work("independent")]}), "STOP_RUNNABLE_ACTIONS_REMAIN")
+
+    def test_invalid_inventory_fails_closed(self):
+        for items in ([work("x"), work("x")], [work("x", deps=["missing"])],
+                      [work("x", deps=["y"]), work("y", deps=["x"])],
+                      [work("x", "RUNNING", resources=["r"]), work("y", "RUNNING", resources=["r"])],
+                      [work("x"), work("y", "VERIFIED", deps=["x"])],
+                      [{**work("x", "RUNNING"), "evidence": ""}]):
+            with self.subTest(items=items), self.assertRaises(ValueError):
+                gate.plan_work(items)
+        with self.assertRaises(ValueError):
+            gate.plan_work([], True)
+        state = dict(phase="OBSERVE", source_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     work_items=[work("x")], remaining_actions=[])
+        self.assertEqual(gate.evaluate(state), "WORK_INVENTORY_AMBIGUOUS")
+
+
 class DecisionTests(unittest.TestCase):
+    def test_start_dispatches_concrete_owned_work(self):
+        state = dict(phase="START", profile="GPT_CHAT", manifest_verified=True,
+                     rule_plane_read=True, current_verified=True, purpose_verified=True,
+                     cu_verified=True, purpose_cu_aligned=True, source_evidence="github://run/1",
+                     remaining_actions=["Modify owned source", "Run focused tests"])
+        self.assertEqual(gate.next_agent_action(state), "Modify owned source")
+        self.assertEqual(gate.next_agent_action({**state, "current_verified": False}),
+                         "RECHECK_CURRENT_AND_DESIGN")
+        self.assertEqual(gate.next_agent_action({**state, "remaining_actions": [None]}),
+                         "RECHECK_CURRENT_AND_DESIGN")
+
+    def test_observe_refills_after_success_without_stopping(self):
+        state = dict(phase="OBSERVE", source_evidence="https://github.com/G-ACE-inc/server-core/pull/1",
+                     remaining_actions=["Run focused tests", "Implement independent feature"])
+        self.assertEqual(gate.evaluate(state), "PASS")
+        self.assertEqual(gate.next_agent_action(state), "Run focused tests")
+        self.assertEqual(gate.next_agent_action({**state, "remaining_actions": ["Implement independent feature"]}),
+                         "Implement independent feature")
+        self.assertEqual(gate.next_agent_action({**state, "remaining_actions": []}),
+                         "RECHECK_MISSION_ACCEPTANCE")
+        for delta in ({"remaining_actions": [None]}, {"remaining_actions": "Run tests"},
+                      {"source_evidence": ""}, {"mission_acceptance_verified": True}):
+            self.assertNotEqual(gate.evaluate({**state, **delta}), "PASS")
+            self.assertEqual(gate.next_agent_action({**state, **delta}), "RECHECK_RESULT_AND_CURRENT")
+        self.assertEqual(gate.next_agent_action({k:v for k,v in state.items() if k != "remaining_actions"}),
+                         "RECHECK_RESULT_AND_CURRENT")
+
+    def test_invalid_failure_inventory_is_not_selected(self):
+        state = dict(phase="FAILURE", independent_actions=["Repair"], completed_actions=[])
+        for delta in ({"independent_actions": ["Repair", None]}, {"completed_actions": "Repair"},
+                      {"completed_actions": ["Other"]}, {"remaining_actions": [None]}):
+            self.assertEqual(gate.next_agent_action({**state, **delta}), "INSPECT_FAILURE_EVIDENCE")
+
     def test_invalid_stop_backlog_never_becomes_a_tool_action(self):
         for backlog in ([None], [False], [""], ["Valid action", None], "Action"):
             state = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED", remaining_actions=backlog)

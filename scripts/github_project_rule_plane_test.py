@@ -249,3 +249,10 @@ for retired_id in ("project.source_reflect", "service.deploy", "service.deploy_s
     assert f'"$command_id" == "{retired_id}"' not in chat_actions
 
 print("GITHUB_PROJECT_RULE_PLANE=PASS")
+
+# The CHAT loop is self-contained in GitHub; historical per-turn Notion duties must not return.
+agent_design = (ROOT / "docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md").read_text(encoding="utf-8")
+assert "no Notion read is required for the Agent Loop" in router
+assert "Notion is not an execution dependency for the CHAT loop or parallel scheduling" in routine
+assert "「毎ターンNotion議事録」の運用要求は維持する" not in agent_design
+assert "毎ターンNotion書込の既存ルールは尊重" not in agent_design

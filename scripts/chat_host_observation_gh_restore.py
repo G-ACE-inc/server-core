@@ -112,6 +112,13 @@ def restore(repository, run_id, request_id, run=subprocess.run):
     source_sha = info.get("head_sha")
     if not isinstance(source_sha, str) or not ARTIFACT_SHA.fullmatch(source_sha):
         raise ValueError("RUN_SHA_UNVERIFIED")
+    # A queued/in-progress workflow has no final observation Artifact yet.
+    # Retain its exact identity without scanning or retrying its dispatch.
+    if info.get("status") in {"queued", "in_progress", "waiting", "requested", "pending"}:
+        return {"repository": repository, "run_id": run_id, "artifact_id": None,
+                "source_sha": source_sha, "request_id": request_id,
+                "observation": "RUN_NOT_FINISHED", "result_verified": False,
+                "output_complete": False, "result_url": None}
     artifact_name = "chat-host-observation-" + source_sha
     artifacts = paginated_list(
         f"repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100", "artifacts", api)

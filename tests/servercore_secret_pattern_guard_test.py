@@ -78,6 +78,26 @@ class SecretPatternGuardTests(unittest.TestCase):
         self.assertEqual(guard.classify_grep_line(record('print("' + marker + '"+str(e)); '
             + assignment("password", "correct", "horse", "battery"))), "literal")
 
+    def test_numeric_telemetry_and_fixed_session_filename_only(self):
+        import json
+        prefix = ".github/chat-host-requests/req_" + "1"*24 + ".json:1:"
+        def record(command):
+            return prefix + '    "command": ' + json.dumps(command)
+        for key in ("prompt_tokens", "completion_tokens"):
+            expression = key + ":x.telemetry." + key + "_known_sum"
+            command = "JSON.stringify({" + expression + "})"
+            self.assertEqual(guard.classify_grep_line(record(command)), "code")
+            self.assertEqual(guard.classify_grep_line(record("{" + expression + "_other}")), "literal")
+            self.assertNotEqual(guard.classify_grep_line(record("{" + key + ':"x.telemetry.' + key + '_known_sum"}')), "code")
+            self.assertEqual(guard.classify_grep_line(record(command + "; " + assignment("password", "correct", "horse", "battery"))), "literal")
+        path = "deploy/secrets/userbot_verify.session"
+        command = 'cd /workspace\n' + assignment("session", path) + '\ntest -f "$session"'
+        self.assertEqual(guard.classify_grep_line(record(command)), "code")
+        self.assertEqual(guard.classify_grep_line(record(command.replace(path, "other/private/example.session"))), "literal")
+        self.assertEqual(guard.classify_grep_line(record(command.replace('test -f "$session"', "echo ok"))), "literal")
+        self.assertEqual(guard.classify_grep_line(record(command + "\n" + assignment("token", "sample", "literal", "value"))), "literal")
+        self.assertEqual(guard.classify_grep_line(line(assignment("session", path))), "literal")
+
     def test_current_tree_has_no_literal_hits(self):
         scan = subprocess.run(
             [

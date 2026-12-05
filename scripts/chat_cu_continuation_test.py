@@ -84,6 +84,95 @@ class LateReceiptTests(unittest.TestCase):
 
 
 class ContinuationTests(unittest.TestCase):
+    def test_recovery_returns_parallel_work_without_notion_or_duplicate_dispatch(self):
+        calls = []
+        def api(path):
+            calls.append(path)
+            return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+        cp = {**BASE, "parallel_limit": 3, "work_items": [
+            dict(id="original", action="Recover original", status="RUNNING",
+                 depends_on=[], resources=["repo:A"], evidence=BASE["next_tool_target"]),
+            dict(id="dependent", action="Deploy A", status="PENDING",
+                 depends_on=["original"], resources=["repo:A"]),
+            dict(id="other", action="Implement B", status="PENDING", depends_on=[], resources=["repo:B"]),
+            dict(id="third", action="Verify C", status="PENDING", depends_on=[], resources=["repo:C"])]}
+        result = resume(cp, api=api)
+        self.assertEqual(calls, ["repos/G-ACE-inc/server-core/actions/runs/123"])
+        self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
+        self.assertEqual([i["id"] for i in result["work_plan"]["dispatch"]], ["other", "third"])
+        self.assertEqual(result["work_plan"]["observe"], [{"id": "original", "evidence": BASE["next_tool_target"]}])
+        self.assertEqual(result["work_plan"]["waiting"], ["dependent"])
+        self.assertNotIn("notion_context", result)
+        with self.assertRaisesRegex(ValueError, "WORK_INVENTORY_AMBIGUOUS"):
+            resume({**cp, "remaining_actions": []}, api=api)
+        self.assertEqual(len(calls), 1)
+
+    def test_parallel_readback_reuses_primary_and_isolates_failed_run(self):
+        calls = []
+        def api(path):
+            calls.append(path)
+            if path.endswith("/123"):
+                return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+            if path.endswith("/124"):
+                return {"id": 124, "repository": {"full_name": "G-ACE-inc/server-core"},
+                        "head_sha": "c"*40, "status": "completed", "conclusion": "success"}
+            if path.endswith("/125"):
+                raise OSError("unavailable")
+            self.fail(path)
+        cp = {**BASE, "parallel_limit": 5, "work_items": [
+            dict(id="primary", action="Recover A", status="RUNNING", depends_on=[], resources=["A"],
+                 evidence=BASE["next_tool_target"]),
+            dict(id="secondary", action="Observe B", status="RUNNING", depends_on=[], resources=["B"],
+                 evidence=BASE["next_tool_target"].replace("/123", "/124"), source_sha="c"*40),
+            dict(id="unavailable", action="Observe C", status="RUNNING", depends_on=[], resources=["C"],
+                 evidence=BASE["next_tool_target"].replace("/123", "/125"), source_sha="d"*40),
+            dict(id="dependent", action="Deploy B", status="PENDING", depends_on=["secondary"], resources=["B"]),
+            dict(id="independent", action="Implement D", status="PENDING", depends_on=[], resources=["D"])]}
+        result = resume(cp, api=api)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(set(calls)), 3)
+        self.assertEqual([i["status"] for i in result["run_observations"]], ["in_progress", "completed", "UNKNOWN"])
+        self.assertEqual(result["run_observations"][1]["next_action"], "VERIFY_EXISTING_RUN_RESULT")
+        self.assertEqual(result["work_plan"]["waiting"], ["dependent"])
+        self.assertEqual([i["id"] for i in result["work_plan"]["dispatch"]], ["independent"])
+        self.assertEqual(result["independent_next_action"], "Implement D")
+        with self.assertRaisesRegex(ValueError, "ORIGINAL_RUN_MISSING"):
+            resume({**cp, "work_items": cp["work_items"][1:]}, api=api)
+        self.assertEqual(len(calls), 3)
+
+    def test_pending_artifact_checkpoint_can_resume_without_mission_acceptance(self):
+        from scripts.chat_host_observation_gh_restore import continuation_checkpoint
+        restored = dict(repository=BASE["repository"], run_id=BASE["run_id"], artifact_id=None,
+                        source_sha=BASE["source_sha"], request_id=BASE["request_id"],
+                        observation="RUN_NOT_FINISHED", result_verified=False,
+                        output_complete=False, result_url=None)
+        cp = continuation_checkpoint(restored, BASE["cu_issue_url"])
+        calls = []
+        def api(path):
+            calls.append(path)
+            return {"head_sha": BASE["source_sha"], "status": "completed", "conclusion": "success"}
+        result = resume(cp, api=api)
+        self.assertEqual(result["next_action"], "RESTORE_CORRELATED_HOST_OBSERVATION")
+        self.assertEqual(len(calls), 1)
+        self.assertIsNone(result["verified_host_output"])
+
+    def test_pending_run_preserves_independent_runnable_work(self):
+        calls = []
+        def api(path):
+            calls.append(path)
+            return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+        cp = {**BASE, "remaining_actions": ["Implement independent feature", "Verify other feature"]}
+        result = resume(cp, api=api)
+        self.assertEqual(calls, ["repos/G-ACE-inc/server-core/actions/runs/123"])
+        self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
+        self.assertEqual(result["independent_next_action"], "Implement independent feature")
+        self.assertEqual(result["request_id"], BASE["request_id"])
+        self.assertNotIn("independent_next_action", resume(BASE, api=api))
+        before = len(calls)
+        with self.assertRaisesRegex(ValueError, "REMAINING_ACTIONS_INVALID"):
+            resume({**cp, "remaining_actions": ["Implement feature", None]}, api=api)
+        self.assertEqual(len(calls), before)
+
     def private_checkpoint(self):
         expected = {name: {"bytes": 0, "chars": 0, "sha256": hashlib.sha256(b"").hexdigest()}
                     for name in ("stdout", "stderr")}
