@@ -116,16 +116,18 @@ READMEから、存在する場合は次へ直接到達できる状態を標準�
 
 ## 6. Development Routine
 
-**再開時の実行遷移（GPT CHAT）:** 読込は実働の準備。所有Current・採用設計・対象Source・変更範囲が揃ったら、次の実際のToolを呼ぶ。既知の未達修正があり実際の拒否もない状態から未完了報告へ遷移しない。手順の正本は本節のみ。
+**再開時の実行遷移（GPT CHAT）:** 通常CHATの実行依頼は、回答作成ではなく次の認可済みTool操作を選ぶ状態として扱う。正本はこの判断に必要な入力であり、読込完了は実行完了ではない。以下の遷移を実際のTool呼出しで実施する。既存Python helperの利用は任意であり、通常CHATの直接connector実行を代替・制限しない。
 
 | 現在の結果 | 次に実行する既存Tool操作 |
 |---|---|
-| Current/Source取得・変更可能な範囲が確定 | GitHub connectorの書込機能を使用する。現行Branch/HEADで既存ファイルを編集し、同一Branchの関連変更はtree/commit/ref更新等で一括実行する。新Branchが必要な場合も作成→変更を連鎖する。 |
+| 再開指示・正本取得 | 保持中の元案件Current/採用設計/Sourceと未達受入を照合し、必要な差分だけ取得 |
+| Current/Source取得・変更可能な範囲が確定 | 次の具体的な書込又は検証Toolを呼ぶ。現行Branch/HEADで既存ファイルを編集し、関連変更はtree/commit/ref更新等でまとめる。新Branchが必要な場合も作成→変更を連鎖 |
 | Source書込成功 | 差分読戻しと必要なテスト、既存又は新規PR・CIへ接続 |
 | CI/Host受付・実行中 | 元Run/Requestを回収しつつ、競合しない実装・検証を投入 |
 | 検証成功・失敗・結果不明 | 次の受入検証／対象修正／元IDの結果回収。全受入実証まで循環 |
+| 読込・計画・途中結果しかなく未達作業を認識 | 最終報告の候補ではなく、上記の次の実行可能な操作へ戻る |
 
-利用可能なGitHub connectorの操作（例：fetch_file/get_pr_info、create_tree/create_commit/update_ref、create_pull_request、CI結果取得）を選ぶ。読取APIだけを呼んだ事実は書込不能の証拠ではない。実際に利用できる書込操作が表示されていなければ既存Toolを探索し、認可済み操作があれば実行する。書込前のOwner・HEAD・範囲・承認は維持する。独立操作を同時に、依存操作を同一Tool内で安全に連鎖できる場合はまとめる。新しいTool・許可・記録票は不要。
+利用可能なGitHub connectorの操作（例：fetch_file/get_pr_info、create_tree/create_commit/update_ref、create_pull_request、CI結果取得）を選ぶ。読取APIだけを呼んだ事実は書込不能の証拠ではない。実際に利用できる書込操作が表示されていなければ既存Toolを探索し、認可済み操作があれば実行する。書込前のOwner・HEAD・範囲・承認は維持する。独立操作を同時に、依存操作を同一Tool内で安全に連鎖できる場合はまとめる。新しいTool・許可・記録票は不要。途中報告は非終端。終了の唯一の判断は本節のFinal response boundary。
 
 **適用範囲（Master clarification 2026-10-17）:** 本節のAgent Loop、会話の継続・報告、Notionの参照・議事録記録は、GPTアプリのチャットで開発を進めるオーケストレーターに適用する。Cursor AI、Codex、SERVER_AIや委任されたサーバー実行主体へ、このCHAT手順やNotion義務を適用しない。サーバー側の実行は既存のRule #16、対象Current、共通の権限・Secret・GitHub作業履歴の境界に従い、通常の開発機能を使用する。委任結果は実際のSource/CI/Runtime証拠として返し、必要なNotion記録はGPT CHAT側が担当する。
 
