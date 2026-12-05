@@ -204,6 +204,14 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual([i["status"] for i in result["run_observations"]], ["in_progress", "completed"])
         self.assertEqual(len(calls), 2)
 
+    def test_legacy_remaining_actions_survive_primary_observation_failure(self):
+        def api(path):
+            raise OSError("transport unavailable")
+        result = resume({**BASE, "remaining_actions": ["Implement B"]}, api=api)
+        self.assertEqual(result["observation"], "PRIMARY_OBSERVATION_UNAVAILABLE")
+        self.assertEqual(result["independent_next_action"], "Implement B")
+        self.assertIsNone(result["verified_host_output"])
+
     def test_primary_observation_failure_keeps_independent_work(self):
         for failure in (OSError("transport unavailable"), ValueError("invalid JSON"),
                         {"head_sha": "c"*40, "status": "completed", "conclusion": "success"}):

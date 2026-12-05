@@ -234,6 +234,15 @@ class RestoreTests(unittest.TestCase):
         checkpoint = continuation_checkpoint(result, "https://github.com/G-ACE-inc/server-core/issues/40")
         self.assertEqual(checkpoint["cu_issue_url"], "https://github.com/G-ACE-inc/server-core/issues/40")
 
+    def test_checkpoint_accepts_existing_owner_pr_comment(self):
+        result = restore("G-ACE-inc/server-core", 123, RID, run=self.fake_run)
+        url = "https://github.com/owner/repo/pull/47#issuecomment-123"
+        self.assertEqual(continuation_checkpoint(result, url)["cu_issue_url"], url)
+        for invalid in ("https://github.com/owner/repo/pull/47",
+                        "https://github.com/../repo/pull/47#issuecomment-123"):
+            with self.assertRaisesRegex(ValueError, "CU_ISSUE_URL_INVALID"):
+                continuation_checkpoint(result, invalid)
+
     def test_checkpoint_requires_real_issue_url(self):
         result = restore("G-ACE-inc/server-core", 123, RID, run=self.fake_run)
         with self.assertRaisesRegex(ValueError, "CU_ISSUE_URL_INVALID"):

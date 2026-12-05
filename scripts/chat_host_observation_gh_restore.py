@@ -249,8 +249,9 @@ def private_host_output(run_id, request_id, expected_streams, run=subprocess.run
 def continuation_checkpoint(result, cu_issue_url):
     """Emit a bounded, evidence-backed next step; never mutate Issue/Host here."""
     if not isinstance(cu_issue_url, str) or not re.fullmatch(
-        r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[1-9][0-9]*", cu_issue_url
-    ):
+        r"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:issues/[1-9][0-9]*(?:#issuecomment-[1-9][0-9]*)?|pull/[1-9][0-9]*#issuecomment-[1-9][0-9]*)",
+        cu_issue_url
+    ) or not valid_repository("/".join(cu_issue_url.split("/")[3:5])):
         raise ValueError("CU_ISSUE_URL_INVALID")
     if result["result_verified"] is not True:
         phase, next_action = "OBSERVE", "RECHECK_EXISTING_RUN_AND_HOST_RESULT"

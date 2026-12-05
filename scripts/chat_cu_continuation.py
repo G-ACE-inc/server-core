@@ -255,7 +255,7 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
             result = _primary_result(checkpoint, current, api, host_output_zip,
                                      private_output_run_id, recover_private_output)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            if work_plan is None:
+            if work_plan is None and not remaining:
                 raise
             # The primary observation failed; it is not evidence of operation
             # failure or success. Preserve the original identity and independent
