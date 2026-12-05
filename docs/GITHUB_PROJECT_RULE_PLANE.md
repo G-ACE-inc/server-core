@@ -35,7 +35,7 @@ Cost順序:
 
 Canonical item: Issue #17.
 
-GPT CHAT / ChatGPT Work coordinatorはFresh main ManifestでGPT_CHAT Profileを確定し、Issue #17の本文全体を欠落・途中切断なしで読んでからGitHub Project #1 / owning Current / 固定目的を確認する。以後はRule変更分とCurrent差分だけ再取得し、Workspace/server controlが必要なTaskだけserver-coreを読む。Issue・CIの記述だけで実CHATのルール適用を証明したと扱わない。
+GPT CHAT / ChatGPT Work coordinator uses Manifest for profile selection, LOAD_SCOPE for entry routing, Rule #17 for principles and authority, Workspace §6 for the sole execution cycle, and owning Current for mutable state. Refresh follows Workspace §6; stored configuration and CI alone do not prove active CHAT behavior.
 GPT CHAT拡張Ruleはserver AIの常時Contextへ複製しない。
 
 ## Authority ownership
@@ -117,7 +117,7 @@ Both executor profiles share the **location invariant**, but maintain their own 
 ## Minimal-context decision routing
 
 - SERVER_AI: use Issue #16 (MINIMAL) and the target Current. Read SERVER_CORE_PROTOCOL and the exact Master Internal registry entry only for approval/deploy/Host-routing decisions; never default-load Issue #17 or unrelated historical evidence.
-- GPT_CHAT: use Issue #17 (EXTENDED) and relevant Project Current. Load this server-core control-room material only when Workspace/server capability, authorization or runtime governance is involved.
+- GPT_CHAT: use the LOAD_SCOPE entry and Workspace §6; load other control-room material only for relevant capability, authorization or runtime governance.
 - Runtime capability: read the canonical `operations/master-internal-repositories.json` enrollment and the owning DebugAI Current/actual Host evidence only when necessary. Project membership alone never grants delegation.
 - Delegate-specific status is evidence-bound: a verified DebugAI internal Host admission does not authorize another Repo, a commercial client, or this ChatGPT application's direct connector.
 - If the same decision appears in older history or a stale PR, use verified Current and direct Source/Host evidence, preserving historical records instead of copying them into the working Rule payload. Record CONFLICT without silently changing Product/Scope/Gate.
@@ -182,14 +182,7 @@ This register distinguishes an **entrypoint source** from an **effective runtime
 
 ### Cohesive CU execution contract (implementation target, not a second routine)
 
-Keep the six existing Workspace §6 stages. **Do not add another workflow merely to express them.** Their runtime semantics must be:
-
-1. Resolve a single owning Mission/CU and actual next incomplete acceptance gate from fresh Current and Design; determine the safe executable work set and a single writer before action.
-2. Execute the largest **coherent and safe** CU segment that tools/capacity permit; create a branch/commit/PR only when justified by isolation/review/recovery needs, not for every file, explanation, test or chat reply.
-3. After any failure, mark the **failed operation** and its dependency scope, collect direct evidence, replan and execute another legal same-CU action. Authentication refusal must never be bypassed and an unverified step must never be counted PASS.
-4. Treat commit, passing CI, Issue record, and intermediate explanations as **checkpoints**, not completion. Continue legal and independent same-CU work before concluding the response; no unowned switch to a neighboring project.
-5. Persist a compact validated current state at durable checkpoints: canonical purpose; latest Master intent; owning project/CU/writer; adopted design/revision; last verified Source/CI/Host status; pending external run ID; preservation constraints; exact unfinished action and its dependencies. Store it in the **existing** owning Current; do not create a parallel tracker or copy raw logs into policy.
-6. Finish only upon demonstrable commissioned acceptance, explicit Master stop/pause, a proven Master-only decision preventing remaining in-scope work, or genuinely exhausted authorized work; a report request alone does not end ongoing development; do not misclassify tool failure, provider quota, CI wait or missing GPT app answer interceptor as a global blocker.
+Workspace §6 owns the execution cycle. Architecture invariants: one owning Mission/CU/writer; coherent independent execution; scoped failure recovery; checkpoints distinct from acceptance; resumable Current with original acceptance and pending IDs; termination only under the sole routine. Existing effect owners enforce objective admission predicates; no new workflow or native CHAT reply interceptor is implied.
 
 ### Acceptance trials before migration cutover
 
