@@ -199,6 +199,15 @@ class DecisionTests(unittest.TestCase):
                       {"completed_actions": ["Other"]}, {"remaining_actions": [None]}):
             self.assertEqual(gate.next_agent_action({**state, **delta}), "INSPECT_FAILURE_EVIDENCE")
 
+    def test_invalid_stop_reason_and_contradictory_failure_do_not_select_action(self):
+        self.assertEqual(gate.next_agent_action(dict(phase="STOP", stop_reason="NO_RESPONSE",
+                         remaining_actions=["Edit source"])), "RECHECK_STOP_EVIDENCE")
+        state = dict(phase="FAILURE", independent_actions=["Repair"], completed_actions=[])
+        self.assertEqual(gate.next_agent_action({**state, "next_action": "unrelated"}),
+                         "INSPECT_FAILURE_EVIDENCE")
+        self.assertEqual(gate.next_agent_action({**state, "mission_acceptance_verified": True}),
+                         "RECHECK_MISSION_ACCEPTANCE")
+
     def test_invalid_stop_backlog_never_becomes_a_tool_action(self):
         for backlog in ([None], [False], [""], ["Valid action", None], "Action"):
             state = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED", remaining_actions=backlog)

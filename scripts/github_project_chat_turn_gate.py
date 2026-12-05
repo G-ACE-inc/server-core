@@ -421,6 +421,12 @@ def next_agent_action(state):
             return "INSPECT_FAILURE_EVIDENCE"
         if "remaining_actions" in state and not valid_actions(state["remaining_actions"]):
             return "INSPECT_FAILURE_EVIDENCE"
+        # An unfinished recovery may be selected without a completion receipt,
+        # but contradictory or malformed inputs never select an action.
+        if state.get("next_action") and state["next_action"] not in actions:
+            return "INSPECT_FAILURE_EVIDENCE"
+        if state.get("mission_acceptance_verified") is True:
+            return "RECHECK_MISSION_ACCEPTANCE"
         remaining = [a for a in actions if a not in completed]
         if remaining:
             return remaining[0]
@@ -435,6 +441,8 @@ def next_agent_action(state):
                 return "CONTINUE_OWNED_CU"
         return "INSPECT_FAILURE_EVIDENCE"
     if phase == "STOP":
+        if state.get("stop_reason") not in STOP_REASONS:
+            return "RECHECK_STOP_EVIDENCE"
         if state.get("stop_reason") == "MASTER_INTERRUPT" and evaluate(state) == "PASS":
             return "AWAIT_MASTER"
         remaining = state.get("remaining_actions")

@@ -161,6 +161,29 @@ class ContinuationTests(unittest.TestCase):
             resume({**cp, "work_items": cp["work_items"][1:]}, api=api)
         self.assertEqual(len(calls), 3)
 
+    def test_secondary_read_starts_while_primary_is_waiting(self):
+        import threading
+        ready = threading.Event()
+        calls = []
+        def api(path):
+            calls.append(path)
+            if path.endswith("/123"):
+                if not ready.wait(5):
+                    raise OSError("secondary observation was serialized")
+                return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+            ready.set()
+            return {"id": 124, "repository": {"full_name": BASE["repository"]},
+                    "head_sha": "c"*40, "status": "completed", "conclusion": "success"}
+        cp = {**BASE, "parallel_limit": 2, "work_items": [
+            dict(id="primary", action="Recover A", status="RUNNING", depends_on=[], resources=["A"],
+                 evidence=BASE["next_tool_target"]),
+            dict(id="secondary", action="Observe B", status="RUNNING", depends_on=[], resources=["B"],
+                 evidence=BASE["next_tool_target"].replace("/123", "/124"), source_sha="c"*40)]}
+        result = resume(cp, api=api)
+        self.assertEqual(result["observation"], "RUN_NOT_FINISHED")
+        self.assertEqual([i["status"] for i in result["run_observations"]], ["in_progress", "completed"])
+        self.assertEqual(len(calls), 2)
+
     def test_primary_observation_failure_keeps_independent_work(self):
         for failure in (OSError("transport unavailable"), ValueError("invalid JSON"),
                         {"head_sha": "c"*40, "status": "completed", "conclusion": "success"}):
