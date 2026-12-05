@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/d9d2772827202c5394f30e82564860ae4c9bfd7d",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport subprocess as s\ntarget='d9d2772827202c5394f30e82564860ae4c9bfd7d'\ns.run(['git','fetch','--no-tags','--no-write-fetch-head','origin',target],check=True,capture_output=True,timeout=20)\nassert s.check_output(['git','rev-parse',target],text=True).strip()==target\nsource=s.check_output(['git','show',target+':runtime/decision_distillation.py'],text=True)\nbench=\"import json,statistics,time,random,copy,os\\nfrom pathlib import Path\\nimport torch\\nfrom torch.utils.checkpoint import checkpoint\\nfrom runtime.training_control import writer_status\\nfrom runtime.training_writer import resource_snapshot\\nfrom runtime.run_teacher_sft_v1 import BASE\\nw=writer_status(Path('/run/ai-core'))\\nassert w['state']=='RELEASED' and w['kernel_lock']=='SHARED_AVAILABLE' and w['dispatch'] is None\\nbefore=resource_snapshot()\\nassert before['current']+2*1024**3<=before['high'] and before['swap']==0\\nconfigure_decision_cpu_threads(torch,3)\\ncfg=json.loads((BASE/'config.json').read_text());cfg=cfg.get('text_config',cfg)\\nd,i=cfg['hidden_size'],cfg['intermediate_size']\\nassert d<=4096 and i<=16384\\nclass MLP(torch.nn.Module):\\n def __init__(self):\\n  super().__init__()\\n  self.gate=torch.nn.Linear(d,i,bias=False,dtype=torch.bfloat16).requires_grad_(False)\\n  self.up=torch.nn.Linear(d,i,bias=False,dtype=torch.bfloat16).requires_grad_(False)\\n  self.down=torch.nn.Linear(i,d,bias=False,dtype=torch.bfloat16).requires_grad_(False)\\n  self.lora_A=torch.nn.Linear(d,8,bias=False)\\n  self.lora_B=torch.nn.Linear(8,i,bias=False)\\n def forward(self,x):\\n  g=self.gate(x)+self.lora_B(self.lora_A(x.float())).to(x.dtype)\\n  return self.down(torch.nn.functional.silu(g)*self.up(x))\\ntorch.manual_seed(17)\\nbase=MLP()\\nmodels={0:base,256:copy.deepcopy(base)}\\nfor mb,model in models.items():assert enable_frozen_bf16_cpu_projection(model,cpu_capability='AVX2',cache_budget_bytes=mb*1024**2)==3\\nrng=random.Random(17)\\nfor n in (128,512):\\n x0=torch.randn(n,d,dtype=torch.bfloat16);dy=torch.randn(n,d,dtype=torch.bfloat16)\\n times={mb:[] for mb in models};results={}\\n def one(m):\\n  m.zero_grad(set_to_none=True);x=x0.clone().requires_grad_();t=time.perf_counter()\\n  y=checkpoint(m,x,use_reentrant=False);y.backward(dy)\\n  return (time.perf_counter()-t)*1000,[y.detach(),x.grad.detach(),m.lora_A.weight.grad.detach().clone(),m.lora_B.weight.grad.detach().clone()]\\n for m in models.values():one(m)\\n for trial in range(3):\\n  order=list(models);rng.shuffle(order)\\n  for mb in order:\\n   t,result=one(models[mb]);times[mb].append(t);results[mb]=result\\n   w=writer_status(Path('/run/ai-core'));assert w['state']=='RELEASED' and w['dispatch'] is None\\n exact=all(torch.equal(a,b) for a,b in zip(results[0],results[256]));assert exact\\n print(json.dumps({'shape':[d,i],'tokens':n,'checkpointing':True,'cache_budget_mib':256,'median_ms':{k:round(statistics.median(v),2) for k,v in times.items()},'output_input_adapter_grad_exact':exact,'resource':resource_snapshot()}),flush=True)\\nafter=resource_snapshot();assert after['oom']==before['oom'] and after['oom_kill']==before['oom_kill'] and after['swap']==0\\n\"\nprefix=\"__package__='runtime'\\n__name__='runtime.decision_distillation'\\n\"\ncompile(source,'candidate','exec');compile(bench,'benchmark','exec')\npayload=\"exec(compile(\"+repr(source)+\",'candidate','exec'),globals())\\n\"+bench\ns.run(['docker','exec','-i','ai-core-training-owner','python3','-B','-'],input=prefix+payload,text=True,check=True,timeout=110)\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics"
+    ]
+  }
+}
