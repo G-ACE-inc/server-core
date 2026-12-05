@@ -484,9 +484,64 @@ class PendingActionsTests(unittest.TestCase):
         del s["pending_actions"]
         s["remaining_actions"].remove("verify")
         self.assertEqual(gate.evaluate(s), "STOP_RUNNABLE_ACTIONS_REMAIN")
-        self.assertEqual(gate.next_agent_action(s), "RECHECK_STOP_EVIDENCE")
+        self.assertEqual(gate.next_agent_action(s), "verify")
+        s["completed_actions"].append("verify")
+        self.assertEqual(gate.evaluate(s), "PASS")
+        self.assertEqual(gate.next_agent_action(s), "REPORT_BLOCKER_WITH_EVIDENCE")
         s["completed_actions"] = None
         self.assertEqual(gate.next_agent_action(s), "RECHECK_CURRENT")
+
+    def test_stop_shared_inventory_matrix(self):
+        from itertools import product
+        from copy import deepcopy
+        names = ["record", "verify", "adopt"]
+        base = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                    stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                    same_cu_actions_reviewed=True, runnable_actions_inventory_verified=True,
+                    next_action_decision="NO_RUNNABLE_ACTIONS", mission_acceptance_verified=False)
+        for states in product(("completed", "pending", "blocked", "runnable"), repeat=3):
+            for mode in range(3):
+                s = dict(base,
+                    remaining_actions=[a for i,a in enumerate(names) if (i+mode)%3!=1],
+                    independent_actions=[a for i,a in enumerate(names) if (i+mode)%3!=0],
+                    completed_actions=[a for a,z in zip(names,states) if z=="completed"],
+                    pending_actions={a:i+100 for i,(a,z) in enumerate(zip(names,states)) if z=="pending"},
+                    blocked_actions={a:"observed failure" for a,z in zip(names,states) if z=="blocked"})
+                expected = [a for a in dict.fromkeys(s["remaining_actions"]+s["independent_actions"])
+                            if states[names.index(a)]=="runnable"]
+                pair = (("STOP_RUNNABLE_ACTIONS_REMAIN", expected[0]) if expected else
+                        ("STOP_PENDING_RESULTS_REMAIN", "RECOVER_PENDING_RESULTS") if s["pending_actions"] else
+                        ("PASS", "REPORT_BLOCKER_WITH_EVIDENCE"))
+                before = deepcopy(s)
+                with self.subTest(states=states, mode=mode):
+                    self.assertEqual((gate.evaluate(s), gate.next_agent_action(s)), pair)
+                    self.assertEqual(s, before)
+
+    def test_stop_shared_inventory_preserves_acceptance_boundaries(self):
+        s = dict(phase="STOP", stop_reason="VERIFIED_COMPLETE",
+                 stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                 same_cu_actions_reviewed=True, next_action_decision="MISSION_ACCEPTED",
+                 remaining_actions=["record"], independent_actions=["record"],
+                 completed_actions=["record"], completion_verified=True,
+                 mission_acceptance_verified=True)
+        self.assertEqual((gate.evaluate(s), gate.next_agent_action(s)), ("PASS", "MISSION_ACCEPTED"))
+        for patch in ({"completion_verified":False}, {"mission_acceptance_verified":False},
+                      {"stop_evidence":""}, {"same_cu_actions_reviewed":False},
+                      {"independent_actions":["record","verify"]},
+                      {"independent_actions":["record","CI"],"pending_actions":{"CI":1}},
+                      {"independent_actions":["record","adopt"],"blocked_actions":{"adopt":"403"}}):
+            x = dict(s, **patch)
+            self.assertNotEqual(gate.evaluate(x), "PASS")
+            self.assertNotEqual(gate.next_agent_action(x), "MISSION_ACCEPTED")
+        for key in ("remaining_actions","independent_actions","completed_actions"):
+            for value in (None, "bad", [False], [""]):
+                x = dict(s, **{key:value})
+                self.assertNotEqual(gate.evaluate(x), "PASS")
+                self.assertNotEqual(gate.next_agent_action(x), "MISSION_ACCEPTED")
+        s.update(stop_reason="MASTER_INTERRUPT", stop_evidence="Master explicitly said stop",
+                 mission_acceptance_verified=False, independent_actions=["record","CI"],
+                 pending_actions={"CI":1})
+        self.assertEqual((gate.evaluate(s), gate.next_agent_action(s)), ("PASS", "AWAIT_MASTER"))
 
 
 if __name__ == "__main__":

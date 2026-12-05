@@ -105,6 +105,30 @@ def evaluate_design_turn(state: dict) -> str:
     return module.evaluate_turn(mapped)
 
 
+def _stop_action_inventory(state, blocked, pending):
+    """Classify the existing STOP inventory once for admission and advice.
+
+    Keep original acceptance and independent work in the same ordered view.
+    Completed recovery is not Mission acceptance; the explicit STOP evidence
+    and acceptance checks still apply. Never alter the caller's backlog.
+    """
+    remaining = state.get("remaining_actions")
+    independent = state.get("independent_actions", [])
+    completed = state.get("completed_actions", [])
+    for items, error in (
+        (remaining, "STOP_REMAINING_ACTIONS_UNVERIFIED"),
+        (independent, "STOP_INDEPENDENT_ACTIONS_INVALID"),
+        (completed, "STOP_COMPLETED_ACTIONS_INVALID"),
+    ):
+        if not isinstance(items, list) or any(
+                not isinstance(a, str) or not a.strip() for a in items):
+            return error, []
+    actions = list(dict.fromkeys(remaining + independent))
+    runnable = [a for a in actions if a not in completed
+                and a not in blocked and a not in pending]
+    return None, runnable
+
+
 def evaluate(state):
     if not isinstance(state, dict) or set(state) - ALLOWED_KEYS:
         return "GATE_STATE_INVALID"
@@ -168,14 +192,14 @@ def evaluate(state):
         return "STOP_REASON_UNVERIFIED"
     if not isinstance(state.get("stop_evidence"), str) or not state["stop_evidence"].strip():
         return "STOP_EVIDENCE_MISSING"
-    remaining = state.get("remaining_actions")
-    if not isinstance(remaining, list) or any(not isinstance(a, str) or not a.strip() for a in remaining):
-        return "STOP_REMAINING_ACTIONS_UNVERIFIED"
+    inventory_error, runnable = _stop_action_inventory(state, blocked, pending)
+    if inventory_error:
+        return inventory_error
+    if reason != "MASTER_INTERRUPT" and runnable:
+        return "STOP_RUNNABLE_ACTIONS_REMAIN"
     if reason != "MASTER_INTERRUPT" and pending:
         return "STOP_PENDING_RESULTS_REMAIN"
-    if reason != "MASTER_INTERRUPT" and any(a not in blocked for a in remaining):
-        return "STOP_RUNNABLE_ACTIONS_REMAIN"
-    if reason == "VERIFIED_COMPLETE" and (remaining or blocked):
+    if reason == "VERIFIED_COMPLETE" and blocked:
         return "STOP_MISSION_ACCEPTANCE_UNVERIFIED"
     if reason != "MASTER_INTERRUPT":
         if state.get("same_cu_actions_reviewed") is not True:
@@ -252,24 +276,19 @@ def next_agent_action(state):
                 return "CONTINUE_OWNED_CU"
         return "INSPECT_FAILURE_EVIDENCE"
     if phase == "STOP":
-        if state.get("stop_reason") == "MASTER_INTERRUPT" and evaluate(state) == "PASS":
+        outcome = evaluate(state)
+        if state.get("stop_reason") == "MASTER_INTERRUPT" and outcome == "PASS":
             return "AWAIT_MASTER"
-        remaining = state.get("remaining_actions")
-        if (isinstance(remaining, list) and remaining
-                and all(isinstance(a, str) and a.strip() for a in remaining)):
-            completed = state.get("completed_actions", [])
-            if not isinstance(completed, list) or any(
-                    not isinstance(a, str) or not a.strip() for a in completed):
-                return "RECHECK_STOP_EVIDENCE"
-            pending = [a for a in remaining if a not in blocked and a not in in_flight
-                       and a not in completed]
-            if pending:
-                return pending[0]
+        inventory_error, runnable = _stop_action_inventory(state, blocked, in_flight)
+        if inventory_error or outcome in ("GATE_STATE_INVALID", "STOP_REASON_UNVERIFIED"):
+            return "RECHECK_STOP_EVIDENCE"
+        if runnable:
+            return runnable[0]
         if in_flight:
             return "RECOVER_PENDING_RESULTS"
-        if state.get("stop_reason") == "VERIFIED_COMPLETE" and evaluate(state) == "PASS":
-            return "MISSION_ACCEPTED"
-        if evaluate(state) == "PASS":
+        if outcome == "PASS":
+            if state.get("stop_reason") == "VERIFIED_COMPLETE":
+                return "MISSION_ACCEPTED"
             if state.get("stop_reason") == "MASTER_ONLY_ACTION":
                 return "AWAIT_MASTER_DECISION"
             if state.get("stop_reason") == "ALL_ACTIONS_BLOCKED":
