@@ -179,13 +179,13 @@ def next_agent_action(state):
         if remaining:
             return remaining[0]
         if evaluate(state) == "PASS":
-            # Dependency recovery is not the original outcome. Preserve the
-            # caller's existing ordered Mission backlog rather than choosing
-            # another recovery task or treating this receipt as completion.
+            # A verified dependency recovery must not repeat an already
+            # completed action even when the original backlog still lists it.
             original_remaining = state.get("remaining_actions", [])
-            if original_remaining:
-                return original_remaining[0]
-            if actions:
+            pending = [a for a in original_remaining if a not in completed]
+            if pending:
+                return pending[0]
+            if actions or original_remaining:
                 return "CONTINUE_OWNED_CU"
         return "INSPECT_FAILURE_EVIDENCE"
     if phase == "STOP":
