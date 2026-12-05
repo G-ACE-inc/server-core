@@ -1,0 +1,35 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/40",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -eu\npython3 - <<'PY'\nimport http.client,json,socket,urllib.request,urllib.error\nfor port in (8081,):\n    for path in (\"/healthz\",\"/login\",\"/\"):\n        try:\n            c=http.client.HTTPConnection(\"127.0.0.1\",port,timeout=5)\n            c.request(\"GET\",path)\n            r=c.getresponse()\n            data=r.read(65536)\n            print(\"LOCAL\",path,r.status,json.loads(data).get(\"commit\",\"\") if path==\"/healthz\" and r.status==200 else \"\")\n            c.close()\n        except Exception as e:\n            print(\"LOCAL\",path,type(e).__name__)\ntry:\n    print(\"PUBLIC_DNS\",bool(socket.getaddrinfo(\"tumblr.hentaigay.org\",443)))\nexcept OSError as e:\n    print(\"PUBLIC_DNS\",type(e).__name__)\nfor path in (\"/healthz\",\"/login\",\"/\"):\n    try:\n        with urllib.request.urlopen(\"https://tumblr.hentaigay.org\"+path,timeout=8) as r:\n            print(\"PUBLIC\",path,r.status,\"redirected\",r.geturl()!=\"https://tumblr.hentaigay.org\"+path)\n    except urllib.error.HTTPError as e:\n        print(\"PUBLIC\",path,e.code)\n    except Exception as e:\n        print(\"PUBLIC\",path,type(e).__name__)\nPY\n",
+    "parallel_resources": [
+      "service:tgtumbler-operation-app"
+    ]
+  }
+}
