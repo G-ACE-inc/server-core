@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/c582bff60c94bce5681fefa4771108f9d79d3b6a",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_writer import resource_snapshot,live_status,load_policy,DEFAULT_POLICY\nw=writer_status(Path('/run/ai-core'))\nprint(json.dumps({'writer':w['state'],'dispatch':w['dispatch'] is not None,'kernel':w['kernel_lock'],'resource':resource_snapshot()}))\nd=live_status(load_policy(DEFAULT_POLICY)['models']['qwen35']['gate_port'],os.environ['AI_CORE_API_KEY'])\nprint(json.dumps({k:d.get(k) for k in ('resident','active','queued','queued_by_model','pending','transitioning','coexecution_model','handoff')}))\nPY\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{const r=await fetch('http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787)+'/v1/investigation-benchmark/status/realdebug_f010ff7af11f4d43bcb2e340abe60030',{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('HTTP_'+r.status);const x=await r.json();console.log(JSON.stringify({state:x.state,current:x.current,summary:x.summary,results:x.results?.map(y=>({id:y.id,state:y.state,error_code:y.error_code,repair_pass:y.repair_pass,review_pass:y.review_pass}))}))})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);const r=await fetch(base+'/v1/status/run_mx9q1r4j_9d6493b35b',{signal:AbortSignal.timeout(5000)});console.log('CHILD_HTTP',r.status);if(!r.ok)return;const x=await r.json(),d=x.durable||{};console.log(JSON.stringify({state:x.state,durable:{job_status:d.job_status,active_in_process:d.active_in_process,workflow_cursor:d.workflow_cursor,role_invocations:(d.role_invocations||[]).map(v=>({role:v.role,phase:v.phase,elapsed_ms:v.elapsed_ms,failure_code:v.failure_code,started_at:v.started_at}))}}))})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics",
+      "data:dq-realdebug-benchmark"
+    ]
+  }
+}
