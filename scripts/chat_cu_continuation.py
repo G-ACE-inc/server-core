@@ -10,7 +10,6 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
 
 try:
     from scripts.chat_host_observation_gh_restore import continuation_checkpoint, restore, paginated_list, valid_repository, private_host_output
@@ -26,11 +25,6 @@ try:
     from scripts.servercore_terminal_late_receipt import recover as recover_late_receipt
 except ModuleNotFoundError:
     from servercore_terminal_late_receipt import recover as recover_late_receipt
-
-try:
-    from scripts.github_project_chat_turn_gate import valid_actions, next_agent_action, plan_work, run_ready_work
-except ModuleNotFoundError:
-    from github_project_chat_turn_gate import valid_actions, next_agent_action, plan_work, run_ready_work
 
 RUN_URL = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/actions/runs/([1-9][0-9]*)\Z")
 
@@ -112,67 +106,8 @@ def verified_output_evidence(checkpoint, archive, *, correlated_failure=False):
         path, checkpoint.get("request_id"), checkpoint.get("stream_metadata"))
 
 
-def observe_parallel_runs(items, primary_url, primary_run, api, parallel_limit, *, secondary_only=False):
-    """Read exact independent Run identities once; never dispatch or verify acceptance."""
-    running = [item for item in items if item["status"] in {"RUNNING", "UNKNOWN"}]
-    targets = {}
-    for item in running:
-        url = item.get("evidence")
-        match = RUN_URL.fullmatch(url) if isinstance(url, str) else None
-        if not match:
-            continue
-        if url in targets:
-            raise ValueError("DUPLICATE_RUNNING_RUN")
-        targets[url] = item
-    if primary_url not in targets:
-        raise ValueError("ORIGINAL_RUN_MISSING_FROM_INVENTORY")
-
-    def observe(pair):
-        url, item = pair
-        expected = item.get("source_sha")
-        result = {"id": item["id"], "evidence": url}
-        if url == primary_url:
-            if primary_run is None:
-                return {**result, "status": "UNKNOWN", "next_action": "RECOVER_EXISTING_RUN"}
-            current = primary_run
-        elif not expected:
-            return {**result, "status": "UNKNOWN", "next_action": "RESOLVE_EXPECTED_RUN_SHA"}
-        else:
-            match = RUN_URL.fullmatch(url)
-            repository, run_id = match.group(1), int(match.group(2))
-            if not valid_repository(repository):
-                return {**result, "status": "UNKNOWN", "next_action": "RECHECK_RUN_IDENTITY"}
-            try:
-                current = api(f"repos/{repository}/actions/runs/{run_id}")
-                if (not isinstance(current, dict) or current.get("id") != run_id
-                        or not isinstance(current.get("repository"), dict)
-                        or current["repository"].get("full_name", "").lower() != repository.lower()):
-                    return {**result, "status": "UNKNOWN", "next_action": "RECHECK_RUN_IDENTITY"}
-            except (OSError, ValueError, subprocess.SubprocessError):
-                return {**result, "status": "UNKNOWN", "next_action": "RECOVER_EXISTING_RUN"}
-        if not isinstance(current, dict) or (expected and current.get("head_sha") != expected):
-            return {**result, "status": "UNKNOWN", "next_action": "RECHECK_RUN_IDENTITY"}
-        status = current.get("status")
-        if status not in {"queued", "in_progress", "waiting", "requested", "pending", "completed"}:
-            return {**result, "status": "UNKNOWN", "next_action": "RECHECK_EXISTING_RUN_EVIDENCE"}
-        return {**result, "status": status, "conclusion": current.get("conclusion"),
-                "source_sha": current.get("head_sha"),
-                "next_action": "VERIFY_EXISTING_RUN_RESULT" if status == "completed" else "POLL_EXISTING_RUN"}
-
-    # Keep primary in the original inventory, but allow the owning resume to
-    # read secondaries concurrently with its primary operation.
-    if secondary_only:
-        targets.pop(primary_url)
-    if not targets:
-        return []
-    with ThreadPoolExecutor(max_workers=min(5, parallel_limit, len(targets))) as pool:
-        return list(pool.map(observe, targets.items()))
-
-
 def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id=None,
-           recover_private_output=False, *, restore_observation=None, action_handlers=None):
-    if restore_observation is None:
-        restore_observation = restore
+           recover_private_output=False):
     if type(recover_private_output) is not bool:
         raise ValueError("PRIVATE_RECOVERY_FLAG_INVALID")
     if sum((host_output_zip is not None, private_output_run_id is not None,
@@ -183,18 +118,6 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
             raise ValueError("PRIVATE_RUN_ID_INVALID")
     if not isinstance(checkpoint, dict) or checkpoint.get("schema") != "gace.chat.cu.handoff.v1":
         raise ValueError("INVALID_CHECKPOINT_SCHEMA")
-    remaining = checkpoint.get("remaining_actions", [])
-    if not valid_actions(remaining):
-        raise ValueError("REMAINING_ACTIONS_INVALID")
-    work_plan = None
-    if "work_items" in checkpoint:
-        if "remaining_actions" in checkpoint:
-            raise ValueError("WORK_INVENTORY_AMBIGUOUS")
-        work_plan = plan_work(checkpoint["work_items"], checkpoint.get("parallel_limit", 5))
-    elif "parallel_limit" in checkpoint:
-        raise ValueError("WORK_INVENTORY_REQUIRED")
-    if action_handlers is not None and work_plan is None:
-        raise ValueError("WORK_INVENTORY_REQUIRED_FOR_HANDLERS")
     run_id = checkpoint.get("run_id")
     source_sha = checkpoint.get("source_sha")
     request_id = checkpoint.get("request_id")
@@ -203,160 +126,17 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     if not matched or type(run_id) is not int or int(matched.group(2)) != run_id:
         raise ValueError("RUN_TARGET_MISMATCH")
     repository = matched.group(1)
-    if repository != checkpoint.get("repository") or not valid_repository(repository):
+    if repository != checkpoint.get("repository"):
         raise ValueError("REPOSITORY_MISMATCH")
-    if work_plan is not None:
-        running_runs = [i for i in checkpoint["work_items"] if i["status"] in {"RUNNING", "UNKNOWN"}
-                        and RUN_URL.fullmatch(i.get("evidence") or "")]
-        urls = [i["evidence"] for i in running_runs]
-        if len(set(urls)) != len(urls):
-            raise ValueError("DUPLICATE_RUNNING_RUN")
-        if url not in urls:
-            raise ValueError("ORIGINAL_RUN_MISSING_FROM_INVENTORY")
-        primary_item = next(i for i in running_runs if i["evidence"] == url)
-        if primary_item.get("source_sha", source_sha) != source_sha:
-            raise ValueError("ORIGINAL_RUN_SHA_MISMATCH")
+    # The next Tool action is an actual fresh call, never simply a string recommendation.
+    current = api(f"repos/{repository}/actions/runs/{run_id}")
+    if current.get("head_sha") != source_sha or not isinstance(source_sha, str):
+        raise ValueError("STALE_OR_WRONG_SOURCE_SHA")
     if checkpoint.get("next_action") not in (
         "RECHECK_EXISTING_RUN_AND_HOST_RESULT", "RECOVER_HOST_LEDGER_PAYLOAD",
         "RECHECK_ACCEPTANCE_AND_EXECUTE_NEXT_TOOL",
     ):
         raise ValueError("UNSUPPORTED_ACTION")
-    if not isinstance(source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", source_sha):
-        raise ValueError("STALE_OR_WRONG_SOURCE_SHA")
-    def observe_primary(checkpoint):
-        current = None
-        restored_checkpoint = None
-        restore_error = None
-        try:
-            # Read the original Run exactly once before inspecting its result.
-            candidate = api(f"repos/{repository}/actions/runs/{run_id}")
-            if not isinstance(candidate, dict) or candidate.get("head_sha") != source_sha:
-                raise ValueError("STALE_OR_WRONG_SOURCE_SHA")
-            current = candidate
-            # Execute the known read-only transition, then continue from its result.
-            if (checkpoint.get("observation") == "RUN_NOT_FINISHED"
-                    and checkpoint.get("artifact_id") is None
-                    and current.get("status") == "completed"):
-                try:
-                    restored = restore_observation(repository, run_id, request_id, run_info=current)
-                    if (not isinstance(restored, dict) or restored.get("repository") != repository
-                            or restored.get("run_id") != run_id or restored.get("request_id") != request_id
-                            or restored.get("source_sha") != source_sha
-                            or type(restored.get("artifact_id")) is not int or restored["artifact_id"] <= 0):
-                        raise ValueError("RESTORED_OBSERVATION_IDENTITY_MISMATCH")
-                    restored_checkpoint = continuation_checkpoint(restored, checkpoint["cu_issue_url"])
-                    for key in ("remaining_actions", "work_items", "parallel_limit"):
-                        if key in checkpoint:
-                            restored_checkpoint[key] = checkpoint[key]
-                    checkpoint = restored_checkpoint
-                except (OSError, ValueError, subprocess.SubprocessError) as exc:
-                    code = str(exc) if isinstance(exc, ValueError) else ""
-                    restore_error = code if re.fullmatch(r"[A-Z][A-Z0-9_]{1,99}", code) else type(exc).__name__
-            result = _primary_result(checkpoint, current, api, host_output_zip,
-                                     private_output_run_id, recover_private_output)
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            if work_plan is None and not remaining:
-                raise
-            # The primary observation failed; it is not evidence of operation
-            # failure or success. Preserve the original identity and independent
-            # work, without retrying the request or exposing exception text.
-            code = str(exc) if isinstance(exc, ValueError) else ""
-            if not re.fullmatch(r"[A-Z][A-Z0-9_]{1,99}", code):
-                code = type(exc).__name__
-            result = {
-                "schema": "gace.chat.cu.continuation.v1",
-                "cu_issue_url": checkpoint.get("cu_issue_url"),
-                "repository": repository, "run_id": run_id, "request_id": request_id,
-                "source_sha": source_sha, "readback_status": current.get("status") if current else "UNKNOWN",
-                "readback_conclusion": current.get("conclusion") if current else None,
-                "observation": "PRIMARY_OBSERVATION_UNAVAILABLE",
-                "observation_error": code,
-                "next_action": "RECHECK_RUN_IDENTITY" if code == "STALE_OR_WRONG_SOURCE_SHA" else "RECOVER_EXISTING_RUN",
-                "evidence_url": url, "verified_host_output": None,
-                "private_output_artifact": None, "host_failure_step": None,
-                "late_host_receipt": None, "observed_host_sha": None,
-                "stale_expected_host_sha": None,
-            }
-        return current, checkpoint, restored_checkpoint, restore_error, result
-
-    secondary_results = None
-    execution = None
-    def execute_independent():
-        return run_ready_work({"phase": "OBSERVE", "source_evidence": url,
-                               "work_items": checkpoint["work_items"],
-                               "parallel_limit": checkpoint.get("parallel_limit", 5)}, action_handlers)
-
-    if work_plan is not None and checkpoint.get("parallel_limit", 5) > 1:
-        with ThreadPoolExecutor(max_workers=2 if action_handlers is not None else 1) as pool:
-            secondary = pool.submit(observe_parallel_runs, checkpoint["work_items"], url,
-                                    None, api, min(4, checkpoint.get("parallel_limit", 5)-1),
-                                    secondary_only=True)
-            # The scheduler already reserves RUNNING/UNKNOWN resources and slots.
-            # Independent admitted operations do not wait on the original Run.
-            independent = pool.submit(execute_independent) if action_handlers is not None else None
-            current, checkpoint, restored_checkpoint, restore_error, result = observe_primary(checkpoint)
-            secondary_results = secondary.result()
-            if independent is not None:
-                execution = independent.result()
-    else:
-        current, checkpoint, restored_checkpoint, restore_error, result = observe_primary(checkpoint)
-        if action_handlers is not None:
-            execution = execute_independent()
-    if restored_checkpoint is not None:
-        result["restored_checkpoint"] = restored_checkpoint
-    if restore_error is not None:
-        result["restore_error"] = restore_error
-    # The owning CHAT supplies currently runnable, independent work from Current.
-    # Preserve the exact original Run recovery action; never redispatch or infer
-    # that the Host observation authorizes a mutation or completes the Mission.
-    if work_plan is not None:
-        result["work_plan"] = work_plan
-        if secondary_results is None:
-            result["run_observations"] = observe_parallel_runs(
-                checkpoint["work_items"], url, current, api, checkpoint.get("parallel_limit", 5))
-        else:
-            primary_items = [i for i in checkpoint["work_items"] if i.get("evidence") == url and i["status"] in {"RUNNING", "UNKNOWN"}]
-            primary_result = observe_parallel_runs(primary_items, url, current, api, 1)
-            indexed = {i["id"]: i for i in primary_result + secondary_results}
-            result["run_observations"] = [indexed[i["id"]] for i in checkpoint["work_items"] if i["id"] in indexed]
-        if result["observation"] == "PRIMARY_OBSERVATION_UNAVAILABLE":
-            for observation in result["run_observations"]:
-                if observation["evidence"] == url:
-                    observation.pop("conclusion", None)
-                    observation.pop("source_sha", None)
-                    observation.update(status="UNKNOWN", next_action=result["next_action"])
-        # Preserve observation state in the actual resumable inventory, not
-        # only the display receipt. Completed Runs still require acceptance
-        # verification; UNKNOWN retains the exact Run locator and resource lock.
-        items = [dict(i) for i in (execution["work_items"] if execution is not None
-                                  else checkpoint["work_items"])]
-        observed = {o["id"]: o for o in result["run_observations"]}
-        for item in items:
-            observation = observed.get(item["id"])
-            if observation is not None:
-                item["status"] = ("UNKNOWN" if observation["status"] in {"UNKNOWN", "completed"}
-                                  else "RUNNING")
-        result["work_plan"] = work_plan = plan_work(items, checkpoint.get("parallel_limit", 5))
-        if execution is not None:
-            result["work_execution"] = execution
-        result["restored_checkpoint"] = {**checkpoint, "work_items": items}
-        if work_plan["dispatch"]:
-            result["independent_next_action"] = work_plan["dispatch"][0]["action"]
-    elif remaining:
-        result["independent_next_action"] = next_agent_action({
-            "phase": "OBSERVE", "source_evidence": url, "remaining_actions": remaining,
-        })
-    return result
-
-
-
-def _primary_result(checkpoint, current, api, host_output_zip, private_output_run_id,
-                    recover_private_output):
-    repository = checkpoint["repository"]
-    run_id = checkpoint["run_id"]
-    request_id = checkpoint["request_id"]
-    source_sha = checkpoint["source_sha"]
-    url = checkpoint["next_tool_target"]
     status = current.get("status")
     conclusion = current.get("conclusion")
     # Distinguish an actual correlated Host-stage failure from an unrelated
@@ -492,8 +272,6 @@ def _primary_result(checkpoint, current, api, host_output_zip, private_output_ru
         observed = "CORRELATED_LATE_HOST_FAILURE"
     elif correlated_missing:
         observed = "CORRELATED_HOST_RESULT_MISSING"
-    elif checkpoint.get("observation") == "RUN_NOT_FINISHED" and checkpoint.get("artifact_id") is None:
-        observed = "HOST_OBSERVATION_ARTIFACT_PENDING_RESTORE"
     elif conclusion != "success":
         observed = "RUN_FAILED_OR_INCOMPLETE"
     elif checkpoint.get("result_verified") is not True:
@@ -502,7 +280,7 @@ def _primary_result(checkpoint, current, api, host_output_zip, private_output_ru
         observed = "HOST_LEDGER_RECOVERY_REQUIRED"
     else:
         observed = "READY_FOR_ACCEPTANCE_VERIFICATION"
-    result = {
+    return {
         "schema": "gace.chat.cu.continuation.v1",
         "cu_issue_url": checkpoint.get("cu_issue_url"),
         "repository": repository, "run_id": run_id, "request_id": request_id,
@@ -522,7 +300,6 @@ def _primary_result(checkpoint, current, api, host_output_zip, private_output_ru
             "CORRELATED_LATE_HOST_SUCCESS": "VERIFY_CU_ACCEPTANCE" if proof else "RECOVER_HOST_LEDGER_PAYLOAD",
             "CORRELATED_LATE_HOST_FAILURE": "INSPECT_CORRELATED_HOST_FAILURE_AND_REPLAN",
             "HOST_RESULT_UNVERIFIED": "RECHECK_HOST_OBSERVATION",
-            "HOST_OBSERVATION_ARTIFACT_PENDING_RESTORE": "RESTORE_CORRELATED_HOST_OBSERVATION",
             "HOST_LEDGER_RECOVERY_REQUIRED": "RECOVER_HOST_LEDGER_PAYLOAD",
             "READY_FOR_ACCEPTANCE_VERIFICATION": "VERIFY_CU_ACCEPTANCE",
         }[observed],
@@ -534,7 +311,6 @@ def _primary_result(checkpoint, current, api, host_output_zip, private_output_ru
         "observed_host_sha": checkpoint.get("host_sha") if sha_mismatch else None,
         "stale_expected_host_sha": checkpoint.get("expected_sha") if sha_mismatch else None,
     }
-    return result
 
 
 def persist_receipt(path, payload):
@@ -622,7 +398,6 @@ def main():
             continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
                                   private_output_run_id=args.private_output_run_id,
                                   recover_private_output=args.recover_private_output)
-            checkpoint = continuation.get("restored_checkpoint", checkpoint)
             result = {"discovery": discovery, "checkpoint": checkpoint,
                       "continuation": continuation}
             if continuation["verified_host_output"] is not None:
@@ -649,7 +424,6 @@ def main():
     continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
                           private_output_run_id=args.private_output_run_id,
                           recover_private_output=args.recover_private_output)
-    checkpoint = continuation.get("restored_checkpoint", checkpoint)
     result = {"checkpoint": checkpoint, "continuation": continuation}
     if continuation["verified_host_output"] is not None:
         result["verified_host_output"] = continuation["verified_host_output"]

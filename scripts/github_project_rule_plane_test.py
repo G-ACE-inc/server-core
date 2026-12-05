@@ -44,18 +44,18 @@ router = (ROOT / "docs/LOAD_SCOPE.md").read_text(encoding="utf-8")
 for token in (
     "## 6. Development Routine",
     "### GPT CHAT-only evidence integrity and completion contract",
-    "Refresh only changed or missing facts",
-    "Refresh only changed or missing facts",
-    "文書はCHATの送信を機械的に禁止できず",
-    "Retain PROFILE, owning Current",
-    "Do not impose a report/checkpoint per operation",
+    "Reuse verified rule/Current/source information when unchanged",
+    "Refresh only a missing or materially changed fact",
+    "no external hook intercepting ordinary ChatGPT replies is asserted",
+    "PROFILE=#17",
+    "does not impose a new external read, checklist, receipt or formal report on every turn",
     "### GPT CHAT-only per-turn re-anchor and anti-drift loop",
-    "Report actual effects, failed/unverified conditions and evidence",
-    "test doubles and CI prove only their tested scope",
-    "Report actual effects, failed/unverified conditions and evidence",
-    "Standalone explanation requests remain explanation-only",
-    "retains the active execution task unless Master expressly suspends or replaces it",
-    "### GPT CHAT-only evidence integrity and completion contract",
+    "Never claim that a command, test, CI run, Host readback, Runtime check, user test, approval or record was performed",
+    "Test doubles are allowed only when explicitly identified as test-only",
+    "A completion report must state what was actually completed",
+    "Explanation-only termination is permitted for a standalone explanation request",
+    "a question, correction, complaint or status request during active development does not suspend that development",
+    "This is an execution and communication contract for GPT CHAT",
     "### Mission / Change Unit pre-dispatch",
     "MISSION",
     "IN_SCOPE / OUT_OF_SCOPE",
@@ -249,48 +249,3 @@ for retired_id in ("project.source_reflect", "service.deploy", "service.deploy_s
     assert f'"$command_id" == "{retired_id}"' not in chat_actions
 
 print("GITHUB_PROJECT_RULE_PLANE=PASS")
-
-# The CHAT loop is self-contained in GitHub; historical per-turn Notion duties must not return.
-agent_design = (ROOT / "docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md").read_text(encoding="utf-8")
-assert "no Notion read is required for the Agent Loop" in router
-assert "Notion is not an execution dependency for the CHAT loop or parallel scheduling" in routine
-assert "「毎ターンNotion議事録」の運用要求は維持する" not in agent_design
-assert "毎ターンNotion書込の既存ルールは尊重" not in agent_design
-
-# Resume from the owning Current and live PR/HEAD rather than a stale README.
-assert "再開時の実行遷移（GPT CHAT）" in routine
-assert "未完了報告へ遷移しない" in routine
-assert "A new numbered CU is not required merely because its last PR merged" in routine
-assert "historical branch instructions as navigation, not mutation authority" in router
-assert "PLAN → ACT" in agent_design
-for marker in ("| RESTORE |", "| READY |", "| OBSERVE |", "| RECOVER |", "| ACCEPT |", "①確実なマッピング", "②過剰再確認禁止", "③最大並列化", "④過剰検証禁止", "⑤障害対応効率化", "⑥目的すり替え禁止", "⑦未完成中断禁止", "⑧過剰細分化禁止", "⑨合格検証の繰り返し禁止"):
-    assert marker in routine, marker
-assert "ここで別の実行手順を定義しない" in agent_design
-registry_text = (ROOT / "docs/WORKSPACE_REGISTRY.md").read_text(encoding="utf-8")
-tumblr_entry = next(line for line in registry_text.splitlines() if line.startswith("| Tumblr Integration |"))
-assert "blob/main/docs/NINE_MODULE_SOURCE_MAP.md" in tumblr_entry
-assert "feat/initial-modular-core" not in tumblr_entry
-assert "GitHub-only remote edits" in routine and "not for a remote-only edit" in routine
-assert "Reporting the correct status is not itself permission to stop" in routine
-assert "create_tree/create_commit/update_ref" in routine
-assert "読取APIだけを呼んだ事実は書込不能の証拠ではない" in routine
-assert "canonical parent/worktree only for affected Host filesystem operations" in router
-assert "Issue #17の本文全体を欠落・途中切断なしで読んでから" not in doc
-assert "Current→Notion決定→設計" not in agent_design
-assert "そのTurnで新たに生じた有意味な差分をNotion議事録へ増分記録" not in agent_design
-assert "独立した**読取のみ**" not in agent_design
-# Reference-only handoff uses the existing Current, not a duplicated task state.
-assert "### GitHub Current参照によるCHAT引継ぎ" in routine
-assert "Current：［所有Currentの直接URL］" in routine
-assert "保存できなかった再開必須の事実のみ短く追記" in routine
-assert "新規台帳・引継ぎ専用Issue・重複Currentは作らない" in routine
-assert "固定実行指示" in router and "固定実行指示付きCurrent参照引継ぎ" in agent_design
-handoff = routine.split("### GitHub Current参照によるCHAT引継ぎ", 1)[1].split("### Execution responsibility", 1)[0]
-for required in ("#開発モード", "適用Profile：GPT_CHAT", "絶対遵守9項目", "既存Agent Loop",
-                 "実行可能な作業から直ちに実働へ移行",
-                 "同一GPT CHAT自身が3～5系統", "監修・作業選定 → 並列実働 → 個別結果回収・評価 → 修正・後続実行 → 次の実働投入",
-                 "実行可能な作業が残る限りAgent Loopへ戻る", "Current URLだけを渡す形式にしない"):
-    assert required in handoff, required
-assert "rule reread/refresh request" in routine
-assert "最初の実働：［Currentに記録済みの具体的な対象・変更／検証／元ID回収操作］" in handoff
-assert "最初の実働を現行証拠と照合し、変更がなければ直ちに実行する" in handoff
