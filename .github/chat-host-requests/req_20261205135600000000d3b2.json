@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7431833640",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent,stop_requested\nfrom runtime.training_writer import resource_snapshot,PARENT\nfrom runtime.run_teacher_sft_v1 import BASE,run_paths\np=Path('/run/ai-core');w=writer_status(p);r=w.get('record') or {};s=resource_snapshot()\ndef stat(f):\n    keys={'anon','file','file_mapped','file_dirty','file_writeback','shmem','kernel','inactive_file','active_file'}\n    return {k:int(v) for k,v in (line.split() for line in (f/'memory.stat').read_text().splitlines()) if k in keys}\nroot=Path('/sys/fs/cgroup');child=root / Path('/proc/self/cgroup').read_text().strip().split('::',1)[1].lstrip('/')\nout={'state':w['state'],'run_id':r.get('run_id'),'generation':r.get('epoch'),'lock':w['kernel_lock'],'dispatch':w['dispatch'] is not None,'resource':s,'parent_stat':stat(root/PARENT.lstrip('/')),'owner_stat':stat(child),'base_shards_bytes':sorted(f.stat().st_size for f in BASE.glob('*.safetensors'))}\nif r.get('run_id','').startswith('decision-'):\n    target,_=run_paths(r['run_id'],model_key=r['model']);cp=target.with_name(target.name+'.optimizer');ref=read_intent(cp/'latest.json') or {};m=read_intent(cp/('resource-pause-%d.json'%r['epoch'])) or {}\n    out.update(step=ref.get('step'),state_sha256=ref.get('state_sha256'),pause_scope=m.get('scope'),manual_stop=stop_requested(p,r),checkpoint_bytes=(cp/ref['directory']/'state.pt').stat().st_size if ref else None)\nprint(json.dumps(out,sort_keys=True),flush=True)\nPY\ndocker inspect --format '{{.Name}} {{.State.Running}} {{.HostConfig.Memory}}' ai-qwen35 ai-coder\n",
+    "parallel_resources": [
+      "data:ai-core-training-state",
+      "data:core-live-memory-diagnostic"
+    ]
+  }
+}
