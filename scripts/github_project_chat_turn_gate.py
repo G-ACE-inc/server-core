@@ -29,7 +29,7 @@ ALLOWED_KEYS = {
     "purpose_cu_aligned", "mutation_scope", "design_status", "design_adoption",
     "implementation_context", "source_design_aligned", "claimed_adopted_without_merge",
     "source_evidence", "failed_step", "failure_evidence", "next_action",
-    "independent_actions", "completed_actions", "blocked_actions", "next_action_evidence", "stop_reason",
+    "independent_actions", "completed_actions", "blocked_actions", "pending_actions", "next_action_evidence", "stop_reason",
     "stop_evidence", "remaining_actions", "completion_verified",
     "mission_acceptance_verified", "same_cu_actions_reviewed", "next_action_decision",
     "runnable_actions_inventory_verified", "master_action_ready", "master_action_evidence",
@@ -54,6 +54,27 @@ def _blocked_actions(state):
            for a, reason in blocked.items()):
         return None
     return blocked
+
+
+def _pending_actions(state, blocked):
+    """Read the caller's existing action-to-Pending-ID bindings; never dispatch."""
+    pending = state.get("pending_actions", {})
+    if not isinstance(pending, dict):
+        return None
+    if not pending:
+        return pending
+    remaining = state.get("remaining_actions", [])
+    independent = state.get("independent_actions", [])
+    completed = state.get("completed_actions", [])
+    if any(not isinstance(items, list) or any(not isinstance(a, str) or not a.strip()
+               for a in items) for items in (remaining, independent, completed)):
+        return None
+    if any(a not in remaining + independent or a in completed or a in blocked
+           or not ((isinstance(identifier, str) and identifier.strip())
+                   or (type(identifier) is int and identifier > 0))
+           for a, identifier in pending.items()):
+        return None
+    return pending
 
 
 def _design_gate():
@@ -93,6 +114,9 @@ def evaluate(state):
     blocked = _blocked_actions(state)
     if blocked is None:
         return "GATE_BLOCKED_ACTIONS_INVALID"
+    pending = _pending_actions(state, blocked)
+    if pending is None:
+        return "GATE_PENDING_ACTIONS_INVALID"
     if phase == "START":
         for k in ("manifest_verified", "current_verified",
                   "purpose_verified", "cu_verified"):
@@ -123,7 +147,7 @@ def evaluate(state):
         independent = state.get("independent_actions")
         if not isinstance(independent, list) or any(not isinstance(a, str) or not a.strip() for a in independent):
             return "FAILURE_ACTIONS_INVALID"
-        eligible = [a for a in independent if a not in blocked]
+        eligible = [a for a in independent if a not in blocked and a not in pending]
         next_action = state.get("next_action")
         if eligible and (not isinstance(next_action, str) or not next_action.strip()):
             return "FAILURE_REPLAN_REQUIRED"
@@ -147,6 +171,8 @@ def evaluate(state):
     remaining = state.get("remaining_actions")
     if not isinstance(remaining, list) or any(not isinstance(a, str) or not a.strip() for a in remaining):
         return "STOP_REMAINING_ACTIONS_UNVERIFIED"
+    if reason != "MASTER_INTERRUPT" and pending:
+        return "STOP_PENDING_RESULTS_REMAIN"
     if reason != "MASTER_INTERRUPT" and any(a not in blocked for a in remaining):
         return "STOP_RUNNABLE_ACTIONS_REMAIN"
     if reason == "VERIFIED_COMPLETE" and (remaining or blocked):
@@ -198,6 +224,9 @@ def next_agent_action(state):
     blocked = _blocked_actions(state)
     if blocked is None:
         return "RECHECK_CURRENT"
+    in_flight = _pending_actions(state, blocked)
+    if in_flight is None:
+        return "RECHECK_CURRENT"
     if phase == "FAILURE":
         actions = state.get("independent_actions")
         if not isinstance(actions, list) or any(not isinstance(a, str) or not a.strip() for a in actions):
@@ -205,16 +234,18 @@ def next_agent_action(state):
         completed = state.get("completed_actions", [])
         if not isinstance(completed, list) or any(not isinstance(a, str) or a not in actions for a in completed):
             return "INSPECT_FAILURE_EVIDENCE"
-        remaining = [a for a in actions if isinstance(a, str) and a.strip() and a not in completed and a not in blocked]
+        remaining = [a for a in actions if isinstance(a, str) and a.strip() and a not in completed and a not in blocked and a not in in_flight]
         if remaining:
             return remaining[0]
         if evaluate(state) == "PASS":
             # A verified dependency recovery must not repeat an already
             # completed action even when the original backlog still lists it.
             original_remaining = state.get("remaining_actions", [])
-            pending = [a for a in original_remaining if a not in completed and a not in blocked]
+            pending = [a for a in original_remaining if a not in completed and a not in blocked and a not in in_flight]
             if pending:
                 return pending[0]
+            if in_flight:
+                return "RECOVER_PENDING_RESULTS"
             if blocked:
                 return "RECHECK_STOP_EVIDENCE"
             if actions or original_remaining:
@@ -226,9 +257,11 @@ def next_agent_action(state):
         remaining = state.get("remaining_actions")
         if (isinstance(remaining, list) and remaining
                 and all(isinstance(a, str) and a.strip() for a in remaining)):
-            pending = [a for a in remaining if a not in blocked]
+            pending = [a for a in remaining if a not in blocked and a not in in_flight]
             if pending:
                 return pending[0]
+        if in_flight:
+            return "RECOVER_PENDING_RESULTS"
         if state.get("stop_reason") == "VERIFIED_COMPLETE" and evaluate(state) == "PASS":
             return "MISSION_ACCEPTED"
         if evaluate(state) == "PASS":
