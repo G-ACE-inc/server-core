@@ -40,6 +40,10 @@ Master提示の会話では、ManifestやSource取得に成功した後も「容
 
 機械検証は、元作業の継続、真の判断待ち、実作業が尽きた場合の報告、証拠不足の拒否、Master中断を両方向で試す。新しい常駐AI・承認票・schema・Workflow・Host権限は追加しない。既存helperは観測から次操作を選ぶ部品であり、通常GPTの次Tool呼出しや任意のソース修正を自動実行するランタイムではない。呼出し側の判断・実行・観測の連鎖と実CHATの受入は、Source/CIと区別する。
 
+## CU40 — 結果不明と実行枠の分離（2026-12-05）
+
+UNKNOWN は元操作の重複実行を禁止し、影響資源を保持する。ただし稼働中の worker 数ではない。実行中 RUNNING とローカル callback の実数だけを同時実行上限に計上し、無関係な資源の許可済み作業を進める。UNKNOWN の照合と全受入の確認は引き続き必須。観測結果の UNKNOWN／完了未検証は既存 checkpoint に保持して元Runを再照合できるようにし、RUNNING に復帰した場合は実行枠に戻す。通常CHATのTool選択を強制する仕組みではない。
+
 ## 1. 開発目的・完成の姿
 通常のGPTアプリCHATから、既存のGitHub Project/Repository/Actionsとserver-coreの共通Hostターミナルを介し、Cursor、Codex、IDE内Agentのように**登録済みProjectの開発Change Unit (CU)を継続遂行**する。Rule記述だけで継続を期待するのでなく、実際の状態保存・結果観測・再判断・再実行の連鎖を組み立てる。Masterは要求・製品上の採否を行い、通常のコマンド・実装・テスト・CI・マージの技術判断はCHATへ委任する。
 
@@ -74,7 +78,7 @@ Masterの追加要件は **design-first**: 着手時・再開時・主要変更�
 2. **PLAN → ACT**: 未完了受入条件から既存Toolで実行可能な有意な作業群を選び、次の具体的Tool呼出しへ接続する。Current・PR/HEADが確定した作業を全件監査の終了まで待たせない。Rule追記/診断だけを完成目的に格上げせず、作業選択をMasterへ返さない。
 3. **ACT**: 登録Repoの正確なSHAと設計一致を確認し、既存GitHub APIまたは`host.command`/`dev.job`で実行。現行経路のみ使用。特定されたOwner/権限範囲は維持。
 4. **OBSERVE**: 完了をHTTP 202/送信成功/Sourceの存在だけで判定しない。request-idとCI/Host exit、結果本文または欠損なしArtifact、変更SHA、影響範囲を読む。出力部分欠損は`OUTPUT_PARTIAL`として扱い診断完了にしない。
-5. **DECIDE → ACT**: 既存gateのSTART/OBSERVE/FAILURE/STOPと、Currentの実行可能な残作業から次操作を選ぶ。work_items は既存作業状態の一時的表現（id/action/status/depends_on/resources/evidence、Run照合用source_sha）。PENDINGは既存認可・scope確認済み、RUNNINGは元の結果参照、VERIFIED/BLOCKEDは実証参照を保持する。依存関係・資源競合・空き枠から並列dispatchを選択し、observeを残す。既存結果回収処理は確定済みRun/SHAを重複なく並列回収し、元Runの読取・出力回収を含む個別失敗を他の作業に波及させない。保留中の既存Runが完了した場合、resumeは同一Runの検証済み読取を再利用して既存Artifact回収を実行し、更新したcheckpointから次の判定へ進む。回収不能時は元IDと独立作業を維持し、新規dispatchしない。失敗した観測はUNKNOWNとし、元ID・独立作業を保持する。CI完了は受入検証へ接続し、自動でVERIFIEDにしない。既存work_itemsを入力とするrun_ready_workは呼出し側が明示的に渡した認可済みPython callbackだけを実行し、個別結果で同じ一覧を更新して後続を投入する。実行結果が不明ならUNKNOWNで競合資源を保持し、再送しない。resumeはこのcallbackが供給された場合のみ独立実働を接続し、元Run観測・独立Run観測と並行する。通常CHATのconnector ToolをPythonから自動呼出できるとは扱わない。成功・失敗・待機を全体完了と混同せず、選択した許可済みToolを実際に呼び出して再観測する。OBSERVEの証拠URLは所在確認用であり、受入の実証は呼出し側が行う。詳細はWorkspace §6。
+5. **DECIDE → ACT**: 通常GPT CHATはCurrentの実行可能な残作業から次のconnector Toolを直接選び実行する。既存gateのSTART/OBSERVE/FAILURE/STOPは必要時の補助であり、呼出しや結果票を通常CHATの実行前提にしない。work_items は既存作業状態の一時的表現（id/action/status/depends_on/resources/evidence、Run照合用source_sha）。PENDINGは既存認可・scope確認済み、RUNNINGは元の結果参照、VERIFIED/BLOCKEDは実証参照を保持する。依存関係・資源競合・空き枠から並列dispatchを選択し、observeを残す。既存結果回収処理は確定済みRun/SHAを重複なく並列回収し、元Runの読取・出力回収を含む個別失敗を他の作業に波及させない。保留中の既存Runが完了した場合、resumeは同一Runの検証済み読取を再利用して既存Artifact回収を実行し、更新したcheckpointから次の判定へ進む。回収不能時は元IDと独立作業を維持し、新規dispatchしない。失敗した観測はUNKNOWNとし、元ID・独立作業を保持する。CI完了は受入検証へ接続し、自動でVERIFIEDにしない。既存work_itemsを入力とするrun_ready_workは呼出し側が明示的に渡した認可済みPython callbackだけを実行し、個別結果で同じ一覧を更新して後続を投入する。実行結果が不明ならUNKNOWNで競合資源を保持し、再送しない。resumeはこのcallbackが供給された場合のみ独立実働を接続し、元Run観測・独立Run観測と並行する。通常CHATのconnector ToolをPythonから自動呼出できるとは扱わない。成功・失敗・待機を全体完了と混同せず、選択した許可済みToolを実際に呼び出して再観測する。OBSERVEの証拠URLは所在確認用であり、受入の実証は呼出し側が行う。詳細はWorkspace §6。
 6. **VERIFY & PROMOTE**: 対象RepoのPR、exact-SHA CI、必要なら登録Host反映と稼働中consumer確認、関連ZERO event readback。製品要求の受入条件を満たした証拠を揃える。
 7. **CHECKPOINT**: 実行状態・未達・結果参照は既存Current、重要な採用判断・理由は必要に応じ既存Notion、実行イベントは既存ZEROへ記録する。毎ターンの複写・全件同時書込は不要。
 8. **STOP**: MASTER_INTERRUPT、受入実証、他の実行・回収が残らない具体的阻害／保護判断、又は実際の実行限界のみ。未回収Run・独立作業・待ち依存を空の実行一覧と混同しない。Workspace §6を正本とする。

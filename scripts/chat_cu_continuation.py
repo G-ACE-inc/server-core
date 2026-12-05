@@ -114,11 +114,11 @@ def verified_output_evidence(checkpoint, archive, *, correlated_failure=False):
 
 def observe_parallel_runs(items, primary_url, primary_run, api, parallel_limit, *, secondary_only=False):
     """Read exact independent Run identities once; never dispatch or verify acceptance."""
-    running = [item for item in items if item["status"] == "RUNNING"]
+    running = [item for item in items if item["status"] in {"RUNNING", "UNKNOWN"}]
     targets = {}
     for item in running:
-        url = item["evidence"]
-        match = RUN_URL.fullmatch(url)
+        url = item.get("evidence")
+        match = RUN_URL.fullmatch(url) if isinstance(url, str) else None
         if not match:
             continue
         if url in targets:
@@ -206,8 +206,8 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     if repository != checkpoint.get("repository") or not valid_repository(repository):
         raise ValueError("REPOSITORY_MISMATCH")
     if work_plan is not None:
-        running_runs = [i for i in checkpoint["work_items"] if i["status"] == "RUNNING"
-                        and RUN_URL.fullmatch(i["evidence"])]
+        running_runs = [i for i in checkpoint["work_items"] if i["status"] in {"RUNNING", "UNKNOWN"}
+                        and RUN_URL.fullmatch(i.get("evidence") or "")]
         urls = [i["evidence"] for i in running_runs]
         if len(set(urls)) != len(urls):
             raise ValueError("DUPLICATE_RUNNING_RUN")
@@ -315,7 +315,7 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
             result["run_observations"] = observe_parallel_runs(
                 checkpoint["work_items"], url, current, api, checkpoint.get("parallel_limit", 5))
         else:
-            primary_items = [i for i in checkpoint["work_items"] if i.get("evidence") == url and i["status"] == "RUNNING"]
+            primary_items = [i for i in checkpoint["work_items"] if i.get("evidence") == url and i["status"] in {"RUNNING", "UNKNOWN"}]
             primary_result = observe_parallel_runs(primary_items, url, current, api, 1)
             indexed = {i["id"]: i for i in primary_result + secondary_results}
             result["run_observations"] = [indexed[i["id"]] for i in checkpoint["work_items"] if i["id"] in indexed]
@@ -325,10 +325,21 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
                     observation.pop("conclusion", None)
                     observation.pop("source_sha", None)
                     observation.update(status="UNKNOWN", next_action=result["next_action"])
+        # Preserve observation state in the actual resumable inventory, not
+        # only the display receipt. Completed Runs still require acceptance
+        # verification; UNKNOWN retains the exact Run locator and resource lock.
+        items = [dict(i) for i in (execution["work_items"] if execution is not None
+                                  else checkpoint["work_items"])]
+        observed = {o["id"]: o for o in result["run_observations"]}
+        for item in items:
+            observation = observed.get(item["id"])
+            if observation is not None:
+                item["status"] = ("UNKNOWN" if observation["status"] in {"UNKNOWN", "completed"}
+                                  else "RUNNING")
+        result["work_plan"] = work_plan = plan_work(items, checkpoint.get("parallel_limit", 5))
         if execution is not None:
             result["work_execution"] = execution
-            result["work_plan"] = work_plan = execution["work_plan"]
-            result["restored_checkpoint"] = {**checkpoint, "work_items": execution["work_items"]}
+        result["restored_checkpoint"] = {**checkpoint, "work_items": items}
         if work_plan["dispatch"]:
             result["independent_next_action"] = work_plan["dispatch"][0]["action"]
     elif remaining:

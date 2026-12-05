@@ -181,6 +181,28 @@ class ContinuationTests(unittest.TestCase):
             resume({**cp, "work_items": cp["work_items"][1:]}, api=api)
         self.assertEqual(len(calls), 3)
 
+    def test_resume_releases_observation_slots_without_replaying_original_run(self):
+        calls = []
+        cp = {**BASE, "parallel_limit": 1, "work_items": [
+            dict(id="original", action="Observe A", status="RUNNING", depends_on=[],
+                 resources=["A"], evidence=BASE["next_tool_target"]),
+            dict(id="conflict", action="Write A", status="PENDING", depends_on=[], resources=["A"]),
+            dict(id="independent", action="Write B", status="PENDING", depends_on=[], resources=["B"])]}
+        def unavailable(path):
+            calls.append(path)
+            raise OSError("transport unavailable")
+        result = resume(cp, api=unavailable)
+        restored = result["restored_checkpoint"]
+        self.assertEqual(restored["work_items"][0]["status"], "UNKNOWN")
+        self.assertEqual(result["independent_next_action"], "Write B")
+        self.assertEqual(result["work_plan"]["waiting"], ["conflict"])
+        def recovered(path):
+            calls.append(path)
+            return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+        resumed = resume(restored, api=recovered)
+        self.assertEqual(resumed["restored_checkpoint"]["work_items"][0]["status"], "RUNNING")
+        self.assertEqual(calls, ["repos/G-ACE-inc/server-core/actions/runs/123"] * 2)
+
     def test_secondary_read_starts_while_primary_is_waiting(self):
         import threading
         ready = threading.Event()
