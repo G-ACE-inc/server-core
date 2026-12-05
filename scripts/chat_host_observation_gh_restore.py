@@ -91,7 +91,7 @@ def valid_repository(repository):
             and all(part not in {".", ".."} for part in repository.split("/")))
 
 
-def restore(repository, run_id, request_id, run=subprocess.run):
+def restore(repository, run_id, request_id, run=subprocess.run, *, run_info=None):
     if (not valid_repository(repository)
             or type(run_id) is not int or run_id <= 0):
         raise ValueError("RUN_ID_OR_REPOSITORY_INVALID")
@@ -102,7 +102,8 @@ def restore(repository, run_id, request_id, run=subprocess.run):
                        timeout=25, check=True)
         return json.loads(response.stdout)
 
-    info = api(f"repos/{repository}/actions/runs/{run_id}")
+    # Reuse the exact Run already read by the continuation loop.
+    info = run_info if run_info is not None else api(f"repos/{repository}/actions/runs/{run_id}")
     if (not isinstance(info, dict) or info.get("id") != run_id
             or not isinstance(info.get("repository"), dict)
             or info["repository"].get("full_name", "").lower() != repository.lower()

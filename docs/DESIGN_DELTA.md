@@ -1351,3 +1351,7 @@ Correct the reference-only handoff output: retain explicit initial execution, pa
 ## 2026-12-05 — Resume after rule refresh
 
 Keep an active Mission after a rule refresh unless explicitly suspended; carry one exact first executable action from the existing Current in the handoff. No additional record or authorization.
+
+## 2026-12-05 — Executable pending-observation continuation
+
+Existing resume executes the pending completed Run's correlated Artifact restore and re-evaluates the refreshed checkpoint in the same call; no duplicate Run read or new Host dispatch. Preserve independent work and the actual recovery error. Native CHAT source-write selection remains outside this helper.

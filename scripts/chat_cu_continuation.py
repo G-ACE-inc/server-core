@@ -166,7 +166,9 @@ def observe_parallel_runs(items, primary_url, primary_run, api, parallel_limit):
 
 
 def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id=None,
-           recover_private_output=False):
+           recover_private_output=False, *, restore_observation=None):
+    if restore_observation is None:
+        restore_observation = restore
     if type(recover_private_output) is not bool:
         raise ValueError("PRIVATE_RECOVERY_FLAG_INVALID")
     if sum((host_output_zip is not None, private_output_run_id is not None,
@@ -195,7 +197,7 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     if not matched or type(run_id) is not int or int(matched.group(2)) != run_id:
         raise ValueError("RUN_TARGET_MISMATCH")
     repository = matched.group(1)
-    if repository != checkpoint.get("repository"):
+    if repository != checkpoint.get("repository") or not valid_repository(repository):
         raise ValueError("REPOSITORY_MISMATCH")
     if work_plan is not None:
         running_runs = [i for i in checkpoint["work_items"] if i["status"] == "RUNNING"
@@ -216,12 +218,33 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     if not isinstance(source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", source_sha):
         raise ValueError("STALE_OR_WRONG_SOURCE_SHA")
     current = None
+    restored_checkpoint = None
+    restore_error = None
     try:
         # Read the original Run exactly once before inspecting its result.
         candidate = api(f"repos/{repository}/actions/runs/{run_id}")
         if not isinstance(candidate, dict) or candidate.get("head_sha") != source_sha:
             raise ValueError("STALE_OR_WRONG_SOURCE_SHA")
         current = candidate
+        # Execute the known read-only transition, then continue from its result.
+        if (checkpoint.get("observation") == "RUN_NOT_FINISHED"
+                and checkpoint.get("artifact_id") is None
+                and current.get("status") == "completed"):
+            try:
+                restored = restore_observation(repository, run_id, request_id, run_info=current)
+                if (not isinstance(restored, dict) or restored.get("repository") != repository
+                        or restored.get("run_id") != run_id or restored.get("request_id") != request_id
+                        or restored.get("source_sha") != source_sha
+                        or type(restored.get("artifact_id")) is not int or restored["artifact_id"] <= 0):
+                    raise ValueError("RESTORED_OBSERVATION_IDENTITY_MISMATCH")
+                restored_checkpoint = continuation_checkpoint(restored, checkpoint["cu_issue_url"])
+                for key in ("remaining_actions", "work_items", "parallel_limit"):
+                    if key in checkpoint:
+                        restored_checkpoint[key] = checkpoint[key]
+                checkpoint = restored_checkpoint
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                code = str(exc) if isinstance(exc, ValueError) else ""
+                restore_error = code if re.fullmatch(r"[A-Z][A-Z0-9_]{1,99}", code) else type(exc).__name__
         result = _primary_result(checkpoint, current, api, host_output_zip,
                                  private_output_run_id, recover_private_output)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -247,6 +270,10 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
             "late_host_receipt": None, "observed_host_sha": None,
             "stale_expected_host_sha": None,
         }
+    if restored_checkpoint is not None:
+        result["restored_checkpoint"] = restored_checkpoint
+    if restore_error is not None:
+        result["restore_error"] = restore_error
     # The owning CHAT supplies currently runnable, independent work from Current.
     # Preserve the exact original Run recovery action; never redispatch or infer
     # that the Host observation authorizes a mutation or completes the Mission.
@@ -540,6 +567,7 @@ def main():
             continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
                                   private_output_run_id=args.private_output_run_id,
                                   recover_private_output=args.recover_private_output)
+            checkpoint = continuation.get("restored_checkpoint", checkpoint)
             result = {"discovery": discovery, "checkpoint": checkpoint,
                       "continuation": continuation}
             if continuation["verified_host_output"] is not None:
@@ -566,6 +594,7 @@ def main():
     continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
                           private_output_run_id=args.private_output_run_id,
                           recover_private_output=args.recover_private_output)
+    checkpoint = continuation.get("restored_checkpoint", checkpoint)
     result = {"checkpoint": checkpoint, "continuation": continuation}
     if continuation["verified_host_output"] is not None:
         result["verified_host_output"] = continuation["verified_host_output"]
