@@ -24,7 +24,7 @@ SERVER_AIは通常のVS/editor/shell/test機能を使用する。GPTアプリ用
 
 このProfileのAgent LoopとNotion参照・記録はGPTアプリのチャットに限定する。サーバーAIへこのCHAT手順をロード・適用せず、委任先にNotion記録を要求しない。詳細の適用範囲はWork Routine §6を参照する。
 
-**GPT_CHAT load route:** Select GPT_CHAT from `operations/github-project-rule-plane.json`; at the entry specified by Workspace §6 load [Rule #17](https://github.com/G-ACE-inc/server-core/issues/17), `docs/G_ACE_WORKSPACE.md` §6, owning GitHub Project/CU Current and only the necessary adopted Design, Source and evidence. §6 owns refresh, execution, GitHub/Notion reconciliation and termination; #17 owns decisions and authority.
+**Development procedure owner:** `docs/G_ACE_WORKSPACE.md` §6. Select GPT_CHAT from `operations/github-project-rule-plane.json`; at the entry specified by Workspace §6 load [Rule #17](https://github.com/G-ACE-inc/server-core/issues/17), `docs/G_ACE_WORKSPACE.md` §6, owning GitHub Project/CU Current and only the necessary adopted Design, Source and evidence. §6 owns refresh, execution, GitHub/Notion reconciliation and termination; #17 owns decisions and authority.
 
 **GPT CHAT delegation boundary:** Apply Rule #17's existing explicit-permission boundary; ordinary admitted Host commands and deterministic CI are not AI delegation.
 
