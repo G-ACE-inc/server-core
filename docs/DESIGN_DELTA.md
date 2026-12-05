@@ -1358,4 +1358,4 @@ Existing resume executes the pending completed Run's correlated Artifact restore
 
 ## 2026-12-05 — Result-driven callback execution in existing CHAT loop
 
-Execute explicitly supplied authorized callbacks using existing work inventory; refill independent slots after individual results, retain unresolved effects and reservations, and return updated checkpoint. No executable commands in serialized state, new service or authorization. Native CHAT connector binding is not asserted.
+Execute explicitly supplied authorized callbacks using existing work inventory; refill independent slots after individual results, overlap admitted operations and independent observations with original Run recovery, retain unresolved effects and reservations, and return updated checkpoint. No executable commands in serialized state, new service or authorization. Native CHAT connector binding is not asserted.

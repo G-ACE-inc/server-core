@@ -17,12 +17,13 @@ STOP_REASONS = {"MASTER_INTERRUPT", "MASTER_ONLY_ACTION", "VERIFIED_COMPLETE", "
 
 # A locator is only a syntax check: no network readback or provenance claim.
 EVIDENCE_LOCATOR = re.compile(
-    r"^https://github\.com/[^/\s]+/[^/\s]+/(?:issues/[1-9][0-9]*(?:#issuecomment-[1-9][0-9]*)?|actions/runs/[1-9][0-9]*|commit/[0-9a-f]{40}|pull/[1-9][0-9]*)$"
+    r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/(?:(?:issues|pull)/[1-9][0-9]*(?:#issuecomment-[1-9][0-9]*)?|actions/runs/[1-9][0-9]*|commit/[0-9a-f]{40})$"
 )
 
 
 def evidence_locator(value):
-    return isinstance(value, str) and bool(EVIDENCE_LOCATOR.fullmatch(value))
+    return (isinstance(value, str) and bool(EVIDENCE_LOCATOR.fullmatch(value))
+            and all(part not in {'.', '..'} for part in value.split('/')[3:5]))
 
 ENTRY_EVIDENCE_KEYS = {
     "manifest_path", "manifest_sha256", "rule_plane_body_sha256",
@@ -377,6 +378,8 @@ def next_agent_action(state):
     if not isinstance(state, dict) or set(state) - ALLOWED_KEYS:
         return "RECHECK_CURRENT"
     phase = state.get("phase")
+    if phase == "STOP" and state.get("stop_reason") not in STOP_REASONS:
+        return "RECHECK_STOP_EVIDENCE"
     if phase == "STOP" and state.get("stop_reason") == "MASTER_INTERRUPT":
         return "AWAIT_MASTER" if evaluate(state) == "PASS" else "RECHECK_STOP_EVIDENCE"
     if "parallel_limit" in state and "work_items" not in state:

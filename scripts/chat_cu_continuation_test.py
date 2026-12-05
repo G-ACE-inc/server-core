@@ -121,12 +121,32 @@ class ContinuationTests(unittest.TestCase):
             calls.append(item["id"])
             return {"status": "VERIFIED", "evidence": BASE["cu_issue_url"]}
         result = resume(cp, api=api, action_handlers={"write": execute, "test": execute})
-        self.assertEqual(calls, ["read", "write", "test"])
+        self.assertCountEqual(calls, ["read", "write", "test"])
+        self.assertLess(calls.index("write"), calls.index("test"))
         self.assertEqual(result["work_execution"]["executed"], ["write", "test"])
         self.assertEqual(result["work_plan"]["unmet"], ["original"])
         self.assertEqual(result["restored_checkpoint"]["work_items"][1]["status"], "VERIFIED")
         self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
         self.assertNotIn("independent_next_action", result)
+
+    def test_independent_execution_does_not_wait_for_primary(self):
+        import threading
+        executed = threading.Event()
+        cp = {**BASE, "parallel_limit": 2, "work_items": [
+            dict(id="primary", action="Observe A", status="RUNNING", depends_on=[], resources=["A"],
+                 evidence=BASE["next_tool_target"]),
+            dict(id="write", action="Write B", status="PENDING", depends_on=[], resources=["B"])]}
+        def api(path):
+            if not executed.wait(5):
+                raise OSError("independent execution was serialized")
+            return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+        def write(item):
+            executed.set()
+            return {"status": "VERIFIED", "evidence": BASE["cu_issue_url"]}
+        result = resume(cp, api=api, action_handlers={"write": write})
+        self.assertEqual(result["observation"], "RUN_NOT_FINISHED")
+        self.assertEqual(result["work_execution"]["executed"], ["write"])
+        self.assertEqual(result["work_plan"]["unmet"], ["primary"])
 
     def test_parallel_readback_reuses_primary_and_isolates_failed_run(self):
         calls = []

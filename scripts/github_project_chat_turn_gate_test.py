@@ -199,6 +199,10 @@ class DecisionTests(unittest.TestCase):
                       {"completed_actions": ["Other"]}, {"remaining_actions": [None]}):
             self.assertEqual(gate.next_agent_action({**state, **delta}), "INSPECT_FAILURE_EVIDENCE")
 
+    def test_pr_checkpoint_is_a_valid_locator_but_not_proof(self):
+        self.assertTrue(gate.evidence_locator("https://github.com/owner/repo/pull/47#issuecomment-123"))
+        self.assertFalse(gate.evidence_locator("https://github.com/../repo/pull/47#issuecomment-123"))
+
     def test_invalid_stop_reason_and_contradictory_failure_do_not_select_action(self):
         self.assertEqual(gate.next_agent_action(dict(phase="STOP", stop_reason="NO_RESPONSE",
                          remaining_actions=["Edit source"])), "RECHECK_STOP_EVIDENCE")

@@ -280,15 +280,28 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         return current, checkpoint, restored_checkpoint, restore_error, result
 
     secondary_results = None
+    execution = None
+    def execute_independent():
+        return run_ready_work({"phase": "OBSERVE", "source_evidence": url,
+                               "work_items": checkpoint["work_items"],
+                               "parallel_limit": checkpoint.get("parallel_limit", 5)}, action_handlers)
+
     if work_plan is not None and checkpoint.get("parallel_limit", 5) > 1:
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        with ThreadPoolExecutor(max_workers=2 if action_handlers is not None else 1) as pool:
             secondary = pool.submit(observe_parallel_runs, checkpoint["work_items"], url,
                                     None, api, min(4, checkpoint.get("parallel_limit", 5)-1),
                                     secondary_only=True)
+            # The scheduler already reserves RUNNING/UNKNOWN resources and slots.
+            # Independent admitted operations do not wait on the original Run.
+            independent = pool.submit(execute_independent) if action_handlers is not None else None
             current, checkpoint, restored_checkpoint, restore_error, result = observe_primary(checkpoint)
             secondary_results = secondary.result()
+            if independent is not None:
+                execution = independent.result()
     else:
         current, checkpoint, restored_checkpoint, restore_error, result = observe_primary(checkpoint)
+        if action_handlers is not None:
+            execution = execute_independent()
     if restored_checkpoint is not None:
         result["restored_checkpoint"] = restored_checkpoint
     if restore_error is not None:
@@ -312,10 +325,7 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
                     observation.pop("conclusion", None)
                     observation.pop("source_sha", None)
                     observation.update(status="UNKNOWN", next_action=result["next_action"])
-        if action_handlers is not None:
-            execution = run_ready_work({"phase": "OBSERVE", "source_evidence": url,
-                                        "work_items": checkpoint["work_items"],
-                                        "parallel_limit": checkpoint.get("parallel_limit", 5)}, action_handlers)
+        if execution is not None:
             result["work_execution"] = execution
             result["work_plan"] = work_plan = execution["work_plan"]
             result["restored_checkpoint"] = {**checkpoint, "work_items": execution["work_items"]}
