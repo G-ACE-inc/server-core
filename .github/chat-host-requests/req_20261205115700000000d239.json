@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/dd8294aaedc1fed84fb8066afb32fb9235deb977",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport hashlib,json,subprocess as s,tempfile\nfrom pathlib import Path\nOLD='c25186ff35343cd2cab56f0c1bc8f8dfe9bcabaa'\nNEW='dd8294aaedc1fed84fb8066afb32fb9235deb977'\nFILES={\"server/adapters/ai-core.js\",\"server/control/invocation-compiler.js\",\"server/control/production-skill-procedures.js\",\"server/tests/command-model-gate.test.cjs\",\"server/tests/sandbox-patch-candidate-handoff.test.cjs\",\"server/workflow.js\"}\ndef raw(*a):return s.check_output(a,timeout=30)\ndef out(*a):return raw(*a).decode().strip()\ndef inspect(n):return json.loads(raw('docker','inspect',n))[0]\ndef overlay(base,new,uid,files):\n return '\\n'.join(['FROM '+base]+['COPY --chown='+uid+' '+json.dumps([f,'/app/'+f]) for f in sorted(files)]+['LABEL org.gace.dq.head='+new])+'\\n'\ndef main():\n s.run(['git','fetch','--no-tags','origin','refs/heads/fix/debugai-scout-diagnosis-handoff-20261016'],check=True,capture_output=True,timeout=30)\n assert out('git','rev-parse','FETCH_HEAD')==NEW\n assert set(out('git','diff','--name-status',OLD,NEW).splitlines())=={('M\\t'+f) for f in FILES}\n legacy=inspect('debug-ai-debug-ai-1')['Id']\n tracked=out('git','ls-tree','-r','--name-only',NEW,'bin','mcp','scripts','docs','orchestrator','server','package.json').splitlines()\n expected={p:hashlib.sha256(raw('git','show',NEW+':'+p)).hexdigest() for p in tracked}\n for service,prefix,uid in (('debug-ai','dq-orchestrator-qual:','1000:1000'),('sandbox-runner','dq-sandbox-qual:','0:0')):\n  name='independent-chat-20261128-'+service+'-1';live=inspect(name)\n  base=prefix+OLD[:7];tag=prefix+NEW[:7]\n  assert live['State']['Running'] and live['Config']['Labels'].get('org.gace.dq.head')==OLD\n  assert live['Image']==out('docker','image','inspect','--format','{{.Id}}',base)\n  with tempfile.TemporaryDirectory(prefix='dq-source-overlay-') as d:\n   path=Path(d)\n   for f in sorted(FILES):\n    p=path/f;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw('git','show',NEW+':'+f))\n   (path/'Dockerfile').write_text(overlay(base,NEW,uid,FILES))\n   s.run(['docker','build','--network=none','--pull=false','--tag',tag,d],check=True,timeout=45,capture_output=True)\n  code='const fs=require(\"fs\"),crypto=require(\"crypto\");let expected='+json.dumps(expected,separators=(',',':'))+';for(const [p,h] of Object.entries(expected)){if(!fs.existsSync(\"/app/\"+p)||crypto.createHash(\"sha256\").update(fs.readFileSync(\"/app/\"+p)).digest(\"hex\")!==h)process.exit(2)}console.log(\"EXACT_TRACKED_SOURCE \"+Object.keys(expected).length);'\n  s.run(['docker','run','--rm','--pull','never','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','256m','--cpus','1','--entrypoint','node',tag,'-e',code],check=True,timeout=20)\n  if service=='debug-ai':\n   s.run(['docker','run','--rm','--pull','never','--network','none','--read-only','--tmpfs','/tmp:rw,nosuid,nodev,size=128m','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','512m','--cpus','1','--entrypoint','node',tag,'--test','/app/server/tests/command-model-gate.test.cjs','/app/server/tests/ai-core-scout-pair-dispatch.test.cjs','/app/server/tests/production-skill-procedure-isolation.test.cjs','/app/server/tests/sandbox-patch-candidate-handoff.test.cjs','/app/server/tests/workflow-automatic-refix.test.cjs'],check=True,timeout=45)\n  assert inspect(name)['Id']==live['Id']\n  print('DQ_OFFLINE_IMAGE_VERIFIED',service,NEW,len(expected),flush=True)\n assert inspect('debug-ai-debug-ai-1')['Id']==legacy\nif __name__=='__main__':main()\nPY\n",
+    "parallel_resources": [
+      "image:dq-qualification-source",
+      "data:dq-regression"
+    ]
+  }
+}
