@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/c582bff60c94bce5681fefa4771108f9d79d3b6a",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport subprocess as s\ntarget='c582bff60c94bce5681fefa4771108f9d79d3b6a'\ns.run(['git','fetch','--no-tags','--no-write-fetch-head','origin',target],check=True,capture_output=True,timeout=20)\nassert s.check_output(['git','rev-parse',target],text=True).strip()==target\nmods=['runtime.decision_distillation','runtime.decision_inference','tests.test_decision_inference']\nsource={n:s.check_output(['git','show',target+':'+n.replace('.','/')+'.py'],text=True) for n in mods}\nbench=\"import gc,json,os,time,unittest\\nfrom pathlib import Path\\nfrom runtime.run_teacher_sft_v1 import BASE,run_paths\\nfrom runtime.training_control import writer_status\\nfrom runtime.training_writer import TrainingWriter,resource_snapshot,read_record,GIB\\nfrom runtime.model_gate import training_execution_lock\\nfrom runtime.training_job import read_job\\nfrom runtime.decision_job import reconcile_completed\\nfrom runtime.decision_inference import load_decision_inference\\nfrom runtime.qwen_distillation import file_digest\\nfolder=Path('/run/ai-core')\\nrun='decision-3dae069d14a1254cdafe23f3afbd502cdcbbd0d7'\\nroot,_=run_paths(run,model_key='qwen35')\\nw=writer_status(folder)\\nassert w['state']=='RELEASED' and w['dispatch'] is None\\nreceipt=reconcile_completed(root,run,read_job=lambda x:read_job(folder,x),folder=folder)\\nreservation=14*GIB\\nwith training_execution_lock(folder,'qwen35') as (fd,scoped):\\n guard=TrainingWriter(folder,fd,'qwen35',os.environ['AI_CORE_API_KEY'],reservation,scoped_fd=scoped)\\n live=guard.check_gate(admission=True,allow_idle_residents=True)\\n assert 'qwen35' not in live['resident']\\n record=read_record(folder/'training-writer-v1.json')\\n initial=resource_snapshot()\\n assert initial['current']+reservation<=initial['high'] and initial['host_available']>=reservation+4*GIB and initial['swap']==0\\n def fence():\\n  assert read_record(folder/'training-writer-v1.json')==record\\n  d=guard.check_gate(allow_idle_residents=True)\\n  assert d['instance']==live['instance'] and 'qwen35' not in d['resident']\\n  now=resource_snapshot()\\n  assert now['current']<=now['high'] and now['swap']==0 and now['oom']==initial['oom'] and now['oom_kill']==initial['oom_kill']\\n  return True\\n t=time.perf_counter()\\n lane=load_decision_inference(BASE,root,expected_manifest_sha256=receipt['manifest_sha256'],\\n   base_manifest_sha256=file_digest(BASE.with_name(BASE.name+'.manifest.json')),fence=fence)\\n print(json.dumps({'status':'TRAINED_DECISION_MODEL_LOADED','manifest_sha256':receipt['manifest_sha256'],'load_seconds':time.perf_counter()-t,'resource':resource_snapshot()}),flush=True)\\n rows=[{'kind':'noul','state':'Tests passed; deployment not performed.','question':'Is deployment verified?','options':['false','true']},\\n {'kind':'choice','state':'Two independent files have no shared writer.','question':'Can work proceed concurrently?','options':['yes','no']},\\n {'kind':'score','state':'A regression prevents required behavior.','question':'Rate severity.','options':list('012345')}]\\n t=time.perf_counter(); single=lane.predict([rows[0]]);s=time.perf_counter()-t\\n print(json.dumps({'mode':'single','seconds':s,**single}),flush=True)\\n t=time.perf_counter();batch=lane.predict(rows);elapsed=time.perf_counter()-t\\n print(json.dumps({'mode':'distinct_batch','seconds':elapsed,'decisions_per_second':3/elapsed,**batch}),flush=True)\\n assert max(abs(x-y) for x,y in zip(single['probabilities'][0],batch['probabilities'][0]))<0.03\\n t=time.perf_counter(); dup=lane.predict([rows[0]]*12);elapsed=time.perf_counter()-t\\n assert dup['unique_decisions']==1 and dup['forward_calls']==1 and dup['output_tokens']==0\\n assert all(x==dup['probabilities'][0] for x in dup['probabilities'])\\n print(json.dumps({'mode':'exact_duplicate_batch','seconds':elapsed,'decisions_per_second':12/elapsed,**dup}),flush=True)\\n del lane;gc.collect();fence()\\n print(json.dumps({'status':'TRAINED_DECISION_INFERENCE_SMOKE_PASS','scope':'NOT_ADOPTION_OR_QUALITY_ACCEPTANCE','resource':resource_snapshot()}),flush=True)\\n\"\nfor n,v in source.items():compile(v,n,'exec')\ncompile(bench,'benchmark','exec')\npayload=\"import sys,types,unittest\\nimport runtime\\n\"\npayload+=\"sources=\"+repr(source)+\"\\n\"\npayload+=\"for n,v in sources.items():\\n m=types.ModuleType(n);m.__package__=n.rpartition('.')[0];sys.modules[n]=m;exec(compile(v,n,'exec'),m.__dict__)\\n\"\npayload+=\"result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromModule(sys.modules['tests.test_decision_inference']));assert result.wasSuccessful()\\n\"\npayload+=bench\ns.run(['docker','exec','-i','ai-core-training-owner','python3','-B','-'],input=payload,text=True,check=True,timeout=145)\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-native-admission-diagnostics",
+      "service:ai-core-qwen35-owner"
+    ]
+  }
+}
