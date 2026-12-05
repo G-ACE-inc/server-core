@@ -63,6 +63,22 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual(result["source_sha"], SHA)
 
 
+    def test_pending_workflow_restores_identity_without_artifact_lookup(self):
+        import json
+        import subprocess
+        calls = []
+        def pending_run(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, stdout=json.dumps({
+                "id": 123, "repository": {"full_name": "G-ACE-inc/server-core"},
+                "path": ".github/workflows/chatgpt-live-api-verify.yml",
+                "head_sha": SHA, "status": "in_progress"}), stderr="")
+        result = restore("G-ACE-inc/server-core", 123, RID, run=pending_run)
+        self.assertEqual(len(calls), 1)
+        self.assertIsNone(result["artifact_id"])
+        self.assertFalse(result["result_verified"])
+        self.assertEqual(result["observation"], "RUN_NOT_FINISHED")
+
     def test_ref_qualified_workflow_path_is_accepted(self):
         def ref_run(cmd, **kwargs):
             response = self.fake_run(cmd, **kwargs)

@@ -107,6 +107,22 @@ class ContinuationTests(unittest.TestCase):
             resume({**cp, "remaining_actions": []}, api=api)
         self.assertEqual(len(calls), 1)
 
+    def test_pending_artifact_checkpoint_can_resume_without_mission_acceptance(self):
+        from scripts.chat_host_observation_gh_restore import continuation_checkpoint
+        restored = dict(repository=BASE["repository"], run_id=BASE["run_id"], artifact_id=None,
+                        source_sha=BASE["source_sha"], request_id=BASE["request_id"],
+                        observation="RUN_NOT_FINISHED", result_verified=False,
+                        output_complete=False, result_url=None)
+        cp = continuation_checkpoint(restored, BASE["cu_issue_url"])
+        calls = []
+        def api(path):
+            calls.append(path)
+            return {"head_sha": BASE["source_sha"], "status": "completed", "conclusion": "success"}
+        result = resume(cp, api=api)
+        self.assertEqual(result["next_action"], "RESTORE_CORRELATED_HOST_OBSERVATION")
+        self.assertEqual(len(calls), 1)
+        self.assertIsNone(result["verified_host_output"])
+
     def test_pending_run_preserves_independent_runnable_work(self):
         calls = []
         def api(path):

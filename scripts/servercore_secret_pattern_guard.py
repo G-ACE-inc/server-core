@@ -71,6 +71,74 @@ def known_host_request_expression(content, match):
                 and content[start-1:start] in ("(", ",", " ")
                 and content[match.end():match.end()+1] in (")", ",")):
             return True
+    # Numeric telemetry properties, not authentication token values. Require
+    # the exact unquoted object property expression in a Host command.
+    for key in ("prompt_tokens", "completion_tokens"):
+        expression = key + ":x.telemetry." + key + "_known_sum"
+        start = match.start() - len(key) + len("tokens")
+        if (start >= 0 and content[start:match.end()] == expression
+                and content[start-1:start] in ("{", ",")
+                and content[match.end():match.end()+1] in (",", "}")):
+            return True
+    # The existing userbot verification filename is a path, not session data.
+    # Allow only the fixed relative path in a shell assignment and file test;
+    # arbitrary filenames, session strings, and other matches still fail.
+    session_ref = "session=" + "deploy/secrets/userbot_verify.session"
+    if (match.group(0) == session_ref
+            and re.search(r'(?:^|\\n)[ \t]*
+    start = match.start() - len('print(' + r'\"' + "PUBLIC_OWNER_")
+    return start >= 0 and content[start:start+len(marker)] == marker
+
+
+def classify_grep_line(line):
+    """Return ``code``, ``literal``, or ``unparsed`` for one ``git grep`` line."""
+    parsed = re.match(r"([^:]+):(\d+):(.*)\Z", line)
+    if not parsed:
+        return "unparsed"
+    content = parsed.group(3)
+    matches = list(PATTERN.finditer(content))
+    if not matches:
+        return "unparsed"
+    for match in matches:
+        following = content[match.end():match.end() + 1]
+        if (not is_code_expression(assigned_value(match), following)
+                and not (re.fullmatch(r"\.github/chat-host-requests/req_[0-9a-f]{24}\.json", parsed.group(1))
+                         and known_host_request_expression(content, match))):
+            return "literal"
+    return "code"
+
+
+def real_hit_locations(lines):
+    locations = []
+    for raw in lines:
+        line = raw.rstrip("\n")
+        if not line.strip():
+            continue
+        kind = classify_grep_line(line)
+        if kind == "code":
+            continue
+        parsed = re.match(r"([^:]+):(\d+):", line)
+        if parsed:
+            locations.append(parsed.group(1) + ":" + parsed.group(2) + ":" + kind)
+        else:
+            locations.append("unparsed")
+    return locations
+
+
+def main(argv=None):
+    locations = real_hit_locations(sys.stdin.read().splitlines())
+    if locations:
+        print("\n".join(locations))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+, content[:match.start()])
+            and content[match.end():].startswith(r"\n")
+            and r'test -f \"$session\"' in content):
+        return True
     marker = 'print(' + r'\"' + "PUBLIC_OWNER_" + "SESSION" + "=" + "NOT_VERIFIED_" + r'\"' + "+"
     start = match.start() - len('print(' + r'\"' + "PUBLIC_OWNER_")
     return start >= 0 and content[start:start+len(marker)] == marker

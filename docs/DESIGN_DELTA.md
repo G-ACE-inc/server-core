@@ -1323,3 +1323,7 @@ Observed four Gateway delivery_timeout_unknown and two delivery_circuit_open eve
 ## 2026-12-05 — GPT CHAT result-driven continuation
 
 Reuse the current action inventory and evidence locators: START selects concrete runnable work; OBSERVE selects the next runnable action after an intermediate result, or rechecks Mission acceptance if none is ready. The existing Host result recovery helper retains its original Run action and exposes independent runnable work from the caller’s existing Current inventory. The same gate selects conflict-free parallel work, refills after results and rejects STOP while runnable work or pending observations remain. Notion is optional decision context, not a loop dependency. Malformed inventories are rejected. Workspace §6 owns execution; #17 owns responsibilities. No new mandatory receipt, authorization, external executor or native reply hook.
+
+## 2026-12-05 — Pending-run continuation
+
+Restore queued/running workflow identity before an Artifact exists; recover the original observation once completed, without redispatch or premature acceptance. Correct exact non-secret file-reference and numeric telemetry classifier false positives without broad exceptions or historical request edits.

@@ -289,6 +289,8 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         observed = "CORRELATED_HOST_RESULT_MISSING"
     elif conclusion != "success":
         observed = "RUN_FAILED_OR_INCOMPLETE"
+    elif checkpoint.get("observation") == "RUN_NOT_FINISHED" and checkpoint.get("artifact_id") is None:
+        observed = "HOST_OBSERVATION_ARTIFACT_PENDING_RESTORE"
     elif checkpoint.get("result_verified") is not True:
         observed = "HOST_RESULT_UNVERIFIED"
     elif proof is None:
@@ -315,6 +317,7 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
             "CORRELATED_LATE_HOST_SUCCESS": "VERIFY_CU_ACCEPTANCE" if proof else "RECOVER_HOST_LEDGER_PAYLOAD",
             "CORRELATED_LATE_HOST_FAILURE": "INSPECT_CORRELATED_HOST_FAILURE_AND_REPLAN",
             "HOST_RESULT_UNVERIFIED": "RECHECK_HOST_OBSERVATION",
+            "HOST_OBSERVATION_ARTIFACT_PENDING_RESTORE": "RESTORE_CORRELATED_HOST_OBSERVATION",
             "HOST_LEDGER_RECOVERY_REQUIRED": "RECOVER_HOST_LEDGER_PAYLOAD",
             "READY_FOR_ACCEPTANCE_VERIFICATION": "VERIFY_CU_ACCEPTANCE",
         }[observed],
