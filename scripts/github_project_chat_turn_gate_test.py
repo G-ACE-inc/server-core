@@ -8,6 +8,68 @@ spec = importlib.util.spec_from_file_location("gate", module_path)
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
+def work(id, status="PENDING", deps=(), resources=()):
+    item = dict(id=id, action=id, status=status, depends_on=list(deps), resources=list(resources))
+    if status != "PENDING":
+        item["evidence"] = "https://github.com/G-ACE-inc/server-core/actions/runs/123"
+    return item
+
+
+class RollingWorkTests(unittest.TestCase):
+    def test_parallel_selection_refills_after_individual_result(self):
+        items = [work("source-A", resources=["repo:A"]), work("test-A", deps=["source-A"], resources=["repo:A"]),
+                 work("source-B", resources=["repo:B"]), work("source-C", resources=["repo:A"]),
+                 work("source-D", resources=["repo:D"])]
+        plan = gate.plan_work(items, 3)
+        self.assertEqual([i["id"] for i in plan["dispatch"]], ["source-A", "source-B", "source-D"])
+        items[0] = work("source-A", "VERIFIED", resources=["repo:A"])
+        items[2] = work("source-B", "RUNNING", resources=["repo:B"])
+        items[4] = work("source-D", "RUNNING", resources=["repo:D"])
+        plan = gate.plan_work(items, 3)
+        self.assertEqual([i["id"] for i in plan["dispatch"]], ["test-A"])
+        self.assertEqual([i["id"] for i in plan["observe"]], ["source-B", "source-D"])
+        self.assertIn("source-C", plan["waiting"])
+
+    def test_blocked_dependency_does_not_stop_unrelated_work(self):
+        items = [work("protected", "BLOCKED"), work("dependent", deps=["protected"]), work("independent")]
+        state = dict(phase="OBSERVE", source_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     work_items=items)
+        self.assertEqual(gate.evaluate(state), "PASS")
+        self.assertEqual(gate.next_agent_action(state), "independent")
+        self.assertEqual(gate.plan_work(items)["blocked"], ["protected", "dependent"])
+        self.assertEqual(gate.evaluate({**state, "mission_acceptance_verified": True}), "WORK_MISSION_ACCEPTANCE_CONTRADICTORY")
+
+    def test_pending_observation_rejects_stop_even_with_no_dispatch(self):
+        state = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                     stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     same_cu_actions_reviewed=True, next_action_decision="NO_RUNNABLE_ACTIONS",
+                     runnable_actions_inventory_verified=True, work_items=[work("ci", "RUNNING")])
+        self.assertEqual(gate.evaluate(state), "STOP_PENDING_RESULTS_REMAIN")
+        self.assertEqual(gate.next_agent_action(state), "RECOVER_PENDING_RESULTS")
+        self.assertEqual(gate.evaluate({**state, "stop_reason": "MASTER_INTERRUPT"}), "PASS")
+        self.assertEqual(gate.next_agent_action({**state, "stop_reason": "MASTER_INTERRUPT"}), "AWAIT_MASTER")
+        blocked = {**state, "work_items": [work("protected", "BLOCKED")]}
+        self.assertEqual(gate.evaluate(blocked), "PASS")
+        self.assertEqual(gate.next_agent_action(blocked), "REPORT_BLOCKER_WITH_EVIDENCE")
+        limit = {**state, "stop_reason": "EXECUTION_LIMIT", "next_action_decision": "EXECUTION_LIMIT_REACHED"}
+        self.assertEqual(gate.evaluate(limit), "PASS")
+        self.assertEqual(gate.next_agent_action(limit), "HANDOFF_WITH_LIMIT_EVIDENCE")
+
+    def test_invalid_inventory_fails_closed(self):
+        for items in ([work("x"), work("x")], [work("x", deps=["missing"])],
+                      [work("x", deps=["y"]), work("y", deps=["x"])],
+                      [work("x", "RUNNING", resources=["r"]), work("y", "RUNNING", resources=["r"])],
+                      [work("x"), work("y", "VERIFIED", deps=["x"])],
+                      [{**work("x", "RUNNING"), "evidence": ""}]):
+            with self.subTest(items=items), self.assertRaises(ValueError):
+                gate.plan_work(items)
+        with self.assertRaises(ValueError):
+            gate.plan_work([], True)
+        state = dict(phase="OBSERVE", source_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     work_items=[work("x")], remaining_actions=[])
+        self.assertEqual(gate.evaluate(state), "WORK_INVENTORY_AMBIGUOUS")
+
+
 class DecisionTests(unittest.TestCase):
     def test_start_dispatches_concrete_owned_work(self):
         state = dict(phase="START", profile="GPT_CHAT", manifest_verified=True,
