@@ -1364,3 +1364,5 @@ Execute explicitly supplied authorized callbacks using existing work inventory; 
 ## 2026-12-05 CU40 — UNKNOWN resource reservation versus execution capacity
 
 Existing turn gate preserves UNKNOWN resources and prevents replay but does not count unresolved effects as active workers. Independent work can continue while original effects are reconciled. No new authority or runtime service; native CHAT acceptance remains separate.
+
+The existing resume path now persists observed UNKNOWN/completed-unverified effects with their original Run locators and recalculates independent dispatch capacity without claiming acceptance.

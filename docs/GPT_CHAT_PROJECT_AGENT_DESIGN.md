@@ -42,7 +42,7 @@ Master提示の会話では、ManifestやSource取得に成功した後も「容
 
 ## CU40 — 結果不明と実行枠の分離（2026-12-05）
 
-UNKNOWN は元操作の重複実行を禁止し、影響資源を保持する。ただし稼働中の worker 数ではない。実行中 RUNNING とローカル callback の実数だけを同時実行上限に計上し、無関係な資源の許可済み作業を進める。UNKNOWN の照合と全受入の確認は引き続き必須。通常CHATのTool選択を強制する仕組みではない。
+UNKNOWN は元操作の重複実行を禁止し、影響資源を保持する。ただし稼働中の worker 数ではない。実行中 RUNNING とローカル callback の実数だけを同時実行上限に計上し、無関係な資源の許可済み作業を進める。UNKNOWN の照合と全受入の確認は引き続き必須。観測結果の UNKNOWN／完了未検証は既存 checkpoint に保持して元Runを再照合できるようにし、RUNNING に復帰した場合は実行枠に戻す。通常CHATのTool選択を強制する仕組みではない。
 
 ## 1. 開発目的・完成の姿
 通常のGPTアプリCHATから、既存のGitHub Project/Repository/Actionsとserver-coreの共通Hostターミナルを介し、Cursor、Codex、IDE内Agentのように**登録済みProjectの開発Change Unit (CU)を継続遂行**する。Rule記述だけで継続を期待するのでなく、実際の状態保存・結果観測・再判断・再実行の連鎖を組み立てる。Masterは要求・製品上の採否を行い、通常のコマンド・実装・テスト・CI・マージの技術判断はCHATへ委任する。
