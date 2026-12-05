@@ -28,9 +28,9 @@ except ModuleNotFoundError:
     from servercore_terminal_late_receipt import recover as recover_late_receipt
 
 try:
-    from scripts.github_project_chat_turn_gate import valid_actions, next_agent_action, plan_work
+    from scripts.github_project_chat_turn_gate import valid_actions, next_agent_action, plan_work, run_ready_work
 except ModuleNotFoundError:
-    from github_project_chat_turn_gate import valid_actions, next_agent_action, plan_work
+    from github_project_chat_turn_gate import valid_actions, next_agent_action, plan_work, run_ready_work
 
 RUN_URL = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/actions/runs/([1-9][0-9]*)\Z")
 
@@ -166,7 +166,7 @@ def observe_parallel_runs(items, primary_url, primary_run, api, parallel_limit):
 
 
 def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id=None,
-           recover_private_output=False, *, restore_observation=None):
+           recover_private_output=False, *, restore_observation=None, action_handlers=None):
     if restore_observation is None:
         restore_observation = restore
     if type(recover_private_output) is not bool:
@@ -189,6 +189,8 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         work_plan = plan_work(checkpoint["work_items"], checkpoint.get("parallel_limit", 5))
     elif "parallel_limit" in checkpoint:
         raise ValueError("WORK_INVENTORY_REQUIRED")
+    if action_handlers is not None and work_plan is None:
+        raise ValueError("WORK_INVENTORY_REQUIRED_FOR_HANDLERS")
     run_id = checkpoint.get("run_id")
     source_sha = checkpoint.get("source_sha")
     request_id = checkpoint.get("request_id")
@@ -284,7 +286,16 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         if result["observation"] == "PRIMARY_OBSERVATION_UNAVAILABLE":
             for observation in result["run_observations"]:
                 if observation["evidence"] == url:
+                    observation.pop("conclusion", None)
+                    observation.pop("source_sha", None)
                     observation.update(status="UNKNOWN", next_action=result["next_action"])
+        if action_handlers is not None:
+            execution = run_ready_work({"phase": "OBSERVE", "source_evidence": url,
+                                        "work_items": checkpoint["work_items"],
+                                        "parallel_limit": checkpoint.get("parallel_limit", 5)}, action_handlers)
+            result["work_execution"] = execution
+            result["work_plan"] = work_plan = execution["work_plan"]
+            result["restored_checkpoint"] = {**checkpoint, "work_items": execution["work_items"]}
         if work_plan["dispatch"]:
             result["independent_next_action"] = work_plan["dispatch"][0]["action"]
     elif remaining:

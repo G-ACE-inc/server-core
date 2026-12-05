@@ -10,6 +10,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 
 PHASES = {"START", "OBSERVE", "FAILURE", "STOP"}
 STOP_REASONS = {"MASTER_INTERRUPT", "MASTER_ONLY_ACTION", "VERIFIED_COMPLETE", "ALL_ACTIONS_BLOCKED", "EXECUTION_LIMIT"}
@@ -79,7 +80,7 @@ def valid_actions(actions):
     return isinstance(actions, list) and all(isinstance(a, str) and a.strip() for a in actions)
 
 
-def plan_work(items, parallel_limit=5):
+def plan_work(items, parallel_limit=5, *, eligible_ids=None):
     """Select independent authorized Current actions without dispatching or granting access."""
     if type(parallel_limit) is not int or parallel_limit < 1:
         raise ValueError("PARALLEL_LIMIT_INVALID")
@@ -92,14 +93,15 @@ def plan_work(items, parallel_limit=5):
                 or any(not isinstance(item.get(k), str) or not item[k].strip()
                        for k in ("id", "action", "status"))
                 or item["id"] in by_id
-                or item["status"] not in {"PENDING", "RUNNING", "VERIFIED", "BLOCKED"}
+                or item["status"] not in {"PENDING", "RUNNING", "VERIFIED", "BLOCKED", "UNKNOWN"}
                 or not valid_actions(item.get("depends_on"))
                 or not valid_actions(item.get("resources"))
                 or len(set(item["depends_on"])) != len(item["depends_on"])
                 or len(set(item["resources"])) != len(item["resources"])
                 or ("source_sha" in item and (not isinstance(item["source_sha"], str)
                     or not re.fullmatch(r"[0-9a-f]{40}", item["source_sha"])))
-                or (item["status"] != "PENDING" and not evidence_locator(item.get("evidence")))):
+                or (item["status"] in {"RUNNING", "VERIFIED", "BLOCKED"} and not evidence_locator(item.get("evidence")))
+                or (item["status"] == "UNKNOWN" and "evidence" in item and not evidence_locator(item["evidence"]))):
             raise ValueError("WORK_ITEM_INVALID")
         by_id[item["id"]] = item
     for item in items:
@@ -114,12 +116,12 @@ def plan_work(items, parallel_limit=5):
         checked.update(ready)
     verified = {i["id"] for i in items if i["status"] == "VERIFIED"}
     blocked = {i["id"] for i in items if i["status"] == "BLOCKED"}
-    running = [i for i in items if i["status"] == "RUNNING"]
+    running = [i for i in items if i["status"] in {"RUNNING", "UNKNOWN"}]
     occupied = set()
     for item in items:
-        if item["status"] in {"RUNNING", "VERIFIED"} and not set(item["depends_on"]) <= verified:
+        if item["status"] in {"RUNNING", "VERIFIED", "UNKNOWN"} and not set(item["depends_on"]) <= verified:
             raise ValueError("WORK_DEPENDENCY_NOT_VERIFIED")
-        if item["status"] == "RUNNING":
+        if item["status"] in {"RUNNING", "UNKNOWN"}:
             keys = set(item["resources"])
             if occupied & keys:
                 raise ValueError("WORK_RUNNING_RESOURCE_CONFLICT")
@@ -134,6 +136,7 @@ def plan_work(items, parallel_limit=5):
     slots = max(0, parallel_limit - len(running))
     for item in items:
         if (slots and item["status"] == "PENDING" and item["id"] not in blocked
+                and (eligible_ids is None or item["id"] in eligible_ids)
                 and set(item["depends_on"]) <= verified
                 and not occupied.intersection(item["resources"])):
             dispatch.append({"id": item["id"], "action": item["action"]})
@@ -142,12 +145,74 @@ def plan_work(items, parallel_limit=5):
     selected = {i["id"] for i in dispatch}
     return {
         "dispatch": dispatch,
-        "observe": [{"id": i["id"], "evidence": i["evidence"]} for i in running],
+        "observe": [{"id": i["id"], "evidence": i["evidence"]} if i["status"] == "RUNNING"
+                    else {"id": i["id"], "status": "UNKNOWN", "evidence": i.get("evidence")}
+                    for i in running],
         "blocked": [i["id"] for i in items if i["id"] in blocked],
         "waiting": [i["id"] for i in items if i["status"] == "PENDING"
                     and i["id"] not in blocked | selected],
         "unmet": [i["id"] for i in items if i["status"] != "VERIFIED"],
     }
+
+
+def run_ready_work(state, handlers):
+    """Execute already admitted Python callbacks, not action text or shell commands.
+
+    The caller owns scope, authorization and evidence verification. Each callback
+    returns the outcome of its actual operation (VERIFIED, RUNNING, BLOCKED) and
+    an existing evidence locator. Uncertain effects remain UNKNOWN and reserve
+    their resource until reconciled; never replay them. No callback is loaded
+    from checkpoint data, and CLI decisions do not implicitly execute mutations.
+    """
+    if (not isinstance(state, dict) or state.get("phase") not in {"START", "OBSERVE", "FAILURE"}
+            or "work_items" not in state or evaluate(state) != "PASS"):
+        raise ValueError("WORK_EXECUTION_STATE_INVALID")
+    items = [{**item, "depends_on": list(item["depends_on"]),
+              "resources": list(item["resources"])} for item in state["work_items"]]
+    by_id = {item["id"]: item for item in items}
+    if (not isinstance(handlers, dict) or any(key not in by_id or not callable(fn)
+                                               for key, fn in handlers.items())):
+        raise ValueError("WORK_HANDLER_INVALID")
+    limit = state.get("parallel_limit", 5)
+    executed, errors = [], {}
+    inflight = {}
+    with ThreadPoolExecutor(max_workers=min(5, limit)) as pool:
+        while True:
+            plan = plan_work(items, limit, eligible_ids=set(handlers))
+            for action in plan["dispatch"]:
+                if len(inflight) >= min(5, limit):
+                    break
+                item = by_id[action["id"]]
+                snapshot = {**item, "depends_on": list(item["depends_on"]),
+                            "resources": list(item["resources"])}
+                # Reserve before invoking. UNKNOWN is deliberately not runnable.
+                item["status"] = "UNKNOWN"
+                item.pop("evidence", None)
+                future = pool.submit(handlers[item["id"]], snapshot)
+                inflight[future] = item
+                executed.append(item["id"])
+            if not inflight:
+                break
+            completed, _ = wait(inflight, return_when=FIRST_COMPLETED)
+            for future in completed:
+                item = inflight.pop(future)
+                try:
+                    outcome = future.result()
+                    if (not isinstance(outcome, dict)
+                            or set(outcome) - {"status", "evidence", "source_sha"}
+                            or outcome.get("status") not in {"VERIFIED", "RUNNING", "BLOCKED"}
+                            or not evidence_locator(outcome.get("evidence"))):
+                        raise ValueError("WORK_OUTCOME_INVALID")
+                    candidate = {**item, **outcome}
+                    proposed = [candidate if x is item else x for x in items]
+                    plan_work(proposed, limit)
+                    item.update(outcome)
+                except Exception as exc:
+                    # A failed/ambiguous transport can have applied a write.
+                    # Preserve the reservation and prohibit blind replay.
+                    errors[item["id"]] = type(exc).__name__
+    return {"work_items": items, "work_plan": plan_work(items, limit),
+            "executed": executed, "errors": errors}
 
 
 def _structured_state(state):
@@ -335,7 +400,8 @@ def next_agent_action(state):
         if plan["dispatch"]:
             return plan["dispatch"][0]["action"]
         if plan["observe"]:
-            return "RECOVER_PENDING_RESULTS"
+            return ("RECONCILE_UNKNOWN_ACTION" if any(i.get("status") == "UNKNOWN" for i in plan["observe"])
+                    else "RECOVER_PENDING_RESULTS")
         if plan["waiting"]:
             return "REPLAN_UNRESOLVED_ACTIONS"
         if plan["blocked"]:

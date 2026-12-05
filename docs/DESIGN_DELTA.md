@@ -1355,3 +1355,7 @@ Keep an active Mission after a rule refresh unless explicitly suspended; carry o
 ## 2026-12-05 — Executable pending-observation continuation
 
 Existing resume executes the pending completed Run's correlated Artifact restore and re-evaluates the refreshed checkpoint in the same call; no duplicate Run read or new Host dispatch. Preserve independent work and the actual recovery error. Native CHAT source-write selection remains outside this helper.
+
+## 2026-12-05 — Result-driven callback execution in existing CHAT loop
+
+Execute explicitly supplied authorized callbacks using existing work inventory; refill independent slots after individual results, retain unresolved effects and reservations, and return updated checkpoint. No executable commands in serialized state, new service or authorization. Native CHAT connector binding is not asserted.

@@ -107,6 +107,27 @@ class ContinuationTests(unittest.TestCase):
             resume({**cp, "remaining_actions": []}, api=api)
         self.assertEqual(len(calls), 1)
 
+    def test_resume_executes_admitted_independent_callbacks_and_successors(self):
+        calls = []
+        cp = {**BASE, "work_items": [
+            dict(id="original", action="Recover original", status="RUNNING",
+                 depends_on=[], resources=["A"], evidence=BASE["next_tool_target"]),
+            dict(id="write", action="Write B", status="PENDING", depends_on=[], resources=["B"]),
+            dict(id="test", action="Verify B", status="PENDING", depends_on=["write"], resources=["B"])]}
+        def api(path):
+            calls.append("read")
+            return {"head_sha": BASE["source_sha"], "status": "in_progress", "conclusion": None}
+        def execute(item):
+            calls.append(item["id"])
+            return {"status": "VERIFIED", "evidence": BASE["cu_issue_url"]}
+        result = resume(cp, api=api, action_handlers={"write": execute, "test": execute})
+        self.assertEqual(calls, ["read", "write", "test"])
+        self.assertEqual(result["work_execution"]["executed"], ["write", "test"])
+        self.assertEqual(result["work_plan"]["unmet"], ["original"])
+        self.assertEqual(result["restored_checkpoint"]["work_items"][1]["status"], "VERIFIED")
+        self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
+        self.assertNotIn("independent_next_action", result)
+
     def test_parallel_readback_reuses_primary_and_isolates_failed_run(self):
         calls = []
         def api(path):
