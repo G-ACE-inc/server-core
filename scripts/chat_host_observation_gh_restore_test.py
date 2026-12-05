@@ -79,6 +79,26 @@ class RestoreTests(unittest.TestCase):
         self.assertFalse(result["result_verified"])
         self.assertEqual(result["observation"], "RUN_NOT_FINISHED")
 
+    def test_completed_run_readback_reused_by_real_restore(self):
+        info = {"id": 123, "repository": {"full_name": "G-ACE-inc/server-core"},
+                "path": ".github/workflows/chatgpt-live-api-verify.yml",
+                "head_sha": SHA, "status": "completed", "conclusion": "success"}
+        calls = []
+        def fake(cmd, **kwargs):
+            calls.append(cmd[2])
+            return self.fake_run(cmd, **kwargs)
+        result = restore("G-ACE-inc/server-core", 123, RID, run=fake, run_info=info)
+        self.assertEqual(result["artifact_id"], 19)
+        self.assertEqual(result["request_id"], RID)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("/artifacts?", calls[0])
+        self.assertTrue(calls[1].endswith("/zip"))
+        for changed in ({"id": 124}, {"repository": {"full_name": "other/repo"}},
+                        {"path": ".github/workflows/other.yml"}):
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "RUN_PROVENANCE_MISMATCH"):
+                restore("G-ACE-inc/server-core", 123, RID, run=fake, run_info={**info, **changed})
+        self.assertEqual(len(calls), 2)
+
     def test_ref_qualified_workflow_path_is_accepted(self):
         def ref_run(cmd, **kwargs):
             response = self.fake_run(cmd, **kwargs)
