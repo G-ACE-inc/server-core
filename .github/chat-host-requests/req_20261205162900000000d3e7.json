@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7433381683",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent\nfrom runtime.training_writer import resource_snapshot,read_record\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.training_job import read_job\np=Path('/run/ai-core');w=writer_status(p);r=w.get('record') or {}\njournal=read_record(p/'training-writer-v1.json') or {}\nassert journal.get('epoch')==r.get('epoch')\nruns=dict(journal.get('completed_runs',{}))\nif r.get('state')=='RELEASED':runs[r['run_id']]={'generation':r['epoch'],'model':r['model']}\nrows=[]\nfor run,owner in sorted(runs.items(),key=lambda x:x[1]['generation']):\n    if not run.startswith('decision-') or owner['model']!='qwen35':continue\n    root,_=run_paths(run,model_key='qwen35')\n    f=root/'decision-result.json'\n    if not f.is_file() or f.is_symlink():rows.append({'run':run,'generation':owner['generation'],'manifest_missing':True});continue\n    raw=f.read_bytes();m=json.loads(raw)\n    job=read_job(p,m['dispatch_packet_digest'])\n    prev=job['params'].get('previous_decision')\n    row={'run':run,'generation':owner['generation'],'manifest_sha256':hashlib.sha256(raw).hexdigest(),'steps':m.get('steps'),'metrics':m.get('metrics'),'dev_report':m.get('dev_report'),'previous':prev,'dataset_version':job['dataset_version'],'manifest_keys':sorted(m)}\n    rows.append(row)\ncurrent=None\nif str(r.get('run_id','')).startswith('decision-'):\n    root,_=run_paths(r['run_id'],model_key='qwen35');f=root.with_name(root.name+'.optimizer')/'latest.json'\n    current=read_intent(f) if f.is_file() else None\nres=resource_snapshot()\nprint(json.dumps({'writer':w['state'],'generation':r.get('epoch'),'current_run':r.get('run_id'),'current_step':current.get('step') if current else None,'lock':w['kernel_lock'],'dispatch':w['dispatch'] is not None,'resource':res,'completed_decisions':rows},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-training-readback"
+    ]
+  }
+}
