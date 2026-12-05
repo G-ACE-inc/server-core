@@ -543,6 +543,90 @@ class PendingActionsTests(unittest.TestCase):
                  pending_actions={"CI":1})
         self.assertEqual((gate.evaluate(s), gate.next_agent_action(s)), ("PASS", "AWAIT_MASTER"))
 
+    def test_start_and_failure_share_inventory_without_weakening_receipts(self):
+        base = dict(phase="START", profile="GPT_CHAT", manifest_verified=True,
+                    rule_plane_read=True, current_verified=True, purpose_verified=True,
+                    cu_verified=True, purpose_cu_aligned=True,
+                    source_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                    remaining_actions=["record", "adopt", "review"],
+                    independent_actions=["CI"], completed_actions=["record"],
+                    blocked_actions={"adopt":"HTTP 403"}, pending_actions={"CI":47582394367})
+        self.assertEqual((gate.evaluate(base), gate.next_agent_action(base)), ("PASS", "review"))
+        self.assertEqual(gate.next_agent_action(dict(base, remaining_actions=["record", "adopt"])),
+                         "RECOVER_PENDING_RESULTS")
+        self.assertEqual(gate.next_agent_action(dict(base, manifest_verified=False)),
+                         "RECHECK_CURRENT_AND_DESIGN")
+        self.assertEqual(gate.next_agent_action(dict(base, design_status="DESIGN_DRIFT")),
+                         "RECHECK_CURRENT_AND_DESIGN")
+        self.assertEqual(gate.next_agent_action(dict(base, pending_actions={}, remaining_actions=["record","adopt"],
+                                                     independent_actions=[])), "RECHECK_STOP_EVIDENCE")
+        for patch in ({"remaining_actions":[None]}, {"independent_actions":"CI"},
+                      {"completed_actions":[False]}):
+            bad = dict(base, blocked_actions={}, pending_actions={}, **patch)
+            self.assertNotEqual(gate.evaluate(bad), "PASS")
+            self.assertEqual(gate.next_agent_action(bad), "RECHECK_CURRENT_AND_DESIGN")
+
+        failed = dict(phase="FAILURE", failed_step="adoption", failure_evidence="HTTP 403",
+                      independent_actions=["CI"], completed_actions=[],
+                      remaining_actions=["adopt","review"], blocked_actions={"adopt":"HTTP 403"},
+                      pending_actions={"CI":47582394367}, next_action="CI")
+        self.assertEqual(gate.evaluate(failed), "FAILURE_NEXT_NOT_IN_AVAILABLE_ACTIONS")
+        self.assertEqual(gate.next_agent_action(failed), "review")
+        self.assertEqual(gate.next_agent_action(dict(failed, remaining_actions=["adopt"])),
+                         "RECOVER_PENDING_RESULTS")
+        self.assertEqual(gate.next_agent_action(dict(failed, next_action="unregistered")),
+                         "INSPECT_FAILURE_EVIDENCE")
+        self.assertEqual(gate.next_agent_action(dict(failed, failure_evidence="")),
+                         "INSPECT_FAILURE_EVIDENCE")
+        blocked = dict(failed, pending_actions={}, blocked_actions={"adopt":"HTTP 403","CI":"confirmed failure"})
+        self.assertEqual(gate.next_agent_action(blocked), "review")
+        self.assertEqual(gate.next_agent_action(dict(blocked, remaining_actions=["adopt"])),
+                         "RECHECK_STOP_EVIDENCE")
+        prior = dict(failed, independent_actions=["record","CI"], completed_actions=["record"])
+        self.assertEqual(gate.next_agent_action(prior), "review")
+        self.assertNotEqual(gate.evaluate(prior), "PASS")
+        receipt = dict(failed, pending_actions={}, completed_actions=["CI"],
+                       next_action_evidence="https://github.com/G-ACE-inc/server-core/issues/40")
+        self.assertEqual((gate.evaluate(receipt),gate.next_agent_action(receipt)), ("PASS","review"))
+        self.assertEqual(gate.next_agent_action(dict(receipt,next_action_evidence="")),
+                         "INSPECT_FAILURE_EVIDENCE")
+        invalid = dict(failed, independent_actions=["CI","repair"], remaining_actions=[None],
+                       pending_actions={}, blocked_actions={})
+        self.assertEqual(gate.next_agent_action(invalid), "INSPECT_FAILURE_EVIDENCE")
+
+    def test_start_stop_inventory_matrix(self):
+        from itertools import product
+        from copy import deepcopy
+        names = ["record", "verify", "adopt"]
+        start = dict(phase="START", profile="GPT_CHAT", manifest_verified=True,
+                     rule_plane_read=True, current_verified=True, purpose_verified=True,
+                     cu_verified=True, purpose_cu_aligned=True,
+                     source_evidence="https://github.com/G-ACE-inc/server-core/issues/40")
+        stop = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                    stop_evidence=start["source_evidence"], same_cu_actions_reviewed=True,
+                    runnable_actions_inventory_verified=True, next_action_decision="NO_RUNNABLE_ACTIONS")
+        for states in product(("completed","pending","blocked","runnable"), repeat=3):
+            for mode in range(3):
+                inventory = dict(
+                    remaining_actions=[a for i,a in enumerate(names) if (i+mode)%3!=1],
+                    independent_actions=[a for i,a in enumerate(names) if (i+mode)%3!=0],
+                    completed_actions=[a for a,z in zip(names,states) if z=="completed"],
+                    pending_actions={a:i+100 for i,(a,z) in enumerate(zip(names,states)) if z=="pending"},
+                    blocked_actions={a:"observed failure" for a,z in zip(names,states) if z=="blocked"})
+                runnable = [a for a in dict.fromkeys(inventory["remaining_actions"]+inventory["independent_actions"])
+                            if states[names.index(a)]=="runnable"]
+                a,b = dict(start,**inventory),dict(stop,**inventory)
+                before = deepcopy((a,b))
+                expected_start = (runnable[0] if runnable else "RECOVER_PENDING_RESULTS" if inventory["pending_actions"]
+                                  else "RECHECK_STOP_EVIDENCE" if inventory["blocked_actions"] else "CONTINUE_OWNED_CU")
+                expected_stop = (runnable[0] if runnable else "RECOVER_PENDING_RESULTS" if inventory["pending_actions"]
+                                 else "REPORT_BLOCKER_WITH_EVIDENCE")
+                with self.subTest(states=states,mode=mode):
+                    self.assertEqual(gate.evaluate(a),"PASS")
+                    self.assertEqual(gate.next_agent_action(a),expected_start)
+                    self.assertEqual(gate.next_agent_action(b),expected_stop)
+                    self.assertEqual((a,b),before)
+
 
 if __name__ == "__main__":
     unittest.main()

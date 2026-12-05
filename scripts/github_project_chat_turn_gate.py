@@ -105,25 +105,33 @@ def evaluate_design_turn(state: dict) -> str:
     return module.evaluate_turn(mapped)
 
 
-def _stop_action_inventory(state, blocked, pending):
-    """Classify the existing STOP inventory once for admission and advice.
+def _action_inventory(state, blocked, pending):
+    """Classify the existing work inventory once for admission and advice.
 
     Keep original acceptance and independent work in the same ordered view.
     Completed recovery is not Mission acceptance; the explicit STOP evidence
     and acceptance checks still apply. Never alter the caller's backlog.
     """
-    remaining = state.get("remaining_actions")
-    independent = state.get("independent_actions", [])
+    phase = state["phase"]
+    remaining = state.get("remaining_actions", None if phase == "STOP" else [])
+    independent = state.get("independent_actions", None if phase == "FAILURE" else [])
     completed = state.get("completed_actions", [])
-    for items, error in (
-        (remaining, "STOP_REMAINING_ACTIONS_UNVERIFIED"),
-        (independent, "STOP_INDEPENDENT_ACTIONS_INVALID"),
-        (completed, "STOP_COMPLETED_ACTIONS_INVALID"),
-    ):
+    errors = {
+        "STOP": ("STOP_REMAINING_ACTIONS_UNVERIFIED",
+                 "STOP_INDEPENDENT_ACTIONS_INVALID", "STOP_COMPLETED_ACTIONS_INVALID"),
+        "START": ("START_REMAINING_ACTIONS_INVALID",
+                  "START_INDEPENDENT_ACTIONS_INVALID", "START_COMPLETED_ACTIONS_INVALID"),
+        "FAILURE": ("FAILURE_REMAINING_ACTIONS_INVALID",
+                    "FAILURE_ACTIONS_INVALID", "FAILURE_COMPLETED_ACTIONS_INVALID"),
+    }
+    for items, error in zip((remaining, independent, completed), errors[phase]):
         if not isinstance(items, list) or any(
                 not isinstance(a, str) or not a.strip() for a in items):
             return error, []
-    actions = list(dict.fromkeys(remaining + independent))
+    if phase == "FAILURE" and any(a not in independent for a in completed):
+        return "FAILURE_COMPLETED_NOT_IN_AVAILABLE_ACTIONS", []
+    actions = list(dict.fromkeys(
+        independent + remaining if phase == "FAILURE" else remaining + independent))
     runnable = [a for a in actions if a not in completed
                 and a not in blocked and a not in pending]
     return None, runnable
@@ -156,21 +164,21 @@ def evaluate(state):
             return "START_PURPOSE_CU_ALIGNMENT_NOT_VERIFIED"
         if not isinstance(state.get("source_evidence"), str) or not state["source_evidence"].strip():
             return "START_EVIDENCE_MISSING"
+        inventory_error, _ = _action_inventory(state, blocked, pending)
+        if inventory_error:
+            return inventory_error
         design_out = evaluate_design_turn(state)
         if design_out != "PASS":
             return "START_" + design_out
         return "PASS"
     if phase == "FAILURE":
-        if "remaining_actions" in state:
-            remaining = state["remaining_actions"]
-            if not isinstance(remaining, list) or any(not isinstance(a, str) or not a.strip() for a in remaining):
-                return "FAILURE_REMAINING_ACTIONS_INVALID"
+        inventory_error, _ = _action_inventory(state, blocked, pending)
+        if inventory_error:
+            return inventory_error
         if not all(isinstance(state.get(k), str) and state[k].strip()
                    for k in ("failed_step", "failure_evidence")):
             return "FAILURE_EVIDENCE_MISSING"
-        independent = state.get("independent_actions")
-        if not isinstance(independent, list) or any(not isinstance(a, str) or not a.strip() for a in independent):
-            return "FAILURE_ACTIONS_INVALID"
+        independent = state["independent_actions"]
         eligible = [a for a in independent if a not in blocked and a not in pending]
         next_action = state.get("next_action")
         if eligible and (not isinstance(next_action, str) or not next_action.strip()):
@@ -178,10 +186,8 @@ def evaluate(state):
         if next_action and next_action not in eligible:
             return "FAILURE_NEXT_NOT_IN_AVAILABLE_ACTIONS"
         completed = state.get("completed_actions")
-        if not isinstance(completed, list) or any(not isinstance(a, str) or not a.strip() for a in completed):
+        if "completed_actions" not in state:
             return "FAILURE_COMPLETED_ACTIONS_INVALID"
-        if any(a not in independent for a in completed):
-            return "FAILURE_COMPLETED_NOT_IN_AVAILABLE_ACTIONS"
         if eligible and next_action not in completed:
             return "FAILURE_NEXT_ACTION_NOT_COMPLETED"
         if eligible and not evidence_locator(state.get("next_action_evidence")):
@@ -192,7 +198,7 @@ def evaluate(state):
         return "STOP_REASON_UNVERIFIED"
     if not isinstance(state.get("stop_evidence"), str) or not state["stop_evidence"].strip():
         return "STOP_EVIDENCE_MISSING"
-    inventory_error, runnable = _stop_action_inventory(state, blocked, pending)
+    inventory_error, runnable = _action_inventory(state, blocked, pending)
     if inventory_error:
         return inventory_error
     if reason != "MASTER_INTERRUPT" and runnable:
@@ -252,34 +258,39 @@ def next_agent_action(state):
     if in_flight is None:
         return "RECHECK_CURRENT"
     if phase == "FAILURE":
-        actions = state.get("independent_actions")
-        if not isinstance(actions, list) or any(not isinstance(a, str) or not a.strip() for a in actions):
+        inventory_error, runnable = _action_inventory(state, blocked, in_flight)
+        if inventory_error or set(state) - ALLOWED_KEYS:
             return "INSPECT_FAILURE_EVIDENCE"
-        completed = state.get("completed_actions", [])
-        if not isinstance(completed, list) or any(not isinstance(a, str) or a not in actions for a in completed):
-            return "INSPECT_FAILURE_EVIDENCE"
-        remaining = [a for a in actions if isinstance(a, str) and a.strip() and a not in completed and a not in blocked and a not in in_flight]
-        if remaining:
-            return remaining[0]
-        if evaluate(state) == "PASS":
-            # A verified dependency recovery must not repeat an already
-            # completed action even when the original backlog still lists it.
-            original_remaining = state.get("remaining_actions", [])
-            pending = [a for a in original_remaining if a not in completed and a not in blocked and a not in in_flight]
-            if pending:
-                return pending[0]
+        actions = state["independent_actions"]
+        # Recovery advice may precede the recovery receipt, as before.
+        recovery = [a for a in runnable if a in actions]
+        if recovery:
+            return recovery[0]
+        outcome = evaluate(state)
+        # A submitted or blocked recovery is not a completed recovery receipt.
+        # Its Pending ID remains actionable, and a scoped blocker must not
+        # prevent other already-admitted independent work.
+        scoped_recovery_unsettled = (
+            outcome == "FAILURE_NEXT_NOT_IN_AVAILABLE_ACTIONS"
+            and isinstance(state.get("next_action"), str)
+            and (state["next_action"] in in_flight
+                 or state["next_action"] in blocked)
+        )
+        if outcome == "PASS" or scoped_recovery_unsettled:
+            if runnable:
+                return runnable[0]
             if in_flight:
                 return "RECOVER_PENDING_RESULTS"
             if blocked:
                 return "RECHECK_STOP_EVIDENCE"
-            if actions or original_remaining:
+            if actions or state.get("remaining_actions"):
                 return "CONTINUE_OWNED_CU"
         return "INSPECT_FAILURE_EVIDENCE"
     if phase == "STOP":
         outcome = evaluate(state)
         if state.get("stop_reason") == "MASTER_INTERRUPT" and outcome == "PASS":
             return "AWAIT_MASTER"
-        inventory_error, runnable = _stop_action_inventory(state, blocked, in_flight)
+        inventory_error, runnable = _action_inventory(state, blocked, in_flight)
         if inventory_error or outcome in ("GATE_STATE_INVALID", "STOP_REASON_UNVERIFIED"):
             return "RECHECK_STOP_EVIDENCE"
         if runnable:
@@ -295,7 +306,16 @@ def next_agent_action(state):
                 return "REPORT_BLOCKER_WITH_EVIDENCE"
         return "RECHECK_STOP_EVIDENCE"
     if phase == "START":
-        return "CONTINUE_OWNED_CU" if evaluate(state) == "PASS" else "RECHECK_CURRENT_AND_DESIGN"
+        if evaluate(state) != "PASS":
+            return "RECHECK_CURRENT_AND_DESIGN"
+        _, runnable = _action_inventory(state, blocked, in_flight)
+        if runnable:
+            return runnable[0]
+        if in_flight:
+            return "RECOVER_PENDING_RESULTS"
+        if blocked:
+            return "RECHECK_STOP_EVIDENCE"
+        return "CONTINUE_OWNED_CU"
     return "RECHECK_CURRENT"
 
 def main():
