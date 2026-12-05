@@ -234,6 +234,10 @@ class DecisionTests(unittest.TestCase):
                 self.assertEqual(gate.evaluate({**state, "rule_plane_profile": conflicting}),
                                  "START_PROFILE_MISMATCH")
         self.assertEqual(gate.evaluate({**state, "rule_plane_profile": "GPT_CHAT"}), "PASS")
+        for invalid_path in ("../other.json", "/tmp/manifest.json", None):
+            with self.subTest(invalid_path=invalid_path):
+                self.assertEqual(gate.evaluate({**state, "manifest_path": invalid_path}),
+                                 "START_MANIFEST_PATH_NOT_CANONICAL")
 
     def test_start_forwards_existing_strict_entry_and_design_hashes(self):
         import hashlib

@@ -214,6 +214,8 @@ def evaluate(state):
         if (state.get("profile") != "GPT_CHAT"
                 or state.get("rule_plane_profile", "GPT_CHAT") != "GPT_CHAT"):
             return "START_PROFILE_MISMATCH"
+        if state.get("manifest_path", "operations/github-project-rule-plane.json") != "operations/github-project-rule-plane.json":
+            return "START_MANIFEST_PATH_NOT_CANONICAL"
         if state.get("purpose_cu_aligned") is not True:
             return "START_PURPOSE_CU_ALIGNMENT_NOT_VERIFIED"
         if not isinstance(state.get("source_evidence"), str) or not state["source_evidence"].strip():
