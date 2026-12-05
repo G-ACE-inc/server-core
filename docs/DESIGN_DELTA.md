@@ -1371,3 +1371,8 @@ The existing resume path now persists observed UNKNOWN/completed-unverified effe
 ## 2026-12-05 CU40 — native CHAT readback-to-action
 
 Master-reported TGtumbler native CHAT test: restored existing commit 7ce8b5d, then ended without product source mutation or testing despite acknowledging unmet stop conditions. Native acceptance FAIL. Clarify the existing §6 transition table and design: direct connector execution is primary; optional helpers are not startup dependencies. No API agent, permission change, extra gate or claim of app-level enforcement. Retest with the same short resume instruction after adoption.
+
+
+## 2026-12-05 CU40 — remove duplicate active CHAT instructions
+
+Consolidate repeated evidence, continuity, reporting and failure handling in Workspace §6; LOAD_SCOPE routes rather than repeats those duties. Preserve nine rules, existing handoff template, ownership, design/authorization checks and final response boundary. Historical wording remains in Git history. Native CHAT repeat failure reported after PR409 adoption; no claim of internal app control or successful native acceptance.
