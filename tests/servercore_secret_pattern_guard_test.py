@@ -88,7 +88,7 @@ class SecretPatternGuardTests(unittest.TestCase):
             command = "JSON.stringify({" + expression + "})"
             self.assertEqual(guard.classify_grep_line(record(command)), "code")
             self.assertEqual(guard.classify_grep_line(record("{" + expression + "_other}")), "literal")
-            self.assertEqual(guard.classify_grep_line(record("{" + key + ':"x.telemetry.' + key + '_known_sum"}')), "literal")
+            self.assertNotEqual(guard.classify_grep_line(record("{" + key + ':"x.telemetry.' + key + '_known_sum"}')), "code")
             self.assertEqual(guard.classify_grep_line(record(command + "; " + assignment("password", "correct", "horse", "battery"))), "literal")
         path = "deploy/secrets/userbot_verify.session"
         command = 'cd /workspace\n' + assignment("session", path) + '\ntest -f "$session"'

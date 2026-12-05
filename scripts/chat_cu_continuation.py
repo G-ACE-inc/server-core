@@ -10,6 +10,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
 try:
     from scripts.chat_host_observation_gh_restore import continuation_checkpoint, restore, paginated_list, valid_repository, private_host_output
@@ -111,6 +112,57 @@ def verified_output_evidence(checkpoint, archive, *, correlated_failure=False):
         path, checkpoint.get("request_id"), checkpoint.get("stream_metadata"))
 
 
+def observe_parallel_runs(items, primary_url, primary_run, api, parallel_limit):
+    """Read exact independent Run identities once; never dispatch or verify acceptance."""
+    running = [item for item in items if item["status"] == "RUNNING"]
+    targets = {}
+    for item in running:
+        url = item["evidence"]
+        match = RUN_URL.fullmatch(url)
+        if not match:
+            continue
+        if url in targets:
+            raise ValueError("DUPLICATE_RUNNING_RUN")
+        targets[url] = item
+    if primary_url not in targets:
+        raise ValueError("ORIGINAL_RUN_MISSING_FROM_INVENTORY")
+
+    def observe(pair):
+        url, item = pair
+        expected = item.get("source_sha")
+        result = {"id": item["id"], "evidence": url}
+        if url == primary_url:
+            current = primary_run
+        elif not expected:
+            return {**result, "status": "UNKNOWN", "next_action": "RESOLVE_EXPECTED_RUN_SHA"}
+        else:
+            match = RUN_URL.fullmatch(url)
+            repository, run_id = match.group(1), int(match.group(2))
+            if not valid_repository(repository):
+                return {**result, "status": "UNKNOWN", "next_action": "RECHECK_RUN_IDENTITY"}
+            try:
+                current = api(f"repos/{repository}/actions/runs/{run_id}")
+                if (not isinstance(current, dict) or current.get("id") != run_id
+                        or not isinstance(current.get("repository"), dict)
+                        or current["repository"].get("full_name", "").lower() != repository.lower()):
+                    return {**result, "status": "UNKNOWN", "next_action": "RECHECK_RUN_IDENTITY"}
+            except (OSError, ValueError, subprocess.SubprocessError):
+                return {**result, "status": "UNKNOWN", "next_action": "RECOVER_EXISTING_RUN"}
+        if not isinstance(current, dict) or (expected and current.get("head_sha") != expected):
+            return {**result, "status": "UNKNOWN", "next_action": "RECHECK_RUN_IDENTITY"}
+        status = current.get("status")
+        if status not in {"queued", "in_progress", "waiting", "requested", "pending", "completed"}:
+            return {**result, "status": "UNKNOWN", "next_action": "RECHECK_EXISTING_RUN_EVIDENCE"}
+        return {**result, "status": status, "conclusion": current.get("conclusion"),
+                "source_sha": current.get("head_sha"),
+                "next_action": "VERIFY_EXISTING_RUN_RESULT" if status == "completed" else "POLL_EXISTING_RUN"}
+
+    # A bounded batch is only for already dispatched Runs. Independent errors
+    # become observations; no worker launches a new action.
+    with ThreadPoolExecutor(max_workers=min(5, parallel_limit, len(targets))) as pool:
+        return list(pool.map(observe, targets.items()))
+
+
 def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id=None,
            recover_private_output=False):
     if type(recover_private_output) is not bool:
@@ -143,6 +195,17 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     repository = matched.group(1)
     if repository != checkpoint.get("repository"):
         raise ValueError("REPOSITORY_MISMATCH")
+    if work_plan is not None:
+        running_runs = [i for i in checkpoint["work_items"] if i["status"] == "RUNNING"
+                        and RUN_URL.fullmatch(i["evidence"])]
+        urls = [i["evidence"] for i in running_runs]
+        if len(set(urls)) != len(urls):
+            raise ValueError("DUPLICATE_RUNNING_RUN")
+        if url not in urls:
+            raise ValueError("ORIGINAL_RUN_MISSING_FROM_INVENTORY")
+        primary_item = next(i for i in running_runs if i["evidence"] == url)
+        if primary_item.get("source_sha", source_sha) != source_sha:
+            raise ValueError("ORIGINAL_RUN_SHA_MISMATCH")
     # The next Tool action is an actual fresh call, never simply a string recommendation.
     current = api(f"repos/{repository}/actions/runs/{run_id}")
     if current.get("head_sha") != source_sha or not isinstance(source_sha, str):
@@ -287,10 +350,10 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         observed = "CORRELATED_LATE_HOST_FAILURE"
     elif correlated_missing:
         observed = "CORRELATED_HOST_RESULT_MISSING"
-    elif conclusion != "success":
-        observed = "RUN_FAILED_OR_INCOMPLETE"
     elif checkpoint.get("observation") == "RUN_NOT_FINISHED" and checkpoint.get("artifact_id") is None:
         observed = "HOST_OBSERVATION_ARTIFACT_PENDING_RESTORE"
+    elif conclusion != "success":
+        observed = "RUN_FAILED_OR_INCOMPLETE"
     elif checkpoint.get("result_verified") is not True:
         observed = "HOST_RESULT_UNVERIFIED"
     elif proof is None:
@@ -334,6 +397,8 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     # that the Host observation authorizes a mutation or completes the Mission.
     if work_plan is not None:
         result["work_plan"] = work_plan
+        result["run_observations"] = observe_parallel_runs(
+            checkpoint["work_items"], url, current, api, checkpoint.get("parallel_limit", 5))
         if work_plan["dispatch"]:
             result["independent_next_action"] = work_plan["dispatch"][0]["action"]
     elif remaining:

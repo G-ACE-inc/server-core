@@ -74,7 +74,7 @@ Masterの追加要件は **design-first**: 着手時・再開時・主要変更�
 2. **PLAN**: 未完了受入条件を分解し、既存Toolで実行可能な最小の有意な作業群を選択する。Rule追記/診断だけを完成目的に格上げしない。ここで作業選択をMasterへ返さない。
 3. **ACT**: 登録Repoの正確なSHAと設計一致を確認し、既存GitHub APIまたは`host.command`/`dev.job`で実行。現行経路のみ使用。特定されたOwner/権限範囲は維持。
 4. **OBSERVE**: 完了をHTTP 202/送信成功/Sourceの存在だけで判定しない。request-idとCI/Host exit、結果本文または欠損なしArtifact、変更SHA、影響範囲を読む。出力部分欠損は`OUTPUT_PARTIAL`として扱い診断完了にしない。
-5. **DECIDE → ACT**: 既存gateのSTART/OBSERVE/FAILURE/STOPと、Currentの実行可能な残作業から次操作を選ぶ。work_items は既存作業状態の一時的表現（id/action/status/depends_on/resources/evidence）。PENDINGは既存認可・scope確認済み、RUNNINGは元の結果参照、VERIFIED/BLOCKEDは実証参照を保持する。依存関係・資源競合・空き枠から並列dispatchを選択し、observeを残す。成功・失敗・待機を全体完了と混同せず、選択した許可済みToolを実際に呼び出して再観測する。OBSERVEの証拠URLは所在確認用であり、受入の実証は呼出し側が行う。詳細はWorkspace §6。
+5. **DECIDE → ACT**: 既存gateのSTART/OBSERVE/FAILURE/STOPと、Currentの実行可能な残作業から次操作を選ぶ。work_items は既存作業状態の一時的表現（id/action/status/depends_on/resources/evidence、Run照合用source_sha）。PENDINGは既存認可・scope確認済み、RUNNINGは元の結果参照、VERIFIED/BLOCKEDは実証参照を保持する。依存関係・資源競合・空き枠から並列dispatchを選択し、observeを残す。既存結果回収処理は確定済みRun/SHAを重複なく並列回収し、個別失敗を他の作業に波及させない。CI完了は受入検証へ接続し、自動でVERIFIEDにしない。成功・失敗・待機を全体完了と混同せず、選択した許可済みToolを実際に呼び出して再観測する。OBSERVEの証拠URLは所在確認用であり、受入の実証は呼出し側が行う。詳細はWorkspace §6。
 6. **VERIFY & PROMOTE**: 対象RepoのPR、exact-SHA CI、必要なら登録Host反映と稼働中consumer確認、関連ZERO event readback。製品要求の受入条件を満たした証拠を揃える。
 7. **CHECKPOINT**: 実行状態・未達・結果参照は既存Current、重要な採用判断・理由は必要に応じ既存Notion、実行イベントは既存ZEROへ記録する。毎ターンの複写・全件同時書込は不要。
 8. **STOP**: MASTER_INTERRUPT、受入実証、他の実行・回収が残らない具体的阻害／保護判断、又は実際の実行限界のみ。未回収Run・独立作業・待ち依存を空の実行一覧と混同しない。Workspace §6を正本とする。

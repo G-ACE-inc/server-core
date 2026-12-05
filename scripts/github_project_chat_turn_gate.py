@@ -78,7 +78,7 @@ def plan_work(items, parallel_limit=5):
     by_id = {}
     for item in items:
         if (not isinstance(item, dict)
-                or set(item) - {"id", "action", "status", "depends_on", "resources", "evidence"}
+                or set(item) - {"id", "action", "status", "depends_on", "resources", "evidence", "source_sha"}
                 or any(not isinstance(item.get(k), str) or not item[k].strip()
                        for k in ("id", "action", "status"))
                 or item["id"] in by_id
@@ -87,6 +87,8 @@ def plan_work(items, parallel_limit=5):
                 or not valid_actions(item.get("resources"))
                 or len(set(item["depends_on"])) != len(item["depends_on"])
                 or len(set(item["resources"])) != len(item["resources"])
+                or ("source_sha" in item and (not isinstance(item["source_sha"], str)
+                    or not re.fullmatch(r"[0-9a-f]{40}", item["source_sha"])))
                 or (item["status"] != "PENDING" and not evidence_locator(item.get("evidence")))):
             raise ValueError("WORK_ITEM_INVALID")
         by_id[item["id"]] = item
