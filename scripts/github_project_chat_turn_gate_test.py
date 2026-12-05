@@ -371,5 +371,50 @@ class DecisionTests(unittest.TestCase):
         )
         self.assertEqual(gate.evaluate(good), "PASS")
 
+
+class BlockedActionsTests(unittest.TestCase):
+    def base(self):
+        return dict(phase="FAILURE", failed_step="review settings", failure_evidence="HTTP 403",
+                    independent_actions=["inspect", "verify native"], completed_actions=["inspect"],
+                    next_action="inspect", next_action_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                    remaining_actions=["inspect", "review", "verify native"],
+                    blocked_actions={"review":"HTTP 403"})
+    def test_legacy_and_resume(self):
+        s=self.base()
+        self.assertEqual(gate.next_agent_action(s),"verify native")
+        s["completed_actions"].append("verify native")
+        self.assertEqual(gate.next_agent_action(s),"RECHECK_STOP_EVIDENCE")
+        del s["blocked_actions"]
+        self.assertEqual(gate.next_agent_action(s),"review")
+    def test_preservation(self):
+        import copy
+        s=self.base()
+        before=copy.deepcopy(s)
+        gate.next_agent_action(s)
+        self.assertEqual(s,before)
+    def test_all_blocked(self):
+        s=self.base()
+        s["blocked_actions"]["verify native"]="unavailable"
+        self.assertEqual(gate.next_agent_action(s),"RECHECK_STOP_EVIDENCE")
+    def test_invalid(self):
+        for b in (None, [], {"unknown":"403"}, {"inspect":"403"}, {"review":""}):
+            s=dict(self.base(),blocked_actions=b)
+            self.assertEqual(gate.evaluate(s),"GATE_BLOCKED_ACTIONS_INVALID")
+            self.assertEqual(gate.next_agent_action(s),"RECHECK_CURRENT")
+    def test_stop_boundaries(self):
+        s=dict(phase="STOP", stop_reason="VERIFIED_COMPLETE",stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+               remaining_actions=["review"],blocked_actions={"review":"403"},same_cu_actions_reviewed=True,
+               next_action_decision="MISSION_ACCEPTED",completion_verified=True,mission_acceptance_verified=True)
+        self.assertEqual(gate.evaluate(s),"STOP_MISSION_ACCEPTANCE_UNVERIFIED")
+        self.assertNotEqual(gate.next_agent_action(s),"MISSION_ACCEPTED")
+        s.update(stop_reason="MASTER_INTERRUPT",stop_evidence="Master explicitly said stop",mission_acceptance_verified=False)
+        self.assertEqual(gate.next_agent_action(s),"AWAIT_MASTER")
+        s.update(stop_reason="ALL_ACTIONS_BLOCKED",stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                 next_action_decision="NO_RUNNABLE_ACTIONS",mission_acceptance_verified=False,runnable_actions_inventory_verified=True)
+        self.assertEqual(gate.next_agent_action(s),"REPORT_BLOCKER_WITH_EVIDENCE")
+        s["runnable_actions_inventory_verified"]=False
+        self.assertEqual(gate.next_agent_action(s),"RECHECK_STOP_EVIDENCE")
+
+
 if __name__ == "__main__":
     unittest.main()
