@@ -1376,3 +1376,8 @@ Master-reported TGtumbler native CHAT test: restored existing commit 7ce8b5d, th
 ## 2026-12-05 CU40 — remove duplicate active CHAT instructions
 
 Consolidate repeated evidence, continuity, reporting and failure handling in Workspace §6; LOAD_SCOPE routes rather than repeats those duties. Preserve nine rules, existing handoff template, ownership, design/authorization checks and final response boundary. Historical wording remains in Git history. Native CHAT repeat failure reported after PR409 adoption; no claim of internal app control or successful native acceptance.
+
+
+## 2026-12-05 CU40 — integrate Rule #17 with the sole Agent Loop
+
+Map all nine rules to executable state transitions in Workspace §6, keep technical contracts in the design, remove dated audit narratives from active design (Git history retains them), and update static assertions to check the consolidated obligations. No new gate, schema, API agent or protected-boundary change. Native CHAT acceptance remains FAIL pending actual retest.

@@ -221,15 +221,19 @@ Retain PROFILE, owning Current, MISSION, CHANGE_UNIT, MUTATION_OWNER, ADOPTED_DE
 
 **Evidence-efficient Tool execution (preserve the Agent Loop):** Before another Tool call, identify the *new* fact or effect needed and reuse the exact in-turn Issue/PR/commit SHA, Run ID, returned data and correlated Host result already obtained. A Run's existence, state and conclusion are separate evidence: once its ID is known, read that Run directly; inspect only failed/relevant Jobs and bounded log ranges, not repeated global scans or full Issue histories. Re-read rules/Source/Current when revisions, scope, ownership or material facts change; unchanged sections do not need repeated full fetching within the same CU. Batch independent reads and execute independent authorized implementation, test and result-recovery actions in parallel whenever feasible. Serialize only dependent actions or conflicting writes to the same owned target; retain existing mutation ownership. Group related changes into one coherent Source diff and targeted CI verification instead of unnecessary fragmented commits or rapid status polls. Reuse already-passing verification evidence when its target, dependencies, conditions and acceptance remain applicable; do not rerun it unless an affected change, invalidated evidence, or explicit Master instruction requires it. Verify only the necessary affected and still-unverified scope. One commit legitimately spawning multiple different Workflow Runs is not evidence of duplicate tool calls. When a Tool reports rate limits, timeout or transport failure, retain the original request/Run correlation and inspect that outcome before attempting any resubmission; never blindly create new Host requests or rerun successful work. Do not set a numerical Tool-call quota, skip required checks or reduce genuine multi-repository coverage: optimize **useful progress per call**, not the total number of calls alone.
 
-**継続型並列開発・監修実働ループ（GPT CHAT）:** 同一GPT CHATが元Missionの未達受入を保持し、次の実行・結果回収・修正・後続投入を担当する。外部AIの委任境界は維持する。
+**継続型並列開発・監修実働ループ（GPT CHAT）:** Rule #17の絶対遵守9項目は以下の実行判断そのものに適用する。別の審査・読込・報告工程を設けない。
 
-1. Current・採用設計・owner・依存・既知証拠から、今すぐ実行できる作業を選ぶ。必要情報が揃った作業は、他の読込完了を待たずに実装・検証・配備・結果回収へ投入する。
-2. 既存Currentの作業を保持し、依存・競合資源・実行中の結果IDから独立実働を3〜5系統目安で投入する。実際に使える枠に合わせる。既存の設定済みサブエージェント又はGitHub/CI/認可済みHostを使用し、並列不可なら逐次実行する。読取だけは実働と数えない。
-3. 結果受領 → 受入照合 → 次の具体的Tool呼出しを繰り返す。既存turn gateの work_items/CHAT_WORK_PLAN は保持中の作業から dispatch・observe・blocked・waiting・unmet を選ぶ。新台帳・毎操作のgate呼出しは不要。成功は後続工程、不合格は対象修正、不明は元IDの回収。CI/Host待ち・拒否・競合中も他の実行可能作業を投入する。結果の一括待機が必要な場合は返却後に循環を再開する。既存ツールが依存操作の連鎖を実行できる場合は読取→変更→検証をまとめ、各結果を確認して後続操作を実行する。
-4. 途中の質問・訂正・進捗報告・記録は非終端。並列・継続・監修の規則はGitHub側だけで完結し、Notionの読込を要求しない。受入条件と既存の結果を保持し、次の許可済み操作を実行する。新規Task/CU・Profile変更・新CHAT・文脈欠落時はManifest/#17/LOAD_SCOPE/§6/Currentと採用設計の必要範囲を復元し、未確定IDを回収する。追加台帳・固定報告周期・毎操作の確認票は作らない。
-5. 実証は実働の時間的重複、個別結果からの後続投入、部分障害中の独立作業、合格証拠の再利用、引継ぎ後の再開で判断する。Source/CIだけでは通常CHATの自動継続を証明しない。
+| 状態 | 判断基準（Rule #17） | 実行と遷移 |
+|---|---|---|
+| RESTORE | ①確実なマッピング・②過剰再確認禁止 | 元Mission/Current・Owner・採用設計・対象Source/HEAD・未達受入・実行中IDを必要差分だけ復元し、READYへ |
+| READY | ③最大並列化・⑧過剰細分化禁止 | 依存・競合資源・既存認可を照合し、独立した実装・検証・配備・回収を3〜5系統目安で実際のToolに投入する。並列不可なら逐次実行。読取のみは実働ではない |
+| OBSERVE | ④過剰検証禁止・⑨合格検証の繰り返し禁止 | 個別結果を受領するたびに影響範囲・未達受入と照合。既存の有効な合格証拠を再利用し、成功は後続READY、不合格・不明はRECOVERへ |
+| RECOVER | ⑤障害対応効率化 | 該当操作の入力・通信・競合・実際の拒否を区別し、元ID保持・必要修正・回収を実行。独立READYは並行して進め、復旧後は元操作へ |
+| ACCEPT | ⑥目的すり替え禁止・⑦未完成中断禁止 | 元Missionと全受入条件で判定する。実行可能な未達はREADY、回収可能な結果はOBSERVE/RECOVER、正式終了条件成立のみSTOP |
 
-**Continue after results:** For an action request, execute the next feasible action if one remains. 実行依頼では、調査・ブランチ作成・書込・検証・CI・記録の各結果を次の実行に接続する。元の依頼が単独の分析・提案なら無断実装しない。途中成果を終了条件にせず、作業量・時間・回数を理由とする分割終了や無意味な時間稼ぎを行わない。実際の終了境界は下記に従う。
+⑥は全状態で適用する。Toolは既存connectorを直接使用し、work_items/CHAT_WORK_PLANなどのhelperは任意。新しい台帳・確認票・外部AIは不要。実行中の質問や途中報告は状態を失わせない。独立した実働は個別結果から後続投入し、全件待ちを前提にしない。外部AI委任・保護操作の既存境界は維持する。
+
+**Continue after results:** For an action request, execute the next feasible action if one remains. 状態遷移の出力は次のTool呼出し又は正式なSTOPであり、途中報告ではない。
 
 **Unavailable execution and handoff:** Discover the existing authorized connector or [common Host route](GITHUB_PROJECT_CHAT_HOST_ROUTE.md#共通host実行経路) if the required capability is missing. A first failure or lack of direct Shell does not establish global inability. Use exact original request/Run IDs and permitted alternatives; no authorization bypass. Only when existing routes cannot perform the necessary action and Master intervention is indispensable, use docs/MASTER_TERMINAL_COMMAND.md. Continue independent work.
 

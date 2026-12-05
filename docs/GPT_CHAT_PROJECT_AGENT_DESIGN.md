@@ -5,44 +5,7 @@ Baseline: docs/SERVER_CORE_DESIGN.md §16.11 and §17. This document refines the
 
 **適用範囲:** 本設計のAgent Loop、Notionによる判断経緯の参照・記録・復元、会話の進捗・引継ぎは、GPTアプリのCHATに適用する。Cursor/Codex等のサーバーAIへ適用・移植せず、サーバー側は通常の開発機能と既存の最小実行ルールを使用する。Notionが未参照・未記録であることをサーバーAIの着手・検証・反映を止める条件にしない。CHATは必要時にサーバー側のGitHub/Source/Runtime証拠を受け取り、自身のNotion記録へ関連付ける。
 
-## 2026-11-26 継続停止の競合監査（CU40）
-
-Master提示の会話では、ManifestやSource取得に成功した後も「容量内で変更に到達しなかった」「今回も未実行」と最終回答を繰り返した。これは有用な継続の受入失敗である。別CHATの内部トレースは取得しておらず、以下を唯一の心理的・実行時原因と断定しない。Sourceの不整合と実会話の結果を分ける。
-
-| 確認した不整合 | 修正先と修正 | 検証の範囲 |
-|---|---|---|
-| 「説明を求められた場合は説明だけで終了」の例外と、途中の質問でも元開発を継続する指示が競合 | §6で単独の説明依頼又は明示的な実行中断・置換に限定。進行中の質問・訂正・苦情・進捗確認は短く回答して実作業へ戻る | 曖昧な例外の除去、既存rule-plane検証。ネイティブCHAT実適用は別途観測 |
-| §6前半の毎ターン再読・表示義務と、同節後半／LOAD_SCOPEの差分取得・単一手順が競合。#17にも同じ手順を複製 | §6で既存の検証済み状態を保持し、変更・欠落・競合した事実のみ取得。#17は§6を参照し手順を複製しない | 文書差分、既存rule-plane検証、#17読戻し |
-| 容量による終了が具体性を欠き、未実行報告の抜け道になる | §6で単なる経過時間・全体規模・読取でターンを使ったことを容量限界としない。実在の制限は保持し、実行可能な小単位を実装・検証 | 文書上の終了条件。ネイティブCHATの実適用は別途観測 |
-| STARTが現行rule_plane_readを受けても旧rule_full_readを必須化 | 既存gateで現行項目を優先、旧項目は後方互換のfallback。明示falseは拒否 | 現行項目・旧項目・false/None/stringの回帰 |
-| 障害後の操作が証拠付きで完了しても、次操作が再度REASSESS_FAILURE_AND_DESIGNになる | 既存gateで証拠検証済みならCONTINUE_OWNED_CU。不完全な証拠を成功扱いしない | FAILURE→直接読取→復旧→元CU継続の回帰 |
-| 有効なMaster中断でも残作業を次操作として返す | 既存gateでMaster中断を優先しAWAIT_MASTER | 中断と継続の両方向の回帰 |
-
-受入例：既知Manifestの検索が失敗した後に直接取得が成功したら、その結果を使って元PRの次の許可済み変更・重点検証へ進む。設計未採用、本当の権限拒否、Master中断は該当操作の境界として維持する。9モジュール・79操作等の全体受入は維持し、1つの実装単位を全体完成と呼ばず、全体を1回で終えられないことを無実装の理由にもしない。
-
-機械検査が及ぶのは実際にその関数／Workflowを呼ぶ経路のみ。通常GPTの最終回答を横取りするHookは存在確認できていない。新しい強制ゲート、常駐AI、Workflow、権限は作らない。今回の変更はTumblrの79操作そのものの実装ではない。上位のプラットフォーム指示、アプリ側制限や他CHATの古い文脈は本Repositoryから変更できない。
-
-## 2026-11-26 目的のすり替え防止（CU40）
-
-元の成果・受入条件、現在の実装単位、一時的な依存障害を区別する。Work Routine §6のPurpose preservationが判断手順の正本であり、元のCurrentにある未達条件を進める作業を選ぶ。実証された依存だけを最小限修復し、その後は元操作へ戻る。任意の基盤改善、テスト拡大、記録等を代わりの目的にしない。目的が達成された後の無関係な継続も許可しない。
-
-既存checkpoint項目を使う。`independent_actions`/`completed_actions`は障害対応、`remaining_actions`は元依頼の未達作業を表す。証拠付きで障害対応を終えたら、既存decision gateは元作業の先頭を返す。未指定なら推測せず従来のCONTINUE_OWNED_CU、証拠不備なら調査へ戻る。新しいProject field、schema、常駐AI、毎操作の承認票は作らない。
-
-回帰例：Manifestの読取復旧→Libraryの未接続操作の実装を選択。読取・復旧・CIの成功だけで9モジュール/79操作の完了を認めない。元作業を残したSTOPと、残作業を空にしただけの未検証完了を拒否する。試験内のLibrary操作名は判定用fixtureであり、Tumblrの実コードの実装証拠ではない。意味的な作業対応、通常GPTの実継続、全経路への適用は別途実証が必要。
-
-## 2026-11-26 操作単位の保護・非技術者負担・Loop不足の監査（CU40）
-
-対象は§6、#17、COMMAND_ROUTINE、MASTER_TERMINAL_COMMAND、Host route、既存decision gateと呼出し箇所。SERVER_CORE_PROTOCOLの認証・Secret・不可逆変更・公開・費用・提供元所有の保護は変更しない。実害と無関係な一律承認や全体停止へ拡張せず、保留する操作・残る独立作業を区別する。手順の正本は§6のBounded blockersであり、各文書へ別の停止手順を増設しない。
-
-確認した不足：既存gateは、FAILUREでその場の障害修復がないと、元の許可済み残作業があってもINSPECT_FAILURE_EVIDENCEへ戻った。有効なMASTER_ONLY_ACTION／ALL_ACTIONS_BLOCKEDでもRECHECK_STOP_EVIDENCEへ戻った。既存receipt検査は維持して、前者を元の独立作業、後者をAWAIT_MASTER_DECISION／REPORT_BLOCKER_WITH_EVIDENCEへ進める。これらの表示は実際の権限付与や人間承認を作らない。
-
-手順の矛盾：Host route冒頭のproject_contextによる作業先選択は、Gserverの自由Shell実装と不一致だったためcdへ訂正。手動コマンド契約の「Masterの通常操作」と、検証失敗後の無条件な「別Executorへ再Routing」を訂正し、既存実行経路でAIが修正する責務と外部AIの個別許可を維持する。手動コマンドの構文検査はユーザーに壊れたコマンドを渡さない保護として残す。
-
-機械検証は、元作業の継続、真の判断待ち、実作業が尽きた場合の報告、証拠不足の拒否、Master中断を両方向で試す。新しい常駐AI・承認票・schema・Workflow・Host権限は追加しない。既存helperは観測から次操作を選ぶ部品であり、通常GPTの次Tool呼出しや任意のソース修正を自動実行するランタイムではない。呼出し側の判断・実行・観測の連鎖と実CHATの受入は、Source/CIと区別する。
-
-## CU40 — 結果不明と実行枠の分離（2026-12-05）
-
-UNKNOWN は元操作の重複実行を禁止し、影響資源を保持する。ただし稼働中の worker 数ではない。実行中 RUNNING とローカル callback の実数だけを同時実行上限に計上し、無関係な資源の許可済み作業を進める。UNKNOWN の照合と全受入の確認は引き続き必須。観測結果の UNKNOWN／完了未検証は既存 checkpoint に保持して元Runを再照合できるようにし、RUNNING に復帰した場合は実行枠に戻す。通常CHATのTool選択を強制する仕組みではない。
+**現行設計の参照範囲:** 通常CHATの実行手順はWorkspace §6のみ。Rule #17はその判断基準。過去の障害監査・修正経緯は既存Current #40、Design Delta、Git履歴で参照する。本書はAgent Loopの技術契約・構成・受入を設計するもので、通常開発の追加読込手順ではない。
 
 ## 1. 開発目的・完成の姿
 通常のGPTアプリCHATから、既存のGitHub Project/Repository/Actionsとserver-coreの共通Hostターミナルを介し、Cursor、Codex、IDE内Agentのように**登録済みProjectの開発Change Unit (CU)を継続遂行**する。Rule記述だけで継続を期待するのでなく、実際の状態保存・結果観測・再判断・再実行の連鎖を組み立てる。Masterは要求・製品上の採否を行い、通常のコマンド・実装・テスト・CI・マージの技術判断はCHATへ委任する。
@@ -74,16 +37,12 @@ Masterの追加要件は **design-first**: 着手時・再開時・主要変更�
 持続化先は既存GitHub Project Current + owning Issue/PRの運用に合わせる。Notionは設計の議論/採否/HandoffでありSource/Runtime Authorityではない。TGserver ZEROは相関された実行イベントの保存・検索であり、Project Currentの代替ではない。保存不能の場合に「保存した」と回答しない。
 
 ## 4. 正常・異常・中断時のAgent Loop
-1. **REHYDRATE**: Manifest→#17→Project Current→CU→採用設計/受入条件→最新Source/CI/Host/ZERO evidence。前回からの差分を読む。異なるCHAT/Workerでも同じ入力で同じCUを特定する。
-2. **PLAN → ACT**: 未完了受入条件から既存Toolで実行可能な有意な作業群を選び、次の具体的Tool呼出しへ接続する。Current・PR/HEADが確定した作業を全件監査の終了まで待たせない。Rule追記/診断だけを完成目的に格上げせず、作業選択をMasterへ返さない。
-3. **ACT**: 登録Repoの正確なSHAと設計一致を確認し、既存GitHub APIまたは`host.command`/`dev.job`で実行。現行経路のみ使用。特定されたOwner/権限範囲は維持。
-4. **OBSERVE**: 完了をHTTP 202/送信成功/Sourceの存在だけで判定しない。request-idとCI/Host exit、結果本文または欠損なしArtifact、変更SHA、影響範囲を読む。出力部分欠損は`OUTPUT_PARTIAL`として扱い診断完了にしない。
-5. **DECIDE → ACT**: 通常GPT CHATはCurrentの実行可能な残作業から次のconnector Toolを直接選び実行する。既存gateのSTART/OBSERVE/FAILURE/STOPは必要時の補助であり、呼出しや結果票を通常CHATの実行前提にしない。work_items は既存作業状態の一時的表現（id/action/status/depends_on/resources/evidence、Run照合用source_sha）。PENDINGは既存認可・scope確認済み、RUNNINGは元の結果参照、VERIFIED/BLOCKEDは実証参照を保持する。依存関係・資源競合・空き枠から並列dispatchを選択し、observeを残す。既存結果回収処理は確定済みRun/SHAを重複なく並列回収し、元Runの読取・出力回収を含む個別失敗を他の作業に波及させない。保留中の既存Runが完了した場合、resumeは同一Runの検証済み読取を再利用して既存Artifact回収を実行し、更新したcheckpointから次の判定へ進む。回収不能時は元IDと独立作業を維持し、新規dispatchしない。失敗した観測はUNKNOWNとし、元ID・独立作業を保持する。CI完了は受入検証へ接続し、自動でVERIFIEDにしない。既存work_itemsを入力とするrun_ready_workは呼出し側が明示的に渡した認可済みPython callbackだけを実行し、個別結果で同じ一覧を更新して後続を投入する。実行結果が不明ならUNKNOWNで競合資源を保持し、再送しない。resumeはこのcallbackが供給された場合のみ独立実働を接続し、元Run観測・独立Run観測と並行する。通常CHATのconnector ToolをPythonから自動呼出できるとは扱わない。成功・失敗・待機を全体完了と混同せず、選択した許可済みToolを実際に呼び出して再観測する。OBSERVEの証拠URLは所在確認用であり、受入の実証は呼出し側が行う。詳細はWorkspace §6。
-6. **VERIFY & PROMOTE**: 対象RepoのPR、exact-SHA CI、必要なら登録Host反映と稼働中consumer確認、関連ZERO event readback。製品要求の受入条件を満たした証拠を揃える。
-7. **CHECKPOINT**: 実行状態・未達・結果参照は既存Current、重要な採用判断・理由は必要に応じ既存Notion、実行イベントは既存ZEROへ記録する。毎ターンの複写・全件同時書込は不要。
-8. **STOP**: MASTER_INTERRUPT、受入実証、他の実行・回収が残らない具体的阻害／保護判断、又は実際の実行限界のみ。未回収Run・独立作業・待ち依存を空の実行一覧と混同しない。Workspace §6を正本とする。
 
-重要: ルール／Python gateはChatGPT送信前Hookではなく、CHATの次Tool自動呼出を強制できない。この制約を隠さない。実環境で保証可能な連続操作の境界をLive E2Eで測定する。
+実行遷移の正本は [Workspace §6](G_ACE_WORKSPACE.md#6-development-routine) の RESTORE → READY (PLAN → ACT) → OBSERVE → RECOVER / ACCEPT → READY 又は STOP。Rule #17の9項目を各状態の判断に組み込む。ここで別の実行手順を定義しない。
+
+技術契約：既存work_items（id/action/status/depends_on/resources/evidence、Run照合用source_sha）で依存・競合・実行枠を表す。PENDINGは既存認可・scope確認済み、RUNNINGは元の結果参照、VERIFIED/BLOCKEDは実証参照を保持する。UNKNOWNは対象資源を予約し再送を防ぐが、稼働枠を占有しない。完了未検証のRunも元IDを保持し、受入確認前にVERIFIEDにしない。resumeは元Run/Artifactを照合し、最新状態から独立作業を選択する。run_ready_workは認可済みcallbackが供給されたときだけ実行する。通常CHATのconnector呼出しにhelperの起動・結果票は不要。HTTP 202・CI成功・証拠URLは単独ではHost/Runtime/受入の実証ではない。出力欠損はOUTPUT_PARTIALとし、元IDで回収する。
+
+通常ChatGPTのTool選択・回答送信を制御するhookは確認されていない。技術部品の回帰と通常CHATの実動受入は区別する。
 
 ## 5. 設計優先のドリフト防止
 - 調査時は採用設計URL/SHA・Current purpose・CU acceptanceを対照し、要求外の実装を弾く。設計変更が必要なら既存設計PRと議事録に変更理由・代替・影響を残し、確定してから実装。
