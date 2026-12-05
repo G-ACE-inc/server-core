@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1#issuecomment-7432944258",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "repo_sha": "88646928d9a4cdf9955812234c49a10659010d32",
+    "command": "set -eu\nfor n in ai-core-model-gate ai-core-training-owner; do\n  docker inspect --format '{{.Name}} {{.State.Running}} {{index .Config.Labels \"org.gace.ai-core.head\"}}' \"$n\"\ndone\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent\nfrom runtime.training_writer import resource_snapshot\nfrom runtime.run_teacher_sft_v1 import run_paths\np=Path('/run/ai-core');w=writer_status(p);r=w.get('record') or {}\nold,_=run_paths('decision-ef5e335e2caaec9b0e8a55912b39a5a6e6c78811',model_key='qwen35')\nref=read_intent(old.with_name(old.name+'.optimizer')/'latest.json')\nimport hashlib\ncandidate=old/'decision-result.json'\ncurrent_id=r.get('run_id')\nstep=None\nif current_id and current_id.startswith('decision-'):\n    now,_=run_paths(current_id,model_key='qwen35')\n    latest=now.with_name(now.name+'.optimizer')/'latest.json'\n    if latest.is_file(): step=read_intent(latest).get('step')\nlog=p/('training-owner-worker-%d.log'%(r.get('epoch',1)-1))\nevents=[]\nif log.is_file():\n    with log.open('rb') as f:\n        f.seek(max(0,log.stat().st_size-16000))\n        events=[s[:500] for s in f.read().decode('utf-8','replace').splitlines() if any(k in s for k in ('DECISION_CPU_STEP_COMMITTED','DECISION_RESOURCE_PAUSED','DECISION_CANDIDATE_SAVED','AdmissionError:','DECISION_LIVE_HEADROOM_WAIT'))][-5:]\nprint(json.dumps({'events':events,'candidate_sha256':hashlib.sha256(candidate.read_bytes()).hexdigest() if candidate.is_file() else None,'current_step':step,'writer':w['state'],'generation':r.get('epoch'),'run_id':r.get('run_id'),'lock':w['kernel_lock'],'dispatch':w['dispatch'] is not None,'resource':resource_snapshot(),'old_step':ref.get('step'),'old_checkpoint_sha':ref.get('state_sha256'),'old_candidate_published':(old/'decision-result.json').is_file()},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-training-state",
+      "data:core-live-revision-readback"
+    ]
+  }
+}
