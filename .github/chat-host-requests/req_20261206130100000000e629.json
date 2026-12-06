@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/gace-dev-kb"
+    },
+    "parallel_resources": [
+      "data:seigo-gace/kb-decision-dev"
+    ],
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport sys,json,hashlib\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB'); repo=root/'repo'\nsys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_public_intake import NATIVE_TEACHER_SOURCES,native_source_path\nprint('EXISTING_NATIVE_TEACHER_SOURCE_INVENTORY')\nfor name,(rev,file) in NATIVE_TEACHER_SOURCES.items():\n p=native_source_path(root,'DeepSeek-teacher/train/'+name+'/'+rev+'/'+file)\n st=p.stat()\n print(json.dumps({'repo':name,'revision':rev,'file':file,'bytes':st.st_size,'mtime_ns':st.st_mtime_ns}))\n# Existing authority/config files: metadata only, no secrets or original text.\nfor d in (root/'data',root/'config',root/'runtime'):\n if d.is_dir():\n  for p in d.glob('*'):\n   if p.is_file() and any(x in p.name.lower() for x in ('native','teacher','profile','plan','queue','owner','stage')):\n    print(json.dumps({'asset':str(p.relative_to(root)),'bytes':p.stat().st_size}))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
