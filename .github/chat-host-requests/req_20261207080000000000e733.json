@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/a0a0fb41e20469af32b3902a1e0d681ee964ed7e",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ntest \"$(stat -c %s /home/admin1/projects/ai-core/models/MiMo-V2.6-Distill-Qwen-9B-Q4_K_M.gguf)\" = 5841049120\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,stat,subprocess,time,uuid\nfrom pathlib import Path\nfrom runtime.model_gate import model_resource_lock,backend_http_connection,parent_cgroup_folder\nmodel='mimo9b'\nfile='MiMo-V2.6-Distill-Qwen-9B-Q4_K_M.gguf'\nname='ai-distilled-qual-'+model+'-'+uuid.uuid4().hex[:8]\nsock='/run/ai-core-backend/'+name+'.sock'\nfolder=Path('/run/ai-core')\nroot=parent_cgroup_folder()\ncap=9*1024**3\nwith model_resource_lock(folder,exclusive=True):\n    assert not any(json.loads((folder/'active-leases.json').read_text())['active'].values()), 'LEASES_ACTIVE'\n    h=folder/'handoff-state.json'\n    assert not h.exists() or json.loads(h.read_text())['handoff'] is None, 'HANDOFF_ACTIVE'\n    current=int((root/'memory.current').read_text()); high=int((root/'memory.high').read_text())\n    assert current+cap+1024**3<high, 'INSUFFICIENT_LIVE_HEADROOM'\n    assert int((root/'memory.swap.current').read_text())==0\n    image=subprocess.check_output(['docker','inspect','ai-coder','--format','{{.Image}}'],text=True,timeout=3).strip()\n    start=time.monotonic()\n    args=['docker','run','--rm','-d','--name',name,'--network','none','--cgroup-parent','ai-core.slice','--cpus','3','--memory','9g','--memory-swap','9g','--mount','type=bind,source=/home/admin1/projects/ai-core/models,target=/models,readonly','--mount','type=volume,source=ai-core-backend-bus,target=/run/ai-core-backend',image,'-m','/models/'+file,'-c','8192','-t','3','--cache-ram','2048','-np','1','--host',sock,'--port','8080']\n    spec={'backend_socket':sock}\n    def request(method,path,body=None,timeout=2):\n        c=backend_http_connection(spec,timeout=timeout)\n        try:\n            c.request(method,path,body=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'})\n            r=c.getresponse(); return r.status,json.loads(r.read())\n        finally:c.close()\n    try:\n        subprocess.run(args,check=True,stdout=subprocess.DEVNULL,timeout=6)\n        while time.monotonic()-start<20:\n            try:\n                code,_=request('GET','/health')\n                if code==200:break\n            except (OSError,ValueError):pass\n            time.sleep(.25)\n        else:raise RuntimeError('MODEL_START_TIMEOUT')\n        loaded=time.monotonic()-start\n        status,models=request('GET','/v1/models')\n        assert status==200 and models['data'], 'MODEL_ID_NOT_AVAILABLE'\n        mid=models['data'][0]['id']\n        t=time.monotonic()\n        status,r=request('POST','/v1/chat/completions',{'model':mid,'messages':[{'role':'user','content':'17+25の答えを数字だけで返してください。'}],'temperature':0,'max_tokens':32,'chat_template_kwargs':{'enable_thinking':False}},timeout=12)\n        elapsed=time.monotonic()-t\n        assert status==200, 'INFERENCE_HTTP_'+str(status)\n        message=r['choices'][0]['message'];answer=message.get('content','').strip()\n        print(json.dumps({'model':model,'runtime_id':mid,'load_s':round(loaded,3),'inference_s':round(elapsed,3),'usage':r.get('usage'),'answer':answer,'pass':answer=='42','parent_current':int((root/'memory.current').read_text())},ensure_ascii=False),flush=True)\n        assert answer=='42','ANSWER_MISMATCH'\n    finally:\n        subprocess.run(['docker','stop','-t','1',name],capture_output=True,text=True,timeout=5)\n        for _ in range(10):\n            r=subprocess.run(['docker','inspect',name],capture_output=True,text=True,timeout=2)\n            if r.returncode:break\n            info=json.loads(r.stdout)[0]\n            if not info['State']['Running'] and info['State']['Status']!='removing':\n                subprocess.run(['docker','rm',name],capture_output=True,timeout=2)\n            time.sleep(.2)\n        assert subprocess.run(['docker','inspect',name],capture_output=True,timeout=2).returncode!=0,'QUALIFICATION_CONTAINER_STILL_PRESENT'\n        p=Path(sock)\n        if p.exists() and stat.S_ISSOCK(p.lstat().st_mode):p.unlink()\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-qualification"
+    ]
+  }
+}
