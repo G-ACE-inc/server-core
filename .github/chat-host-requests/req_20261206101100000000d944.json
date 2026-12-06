@@ -1,0 +1,30 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448659950",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os,re,traceback,time\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_writer import read_record\nfrom runtime.training_kb_transport import call\nfrom runtime.decision_job import previous_reference\nfrom runtime.training_job import build_job,require_teacher_derived_rows\np=Path('/run/ai-core');w=writer_status(p);r=read_record(p/'training-writer-v1.json')\nassert w['state']=='RELEASED' and w['dispatch'] is None\ndone=sorted(set(r.get('completed_runs',{}))|{r['run_id']})\nphase='queue'\ntry:\n selected=call(p,os.geteuid(),'read_next_native_training_interleaved',done)\n assert selected['objective']=='decision-v1' and selected['previous_version']==r['run_id']\n print('QUEUE_BINDING_OK',flush=True)\n phase='predecessor'\n prior=previous_reference(p,selected['previous_version'])\n print('PREDECESSOR_INTEGRITY_OK',flush=True)\n phase='read_only_preparation'\n prepared=call(p,os.geteuid(),'prepare_formal_batch',selected['dataset_version'],selected['target_model'],selected['dev_holdout_digest'])\n print('PREPARATION_READ_OK',len(prepared['batch']['rows']),flush=True)\n phase='teacher_rows'\n require_teacher_derived_rows(prepared['batch']['rows'],prepared['batch'].get('retained_replay_asset_ids'))\n phase='build_job_no_publish'\n job=build_job(model_key='qwen35',run_id=selected['run_id'],version=selected['dataset_version'],dev_digest=selected['dev_holdout_digest'],reservation=None,prepared=prepared,params={'previous_decision':prior},decision=True)\n print('JOB_BUILD_OK',job['params']['max_length'],flush=True)\n phase='read_only_packet_compatibility'\n bound=call(p,os.geteuid(),'read_authorized_verified_batch',job)\n assert bound==prepared['batch']\n print('PACKET_READBACK_OK',flush=True)\nexcept Exception as e:\n msg=getattr(e,'code',str(e))\n safe=msg if isinstance(msg,str) and re.fullmatch('[A-Z0-9_]{3,100}',msg) else None\n frames=[{'file':Path(t.filename).name,'line':t.lineno,'function':t.name} for t in traceback.extract_tb(e.__traceback__)[-7:]]\n print(json.dumps({'phase':phase,'type':type(e).__name__,'code':safe,'frames':frames}),flush=True)\n raise SystemExit(3)\nfinally:\n print('WRITER_UNCHANGED',read_record(p/'training-writer-v1.json')==r,flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-training-observation"
+    ]
+  }
+}
