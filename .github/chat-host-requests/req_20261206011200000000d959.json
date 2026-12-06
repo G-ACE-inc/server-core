@@ -1,0 +1,33 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/15cf7c8fcf478313363e8f0ed476e86a0a9fb522",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-gate-candidate-20261128\npython3 -B - <<'PY'\nimport io,os,subprocess as s,tarfile,tempfile,hashlib\nfrom pathlib import Path\ntarget='15cf7c8fcf478313363e8f0ed476e86a0a9fb522'\nold='2b50d49bb45b5058fab7f5f39ca0d347194d38c0'\nbase='ai-core-model-gate:offline-2b50d49'\ntag='ai-core-model-gate:offline-15cf7c8'\ndef raw(*a,timeout=20):return s.check_output(a,timeout=timeout)\ndef out(*a):return raw(*a).decode().strip()\ns.run(['git','fetch','--no-tags','--no-write-fetch-head','origin',target],check=True,capture_output=True,timeout=20)\nassert out('git','rev-parse',target)==target\nassert out('docker','image','inspect','--format','{{index .Config.Labels \"org.gace.ai-core.head\"}}',base)==old\nwith tempfile.TemporaryDirectory(prefix='core-next-stage-') as d:\n    with tarfile.open(fileobj=io.BytesIO(raw('git','archive',target))) as archive:\n        archive.extractall(d,filter='data')\n    for source in ('runtime/decision_evaluation.py','tests/test_decision_data_evaluation.py','runtime/training_writer.py','runtime/decision_job.py','runtime/training_job.py','runtime/decision_inference.py','tests/test_decision_job.py','tests/test_training_job.py','tests/test_training_writer.py','tests/test_decision_inference.py','tests/test_host_gate_refresh_readiness.py'):\n        compile(Path(d,source).read_bytes(),source,'exec')\n    runner='/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python'\n    env=dict(os.environ,PYTHONPATH=d,OMP_NUM_THREADS='1',MKL_NUM_THREADS='1')\n    for pattern in ('test_decision_data_evaluation.py','test_decision_distillation.py'):\n        s.run([runner,'-B','-m','unittest','discover','-s','tests','-p',pattern,'-v'],cwd=d,env=env,check=True,timeout=35)\n    s.run(['bash','-n',d+'/scripts/host_gate_refresh.sh'],check=True,timeout=5)\n    s.run(['docker','build','--network=none','--pull=false','-f',d+'/Dockerfile.gate.refresh','--target','full-refresh','--build-arg','GATE_BASE_IMAGE='+base,'--label','org.gace.ai-core.head='+target,'-t',tag,d],check=True,capture_output=True,timeout=75)\nexpected={p:hashlib.sha256(raw('git','show',target+':'+p)).hexdigest() for p in out('git','ls-tree','-r','--name-only',target,'runtime','compose.runtime.yml').splitlines()}\ncode=\"import hashlib,pathlib; expected=\"+repr(expected)+\"; actual={str(p.relative_to('/app')):hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('/app/runtime').rglob('*') if p.is_file()}; actual['compose.runtime.yml']=hashlib.sha256(pathlib.Path('/app/compose.runtime.yml').read_bytes()).hexdigest(); assert actual==expected\"\ns.run(['docker','run','--rm','--pull','never','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','256m','--cpus','1','--entrypoint','python3',tag,'-B','-c',code],check=True,timeout=15)\ndest=Path('/home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203')\nassert dest.is_dir() and not dest.is_symlink()\nassert out('git','-C',str(dest),'rev-parse','HEAD')==old\nassert not out('git','-C',str(dest),'status','--porcelain','--untracked-files=all')\nassert s.run(['git','-C',str(dest),'merge-base','--is-ancestor',old,target]).returncode==0\ns.run(['git','-C',str(dest),'merge','--ff-only',target],check=True,capture_output=True,timeout=20)\nassert out('git','-C',str(dest),'rev-parse','HEAD')==target and not out('git','-C',str(dest),'status','--porcelain','--untracked-files=all')\nprint('CORE_CONTINUATION_REGRESSION_IMAGE_CHECKOUT_PASS',target,flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/ai-core",
+      "data:core-live-memory-tests",
+      "data:ai-core-staged-image"
+    ]
+  }
+}
