@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448144406",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "repo_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.training_control import writer_status,read_intent\nfrom runtime.training_writer import resource_snapshot,read_record\nfrom runtime.run_teacher_sft_v1 import run_paths\np=Path('/run/ai-core');w=writer_status(p);r=w.get('record') or {};j=read_record(p/'training-writer-v1.json') or {};runs=dict(j.get('completed_runs',{}))\nif r.get('state')=='RELEASED':runs[r['run_id']]={'generation':r['epoch'],'model':r['model']}\nrows=[];missing=0\nfor run,owner in runs.items():\n    if not run.startswith('decision-') or owner['model']!='qwen35':continue\n    root,_=run_paths(run,model_key='qwen35');f=root/'decision-result.json'\n    if not f.is_file() or f.is_symlink():missing+=1;continue\n    m=json.loads(f.read_bytes());rows.append({'steps':m.get('steps'),'dev_report':m.get('dev_report')})\ncurrent=None\nif str(r.get('run_id','')).startswith('decision-'):\n    root,_=run_paths(r['run_id'],model_key='qwen35');f=root.with_name(root.name+'.optimizer')/'latest.json';current=read_intent(f) if f.is_file() else None\nprint(json.dumps({'writer':w['state'],'generation':r.get('epoch'),'step':current.get('step') if current else None,'lock':w['kernel_lock'],'completed':len(rows),'missing':missing,'steps':[x['steps'] for x in rows],'dev_evaluated':sum(bool(x['dev_report'] and x['dev_report'].get('after') is not None) for x in rows if isinstance(x['dev_report'],dict)),'resource':resource_snapshot()},sort_keys=True))\nPY\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);for(const id of ['run_mxa5sjqc_07af073613','run_mxa5y3pn_7b5a1a8154']){const r=await fetch(base+'/v1/status/'+id);if(!r.ok){console.log(JSON.stringify({id,http:r.status}));continue;}const v=await r.json(),d=v.durable;console.log(JSON.stringify({id,status:d?.job_status,error:d?.last_execution_error,cursor:d?.workflow_cursor}));}})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\n",
+    "parallel_resources": [
+      "data:ai-core-training-readback",
+      "service:debug-ai-independent-chat"
+    ]
+  }
+}
