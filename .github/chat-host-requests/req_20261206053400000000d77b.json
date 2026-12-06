@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/78",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "446edf1692040dd20b76f37ca581b5f919e0a2f5",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest -z \"$(git status --porcelain)\"\nroot=\"$PWD\"\ngit fetch --no-tags origin main\ntest \"$(git rev-parse FETCH_HEAD)\" = \"0f37c959ba6d8bf309aeaedb661cf2512808e762\"\nscratch=\"$(mktemp -d)\"\ntrap 'rm -rf -- \"$scratch\"' EXIT\ngit archive FETCH_HEAD | tar -x -C \"$scratch\"\ncd \"$scratch\"\nPYTHONPATH=. python3 -B - \"$root\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nfrom scripts.tumblr_release import owner_runtime_env,validated_live_ai\nfrom tumblrkit.assistant import Assistant,providers_from_env,ai_runtime_status\nfrom tumblrkit.bridge import Bridge\nfrom tests.test_result_operations import ReadAdapter\nroot=Path(sys.argv[1])\nenv=owner_runtime_env(root)\nif not validated_live_ai(root,env):\n    print(\"LIVE_FRESH_COMPOSITION=OWNER_OPT_IN_UNAVAILABLE\")\n    raise SystemExit(2)\nproviders=[p for p in providers_from_env(env) if p.name==\"openrouter\" and not p.paid]\nif len(providers)!=1 or env.get(\"TUMBLR_OPENROUTER_MODEL\")!=\"openrouter/free\":\n    print(\"LIVE_FRESH_COMPOSITION=FREE_PROVIDER_UNAVAILABLE\")\n    raise SystemExit(2)\nclass Counted:\n    name=\"openrouter\"\n    paid=False\n    calls=0\n    def complete(self,prompt):\n        self.calls+=1\n        return providers[0].complete(prompt)\nmodel=Counted()\nadapter=ReadAdapter()\nassistant=Assistant(bridge=Bridge({\"tumblr\":adapter}),providers=[model])\nout=assistant.turn(\"artというテーマの新しい作品を調べ、映像のあるものを先頭から1件、交流先として選びたい。フォロー・リブログの候補に留めて外部への変更はしないで。\",session_id=\"isolated-fresh-composition\")\nviews=out.get(\"views\",[])\nselection=views[-1] if views and isinstance(views[-1],dict) else {}\nids=[r.get(\"candidate_id\") for r in selection.get(\"rows\",[]) if isinstance(r,dict)]\nok=(out.get(\"state\")==\"completed\" and model.calls==1 and adapter.calls==[(\"tumblr.discover\",\"tag:art\")] and ids==[\"alpha:1\"] and set(selection.get(\"candidate_actions\",[]))=={\"follow\",\"reblog\"})\nprint(json.dumps({\"model_calls\":model.calls,\"read_calls\":len(adapter.calls),\"exact_read\":adapter.calls==[(\"tumblr.discover\",\"tag:art\")],\"exact_candidates\":ids==[\"alpha:1\"],\"candidate_actions_verified\":set(selection.get(\"candidate_actions\",[]))=={\"follow\",\"reblog\"},\"completed\":out.get(\"state\")==\"completed\",\"real_tumblr_mutations\":0},sort_keys=True),flush=True)\nprint(\"LIVE_FRESH_COMPOSITION=\"+(\"PASS\" if ok else \"NOT_ACCEPTED\"),flush=True)\nraise SystemExit(0 if ok else 3)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "data:tgtumbler-ai-quota"
+    ]
+  }
+}
