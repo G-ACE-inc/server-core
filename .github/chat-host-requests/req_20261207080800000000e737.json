@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/a0a0fb41e20469af32b3902a1e0d681ee964ed7e",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nroot=/home/admin1/projects/ai-core\ncd \"$root/.worktrees/qwen35-decision-distill-20261203\"\ntarget=a0a0fb41e20469af32b3902a1e0d681ee964ed7e\ngit cat-file -e \"$target^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$target\"\nd=$(mktemp -d)\ntrap 'rm -rf \"$d\"' EXIT\ngit archive \"$target\" runtime compose.runtime.distilled.yml | tar -x -C \"$d\"\ncd \"$d\"\n\"$root/.ai-core/distillation-venv/bin/python\" -B - <<'PY'\nfrom pathlib import Path\nimport json\nfrom runtime.model_gate import load_policy,model_specs_from_compose\nroot=Path('/home/admin1/projects/ai-core/models')\nweights=json.loads(Path('runtime/distilled-weights.json').read_text())['models']\nsizes={'deepseek4b':2783448672,'qwen38':2783446304,'mimo9b':5841049120,'dasd4b':2497281376}\npolicy=load_policy('runtime/model-policy.distilled.yaml')\nspecs=model_specs_from_compose('compose.runtime.distilled.yml',policy)\nfor name,spec in specs.items():\n p=root/weights[name]['file'];assert p.is_file() and not p.is_symlink() and p.stat().st_size==sizes[name], 'MODEL_FILE_NOT_READY:'+name\n assert spec['model_id']=='/models/'+p.name\nprint('ALL_FOUR_WEIGHT_PATHS_READY')\nPY\nbase_id=$(docker inspect ai-coder --format '{{.Image}}')\ntest \"$(docker image inspect ghcr.io/ggml-org/llama.cpp:server --format '{{.Id}}')\" = \"$base_id\"\ndocker compose --project-directory \"$root\" -p ai-core -f \"$d/compose.runtime.distilled.yml\" config --quiet\ndocker compose --project-directory \"$root\" -p ai-core -f \"$d/compose.runtime.distilled.yml\" create --no-recreate --pull never\n\"$root/.ai-core/distillation-venv/bin/python\" -B - <<'PY'\nfrom pathlib import Path\nfrom runtime.model_gate import load_policy,model_specs_from_compose,ExistingContainerDriver\nspecs=model_specs_from_compose('compose.runtime.distilled.yml',load_policy('runtime/model-policy.distilled.yaml'))\ndriver=ExistingContainerDriver('compose.runtime.distilled.yml')\nfor name,spec in specs.items():\n obj=driver._inspect(spec)\n assert not obj['State']['Running'], 'CANDIDATE_UNEXPECTEDLY_RUNNING'\n assert any(m.get('Source')=='/home/admin1/projects/ai-core/models' and m.get('Destination')=='/models' and m.get('RW') is False for m in obj['Mounts'])\n print('COMPOSE_CANDIDATE_READY',name,obj['Id'][:12])\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-qualification"
+    ]
+  }
+}
