@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466359865"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'DISK\\n'; df -B1 /\nprintf 'OWNER MOUNT\\n'; docker inspect --format '{{.State.Status}} {{.Config.User}}{{range .Mounts}}{{if eq .Destination \"/home/admin1/projects/ai-core/.ai-core/runs\"}} {{.Type}} {{.Destination}}{{end}}{{end}}' ai-core-training-owner\nprintf 'OWNER RUNS DIRECTORY ACCOUNTING\\n'\ntimeout 35 docker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport os,pathlib,stat,collections,time\nroot=pathlib.Path('/home/admin1/projects/ai-core/.ai-core/runs'); assert root.is_dir()\nseen=set(); errors=[]; totals=collections.Counter(); rows=[]\nfor p in root.iterdir():\n    try:\n        st=p.lstat()\n        if not stat.S_ISDIR(st.st_mode) or p.is_symlink():continue\n        size=0; count=0\n        for base,dirs,files in os.walk(p,followlinks=False,onerror=lambda e:errors.append(str(e.filename))):\n            for n in files:\n                try:\n                    t=os.lstat(os.path.join(base,n))\n                    if not stat.S_ISREG(t.st_mode):continue\n                    if t.st_nlink>1:\n                        key=(t.st_dev,t.st_ino)\n                        if key in seen:continue\n                        seen.add(key)\n                    size+=t.st_blocks*512;count+=1\n                except OSError:errors.append(os.path.join(base,n))\n        kind=('formal-optimizer' if p.name.endswith('.optimizer') else 'formal-adapter') if p.name.startswith('qwen35-formal-decision-') else ('legacy-sft' if 'teacher-sft' in p.name else 'other')\n        totals[kind]+=size;rows.append((size,count,kind,p.name,int((time.time()-st.st_mtime)/86400)))\n    except OSError:errors.append(str(p))\nfor r in sorted(rows,reverse=True):print('RUN',*r)\nfor k,v in totals.most_common():print('CATEGORY',k,v)\nprint('TOTAL',sum(totals.values()),'DIRS',len(rows),'ERRORS',len(errors))\nPY\nprintf 'DISK_END\\n'; df -B1 /\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
