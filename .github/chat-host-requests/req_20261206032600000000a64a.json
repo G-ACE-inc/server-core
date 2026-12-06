@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/64",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nsha=\"afff5c3e5d85da9a452105baf2ede82e45a81505\"\ncd \"$root\"\ngit fetch --no-tags origin main\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$sha\"\ntmp=$(mktemp -d)\ntrap 'rm -rf \"$tmp\"' EXIT\ngit archive \"$sha\" | tar -x -C \"$tmp\"\ncd \"$tmp\"\nPYTHONPATH=. python3 -B - \"$root\" \"$sha\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nfrom scripts.tumblr_release import owner_runtime_env,validated_live_ai\nfrom tumblrkit.assistant import Assistant,providers_from_env,ai_runtime_status,OPERATION_FIELDS\nfrom tumblrkit import dependent_plan\nfrom tumblrkit.conversation import extract\nroot=Path(sys.argv[1])\nenv=owner_runtime_env(root)\nstatus=ai_runtime_status(env)\nprint(json.dumps({\"source_sha\":sys.argv[2],\"configured\":status[\"configured\"],\"live_enabled\":status[\"live_enabled\"],\"routing_mode\":status[\"routing_mode\"]}),flush=True)\nif not status[\"live_enabled\"] or not validated_live_ai(root,env):\n    print(\"LIVE_AI_PROBE=OWNER_OPT_IN_UNAVAILABLE\",flush=True)\n    raise SystemExit(2)\nproviders=[p for p in providers_from_env(env) if p.name==\"openrouter\" and not p.paid]\nif len(providers)!=1:raise SystemExit(2)\nseen=[]\ndef owner(action,fields):\n    seen.append(action)\n    if action==\"publisher.01\" and fields.get(\"text\")==\"新しい商品のお知らせです。\":\n        return {\"verified\":True,\"summary\":\"隔離原稿\",\"draft_id\":\"a\"*32}\n    if action==\"publisher.06\" and fields.get(\"draft_id\")==\"a\"*32 and seen==[\"publisher.01\",\"publisher.06\"]:\n        return {\"verified\":True,\"summary\":\"隔離確認\",\"draft_id\":\"a\"*32}\n    raise ValueError(\"isolated_probe_action_blocked\")\nclass Diagnostic(Assistant):\n    def _ask(self,cleaned,*args,**kwargs):\n        plan,provider=super()._ask(cleaned,*args,**kwargs)\n        if isinstance(plan,dict):\n            keys={\"action\",\"target\",\"reply\",\"question\",\"fields\",\"operations\",\"dependent_operations\",\"result_steps\"}\n            print(json.dumps({\"plan_shapes\":{k:type(plan[k]).__name__ for k in keys if k in plan},\"unexpected_key_count\":len(set(plan)-keys)},sort_keys=True),flush=True)\n            if \"dependent_operations\" in plan:\n                try:dependent_plan.normalize(plan[\"dependent_operations\"],OPERATION_FIELDS,extract(cleaned));print(\"DEPENDENCY_SCHEMA=VALID\",flush=True)\n                except ValueError as e:\n                    print(\"DEPENDENCY_SCHEMA=\"+(str(e) if str(e).startswith(\"plan_\") and str(e).isidentifier() else \"invalid\"),flush=True)\n        return plan,provider\nengine=Diagnostic(providers=providers,catalog_perform=owner)\nresult=engine.turn(\"新商品のお知らせを下書きとして保存し、その保存結果を表示して。\\n本文: 新しい商品のお知らせです。\",session_id=\"isolated-ai-probe\")\nsteps=[{\"action\":row.get(\"action\"),\"state\":row.get(\"state\")} for row in result.get(\"execution_steps\",[]) if isinstance(row,dict)]\nok=result.get(\"state\")==\"completed\" and seen==[\"publisher.01\",\"publisher.06\"] and steps==[{\"action\":\"publisher.01\",\"state\":\"SUCCEEDED\"},{\"action\":\"publisher.06\",\"state\":\"SUCCEEDED\"}]\nprint(json.dumps({\"state\":result.get(\"state\"),\"provider\":result.get(\"provider\"),\"diagnostic\":result.get(\"diagnostic\"),\"diagnostic_detail\":result.get(\"diagnostic_detail\"),\"steps\":steps,\"fixture_calls\":seen,\"tumblr_mutations\":0},sort_keys=True),flush=True)\nprint(\"LIVE_AI_DEPENDENCY_PROBE=\"+(\"PASS\" if ok else \"NOT_ACCEPTED\"),flush=True)\nraise SystemExit(0 if ok else 3)\nPY",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "data:tgtumbler-ai-quota"
+    ]
+  }
+}
