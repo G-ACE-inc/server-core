@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466228034"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'BLOCK DEVICES\\n'; lsblk -b -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS\nprintf 'FILESYSTEMS\\n'; df -B1 -T -x tmpfs -x devtmpfs\nprintf 'MOUNTS\\n'; findmnt -rn -o TARGET,SOURCE,FSTYPE | grep -vE '^(\\/proc|\\/sys|\\/dev)(\\/| )' | head -80 || true\nprintf 'ROOT DIRECTORY ACCOUNTING BYTES\\n'; timeout 22 du -x -B1 -d 1 / | sort -nr || true\nprintf 'HOME DIRECTORY ACCOUNTING BYTES\\n'; timeout 22 du -x -B1 -d 2 /home/admin1 | sort -nr | head -100 || true\nprintf 'SYSTEM DIRECTORIES BYTES\\n'; timeout 10 du -x -B1 -d 2 /var /opt /srv /tmp | sort -nr | head -60 || true\nprintf 'PROTECTED PATH ACCESS\\n'; for p in /var/lib/docker /var/lib/containerd /root /var/log/journal; do stat -c '%A %U %G %n' \"$p\" || true; if [ -r \"$p\" ] && [ -x \"$p\" ]; then printf 'ACCESSIBLE %s\\n' \"$p\"; else printf 'RESTRICTED %s\\n' \"$p\"; fi; done\nprintf 'DELETED OPEN FILES VISIBLE TO CURRENT USER\\n'; python3 -B - <<'PY'\nimport os,glob,stat\nseen={}; denied=0\nfor p in glob.glob('/proc/[0-9]*/fd'):\n    try: fds=os.listdir(p)\n    except OSError: denied+=1;continue\n    for fd in fds:\n        f=p+'/'+fd\n        try:\n            if not os.readlink(f).endswith(' (deleted)'):continue\n            st=os.stat(f)\n            if stat.S_ISREG(st.st_mode):seen[(st.st_dev,st.st_ino)]=st.st_blocks*512\n        except OSError:pass\nprint('VISIBLE_DELETED_OPEN_BYTES',sum(seen.values()),'FILES',len(seen),'INACCESSIBLE_PROCESS_FD_DIRS',denied)\nPY\nprintf 'END\\n'; df -B1 /\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
