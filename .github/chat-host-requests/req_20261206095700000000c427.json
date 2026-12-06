@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core/.worktrees/cu40-adopted-main-20261206\ntest \"$(git rev-parse HEAD)\" = f6f79bda18bfd44bd2802179a853292d720fd34c\npython3 -B - <<'PY'\nimport sys,json,subprocess,os\nfrom pathlib import Path\nfrom scripts.chat_cu_continuation import resume,restore,continuation_checkpoint\nrepo=\"G-ACE-inc/server-core\"\nrecovery=\"Inspect Gserver checkout owner and worktrees\"\nnext_work=\"Recover Gserver activation output\"\nstate={\"phase\":\"FAILURE\",\"failed_step\":\"Gserver canonical checkout reflection\",\"failure_evidence\":\"https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448490246\",\"remaining_actions\":[\"Verify Gserver adopted worktree activation\",\"Verify native rolling execution\",\"Verify cross-chat continuation\"],\"independent_actions\":[recovery,next_work],\"completed_actions\":[],\"pending_actions\":{recovery:\"req_20261206094700000000c421\"}}\ncp=continuation_checkpoint(restore(repo,47589013543,\"req_20261206094700000000c421\"),\"https://github.com/G-ACE-inc/server-core/issues/40\")\nresult=resume(cp,private_output_run_id=47589230964,turn_state=state)\np=result[\"pending_reconciliation\"]\nassert result[\"verified_host_output\"][\"output_complete\"] is True\nassert p[\"settlement\"]==\"RECOVERY_COMPLETED\",p\nassert p[\"next_independent_action\"]==next_work,p\nassert recovery not in p[\"turn_state\"][\"pending_actions\"]\nassert recovery in p[\"turn_state\"][\"completed_actions\"]\nprint(json.dumps({\"settlement\":p[\"settlement\"],\"next_independent_action\":p[\"next_independent_action\"],\"remaining_actions\":p[\"turn_state\"][\"remaining_actions\"],\"completed_actions\":p[\"turn_state\"][\"completed_actions\"]},sort_keys=True),flush=True)\nsubprocess.run([sys.executable,\"-B\",\"scripts/servercore_host_output_private_artifact_publish.py\",\"req_20261206095600000000c426\",\"--writer-ledger\",\"--writer-dir\",str(Path.home()/\".local/state/gserver-terminal/results\")],check=True)\nprint(\"ACTUAL_SELECTED_NEXT_OPERATION_EXECUTED\",flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
