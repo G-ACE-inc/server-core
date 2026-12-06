@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'BEFORE\\n'; df -B1 /\npython3 -B - <<'PY'\nimport subprocess as s,json,re,time,datetime\n\ndef run(*a): return s.check_output(a,text=True,timeout=12).strip()\ndef images(): return [json.loads(x) for x in run('docker','image','ls','--no-trunc','--format','{{json .}}').splitlines()]\ndef refs():\n    ids=run('docker','ps','-aq').splitlines()\n    return set(run('docker','inspect','--format','{{.Image}}',*ids).splitlines()) if ids else set()\nrows=images(); used=refs(); groups={}\nfor r in rows:\n    repo,tag,ident=r['Repository'],r['Tag'],r['ID']\n    if repo not in ('debug-ai','debug-ai-sandbox'): continue\n    if not re.fullmatch(r'(?:master-internal|standing|groupfix|gitopsfix|healthfix|command-fix|durable-e2e)-[0-9a-f]{7,40}',tag): continue\n    if ident in used or sum(x['ID']==ident for x in rows)!=1:continue\n    if not re.search(r'\\b(?:[2-9] months?|[4-9] weeks?) ago$',r.get('CreatedSince','')):continue\n    groups.setdefault(repo,[]).append(r)\nremoved=0;fail=0;start=time.monotonic()\nfor repo,group in groups.items():\n    print('CANDIDATE_SERIES',repo,len(group),'preserved',min(2,len(group)),flush=True)\n    for r in group[2:]:\n        if time.monotonic()-start>40:break\n        if r['ID'] in refs():continue\n        tag=r['Repository']+':'+r['Tag']\n        p=s.run(['docker','image','rm',tag],capture_output=True,text=True,timeout=8)\n        if p.returncode:fail+=1; print('FAIL',tag,p.stderr[:150],flush=True);break\n        else:removed+=1;print('REMOVED_IMAGE',tag,flush=True)\n    if fail:break\nprint('REMOVED',removed,'FAIL',fail,flush=True)\nPY\nprintf 'BUILD CACHE\\n'; timeout 8 docker buildx du 2>&1 | tail -7 || true\nprintf 'AFTER\\n'; df -B1 /\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
