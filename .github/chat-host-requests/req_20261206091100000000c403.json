@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7436720686",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "repo_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "command": "set -euo pipefail\nprintf 'HOST_HEAD='; git rev-parse HEAD\nfor p in scripts/gace_work_routine_turn_receipt.py scripts/work_routine_design_entry_gate.py scripts/gace_mutation_rehydrate_check.py docs/G_ACE_WORKSPACE.md operations/github-project-rule-plane.json; do printf 'HOST_BLOB %s ' \"$p\"; git hash-object \"$p\"; done\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport sys,os,tempfile,json,importlib.util\nroot=Path.cwd()\nsys.path.insert(0,str(root/\"scripts\"))\nimport gace_work_routine_turn_receipt as emitter\nimport gace_mutation_rehydrate_check as guard\nimport work_routine_design_entry_gate as gate\nwith tempfile.TemporaryDirectory(prefix=\"cu40-installed-receipt-\") as d:\n    receipt=emitter.build_receipt(repo_root=root,profile=\"GPT_CHAT\",control_repo=\"G-ACE-inc/server-core\",current_issue=40,mutation_scope=\"routine_fix\",design_status=\"DESIGN_VERIFIED\",purpose_cu_aligned=True,cu_verified=True,source_design_aligned=True,design_baseline_section_id=\"work_routine_section_6\")\n    p=Path(d)/\"receipt.json\"\n    p.write_text(json.dumps(receipt))\n    os.environ.update(GACE_WORK_ROUTINE_REQUIRED=\"1\",GACE_WORK_ROUTINE_REQUIRE_CONTENT_HASH=\"1\",GACE_WORK_ROUTINE_REPO_ROOT=str(root),GACE_WORK_ROUTINE_TURN=str(p),GACE_CONTROL_REPO=\"G-ACE-inc/server-core\")\n    result=guard.evaluate_work_routine_turn_receipt()\n    print(\"INSTALLED_RECEIPT_ACCEPT\", \"PASS\" if result is None else result,flush=True)\n    assert result is None\nPY\n"
+  }
+}
