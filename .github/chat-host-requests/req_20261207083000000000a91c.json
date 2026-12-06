@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466999311"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail\ncd \"$HOME/.local/state/contabo-training-archive\"\nn=qwen35-teacher-sft-v1-pre-interactive-20261128\nhash=$(awk -v n=\"$n\" '$2==\"VERIFIED\" && $3==n {print $5}' job-legacy.log | tail -1)\n[[ \"$hash\" =~ ^[a-f0-9]{64}$ ]] || { echo NOT_YET_VERIFIED; exit 0; }\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nscript=$(cat <<'PS'\n$ErrorActionPreference='Stop'\n$n='qwen35-teacher-sft-v1-pre-interactive-20261128'\n$p='F:\\AI-Core-training-archive\\runs\\'+$n+'.tar'\n$f=Get-Item -LiteralPath $p\nif($f.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'REPARSE'}\n$t=Join-Path $env:SystemRoot 'System32\\tar.exe'\n$m=@(& $t -tf $p)\nif($LASTEXITCODE -ne 0 -or $m.Count -lt 2 -or @($m|Where-Object {$_ -notlike ($n+'/*') -or $_ -match '(^|/)\\.\\.(/|$)'}).Count){throw 'MEMBER_INVALID'}\nWrite-Output ((Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash.ToLowerInvariant())\nPS\n)\nactual=$(\"$ps\" -NoProfile -NonInteractive -Command \"$script\" | tr -d '\\r\\n')\n[ \"$actual\" = \"$hash\" ]\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo \"python3 -B - $n $hash\" <<'PY'\nimport os,sys,pathlib,stat,hashlib,subprocess as s,shlex,json,shutil,time\nr=pathlib.Path('/home/admin1/projects/ai-core/.ai-core/runs'); n,h=sys.argv[1:];p=r/n\nassert n=='qwen35-teacher-sft-v1-pre-interactive-20261128' and r.resolve()==r and p.resolve()==p and p.is_dir() and not p.is_symlink()\ndef docker(*a):return s.check_output(['sg','docker','-c',shlex.join(['docker',*a])],text=True,timeout=8).strip()\ndef idle():\n assert docker('inspect','--format','{{.State.Status}}','ai-core-training-owner')=='exited'\n d=json.loads(docker('exec','ai-core-model-gate','python3','-B','-c',\"import json;d=json.load(open('/run/ai-core/training-writer-v1.json'));print(json.dumps({'state':d['state'],'run_id':d['run_id']}))\"))\n assert d['state'] in ('FAILED','RELEASED') and n not in d['run_id'] and 'teacher-sft' not in d['run_id'];return d\nstate=idle();u=os.geteuid();size=0\nfor b,ds,fs in os.walk(p,followlinks=False):\n for x in [b]+[os.path.join(b,k) for k in ds+fs]:\n  t=os.lstat(x);assert t.st_uid==u and (stat.S_ISDIR(t.st_mode) or (stat.S_ISREG(t.st_mode) and t.st_nlink==1));assert os.access(x,os.R_OK|os.W_OK)\n  if stat.S_ISREG(t.st_mode):size+=t.st_blocks*512\nassert not any(v.split()[4]==str(p) or v.split()[4].startswith(str(p)+'/') for v in pathlib.Path('/proc/self/mountinfo').read_text().splitlines())\nids=docker('ps','-q').splitlines()\nfor c in json.loads(docker('inspect',*ids)) if ids else []:\n assert str(p) not in json.dumps([c.get('Path'),c.get('Args'),c.get('Config',{}).get('Cmd'),c.get('Config',{}).get('Env')])\n assert not any(m.get('Source','')==str(p) or m.get('Source','').startswith(str(p)+'/') for m in c.get('Mounts',[]))\nfor q in pathlib.Path('/proc').iterdir():\n if not q.name.isdigit():continue\n try:\n  if q.stat().st_uid!=u or int(q.name)==os.getpid():continue\n  for a in ['cwd','exe']+[str(x.relative_to(q)) for x in (q/'fd').iterdir()]:\n   try:assert str(p) not in os.readlink(q/a)\n   except OSError:pass\n except OSError:pass\nproc=s.Popen(['tar','--sort=name','-C',str(r),'-cf','-','--',n],stdout=s.PIPE)\nd=hashlib.file_digest(proc.stdout,'sha256').hexdigest();assert proc.wait()==0 and d==h and idle()==state\nbefore=shutil.disk_usage('/').free\nshutil.rmtree(p)\nassert not p.exists()\nprint('MOVED_SOURCE_REMOVED',n,'ALLOCATED_BYTES',size,'FREE_BEFORE',before,'FREE_AFTER',shutil.disk_usage('/').free)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
