@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core\nprintf 'HOST_HEAD='; git rev-parse HEAD\nfor p in scripts/gace_work_routine_turn_receipt.py scripts/work_routine_design_entry_gate.py scripts/gace_mutation_rehydrate_check.py docs/G_ACE_WORKSPACE.md; do printf 'HOST_BLOB %s ' \"$p\"; git hash-object \"$p\"; done\npython3 -B - <<'PY'\nimport os, tempfile, subprocess, importlib.util, json\nfrom pathlib import Path\nrepo=\"G-ACE-inc/server-core\"\nrefs={\"old\":\"1939ee7589e32c7e8d76bfe11fc993a43909ed16\",\"new\":\"4dc1f4551e8adb5dc8134eb2abeb3d30774f2fd0\"}\nfiles=[\"scripts/gace_work_routine_turn_receipt.py\",\"scripts/work_routine_design_entry_gate.py\",\"scripts/gace_mutation_rehydrate_check.py\",\"docs/G_ACE_WORKSPACE.md\",\"operations/github-project-rule-plane.json\"]\ndef load(path):\n    spec=importlib.util.spec_from_file_location(path.stem,path)\n    mod=importlib.util.module_from_spec(spec)\n    spec.loader.exec_module(mod)\n    return mod\nwith tempfile.TemporaryDirectory(prefix=\"cu40-receipt-test-\") as td:\n    roots={k:Path(td)/k for k in refs}\n    for k,rev in refs.items():\n        for p in files:\n            dst=roots[k]/p\n            dst.parent.mkdir(parents=True,exist_ok=True)\n            dst.write_bytes(subprocess.check_output([\"gh\",\"api\",\"-H\",\"Accept: application/vnd.github.raw+json\",f\"repos/{repo}/contents/{p}?ref={rev}\"]))\n    receipts={}\n    for k,root in roots.items():\n        emitter=load(root/files[0])\n        receipt=emitter.build_receipt(repo_root=root,profile=\"GPT_CHAT\",control_repo=repo,current_issue=40,mutation_scope=\"routine_fix\",design_status=\"DESIGN_VERIFIED\",purpose_cu_aligned=True,cu_verified=True,source_design_aligned=True,design_baseline_section_id=\"work_routine_section_6\")\n        if k==\"new\":\n            receipt.update(design_adoption=\"PROPOSED_PR\",implementation_context=\"proposed_pr_staging\")\n        p=Path(td)/(k+\".json\")\n        p.write_text(json.dumps(receipt))\n        receipts[k]=p\n    for receiver,source in [(\"old\",\"old\"),(\"new\",\"old\"),(\"old\",\"new\"),(\"new\",\"new\")]:\n        os.environ.update(GACE_WORK_ROUTINE_REQUIRED=\"1\",GACE_WORK_ROUTINE_REQUIRE_CONTENT_HASH=\"1\",GACE_WORK_ROUTINE_REPO_ROOT=str(roots[receiver]),GACE_WORK_ROUTINE_TURN=str(receipts[source]),GACE_CONTROL_REPO=repo)\n        guard=load(roots[receiver]/files[2])\n        result=guard.evaluate_work_routine_turn_receipt()\n        ok=result is None if receiver==source else result is not None and \"DESIGN_BASELINE_HASH_MISMATCH\" in str(result)\n        print(\"RECEIPT_MATRIX\",receiver,source,\"PASS\" if ok else \"FAIL\", \"ACCEPT\" if result is None else str(result),flush=True)\n        if not ok: raise SystemExit(2)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
