@@ -19,7 +19,7 @@
   },
   "bounded_host_request": {
     "enabled": true,
-    "command_id": "req_20261206040230000000c68a",
+    "command_id": "host.command",
     "repository": "seigo-gace/G-ACEserver",
     "host_target": "gserver",
     "expected_sha": "GITHUB_WORKFLOW_SHA",
