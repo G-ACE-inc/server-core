@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448515917",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "repo_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport subprocess as s,tarfile,io,hashlib,json\nhead='44915473d065053393bf71c0b28823852d8625e8'\ntracked=('bin','mcp','scripts','docs','orchestrator','server','package.json')\nwith tarfile.open(fileobj=io.BytesIO(s.check_output(['git','archive',head,*tracked],timeout=12))) as a:\n expected={m.name:hashlib.sha256(a.extractfile(m).read()).hexdigest() for m in a if m.isfile()}\nassert len(expected)>100\ncode='const fs=require(\"fs\"),crypto=require(\"crypto\");const expected=JSON.parse(fs.readFileSync(0,\"utf8\"));for(const [p,h] of Object.entries(expected)){if(!fs.existsSync(\"/app/\"+p)||crypto.createHash(\"sha256\").update(fs.readFileSync(\"/app/\"+p)).digest(\"hex\")!==h){console.error(\"MISMATCH\",p);process.exit(2)}}console.log(\"EXACT_TRACKED_SOURCE \"+Object.keys(expected).length);'\nfor tag in ('dq-orchestrator-qual:4491547','dq-sandbox-qual:4491547'):\n assert s.check_output(['docker','image','inspect','--format','{{index .Config.Labels \"org.gace.dq.head\"}}',tag],text=True).strip()==head\n r=s.run(['docker','run','--rm','-i','--pull','never','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','256m','--cpus','1','--entrypoint','node',tag,'-e',code],input=json.dumps(expected),text=True,capture_output=True,timeout=25)\n print(tag,r.stdout.strip(),r.stderr[:500],flush=True)\n if r.returncode:raise SystemExit(r.returncode)\nPY\n",
+    "parallel_resources": [
+      "service:dq-offline-image-identity"
+    ]
+  }
+}
