@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466402641"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'DISK\\n'; df -B1 /\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport pathlib,json,re,os,collections\nroot=pathlib.Path('/run/ai-core'); runs=pathlib.Path('/home/admin1/projects/ai-core/.ai-core/runs')\np=root/'training-writer-v1.json'; d=json.loads(p.read_bytes())\nfor key in ('state','run_id','model','epoch','generation','active','status'):\n    if key in d and isinstance(d[key],(str,int,bool,type(None))): print('WRITER',key,d[key])\ncompleted=d.get('completed_runs',{})\nprint('COMPLETED',len(completed),'last_entries',list(completed)[-5:])\nprint('STATE_KEYS',sorted(d.keys()))\nprint('STATE_DIRS',sorted(x.name for x in root.iterdir() if x.is_dir()))\nactive=d.get('run_id','')\nold='qwen35-formal-dq-local-initial-20261130-v1'\nprint('LEGACY_ARCHIVE_TARGET',old)\nrefs=collections.Counter(); matches=[]; errors=0\nfor p in root.rglob('*.json'):\n    try:\n        if not p.is_file() or p.is_symlink() or p.stat().st_size>32*1024*1024:continue\n        b=p.read_bytes()\n        if old.encode() in b: matches.append(str(p.relative_to(root)))\n        if active and active.encode() in b:refs[str(p.relative_to(root)).split('/')[0]]+=1\n    except OSError:errors+=1\nprint('LEGACY_REFERENCE_COUNT',len(matches),'FILES',matches[:30]);print('ACTIVE_REFERENCE_GROUPS',dict(refs),'ERRORS',errors)\nfor p in (runs/old,runs/(old+'.optimizer'),runs/(old+'.partial')):\n    if p.is_dir():print('TARGET',p.name,'FILES',sorted(x.name for x in p.iterdir()))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
