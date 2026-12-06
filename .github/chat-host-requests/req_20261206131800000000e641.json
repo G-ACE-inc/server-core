@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/gace-dev-kb"
+    },
+    "parallel_resources": [
+      "data:seigo-gace/kb-decision-dev"
+    ],
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,hashlib,json,os,sys,types\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB');repo=root/'repo';data=root/'data'/'learning'\nsys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_store import next_native_training,direct_source_right\nfrom learning_asset_public_intake import read_direct_native_training_range\nlive=data/'authority.py';prior=data/'authority-next-direct-native-qwen35-exact-budget-20261204.py'\nold=live.read_bytes();raw=prior.read_bytes()\nassert hashlib.sha256(old).hexdigest()=='d119902c87364a6b9af6e5685effd5754f845fa465cc98a9559d6224a0e9c808'\nassert hashlib.sha256(raw).hexdigest()=='cf7f4bd355313fe9e3cdd47ffb682f327718aa27b048dfd6f491542c3d2614e9'\njev=ast.literal_eval(old.split(b'\\n_jev_config=',1)[1].split(b'\\n',1)[0].decode())\n# Reuse the exact prior generation authority and its rights wrapper; add only the already-live Jev descriptor to the existing composition call.\ntree=ast.parse(raw)\ncalls=[x for x in ast.walk(tree) if isinstance(x,ast.Call) and isinstance(x.func,ast.Name) and x.func.id=='_compose_direct']\nassert len(calls)==1 and not any(k.arg=='decision' for k in calls[0].keywords)\n# AST byte offsets refer to UTF-8 bytes, preserve the rest of the source byte-for-byte.\nlines=raw.splitlines(keepends=True); call=calls[0];end=sum(len(x) for x in lines[:call.end_lineno-1])+call.end_col_offset\nassert raw[end-1:end]==b')'\ncandidate=raw[:end-1]+b', decision='+repr(jev['decision']).encode()+raw[end-1:]\ncompile(candidate,'<combined-existing-owner>','exec')\ndef mod(name,source,p):\n m=types.ModuleType(name);m.__file__=str(p);exec(compile(source,str(p),'exec'),m.__dict__);return m\na=mod('_existing_jev',old,live);b=mod('_existing_gen',raw,prior)\ntarget=data/'authority-next-jev-and-original-generation-20261206.py'\nc=mod('_combined_owner',candidate,target)\nq=a.read_native_training_queue([]);g=b.read_native_training_queue([]);both=c.read_native_training_queue([])\nassert len(g)==1405 and len(q)==40988 and both==g+q\nassert [x for x in both if x.get('objective')=='decision-v1']==q\nassert [x for x in both if x.get('objective')!='decision-v1']==g\n# Reuse both existing admission paths on first ready candidates; no new rights/DEV creation.\nfor entry,m in ((q[0],a),(g[0],b)):\n version=entry['dataset_version'];req={'dataset_version':version,'target_model':entry['target_model'],'dev_holdout_digest':entry['dev_holdout_digest']}\n assert c.read_selection(req)==m.read_selection(req)\n if entry.get('objective')!='decision-v1':\n  s=c.read_selection(req)['direct_source']\n  direct_source_right(root,s,entry['target_model'],'local_learning',c.read_rights)\n  assert c.read_independent_dev(version,entry['dev_holdout_digest'])==m.read_independent_dev(version,entry['dev_holdout_digest'])\n# Verify actual preexisting interleave semantics and predecessor identity without changing past IDs.\nassert next_native_training([],lambda:both,interleaved=True)==q[0]\ndone=[x['run_id'] for x in q[:3]]\nassert next_native_training(done,lambda:both,interleaved=True)==g[0]\nassert next_native_training(done+[g[0]['dataset_version']],lambda:both,interleaved=True)==q[3]\nif target.exists(): assert target.is_file() and not target.is_symlink() and target.read_bytes()==candidate\nelse:\n with target.open('xb') as f:f.write(candidate);f.flush();os.fsync(f.fileno())\nassert target.read_bytes()==candidate and live.read_bytes()==old and prior.read_bytes()==raw\nprint(json.dumps({'status':'COMBINED_EXISTING_OWNER_STAGE_PASS','decision_jobs':len(q),'generation_jobs':len(g),'generation_rows':13930,'same_decision_ids':True,'same_generation_ids':True,'generation_rights_dev_pass':True,'schedule':'existing_3_to_1','stage_sha256':hashlib.sha256(candidate).hexdigest(),'live_unchanged':True}),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
