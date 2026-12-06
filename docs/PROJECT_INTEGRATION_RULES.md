@@ -159,20 +159,8 @@ ProjectがMCPまたはToolを利用する場合:
 
 #### Gserver ServerTerminal: Project登録後の共通実行入口
 
-GitHub Project #1に対象RepositoryのIssueまたはPRをItemとして追加する。GPT CHATの既存
-`host.command`でGserverを選び、`project_context: {"repository": "owner/repo"}`を渡す。
-必要な場合だけ`sha`を追加して対象checkoutのHEADを固定する。個別Repository用の
-Host target、Token、Terminal設定を増やさない。
-
-GPT CHATはProject #1のItemを既存GitHub認証で照合してから、承認済みのGserver Hostへ
-対象Repositoryを渡す。Host側ではProject用の別Token/CLI認証を要求しない。Workspaceに
-登録済みのcheckoutと`projects/`配下の既存親Projectにあるcheckoutをoriginで探す。
-`旧project/`の履歴用コピーは実行候補から外す。まだ無ければ既存`projects/`の
-直下へ初回だけcloneする。`projects/`は既にWorkspace folderなので、新しいRepositoryを
-Workspace fileへ個別追記する必要はない。Project Itemが確認できない場合はGPT CHATが
-要求を投入しない。Hostでcloneに失敗する、originが一致しない、複数checkoutがある、
-指定SHAとHEADが異なる場合は理由を返して停止する。Project Itemは発見条件であり、
-既存Gserver Host admissionや変更・本番操作の権限を拡張しない。
+GitHub Project #1へのItem登録・Current照合は開発管理上の責務とする。通常のGserver実行は [COMMAND_ROUTINE.md](COMMAND_ROUTINE.md) と [共通Host経路](GITHUB_PROJECT_CHAT_HOST_ROUTE.md) を正本とし、既存 `host.command` のShell本文で確認済みcheckoutへ `cd` する。
+`project_context` はGserverのcheckout選択・自動探索・SHA固定・実行許可を行わない。Project Itemの未確認だけで認証済み自由コマンドを停止しない。既存checkoutの選択、必要な初回取得、所有権・親ディレクトリ・origin・HEADの確認は作業内容に応じて既存Workspace契約に従う。登録・メタデータはHost認可や本番変更権限を拡張しない。Repo別Host target、Token、Terminalを増やさない。Contaboの既存契約は変更しない。
 
 GitHub Item追加のCLI例は、既存`gh`が認証済みで、対象Issueと登録先を確認した場合だけ使う。例中の値をそのまま本番へ送らない。
 

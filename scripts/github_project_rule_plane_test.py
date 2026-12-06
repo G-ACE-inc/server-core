@@ -94,6 +94,11 @@ assert p["rule_planes"]["gpt_chat"]["server_core_load_mode"] in router
 assert "not conditional on Host use" in router
 assert "not as a global barrier" in workspace
 assert "its own dependencies and admission are verified" in workspace
+assert "**Mission state:**" in workspace
+assert "**Operation mapping and execution:**" in workspace
+integration = (ROOT / "docs/PROJECT_INTEGRATION_RULES.md").read_text(encoding="utf-8")
+assert "`project_context` はGserverのcheckout選択・自動探索・SHA固定・実行許可を行わない" in integration
+assert "Shell本文で確認済みcheckoutへ `cd`" in integration
 assert "Project-list containment gate" in router
 assert "TOP_LEVEL_CHILD_PROJECT_BLOCKED" in router
 assert "ALLOWED_IN_PARENT=" in workspace
