@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448610108",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess as s,json\nfor name,label,target in [('ai-core-model-gate','org.gace.ai-core.head','2c621a008f8276068677ad492ca707ecf2571e73'),('ai-core-training-owner','org.gace.ai-core.head','2c621a008f8276068677ad492ca707ecf2571e73'),('independent-chat-20261128-debug-ai-1','org.gace.dq.head','44915473d065053393bf71c0b28823852d8625e8'),('independent-chat-20261128-sandbox-runner-1','org.gace.dq.head','44915473d065053393bf71c0b28823852d8625e8')]:\n image=s.check_output(['docker','inspect','--format','{{.Image}}',name],text=True).strip()\n sha=s.check_output(['docker','image','inspect','--format','{{index .Config.Labels \"'+label+'\"}}',image],text=True).strip()\n assert sha==target\n assert s.check_output(['docker','inspect','--format','{{.State.Running}}',name],text=True).strip()=='true'\n print(json.dumps({'name':name,'head':sha,'running':True}),flush=True)\nPY\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_writer import read_record,resource_snapshot\nfrom runtime.training_kb_transport import call\np=Path('/run/ai-core');w=writer_status(p);r=read_record(p/'training-writer-v1.json')\nprint(json.dumps({'writer':w['state'],'generation':r['epoch'],'run_id':r['run_id'],'dispatch':w['dispatch'] is not None,'history_count':len(r.get('completed_runs',{})),'resource':resource_snapshot()}),flush=True)\ntry:\n v=call(p,os.geteuid(),'probe');print(json.dumps({'peer':v['state'],'native': 'read_next_native_training_interleaved' in v['operations']}),flush=True)\nexcept Exception as e:print(json.dumps({'peer_error':getattr(e,'code',type(e).__name__)}),flush=True)\nPY\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);for(const id of ['realdebug_907e8e0353004a6889c2912a104891c8','realdebug_e29d5cd86d92436cb0f58e60df2f5015']){try{const r=await fetch(base+'/v1/investigation-benchmark/status/'+id,{signal:AbortSignal.timeout(5000)});const v=await r.json();console.log(JSON.stringify({id,http:r.status,error:v.error?.code||v.error||null,state:v.state,summary:v.summary,results:v.results?.map(x=>({id:x.id,repair_pass:x.repair_pass,review_pass:x.review_pass,state:x.state,run_id:x.run_id}))}));}catch(e){console.log(JSON.stringify({id,error_type:e.name}));}}})()\nJS\n",
+    "parallel_resources": [
+      "data:ai-core-training-readback",
+      "data:dq-durable-state-readback"
+    ]
+  }
+}
