@@ -29,8 +29,8 @@ IMPLEMENTATION_CONTEXTS = {"proposed_pr_staging", "adopted_main_implementation",
 DESIGN_BASELINE_CANONICAL_PATH = "docs/G_ACE_WORKSPACE.md"
 DESIGN_BASELINE_SECTIONS = {
     "work_routine_section_6": (
-        "### Design-alignment checks within the existing Work Routine",
-        "## 7. Documentation Gate",
+        "**Design alignment:**",
+        "\n1. Restore the original Mission",
     ),
 }
 

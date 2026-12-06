@@ -43,29 +43,29 @@ workspace = (ROOT / "docs/G_ACE_WORKSPACE.md").read_text(encoding="utf-8")
 router = (ROOT / "docs/LOAD_SCOPE.md").read_text(encoding="utf-8")
 for token in (
     "## 6. Development Routine",
-    "### GPT CHAT-only evidence integrity and completion contract",
-    "Reuse verified rule/Current/source information when unchanged",
-    "Refresh only a missing or materially changed fact",
-    "no external hook intercepting ordinary ChatGPT replies is asserted",
-    "PROFILE=#17",
-    "does not impose a new external read, checklist, receipt or formal report on every turn",
-    "### GPT CHAT-only per-turn re-anchor and anti-drift loop",
-    "Never claim that a command, test, CI run, Host readback, Runtime check, user test, approval or record was performed",
-    "Test doubles are allowed only when explicitly identified as test-only",
-    "A completion report must state what was actually completed",
-    "Explanation-only termination is permitted for a standalone explanation request",
-    "a question, correction, complaint or status request during active development does not suspend that development",
-    "This is an execution and communication contract for GPT CHAT",
-    "### Mission / Change Unit pre-dispatch",
+    "### 6.3 Evidence, records and communication",
+    "Reuse verified context",
+    "refresh only changed, missing or conflicting facts",
+    "Do not claim native reply interception",
+    "Rule #17",
+    "No per-turn full retrieval",
+    "### 6.2 Single execution cycle",
+    "never invent tests, approval, readback or completed effects",
+    "Fixtures/mocks are test-only",
+    "Incomplete work must retain actual completed evidence",
+    "Standalone analysis/proposal requests do not authorize implementation",
+    "Questions/corrections/status during active development receive a brief answer followed by actual work",
+    "This §6 alone owns CHAT execution procedure",
+    "Restore the original Mission",
     "MISSION",
     "IN_SCOPE / OUT_OF_SCOPE",
     "CURRENT_CHANGE_UNIT",
-    "MUTATION_OWNER",
-    "ACCEPTANCE",
-    "EXACT_NEXT_GATE",
-    "CURRENT_REFERENCE",
+    "Mutation Owner",
+    "full acceptance",
+    "exact next gate",
+    "CURRENT_REFERENCE (owning CU and verified revision/readback)",
     "SCOPE_DRIFT_BLOCKED",
-    "block only that mismatched mutation/delegation",
+    "limits only mismatched operation",
 ):
     assert token in workspace, ("missing routine/mission preflight", token)
 
@@ -80,12 +80,12 @@ for token in (
 
 # Keep rules-to-system allocation grounded in existing effect owners.
 for token in (
-    "### Rule versus System — enforcement allocation",
+    "### 6.5 Shared effect enforcement reference",
     "Existing bounded Host/DebugAI admission",
     "Existing workspace initializer",
     "WRONG_MISSION_OR_CU",
     "Source checks cannot prove live active rules",
-    "No removal of old policy copies",
+    "Do not remove old policy copies",
 ):
     assert token in workspace, ("missing system allocation/verification boundary", token)
 
@@ -123,7 +123,7 @@ for name in (
     ".cursor/mcp.json",
 ):
     assert name in doc, ("missing responsibility owner", name)
-assert "### Execution responsibility" in workspace
+assert "### 6.1 Authority and scope" in workspace
 assert "### Master-specific operating roles" not in workspace, (
     "do not duplicate detailed GPT_CHAT-only execution profile in shared routine"
 )
@@ -151,7 +151,7 @@ for required in (
 # Keep the existing design authority attached to the execution route.
 # These are contract presence checks, not proof that an agent read a specific design.
 for marker in (
-    "### Design-alignment checks within the existing Work Routine",
+    "Resolve design baseline from Current/README",
     "DESIGN_BASELINE_NOT_VERIFIED",
     "DESIGN_DRIFT_REVIEW_REQUIRED",
     "initial diff, before PR/merge",
@@ -171,8 +171,8 @@ core_protocol = (ROOT / "SERVER_CORE_PROTOCOL.md").read_text(encoding="utf-8")
 for required in (
     "## 4.1 Canonical parent Project",
     "## 6. Development Routine",
-    "reuse check",
-    "GitHub commit as work report",
+    "affected paths, reuse, tests",
+    "existing PR contracts",
     "CREATED_NEW_TOP_LEVEL_SIBLING=NO",
 ):
     assert required in workspace, required
@@ -211,21 +211,21 @@ routine = (ROOT / "docs/G_ACE_WORKSPACE.md").read_text(encoding="utf-8")
 command_contract = (ROOT / "docs/MASTER_TERMINAL_COMMAND.md").read_text(encoding="utf-8")
 assert "docs/G_ACE_WORKSPACE.md §6 (sole CHAT development Work Routine)" in readme
 assert "docs/MASTER_TERMINAL_COMMAND.md only when issuing Master a terminal command" in readme
-assert "**Development procedure owner:** `docs/G_ACE_WORKSPACE.md` §6" in router
-assert "For a genuinely necessary Master terminal handoff use `docs/MASTER_TERMINAL_COMMAND.md`" in router
+assert "Workspace §6 alone owns execution, refresh, recovery, reconciliation and termination" in router
+assert "necessary owner relay: MASTER_TERMINAL_COMMAND.md" in router
 assert "## 6. Development Routine" in routine
-assert "**Continue after results:**" in routine
-assert "execute the next feasible action if one remains" in routine
-assert "**Capacity-safe continuity:**" in routine
+assert "Immediately refill free slots with actual eligible tool operations" in routine
+assert "Repeat steps 2–3" in routine
+assert "### 6.4 Capacity-safe continuity" in routine
 for obsolete in (
     "At the start of every GPT CHAT turn",
     "After every tool result, update the tuple",
     "Mark the work incomplete and stop as requested",
 ):
     assert obsolete not in routine, obsolete
-assert "Do not infer such a limit merely from elapsed thinking time" in routine
-assert "the size of the full Mission" in routine
-assert "a self-imposed work block" in routine
+assert "No self-imposed time/call/phase quota" in routine
+assert "mission size" in routine
+assert "guessed capacity" in routine
 assert "MASTER TERMINAL COMMAND CONTRACT" in command_contract
 assert "Fetch the COMPLETE canonical Issue #17 body" not in router
 assert "fetch complete Rule Plane #17 body" not in readme
