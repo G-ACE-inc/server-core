@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7454277580",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' independent-chat-20261128-debug-ai-1)\" = 3fc7fed207791a1385d3b927b68c5fa19a83e5c8\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process');\n(async()=>{\n const base='http://127.0.0.1:'+process.env.DEBUG_AI_PORT;\n const get=async p=>{const r=await fetch(base+p,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('HTTP_'+r.status);return r.json()};\n const previous=await get('/v1/investigation-benchmark/status/realdebug_adfbd8db64aa433f89b936f9e9fd43bd');\n if(previous.active_in_process||previous.state!=='DONE')throw Error('PREVIOUS_SUITE_NOT_SETTLED');\n const prior=await get('/v1/codegen-benchmark/status/run_mxbk7y9e_759d863b63');\n if(prior.state!=='DONE'||prior.candidate?.id!=='patch_03178a13ec3e3c7df820f6f2')throw Error('PRIOR_CANDIDATE_MISMATCH');\n const d=fs.mkdtempSync(path.join(os.tmpdir(),'coder-real-h08-'));\n try{\n const cfg=path.join(d,'case.json');\n cp.execFileSync(process.execPath,['/app/scripts/codegen-benchmark-suite.js','build-case','hard','h08',cfg],{timeout:5000});\n const c=JSON.parse(fs.readFileSync(cfg,'utf8')),repo=path.join(process.env.DEBUG_AI_WORKSPACE_ROOT||'/workspace','debug-ai');\n if(fs.existsSync(path.join(repo,c.selected_paths[0])))throw Error('BENCHMARK_TARGET_ALREADY_EXISTS');\n const r=await fetch(base+'/v1/codegen-benchmark/start',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo,level:c.level,case_id:c.id,task:c.task+'\\nPrevious candidate: '+JSON.stringify(prior.candidate.operations[0].content)+'\\nIndependent test: input preservation now 200/200, but allocation correctness regressed to 77/200. The per-task worker_copy is discarded. Requirement: remaining capacities persist across ALL tasks within one invocation, but neither original worker dictionaries nor original task list may change. For two tasks a cost 4, b cost 4 and one worker w capacity 5, assignments must be {a:w}, unassigned [b], original capacity 5. For equal-capacity workers choose lowest ID. Preserve all other original requirements. Reason about the lifetime of private working state, not just copies per task, then generate complete candidate. Do not apply.',diagnosis:c.diagnosis,selected_paths:c.selected_paths}),signal:AbortSignal.timeout(10000)});\n const x=await r.json(); console.log(JSON.stringify({http:r.status,run_id:x.run_id,state:x.state,case_id:x.case_id,level:x.level,production_apply:false}));\n if(r.status!==202||!x.run_id||x.state!=='RUNNING')throw Error('CODEGEN_NOT_ACCEPTED');\n }finally{fs.rmSync(d,{recursive:true,force:true});}\n})().catch(e=>{console.error(e.message);process.exitCode=1})\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-isolated",
+      "data:dq-coder-patch-engineer"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
