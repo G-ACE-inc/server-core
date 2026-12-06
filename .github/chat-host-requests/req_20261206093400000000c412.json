@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core\nrepo=G-ACE-inc/server-core\nhead=4dc1f4551e8adb5dc8134eb2abeb3d30774f2fd0\nadopted=4e1a44a11dfc685aa5939744a9d1ca50a8c779b4\ntest \"$(gh api repos/$repo/pulls/415 --jq .merged)\" = true\ntest \"$(gh api repos/$repo/pulls/416 --jq .head.sha)\" = \"$head\"\ntest \"$(gh api repos/$repo/pulls/416 --jq '.draft and (.merged|not)')\" = true\ntest \"$(gh api \"repos/$repo/compare/$adopted...main\" --jq .status)\" = ahead\nmain=$(gh api repos/$repo/branches/main --jq .commit.sha)\ngh api \"repos/$repo/compare/beaf25ac096e890f205e5d9ef22d68646ba326d9...$main\" --jq '.files[].filename' | python3 -c 'import sys; p=sys.stdin.read().splitlines(); assert all(x.startswith(\".github/chat-host-requests/\") for x in p),p'\ngh api --method POST \"repos/$repo/merges\" -f base=main -f head=\"$head\" -f 'commit_message=Merge verified CU40 responsibility consolidation PR #416 without Ready transition' --jq '\"MERGE_SHA=\"+.sha'\ngh api \"repos/$repo/compare/$head...main\" --jq '\"ANCESTRY=\"+.status'\ngh api \"repos/$repo/pulls/416\" --jq '{number,merged,draft,merge_commit_sha}'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
