@@ -1,0 +1,27 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/gace-dev-kb"
+    },
+    "parallel_resources": [
+      "repo:seigo-gace/gace-dev-kb",
+      "data:seigo-gace/kb-decision-dev"
+    ],
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport subprocess as s,sys,tempfile,tarfile,io\nfrom pathlib import Path\nrepo=Path(r'F:\\G-ACE-KB\\repo')\nold='f09a5788187640dd9f3b060270db80dc56b51607'\nnew='618a61a5cf30b538574d0699184da8cf3846154f'\ndef git(*args):return s.check_output(['git','-C',str(repo),*args],text=True,stderr=s.PIPE,timeout=25).strip()\nassert git('symbolic-ref','--short','HEAD')=='codex/main/dev-kb-learning-20261128'\nassert not git('status','--porcelain','--untracked-files=no')\nbefore=git('rev-parse','HEAD')\nprint('KB_CHECKOUT_BEFORE',before,flush=True)\ngit('fetch','--no-tags','origin',new)\ngit('merge-base','--is-ancestor',before,new)\ngit('merge-base','--is-ancestor',old,new)\nwith tempfile.TemporaryDirectory(prefix='kb-transport-qualification-') as d:\n    raw=s.check_output(['git','-C',str(repo),'archive',new],timeout=20)\n    with tarfile.open(fileobj=io.BytesIO(raw)) as archive:archive.extractall(d,filter='data')\n    s.run([sys.executable,'-B','-m','unittest','discover','-s','tests','-p','test_learning_asset_core_transport.py'],cwd=d,check=True,timeout=30)\nassert git('rev-parse','HEAD')==before\nassert not git('status','--porcelain','--untracked-files=no')\ngit('merge','--ff-only',new)\nassert git('rev-parse','HEAD')==new\nassert not git('status','--porcelain','--untracked-files=no')\nprint('KB_WINDOWS_TRANSPORT_TEST_AND_SOURCE_REFLECT_PASS',new,'OWNER_TASK_NOT_RESTARTED',flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
