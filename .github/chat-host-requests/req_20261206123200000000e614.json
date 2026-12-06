@@ -1,0 +1,33 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/1810ea4957b63203da4ee854f6d8bdd8311d192d",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\ntarget=1810ea4957b63203da4ee854f6d8bdd8311d192d\ngit fetch --no-tags --no-write-fetch-head origin \"$target\"\ntest \"$(git rev-parse \"$target\")\" = \"$target\"\ntmp=$(mktemp -d)\ntrap 'rm -rf \"$tmp\"' EXIT\ngit archive \"$target\" | tar -xf - -C \"$tmp\"\ncd \"$tmp\"\nfor f in server/roles.js server/control/durable-workflow-input.js server/workflow.js server/control/real-debug-benchmark.js; do node --check \"$f\"; done\nnode --test server/tests/durable-workflow-recovery-data.test.cjs server/tests/real-debug-benchmark.test.cjs\necho EXACT_PROFILE_SWITCH_SOURCE_PASS \"$target\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
