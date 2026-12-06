@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/a0a0fb41e20469af32b3902a1e0d681ee964ed7e",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,subprocess,time\nfrom pathlib import Path\nfrom runtime.model_gate import ExistingContainerDriver,model_resource_lock,backend_http_connection,parent_cgroup_folder\nmodel='mimo9b'; file='MiMo-V2.6-Distill-Qwen-9B-Q4_K_M.gguf'; cap=9*1024**3; limit=64\nspec={'service':model,'model_id':'/models/'+file,'backend_socket':'/run/ai-core-backend/'+model+'.sock','memory_limit_bytes':cap,'cpu_limit':3,'warm':True}\nfolder=Path('/run/ai-core'); root=parent_cgroup_folder(); driver=ExistingContainerDriver('/app/compose.runtime.yml')\nwith model_resource_lock(folder,exclusive=True):\n    assert not any(json.loads((folder/'active-leases.json').read_text())['active'].values())\n    h=folder/'handoff-state.json'; assert not h.exists() or json.loads(h.read_text())['handoff'] is None\n    assert int((root/'memory.current').read_text())+cap+1024**3<int((root/'memory.high').read_text()),'INSUFFICIENT_LIVE_HEADROOM'\n    assert not driver.running(spec),'CANDIDATE_ALREADY_RUNNING'\n    start=time.monotonic()\n    def request(method,path,body=None,timeout=2):\n        c=backend_http_connection(spec,timeout=timeout)\n        try:\n            c.request(method,path,body=None if body is None else json.dumps(body).encode(),headers={'Content-Type':'application/json'})\n            r=c.getresponse(); return r.status,json.loads(r.read())\n        finally:c.close()\n    try:\n        driver.start(spec)\n        while time.monotonic()-start<29:\n            if not driver.running(spec):raise RuntimeError('MODEL_EXITED')\n            try:\n                if request('GET','/health')[0]==200:break\n            except (OSError,ValueError):pass\n            time.sleep(.2)\n        else:raise RuntimeError('MODEL_START_TIMEOUT')\n        load=time.monotonic()-start\n        t=time.monotonic(); status,r=request('POST','/v1/chat/completions',{'model':spec['model_id'],'messages':[{'role':'user','content':'17+25の答えを数字だけで返してください。'}],'temperature':0,'max_tokens':limit,'chat_template_kwargs':{'enable_thinking':False}},timeout=max(1,min(19,34-(time.monotonic()-start))))\n        msg=r['choices'][0]['message']; answer=(msg.get('content') or '').strip()\n        print(json.dumps({'model':model,'load_s':round(load,3),'inference_s':round(time.monotonic()-t,3),'status':status,'answer':answer,'finish_reason':r['choices'][0].get('finish_reason'),'reasoning_chars':len(msg.get('reasoning_content') or ''),'usage':r.get('usage'),'parent_current':int((root/'memory.current').read_text()),'pass':answer=='42'},ensure_ascii=False),flush=True)\n        assert status==200 and answer=='42','ANSWER_MISMATCH'\n    except BaseException:\n        result=subprocess.run(['docker','logs','--tail','25','ai-'+model],capture_output=True,text=True,timeout=3)\n        print('BACKEND_DIAGNOSTIC',result.stdout[-2500:],result.stderr[-2500:],flush=True)\n        raise\n    finally:\n        if driver.running(spec):subprocess.run(['docker','stop','-t','1','ai-'+model],check=True,capture_output=True,timeout=4)\n        assert not driver.running(spec),'CANDIDATE_STOP_NOT_CONFIRMED'\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-qualification"
+    ]
+  }
+}
