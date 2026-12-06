@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466722316"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'DISK\\n'; df -B1 /\nprintf 'RUNS MOUNT REFERENCES\\n'\npython3 -B - <<'PY'\nimport json,subprocess as s,os\nids=s.check_output(['docker','ps','-aq'],text=True).splitlines()\nfor c in json.loads(s.check_output(['docker','inspect',*ids],text=True)):\n    for m in c.get('Mounts',[]):\n        if '.ai-core/runs' in m.get('Source','') or m.get('Destination')=='/run/ai-core':\n            print(c['Name'],c['State']['Status'],c['Config']['User'],m['Source'],m['Destination'],m.get('RW'))\nPY\nprintf 'STOPPED OWNER COPY TEST\\n'\np=/home/admin1/projects/ai-core/.ai-core/runs/qwen35-formal-dq-local-initial-20261130-v1.optimizer/latest.json\nif docker cp \"ai-core-training-owner:$p\" - | tar -tf -; then printf 'OWNER_CP_READ_OK\\n'; fi\nprintf 'HOST RUN PATH PERMISSIONS\\n'; stat -c '%A %U %G %n' \"$p\" \"$(dirname \"$p\")\" || true\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
