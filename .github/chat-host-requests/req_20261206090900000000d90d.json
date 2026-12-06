@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/90",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nPYTHONPATH=. python3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom scripts.tumblr_release import request,source_token\ntoken=source_token(Path.home()/'.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token')\nstatus,body=request(8081,'/healthz')\nassert status==200,'HEALTH_HTTP'\nrev=json.loads(body)['commit']\nstatus,body=request(8081,'/')\nassert status==401 and b'action=\"/session\"' in body,'UNAUTH_LOGIN'\nstatus,body=request(8081,'/',token)\nassert status==200 and b'chat-media-post' in body and b'attach-open' in body,'AUTH_MEDIA_UI'\nstatus,body=request(8081,'/assistant/pending-patrol',token)\nassert status==200 and isinstance(json.loads(body).get('jobs'),list),'PATROL_STATUS'\nstatus,body=request(8081,'/ai/status',token)\nassert status==200 and json.loads(body).get('configured') is True,'AI_STATUS'\nprint('LIVE_REVISION='+rev)\nprint('AUTH_MEDIA_UI_PATROL_AI=PASS')\nPY\ngit rev-parse HEAD\ngit status --porcelain\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:tgtumbler-operation-app"
+    ]
+  }
+}
