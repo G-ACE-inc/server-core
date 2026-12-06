@@ -106,8 +106,87 @@ def verified_output_evidence(checkpoint, archive, *, correlated_failure=False):
         path, checkpoint.get("request_id"), checkpoint.get("stream_metadata"))
 
 
+def _pending_turn_context(checkpoint, turn_state):
+    """Bind the existing caller state to exactly one original Run/request ID."""
+    from copy import deepcopy
+    try:
+        from scripts import github_project_chat_turn_gate as gate
+    except ModuleNotFoundError:
+        import github_project_chat_turn_gate as gate
+    if not isinstance(turn_state, dict) or set(turn_state) - gate.ALLOWED_KEYS:
+        raise ValueError("PENDING_TURN_STATE_INVALID")
+    if turn_state.get("phase") not in ("START", "FAILURE", "STOP"):
+        raise ValueError("PENDING_TURN_STATE_INVALID")
+    if turn_state.get("phase") == "STOP" and turn_state.get("stop_reason") == "MASTER_INTERRUPT":
+        raise ValueError("PENDING_TURN_MASTER_INTERRUPT")
+    state = deepcopy(turn_state)
+    blocked = gate._blocked_actions(state)
+    pending = gate._pending_actions(state, blocked) if blocked is not None else None
+    if pending is None:
+        raise ValueError("PENDING_TURN_STATE_INVALID")
+    run_id = checkpoint["run_id"]
+    request_id = checkpoint.get("request_id")
+    matches = [action for action, identifier in pending.items()
+               if (type(identifier) is int and identifier == run_id)
+               or (isinstance(identifier, str) and
+                   (identifier == str(run_id) or identifier == request_id))]
+    if len(matches) != 1:
+        raise ValueError("PENDING_TURN_ID_MISMATCH_OR_AMBIGUOUS")
+    return gate, state, matches[0]
+
+
+def _reconcile_pending_turn(context, continuation):
+    """Settle only observed recovery work; retain the original Mission backlog."""
+    gate, state, action = context
+    identifier = state["pending_actions"][action]
+    next_result = continuation["next_action"]
+    observation = continuation["observation"]
+    proof = continuation["verified_host_output"]
+    settlement = "RESULT_UNRESOLVED"
+    if observation == "RUN_NOT_FINISHED":
+        settlement = "IN_FLIGHT"
+    elif next_result == "VERIFY_CU_ACCEPTANCE" and isinstance(proof, dict) and (
+            proof.get("output_complete") is True and
+            proof.get("request_id") == continuation["request_id"]):
+        settlement = "AWAIT_ACCEPTANCE"
+        # Only an independent recovery operation, not an original acceptance,
+        # can be completed by collecting verified output alone.
+        if (state["phase"] == "FAILURE" and action in state.get("independent_actions", [])
+                and action not in state.get("remaining_actions", [])):
+            del state["pending_actions"][action]
+            state.setdefault("completed_actions", []).append(action)
+            state["next_action"] = action
+            state["next_action_evidence"] = continuation["evidence_url"]
+            settlement = "RECOVERY_COMPLETED"
+    elif observation in {
+            "CORRELATED_HOST_SHA_MISMATCH", "CORRELATED_SOURCE_CONTEXT_STALE",
+            "CORRELATED_SOURCE_CONTEXT_INVALID", "CORRELATED_HOST_OPERATION_FAILED",
+            "CORRELATED_LATE_HOST_FAILURE"} and next_result != "RECOVER_HOST_LEDGER_PAYLOAD":
+        # A confirmed failure is not an unknown or active Run. Preserve its
+        # correlation and prevent dispatch until the existing repair is done.
+        del state["pending_actions"][action]
+        state.setdefault("blocked_actions", {})[action] = (
+            f"{observation}: {continuation['evidence_url']}; "
+            f"request_id={continuation['request_id']}; next={next_result}")
+        settlement = "REPAIR_REQUIRED"
+    candidate = gate.next_agent_action(state)
+    eligible = state.get("independent_actions", []) + state.get("remaining_actions", [])
+    independent = (candidate if candidate in eligible
+                   and candidate not in state.get("completed_actions", [])
+                   and candidate not in state.get("pending_actions", {})
+                   and candidate not in state.get("blocked_actions", {}) else None)
+    # Polling a still-running Run must not occupy the CHAT while other work is
+    # runnable. Other result-specific recovery/acceptance actions stay visible.
+    return {
+        "action": action, "pending_id": identifier, "settlement": settlement,
+        "turn_state": state, "next_independent_action": independent,
+        "next_tool_action": independent if next_result == "POLL_EXISTING_RUN" and independent
+                            else next_result,
+    }
+
+
 def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id=None,
-           recover_private_output=False):
+           recover_private_output=False, *, turn_state=None):
     if type(recover_private_output) is not bool:
         raise ValueError("PRIVATE_RECOVERY_FLAG_INVALID")
     if sum((host_output_zip is not None, private_output_run_id is not None,
@@ -128,6 +207,8 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     repository = matched.group(1)
     if repository != checkpoint.get("repository"):
         raise ValueError("REPOSITORY_MISMATCH")
+    pending_context = (_pending_turn_context(checkpoint, turn_state)
+                       if turn_state is not None else None)
     # The next Tool action is an actual fresh call, never simply a string recommendation.
     current = api(f"repos/{repository}/actions/runs/{run_id}")
     if current.get("head_sha") != source_sha or not isinstance(source_sha, str):
@@ -280,7 +361,7 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         observed = "HOST_LEDGER_RECOVERY_REQUIRED"
     else:
         observed = "READY_FOR_ACCEPTANCE_VERIFICATION"
-    return {
+    continuation = {
         "schema": "gace.chat.cu.continuation.v1",
         "cu_issue_url": checkpoint.get("cu_issue_url"),
         "repository": repository, "run_id": run_id, "request_id": request_id,
@@ -311,6 +392,10 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
         "observed_host_sha": checkpoint.get("host_sha") if sha_mismatch else None,
         "stale_expected_host_sha": checkpoint.get("expected_sha") if sha_mismatch else None,
     }
+    if pending_context is not None:
+        continuation["pending_reconciliation"] = _reconcile_pending_turn(
+            pending_context, continuation)
+    return continuation
 
 
 def persist_receipt(path, payload):
@@ -383,7 +468,13 @@ def main():
     parser.add_argument("--notion-context-json", type=Path)
     parser.add_argument("--notion-page-url")
     parser.add_argument("--development-evidence-json", type=Path)
+    parser.add_argument("--turn-state-json", type=Path,
+                        help="Existing CHAT turn state with correlated pending_actions")
     args = parser.parse_args()
+    turn_state = (json.loads(args.turn_state_json.read_text(encoding="utf-8"))
+                  if args.turn_state_json is not None else None)
+    if args.turn_state_json is not None and turn_state is None:
+        parser.error("turn-state JSON must contain a state object")
     if args.discover_head_sha:
         if args.checkpoint_json or args.run_id or not args.repository:
             parser.error("discovery requires repository and no checkpoint/run-id")
@@ -397,7 +488,8 @@ def main():
             checkpoint = continuation_checkpoint(restored, args.cu_issue_url)
             continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
                                   private_output_run_id=args.private_output_run_id,
-                                  recover_private_output=args.recover_private_output)
+                                  recover_private_output=args.recover_private_output,
+                                  turn_state=turn_state)
             result = {"discovery": discovery, "checkpoint": checkpoint,
                       "continuation": continuation}
             if continuation["verified_host_output"] is not None:
@@ -405,6 +497,8 @@ def main():
         else:
             if args.host_output_zip or args.private_output_run_id is not None or args.recover_private_output:
                 parser.error("host output ZIP requires correlated request recovery")
+            if turn_state is not None:
+                parser.error("turn-state requires correlated request recovery")
             result = {"discovery": discovery}
         if args.receipt_json and "continuation" in result:
             persist_receipt(args.receipt_json, result)
@@ -423,7 +517,8 @@ def main():
             restore(args.repository, args.run_id, args.request_id), args.cu_issue_url)
     continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
                           private_output_run_id=args.private_output_run_id,
-                          recover_private_output=args.recover_private_output)
+                          recover_private_output=args.recover_private_output,
+                          turn_state=turn_state)
     result = {"checkpoint": checkpoint, "continuation": continuation}
     if continuation["verified_host_output"] is not None:
         result["verified_host_output"] = continuation["verified_host_output"]

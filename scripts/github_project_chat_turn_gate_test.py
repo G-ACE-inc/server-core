@@ -9,6 +9,32 @@ gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
 class DecisionTests(unittest.TestCase):
+    def test_malformed_decision_types_do_not_crash_or_dispatch(self):
+        self.assertEqual(gate.evaluate({"phase": []}), "GATE_PHASE_INVALID")
+        self.assertEqual(gate.evaluate({"phase": "STOP", "stop_reason": {}}),
+                         "STOP_REASON_UNVERIFIED")
+        for actions, completed in [
+            (["repair", None], []), (["repair"], "repair"),
+            (["repair"], ["unrelated"]), (["repair"], [None]),
+        ]:
+            state = dict(phase="FAILURE", independent_actions=actions,
+                         completed_actions=completed)
+            self.assertEqual(gate.next_agent_action(state), "INSPECT_FAILURE_EVIDENCE")
+
+    def test_completed_recovery_overlap_does_not_repeat_original_action(self):
+        state = dict(phase="FAILURE", failed_step="CI failure",
+                     failure_evidence="correlated test failure",
+                     independent_actions=["Repair source"], completed_actions=["Repair source"],
+                     next_action="Repair source",
+                     next_action_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                     remaining_actions=["Repair source", "Run regression"])
+        self.assertEqual(gate.evaluate(state), "PASS")
+        self.assertEqual(gate.next_agent_action(state), "Run regression")
+        self.assertEqual(gate.next_agent_action({**state, "remaining_actions": ["Repair source"]}),
+                         "CONTINUE_OWNED_CU")
+        self.assertEqual(gate.next_agent_action({**state, "next_action_evidence": ""}),
+                         "INSPECT_FAILURE_EVIDENCE")
+
     def test_invalid_stop_backlog_never_becomes_a_tool_action(self):
         for backlog in ([None], [False], [""], ["Valid action", None], "Action"):
             state = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED", remaining_actions=backlog)
@@ -344,6 +370,263 @@ class DecisionTests(unittest.TestCase):
             source_design_aligned=True,
         )
         self.assertEqual(gate.evaluate(good), "PASS")
+
+
+class BlockedActionsTests(unittest.TestCase):
+    def base(self):
+        return dict(phase="FAILURE", failed_step="review settings", failure_evidence="HTTP 403",
+                    independent_actions=["inspect", "verify native"], completed_actions=["inspect"],
+                    next_action="inspect", next_action_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                    remaining_actions=["inspect", "review", "verify native"],
+                    blocked_actions={"review":"HTTP 403"})
+    def test_legacy_and_resume(self):
+        s=self.base()
+        self.assertEqual(gate.next_agent_action(s),"verify native")
+        s["completed_actions"].append("verify native")
+        self.assertEqual(gate.next_agent_action(s),"RECHECK_STOP_EVIDENCE")
+        del s["blocked_actions"]
+        self.assertEqual(gate.next_agent_action(s),"review")
+    def test_preservation(self):
+        import copy
+        s=self.base()
+        before=copy.deepcopy(s)
+        gate.next_agent_action(s)
+        self.assertEqual(s,before)
+    def test_all_blocked(self):
+        s=self.base()
+        s["blocked_actions"]["verify native"]="unavailable"
+        self.assertEqual(gate.next_agent_action(s),"RECHECK_STOP_EVIDENCE")
+    def test_invalid(self):
+        for b in (None, [], {"unknown":"403"}, {"inspect":"403"}, {"review":""}):
+            s=dict(self.base(),blocked_actions=b)
+            self.assertEqual(gate.evaluate(s),"GATE_BLOCKED_ACTIONS_INVALID")
+            self.assertEqual(gate.next_agent_action(s),"RECHECK_CURRENT")
+    def test_stop_boundaries(self):
+        s=dict(phase="STOP", stop_reason="VERIFIED_COMPLETE",stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+               remaining_actions=["review"],blocked_actions={"review":"403"},same_cu_actions_reviewed=True,
+               next_action_decision="MISSION_ACCEPTED",completion_verified=True,mission_acceptance_verified=True)
+        self.assertEqual(gate.evaluate(s),"STOP_MISSION_ACCEPTANCE_UNVERIFIED")
+        self.assertNotEqual(gate.next_agent_action(s),"MISSION_ACCEPTED")
+        s.update(stop_reason="MASTER_INTERRUPT",stop_evidence="Master explicitly said stop",mission_acceptance_verified=False)
+        self.assertEqual(gate.next_agent_action(s),"AWAIT_MASTER")
+        s.update(stop_reason="ALL_ACTIONS_BLOCKED",stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                 next_action_decision="NO_RUNNABLE_ACTIONS",mission_acceptance_verified=False,runnable_actions_inventory_verified=True)
+        self.assertEqual(gate.next_agent_action(s),"REPORT_BLOCKER_WITH_EVIDENCE")
+        s["runnable_actions_inventory_verified"]=False
+        self.assertEqual(gate.next_agent_action(s),"RECHECK_STOP_EVIDENCE")
+
+
+
+class PendingActionsTests(unittest.TestCase):
+    def base(self):
+        return dict(phase="FAILURE", failed_step="review settings", failure_evidence="HTTP 403",
+                    independent_actions=["inspect", "CI", "verify"], completed_actions=["inspect"],
+                    next_action="inspect", next_action_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                    remaining_actions=["inspect", "review", "CI", "verify"],
+                    blocked_actions={"review":"HTTP 403"}, pending_actions={"CI":47576649243})
+    def test_independent_and_preservation(self):
+        import copy
+        s=self.base(); before=copy.deepcopy(s)
+        self.assertEqual(gate.next_agent_action(s),"verify")
+        self.assertEqual(s,before)
+        s["independent_actions"].remove("CI")
+        s["independent_actions"].remove("verify")
+        self.assertEqual(gate.next_agent_action(s),"verify")
+    def test_wait_and_result(self):
+        s=self.base(); s["completed_actions"].append("verify")
+        self.assertEqual(gate.next_agent_action(s),"RECOVER_PENDING_RESULTS")
+        del s["pending_actions"]["CI"]
+        s["completed_actions"].append("CI")
+        self.assertEqual(gate.next_agent_action(s),"RECHECK_STOP_EVIDENCE")
+        del s["blocked_actions"]
+        self.assertEqual(gate.next_agent_action(s),"review")
+    def test_failure_recovery(self):
+        s=self.base(); del s["pending_actions"]["CI"]
+        s["blocked_actions"]["CI"]="Run failed; recovery required"
+        s["independent_actions"].append("repair CI")
+        self.assertEqual(gate.next_agent_action(s),"verify")
+        s["completed_actions"].append("verify")
+        self.assertEqual(gate.next_agent_action(s),"repair CI")
+    def test_invalid(self):
+        for value in (None, [], {"unknown":1}, {"review":1}, {"inspect":1}, {"CI":True}, {"CI":""}):
+            s=dict(self.base(),pending_actions=value)
+            self.assertEqual(gate.evaluate(s),"GATE_PENDING_ACTIONS_INVALID")
+            self.assertEqual(gate.next_agent_action(s),"RECHECK_CURRENT")
+    def test_stop(self):
+        s=dict(phase="STOP",stop_reason="ALL_ACTIONS_BLOCKED",remaining_actions=["CI","review"],
+               blocked_actions={"review":"403"},pending_actions={"CI":47576649243},
+               stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+               same_cu_actions_reviewed=True,next_action_decision="NO_RUNNABLE_ACTIONS",runnable_actions_inventory_verified=True)
+        self.assertEqual(gate.evaluate(s),"STOP_PENDING_RESULTS_REMAIN")
+        self.assertEqual(gate.next_agent_action(s),"RECOVER_PENDING_RESULTS")
+        s["remaining_actions"].append("verify")
+        self.assertEqual(gate.next_agent_action(s),"verify")
+        s.update(stop_reason="MASTER_INTERRUPT",stop_evidence="Master explicitly said stop")
+        self.assertEqual(gate.next_agent_action(s),"AWAIT_MASTER")
+        s.update(stop_reason="VERIFIED_COMPLETE",completion_verified=True,mission_acceptance_verified=True)
+        self.assertNotEqual(gate.next_agent_action(s),"MISSION_ACCEPTED")
+    def test_legacy(self):
+        s=self.base(); del s["pending_actions"]
+        self.assertEqual(gate.next_agent_action(s),"CI")
+
+    def test_stop_never_reselects_completed_recovery(self):
+        s = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                 stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                 same_cu_actions_reviewed=True, runnable_actions_inventory_verified=True,
+                 next_action_decision="NO_RUNNABLE_ACTIONS",
+                 independent_actions=["record", "verify"], completed_actions=["record"],
+                 remaining_actions=["record", "adopt", "verify"],
+                 blocked_actions={"adopt": "HTTP 403"})
+        self.assertEqual(gate.evaluate(s), "STOP_RUNNABLE_ACTIONS_REMAIN")
+        self.assertEqual(gate.next_agent_action(s), "verify")
+        s["pending_actions"] = {"verify": 123}
+        self.assertEqual(gate.next_agent_action(s), "RECOVER_PENDING_RESULTS")
+        del s["pending_actions"]
+        s["remaining_actions"].remove("verify")
+        self.assertEqual(gate.evaluate(s), "STOP_RUNNABLE_ACTIONS_REMAIN")
+        self.assertEqual(gate.next_agent_action(s), "verify")
+        s["completed_actions"].append("verify")
+        self.assertEqual(gate.evaluate(s), "PASS")
+        self.assertEqual(gate.next_agent_action(s), "REPORT_BLOCKER_WITH_EVIDENCE")
+        s["completed_actions"] = None
+        self.assertEqual(gate.next_agent_action(s), "RECHECK_CURRENT")
+
+    def test_stop_shared_inventory_matrix(self):
+        from itertools import product
+        from copy import deepcopy
+        names = ["record", "verify", "adopt"]
+        base = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                    stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                    same_cu_actions_reviewed=True, runnable_actions_inventory_verified=True,
+                    next_action_decision="NO_RUNNABLE_ACTIONS", mission_acceptance_verified=False)
+        for states in product(("completed", "pending", "blocked", "runnable"), repeat=3):
+            for mode in range(3):
+                s = dict(base,
+                    remaining_actions=[a for i,a in enumerate(names) if (i+mode)%3!=1],
+                    independent_actions=[a for i,a in enumerate(names) if (i+mode)%3!=0],
+                    completed_actions=[a for a,z in zip(names,states) if z=="completed"],
+                    pending_actions={a:i+100 for i,(a,z) in enumerate(zip(names,states)) if z=="pending"},
+                    blocked_actions={a:"observed failure" for a,z in zip(names,states) if z=="blocked"})
+                expected = [a for a in dict.fromkeys(s["remaining_actions"]+s["independent_actions"])
+                            if states[names.index(a)]=="runnable"]
+                pair = (("STOP_RUNNABLE_ACTIONS_REMAIN", expected[0]) if expected else
+                        ("STOP_PENDING_RESULTS_REMAIN", "RECOVER_PENDING_RESULTS") if s["pending_actions"] else
+                        ("PASS", "REPORT_BLOCKER_WITH_EVIDENCE"))
+                before = deepcopy(s)
+                with self.subTest(states=states, mode=mode):
+                    self.assertEqual((gate.evaluate(s), gate.next_agent_action(s)), pair)
+                    self.assertEqual(s, before)
+
+    def test_stop_shared_inventory_preserves_acceptance_boundaries(self):
+        s = dict(phase="STOP", stop_reason="VERIFIED_COMPLETE",
+                 stop_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                 same_cu_actions_reviewed=True, next_action_decision="MISSION_ACCEPTED",
+                 remaining_actions=["record"], independent_actions=["record"],
+                 completed_actions=["record"], completion_verified=True,
+                 mission_acceptance_verified=True)
+        self.assertEqual((gate.evaluate(s), gate.next_agent_action(s)), ("PASS", "MISSION_ACCEPTED"))
+        for patch in ({"completion_verified":False}, {"mission_acceptance_verified":False},
+                      {"stop_evidence":""}, {"same_cu_actions_reviewed":False},
+                      {"independent_actions":["record","verify"]},
+                      {"independent_actions":["record","CI"],"pending_actions":{"CI":1}},
+                      {"independent_actions":["record","adopt"],"blocked_actions":{"adopt":"403"}}):
+            x = dict(s, **patch)
+            self.assertNotEqual(gate.evaluate(x), "PASS")
+            self.assertNotEqual(gate.next_agent_action(x), "MISSION_ACCEPTED")
+        for key in ("remaining_actions","independent_actions","completed_actions"):
+            for value in (None, "bad", [False], [""]):
+                x = dict(s, **{key:value})
+                self.assertNotEqual(gate.evaluate(x), "PASS")
+                self.assertNotEqual(gate.next_agent_action(x), "MISSION_ACCEPTED")
+        s.update(stop_reason="MASTER_INTERRUPT", stop_evidence="Master explicitly said stop",
+                 mission_acceptance_verified=False, independent_actions=["record","CI"],
+                 pending_actions={"CI":1})
+        self.assertEqual((gate.evaluate(s), gate.next_agent_action(s)), ("PASS", "AWAIT_MASTER"))
+
+    def test_start_and_failure_share_inventory_without_weakening_receipts(self):
+        base = dict(phase="START", profile="GPT_CHAT", manifest_verified=True,
+                    rule_plane_read=True, current_verified=True, purpose_verified=True,
+                    cu_verified=True, purpose_cu_aligned=True,
+                    source_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
+                    remaining_actions=["record", "adopt", "review"],
+                    independent_actions=["CI"], completed_actions=["record"],
+                    blocked_actions={"adopt":"HTTP 403"}, pending_actions={"CI":47582394367})
+        self.assertEqual((gate.evaluate(base), gate.next_agent_action(base)), ("PASS", "review"))
+        self.assertEqual(gate.next_agent_action(dict(base, remaining_actions=["record", "adopt"])),
+                         "RECOVER_PENDING_RESULTS")
+        self.assertEqual(gate.next_agent_action(dict(base, manifest_verified=False)),
+                         "RECHECK_CURRENT_AND_DESIGN")
+        self.assertEqual(gate.next_agent_action(dict(base, design_status="DESIGN_DRIFT")),
+                         "RECHECK_CURRENT_AND_DESIGN")
+        self.assertEqual(gate.next_agent_action(dict(base, pending_actions={}, remaining_actions=["record","adopt"],
+                                                     independent_actions=[])), "RECHECK_STOP_EVIDENCE")
+        for patch in ({"remaining_actions":[None]}, {"independent_actions":"CI"},
+                      {"completed_actions":[False]}):
+            bad = dict(base, blocked_actions={}, pending_actions={}, **patch)
+            self.assertNotEqual(gate.evaluate(bad), "PASS")
+            self.assertEqual(gate.next_agent_action(bad), "RECHECK_CURRENT_AND_DESIGN")
+
+        failed = dict(phase="FAILURE", failed_step="adoption", failure_evidence="HTTP 403",
+                      independent_actions=["CI"], completed_actions=[],
+                      remaining_actions=["adopt","review"], blocked_actions={"adopt":"HTTP 403"},
+                      pending_actions={"CI":47582394367}, next_action="CI")
+        self.assertEqual(gate.evaluate(failed), "FAILURE_NEXT_NOT_IN_AVAILABLE_ACTIONS")
+        self.assertEqual(gate.next_agent_action(failed), "review")
+        self.assertEqual(gate.next_agent_action(dict(failed, remaining_actions=["adopt"])),
+                         "RECOVER_PENDING_RESULTS")
+        self.assertEqual(gate.next_agent_action(dict(failed, next_action="unregistered")),
+                         "INSPECT_FAILURE_EVIDENCE")
+        self.assertEqual(gate.next_agent_action(dict(failed, failure_evidence="")),
+                         "INSPECT_FAILURE_EVIDENCE")
+        blocked = dict(failed, pending_actions={}, blocked_actions={"adopt":"HTTP 403","CI":"confirmed failure"})
+        self.assertEqual(gate.next_agent_action(blocked), "review")
+        self.assertEqual(gate.next_agent_action(dict(blocked, remaining_actions=["adopt"])),
+                         "RECHECK_STOP_EVIDENCE")
+        prior = dict(failed, independent_actions=["record","CI"], completed_actions=["record"])
+        self.assertEqual(gate.next_agent_action(prior), "review")
+        self.assertNotEqual(gate.evaluate(prior), "PASS")
+        receipt = dict(failed, pending_actions={}, completed_actions=["CI"],
+                       next_action_evidence="https://github.com/G-ACE-inc/server-core/issues/40")
+        self.assertEqual((gate.evaluate(receipt),gate.next_agent_action(receipt)), ("PASS","review"))
+        self.assertEqual(gate.next_agent_action(dict(receipt,next_action_evidence="")),
+                         "INSPECT_FAILURE_EVIDENCE")
+        invalid = dict(failed, independent_actions=["CI","repair"], remaining_actions=[None],
+                       pending_actions={}, blocked_actions={})
+        self.assertEqual(gate.next_agent_action(invalid), "INSPECT_FAILURE_EVIDENCE")
+
+    def test_start_stop_inventory_matrix(self):
+        from itertools import product
+        from copy import deepcopy
+        names = ["record", "verify", "adopt"]
+        start = dict(phase="START", profile="GPT_CHAT", manifest_verified=True,
+                     rule_plane_read=True, current_verified=True, purpose_verified=True,
+                     cu_verified=True, purpose_cu_aligned=True,
+                     source_evidence="https://github.com/G-ACE-inc/server-core/issues/40")
+        stop = dict(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                    stop_evidence=start["source_evidence"], same_cu_actions_reviewed=True,
+                    runnable_actions_inventory_verified=True, next_action_decision="NO_RUNNABLE_ACTIONS")
+        for states in product(("completed","pending","blocked","runnable"), repeat=3):
+            for mode in range(3):
+                inventory = dict(
+                    remaining_actions=[a for i,a in enumerate(names) if (i+mode)%3!=1],
+                    independent_actions=[a for i,a in enumerate(names) if (i+mode)%3!=0],
+                    completed_actions=[a for a,z in zip(names,states) if z=="completed"],
+                    pending_actions={a:i+100 for i,(a,z) in enumerate(zip(names,states)) if z=="pending"},
+                    blocked_actions={a:"observed failure" for a,z in zip(names,states) if z=="blocked"})
+                runnable = [a for a in dict.fromkeys(inventory["remaining_actions"]+inventory["independent_actions"])
+                            if states[names.index(a)]=="runnable"]
+                a,b = dict(start,**inventory),dict(stop,**inventory)
+                before = deepcopy((a,b))
+                expected_start = (runnable[0] if runnable else "RECOVER_PENDING_RESULTS" if inventory["pending_actions"]
+                                  else "RECHECK_STOP_EVIDENCE" if inventory["blocked_actions"] else "CONTINUE_OWNED_CU")
+                expected_stop = (runnable[0] if runnable else "RECOVER_PENDING_RESULTS" if inventory["pending_actions"]
+                                 else "REPORT_BLOCKER_WITH_EVIDENCE")
+                with self.subTest(states=states,mode=mode):
+                    self.assertEqual(gate.evaluate(a),"PASS")
+                    self.assertEqual(gate.next_agent_action(a),expected_start)
+                    self.assertEqual(gate.next_agent_action(b),expected_stop)
+                    self.assertEqual((a,b),before)
+
 
 if __name__ == "__main__":
     unittest.main()

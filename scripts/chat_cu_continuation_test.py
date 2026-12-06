@@ -699,5 +699,181 @@ class DiagnosticReasoningTests(unittest.TestCase):
                 {"id": "guess", "evidence_url": "https://example.com/fake"}]}, {})
 
 
+class PendingResumeTests(unittest.TestCase):
+    def state(self, action="collect result", identifier=123, original=False):
+        return {
+            "phase": "FAILURE", "failed_step": "previous dependency",
+            "failure_evidence": "observed dependency failure",
+            "independent_actions": [action, "verify other"],
+            "completed_actions": [],
+            "remaining_actions": ([action] if original else []) + ["original acceptance"],
+            "pending_actions": {action: identifier},
+        }
+
+    def readback(self, status="completed", conclusion="success"):
+        calls = []
+        def api(path):
+            calls.append(path)
+            self.assertEqual(path, "repos/G-ACE-inc/server-core/actions/runs/123")
+            return {"head_sha": BASE["source_sha"], "status": status, "conclusion": conclusion}
+        return api, calls
+
+    def verified_result(self, state):
+        expected = {name: {"bytes": 0, "chars": 0, "sha256": hashlib.sha256(b"").hexdigest()}
+                    for name in ("stdout", "stderr")}
+        cp = {**BASE, "observation": "HOST_LEDGER_RECOVERY_REQUIRED",
+              "exit_code": 0, "command_id": "host.command", "stream_metadata": expected}
+        api, calls = self.readback()
+        @contextmanager
+        def recover(run_id, request_id, metadata):
+            self.assertEqual((run_id, request_id, metadata), (456, BASE["request_id"], expected))
+            self.assertEqual(len(calls), 1)
+            yield Path("test-only"), {"request_id": request_id, "streams": metadata,
+                "output_complete": True, "repository": "seigo-gace/TGserver",
+                "run_id": 456, "artifact_id": 789, "source_sha": "d" * 40}
+        with patch.object(continuation, "private_host_output", recover):
+            return resume(cp, api=api, private_output_run_id=456, turn_state=state)
+
+    def test_running_run_keeps_id_and_refills_independent_work(self):
+        state = self.state(original=True)
+        before = json.dumps(state, sort_keys=True)
+        api, calls = self.readback("in_progress", None)
+        result = resume(BASE, api=api, turn_state=state)
+        integrated = result["pending_reconciliation"]
+        self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
+        self.assertEqual(integrated["settlement"], "IN_FLIGHT")
+        self.assertEqual(integrated["next_tool_action"], "verify other")
+        self.assertEqual(integrated["turn_state"], state)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(json.dumps(state, sort_keys=True), before)
+
+    def test_running_run_without_independent_work_polls_same_id(self):
+        state = self.state(original=True)
+        state["independent_actions"] = ["collect result"]
+        state["remaining_actions"] = ["collect result"]
+        api, _ = self.readback("queued", None)
+        integrated = resume(BASE, api=api, turn_state=state)["pending_reconciliation"]
+        self.assertEqual(integrated["next_tool_action"], "POLL_EXISTING_RUN")
+        self.assertIsNone(integrated["next_independent_action"])
+        self.assertEqual(integrated["pending_id"], 123)
+
+    def test_completed_run_alone_does_not_complete_host_or_backlog(self):
+        state = self.state(identifier=BASE["request_id"], original=True)
+        api, _ = self.readback()
+        result = resume(BASE, api=api, turn_state=state)
+        integrated = result["pending_reconciliation"]
+        self.assertEqual(integrated["settlement"], "RESULT_UNRESOLVED")
+        self.assertEqual(integrated["next_tool_action"], "RECOVER_HOST_LEDGER_PAYLOAD")
+        self.assertEqual(integrated["next_independent_action"], "verify other")
+        self.assertEqual(integrated["turn_state"], state)
+
+    def test_verified_recovery_releases_binding_and_preserves_mission(self):
+        state = self.state(identifier=BASE["request_id"])
+        result = self.verified_result(state)
+        integrated = result["pending_reconciliation"]
+        updated = integrated["turn_state"]
+        self.assertEqual(integrated["settlement"], "RECOVERY_COMPLETED")
+        self.assertEqual(updated["pending_actions"], {})
+        self.assertEqual(updated["completed_actions"], ["collect result"])
+        self.assertEqual(updated["next_action_evidence"], BASE["next_tool_target"])
+        self.assertEqual(updated["remaining_actions"], state["remaining_actions"])
+        self.assertEqual(integrated["next_independent_action"], "verify other")
+        self.assertEqual(integrated["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
+        self.assertNotIn("mission_acceptance_verified", updated)
+        self.assertEqual(state["pending_actions"], {"collect result": BASE["request_id"]})
+
+    def test_verified_original_result_requires_actual_acceptance(self):
+        state = self.state(original=True)
+        integrated = self.verified_result(state)["pending_reconciliation"]
+        self.assertEqual(integrated["settlement"], "AWAIT_ACCEPTANCE")
+        self.assertEqual(integrated["turn_state"], state)
+        self.assertEqual(integrated["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
+
+    def test_confirmed_failure_moves_to_scoped_block_and_keeps_repair(self):
+        state = self.state(original=True)
+        cp = {**BASE, "observation": "HOST_SOURCE_CONTEXT_STALE", "exit_code": 74,
+              "diagnostic_hint": "CHAT_SOURCE_SHA_MISMATCH"}
+        api, _ = self.readback(conclusion="failure")
+        jobs = [{"name": "live-dogfood", "steps": [{
+            "name": "Bounded Host result return (request id correlated)", "conclusion": "failure"}]}]
+        with patch.object(continuation, "paginated_list", return_value=jobs):
+            result = resume(cp, api=api, turn_state=state)
+        integrated = result["pending_reconciliation"]
+        updated = integrated["turn_state"]
+        self.assertEqual(integrated["settlement"], "REPAIR_REQUIRED")
+        self.assertEqual(updated["pending_actions"], {})
+        self.assertIn(BASE["next_tool_target"], updated["blocked_actions"]["collect result"])
+        self.assertIn(BASE["request_id"], updated["blocked_actions"]["collect result"])
+        self.assertEqual(updated["remaining_actions"], state["remaining_actions"])
+        self.assertEqual(integrated["next_independent_action"], "verify other")
+        self.assertEqual(integrated["next_tool_action"], "REFRESH_TARGET_PR_HEAD_AND_REPLAN_EXISTING_WORKTREE")
+
+    def test_unrelated_failed_ci_does_not_release_unresolved_host(self):
+        state = self.state(original=True)
+        api, _ = self.readback(conclusion="failure")
+        integrated = resume(BASE, api=api, turn_state=state)["pending_reconciliation"]
+        self.assertEqual(integrated["settlement"], "RESULT_UNRESOLVED")
+        self.assertEqual(integrated["turn_state"], state)
+        self.assertEqual(integrated["next_tool_action"], "READ_RUN_FAILURE_LOGS")
+
+    def test_wrong_or_ambiguous_pending_id_rejected_before_readback(self):
+        for pending in ({"collect result": 999},
+                        {"collect result": 123, "verify other": BASE["request_id"]},
+                        {"collect result": True}):
+            state = self.state()
+            state["pending_actions"] = pending
+            api, calls = self.readback()
+            with self.assertRaisesRegex(ValueError, "PENDING_TURN_"):
+                resume(BASE, api=api, turn_state=state)
+            self.assertEqual(calls, [])
+
+    def test_explicit_master_interrupt_is_not_overridden(self):
+        state = self.state(original=True)
+        state.update(phase="STOP", stop_reason="MASTER_INTERRUPT")
+        api, calls = self.readback()
+        with self.assertRaisesRegex(ValueError, "PENDING_TURN_MASTER_INTERRUPT"):
+            resume(BASE, api=api, turn_state=state)
+        self.assertEqual(calls, [])
+
+    def test_stop_gate_cannot_replace_result_acceptance(self):
+        state = self.state(original=True)
+        state.update(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                     stop_evidence=BASE["cu_issue_url"], same_cu_actions_reviewed=True,
+                     runnable_actions_inventory_verified=True,
+                     next_action_decision="NO_RUNNABLE_ACTIONS")
+        state["independent_actions"] = ["collect result"]
+        state["remaining_actions"] = ["collect result"]
+        integrated = self.verified_result(state)["pending_reconciliation"]
+        self.assertEqual(integrated["settlement"], "AWAIT_ACCEPTANCE")
+        self.assertEqual(integrated["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
+        self.assertEqual(integrated["turn_state"], state)
+
+    def test_legacy_resume_output_is_unchanged(self):
+        api, calls = self.readback("in_progress", None)
+        result = resume(BASE, api=api)
+        self.assertNotIn("pending_reconciliation", result)
+        self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
+        self.assertEqual(len(calls), 1)
+
+    def test_cli_uses_existing_turn_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp) / "checkpoint.json"
+            turn_state = Path(tmp) / "state.json"
+            checkpoint.write_text(json.dumps(BASE), encoding="utf-8")
+            turn_state.write_text(json.dumps(self.state(original=True)), encoding="utf-8")
+            actual_resume = resume
+            api, calls = self.readback("in_progress", None)
+            def invoke(*args, **kwargs):
+                return actual_resume(*args, api=api, **kwargs)
+            output = io.StringIO()
+            with patch.object(continuation, "resume", side_effect=invoke), patch(
+                    "sys.argv", ["chat_cu_continuation.py", "--checkpoint-json", str(checkpoint),
+                                 "--turn-state-json", str(turn_state)]), redirect_stdout(output):
+                continuation.main()
+            result = json.loads(output.getvalue())["continuation"]["pending_reconciliation"]
+            self.assertEqual(result["next_tool_action"], "verify other")
+            self.assertEqual(len(calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
