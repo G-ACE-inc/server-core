@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/63",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nsha=\"d53f8071cfff07989697cdd871133832df84d33c\"\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(git branch --show-current)\" = feat/initial-modular-core\ntest -z \"$(git status --porcelain)\"\ngit fetch --no-tags origin main\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$sha\"\ngit merge --ff-only \"$sha\"\nPYTHONPATH=. python3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --target-sha \"$sha\" --source-branch main\nPYTHONPATH=. python3 -B - \"$sha\" <<'PY'\nimport http.client,json,sys\nfrom pathlib import Path\nfrom scripts.tumblr_release import request,source_token\nstatus,body=request(8081,'/healthz')\nassert status==200 and json.loads(body)['commit']==sys.argv[1]\ntoken=source_token(Path.home()/'.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token')\nfor path,markers in (('/',(b'id=\"chat-panel\"',b'id=\"admin-dashboard\"')),('/styles.css',(b'minmax(520px,2.5fr)',)),('/app.js',(b'selectedFollow',b'continue_follow_batch',b'followSelection',b'patrolGroups',b'resume_snapshot',b'assistant-choices',b'execution_steps',b'resume_plan',b'communityAdmin',b'unverifiedEffect'))):\n    conn=http.client.HTTPConnection('127.0.0.1',8081,timeout=5)\n    try:\n        conn.request('GET',path,headers={'Authorization':'Bearer '+token})\n        response=conn.getresponse()\n        data=response.read()\n        assert response.status==200 and all(marker in data for marker in markers)\n    finally:conn.close()\n# Authenticated read-only invalid resume reference must fail closed.\nconn=http.client.HTTPConnection('127.0.0.1',8081,timeout=5)\ntry:\n    conn.request('POST','/assistant',body=json.dumps({'resume_snapshot':'invalid'}),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})\n    response=conn.getresponse()\n    result=json.loads(response.read())\n    assert response.status==200 and result['state']=='failed' and result['executed'] is False\nfinally:conn.close()\nfrom tumblrkit.official_operations import OPERATIONS\nassert len(OPERATIONS)==24 and 'tumblr_api.avatar' in OPERATIONS and 'tumblr_api.community_timeline' in OPERATIONS\nfrom tumblrkit.dependent_plan import OUTPUTS\nassert \"publisher.01\" in OUTPUTS\nconn=http.client.HTTPConnection('127.0.0.1',8081,timeout=5)\ntry:\n    conn.request('POST','/assistant',body=json.dumps({'resume_plan':'invalid'}),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})\n    response=conn.getresponse()\n    result=json.loads(response.read())\n    assert response.status==200 and result['state']=='failed' and result['executed'] is False\nfinally:conn.close()\nfrom tumblrkit.official_controls import CONTROLS, _perform_filter\nassert len(CONTROLS)==26 and callable(_perform_filter)\nfrom tumblrkit.blog_management import ACTIONS\nassert len(ACTIONS)==9 and 'tumblr_api.block_add' in ACTIONS and 'tumblr_api.queue_shuffle' in ACTIONS\nfrom tumblrkit.community_management import ACTIONS as INTERACTIONS\nfrom tumblrkit.community_admin import ACTIONS as ADMIN\nassert len(INTERACTIONS)==4 and len(ADMIN)==9\nfrom tumblrkit.dependent_plan import UNKNOWN_EFFECT_CODES\nassert 'management_write_uncertain' in UNKNOWN_EFFECT_CODES\nstatus,body=request(8081,'/ai/status',token)\nassert status==200\ninfo=json.loads(body)\nprint(json.dumps({'live_commit':sys.argv[1],'owner_controls':len(CONTROLS),'blog_management_actions':len(ACTIONS),'community_interactions':len(INTERACTIONS),'community_admin_actions':len(ADMIN),'ai_configured':info.get('configured') is True,'ai_provider_verified':info.get('provider_verified') is True},sort_keys=True))\nprint('LIVE_ASSISTANT_AI_CONTRACT_REVISION=PASS')\nPY",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:tgtumbler-operation-app",
+      "data:tgtumbler-operation-app"
+    ]
+  }
+}
