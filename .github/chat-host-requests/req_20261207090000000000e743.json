@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/12",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,subprocess\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.model_gate import model_resource_lock\nfolder=Path('/run/ai-core')\nbefore=writer_status(folder)\nprint('WRITER_BEFORE',json.dumps({k:before[k] for k in ('state','kernel_lock','dispatch','stop_requested')}),flush=True)\nassert before['kernel_lock']=='SHARED_AVAILABLE' and before['state'] in ('NO_RECORD','FAILED','STOPPED','RELEASED','RECOVERY_REQUIRED') and before['dispatch'] is None,'ACTIVE_OR_PENDING_WRITER_REQUIRES_SAFE_STOP'\nwith model_resource_lock(folder,exclusive=True):\n    r=subprocess.run(['docker','inspect','ai-core-training-owner','--format','{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}'],capture_output=True,text=True,timeout=3)\n    if r.returncode==0:\n        running,restart=r.stdout.strip().split()\n        assert restart=='no','OWNER_RESTART_POLICY_UNEXPECTED'\n        if running=='true':subprocess.run(['docker','stop','-t','5','ai-core-training-owner'],check=True,capture_output=True,timeout=10)\n        assert subprocess.check_output(['docker','inspect','ai-core-training-owner','--format','{{.State.Running}}'],text=True,timeout=3).strip()=='false'\n    else:\n        assert 'No such' in r.stderr,'OWNER_INSPECT_FAILED'\nafter=writer_status(folder)\nassert after==before,'WRITER_STATE_CHANGED'\nprint('TRAINING_OWNER_STOPPED_CHECKPOINT_STATE_PRESERVED',flush=True)\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-training-stop"
+    ]
+  }
+}
