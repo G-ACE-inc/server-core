@@ -1,0 +1,30 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "printf '=== FILESYSTEM ===\\n'; df -hT -x tmpfs -x devtmpfs; df -i -x tmpfs -x devtmpfs; printf '=== TOP LEVEL (KiB) ===\\n'; timeout 25 du -x -k -d 1 / /home/admin1 /var /opt 2>/dev/null | sort -nr | head -55; printf '=== DOCKER ===\\n'; timeout 20 docker system df; docker ps -a --format '{{.Names}} {{.Status}} {{.Image}}'; printf '=== JOURNAL ===\\n'; journalctl --disk-usage; printf '=== PROJECTS AND CACHES (KiB) ===\\n'; timeout 25 du -x -k -d 2 /home/admin1/projects /home/admin1/.cache /home/admin1/.local/share /home/admin1/backups /home/admin1/logs 2>/dev/null | sort -nr | head -65; printf '=== END ===\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
