@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448634250",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' independent-chat-20261128-debug-ai-1)\" = 44915473d065053393bf71c0b28823852d8625e8\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst assert=require('node:assert/strict');\n(async()=>{\n const base='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787);\n const read=async p=>{const r=await fetch(base+p,{signal:AbortSignal.timeout(5000)});assert.equal(r.status,200);return r.json()};\n for(const id of ['run_mxa5sjqc_07af073613','run_mxa5y3pn_7b5a1a8154']){const v=await read('/v1/status/'+id);assert.ok(['DONE','BLOCKED','FAILED','CANCELLED'].includes(v.durable?.job_status));assert.notEqual(v.durable?.active_in_process,true);}\n const cases=['L3-01','L4-01','L5-01'];\n const r=await fetch(base+'/v1/investigation-benchmark/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({suite:'real-debug',case_ids:cases}),signal:AbortSignal.timeout(10000)});\n const v=await r.json();console.log(JSON.stringify({http:r.status,benchmark_id:v.benchmark_id||null,state:v.state||null,total:v.total||null,corpus_digest:v.corpus_digest||null,error:v.error||null}));assert.equal(r.status,202);assert.equal(v.total,3);\n})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\n",
+    "parallel_resources": [
+      "service:seigo-gace/dq-independent-chat",
+      "data:dq-realdebug-benchmark"
+    ]
+  }
+}
