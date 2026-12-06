@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466455445"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail\np=/mnt/c/Windows/System32/OpenSSH/ssh.exe\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nrun=qwen35-formal-dq-local-initial-20261130-v1\nroot=/home/admin1/projects/ai-core/.ai-core/runs\nargs=(-o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo)\nremote=\"sg docker -c 'docker exec ai-core-training-owner tar --sort=name -C $root -cf - -- $run'\"\nhash_cmd=\"set -o pipefail; $remote | sha256sum\"\nexpected=$(timeout 12s \"$p\" \"${args[@]}\" \"$hash_cmd\" | awk 'NR==1 {print $1}')\n[[ \"$expected\" =~ ^[a-f0-9]{64}$ ]]\nexport ARCHIVE_RUN=\"$run\"\n# Windows-native F: writer: only a new archive under a separate archive folder.\nreceiver=$(cat <<'PS'\n$ErrorActionPreference='Stop'\n$root='F:\\AI-Core-training-archive\\runs'\nif((Get-PSDrive -Name F).Free -lt 1000000000){throw 'F_INSUFFICIENT_SPACE'}\nNew-Item -ItemType Directory -Path $root -Force | Out-Null\n$dir=Get-Item -LiteralPath $root\nif($dir.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'DEST_REPARSE_POINT'}\n$dest=Join-Path $root 'qwen35-formal-dq-local-initial-20261130-v1.tar.part'\n$stream=[IO.File]::Open($dest,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)\ntry{[Console]::OpenStandardInput().CopyTo($stream);$stream.Flush($true)}finally{$stream.Dispose()}\nPS\n)\ntimeout 34s \"$p\" \"${args[@]}\" \"$remote\" | timeout 36s \"$ps\" -NoProfile -NonInteractive -Command \"$receiver\"\nactual=$(\"$ps\" -NoProfile -NonInteractive -Command \"(Get-FileHash -Algorithm SHA256 -LiteralPath 'F:\\AI-Core-training-archive\\runs$run.tar.part').Hash.ToLowerInvariant()\" | tr -d '\\r\\n')\n[[ \"$actual\" = \"$expected\" ]]\ncurrent=$(timeout 12s \"$p\" \"${args[@]}\" \"$hash_cmd\" | awk 'NR==1 {print $1}')\n[[ \"$current\" = \"$expected\" ]]\n\"$ps\" -NoProfile -NonInteractive -Command \"\\$ErrorActionPreference='Stop'; Move-Item -LiteralPath 'F:\\AI-Core-training-archive\\runs$run.tar.part' -Destination 'F:\\AI-Core-training-archive\\runs$run.tar'; \\$f=Get-Item -LiteralPath 'F:\\AI-Core-training-archive\\runs$run.tar'; Write-Output ('ARCHIVE_BYTES='+\\$f.Length); Write-Output ('ARCHIVE_SHA256='+(Get-FileHash -Algorithm SHA256 -LiteralPath \\$f.FullName).Hash.ToLowerInvariant())\"\nprintf 'SOURCE_DEST_SHA256_MATCH=%s\\n' \"$expected\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
