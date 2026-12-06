@@ -1,0 +1,30 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7449413382",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\ntest \"$(git rev-parse HEAD)\" = 15cf7c8fcf478313363e8f0ed476e86a0a9fb522\ntest -z \"$(git status --porcelain --untracked-files=all)\"\nOMP_NUM_THREADS=1 MKL_NUM_THREADS=1 /home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python -B - <<'PY'\nimport copy,json,time,statistics\nimport torch\nfrom transformers import Qwen3_5TextConfig,Qwen3_5ForCausalLM\nfrom peft import LoraConfig,TaskType,get_peft_model\nfrom runtime.qwen_distillation import supervised_causal_loss\nfrom runtime.decision_distillation import enable_frozen_bf16_cpu_projection\ntorch.set_num_threads(1);torch.set_num_interop_threads(1)\ncfg=Qwen3_5TextConfig(vocab_size=1024,hidden_size=128,intermediate_size=512,num_hidden_layers=2,num_attention_heads=4,num_key_value_heads=2,head_dim=32,layer_types=['linear_attention','full_attention'],linear_num_key_heads=2,linear_num_value_heads=4,linear_key_head_dim=32,linear_value_head_dim=32,linear_conv_kernel_dim=4,max_position_embeddings=256,pad_token_id=0,bos_token_id=1,eos_token_id=2)\n# Preserve the exact native forward; evaluate only the backward optimization.\nfrom torch.nn import functional as F\nimport types\ndef enable_backward(layer):\n    if type(layer) is not torch.nn.Linear or layer.weight.requires_grad or layer.weight.dtype!=torch.bfloat16 or layer.weight.device.type!='cpu' or (layer.bias is not None and layer.bias.requires_grad):return 0\n    class NativeForward(torch.autograd.Function):\n        @staticmethod\n        def forward(ctx,x,w,b):\n            ctx.save_for_backward(w)\n            return F.linear(x,w,b)\n        @staticmethod\n        def backward(ctx,g):\n            w,=ctx.saved_tensors\n            return (g.float() @ w.float()).to(g.dtype),None,None\n    def forward(self,x):\n        if x.dtype!=torch.bfloat16 or x.device.type!='cpu':return F.linear(x,self.weight,self.bias)\n        return NativeForward.apply(x,self.weight,self.bias)\n    layer.forward=types.MethodType(forward,layer)\n    return 1\nout=[]\nfor seed in (19,73):\n    torch.manual_seed(seed)\n    m=get_peft_model(Qwen3_5ForCausalLM(cfg).to(dtype=torch.bfloat16),LoraConfig(task_type=TaskType.CAUSAL_LM,r=4,lora_alpha=8,lora_dropout=.05,target_modules='all-linear',bias='none'))\n    m.config.use_cache=False;m.gradient_checkpointing_enable();m.enable_input_require_grads();m.train()\n    ids=torch.randint(3,1024,(1,64 if seed==19 else 128));ids[:,0]=1;ids[:,-1]=2\n    labels=ids.clone();labels[:,:ids.shape[1]//2]=-100\n    def run(model):\n        optimizer=torch.optim.AdamW([p for p in model.parameters() if p.requires_grad],lr=1e-4)\n        samples=[];grads=[];losses=[]\n        for step in range(2):\n            torch.manual_seed(seed+100+step)\n            optimizer.zero_grad(set_to_none=True)\n            t=time.process_time();loss=supervised_causal_loss(model,ids,labels);loss.backward()\n            g={n:p.grad.detach().float().clone() for n,p in model.named_parameters() if p.requires_grad and p.grad is not None}\n            assert g and all(torch.isfinite(v).all() for v in g.values())\n            optimizer.step();samples.append((time.process_time()-t)*1000);grads.append(g);losses.append(loss.detach().float())\n        return losses,grads,samples\n    baseline=copy.deepcopy(m);a,ga,ta=run(baseline)\n    for mode in ('full_attention','linear_attention','both'):\n        candidate=copy.deepcopy(m);names=[]\n        for n,l in candidate.named_modules():\n            if type(l) is not torch.nn.Linear or l.weight.requires_grad:continue\n            selected=(mode in ('full_attention','both') and '.self_attn.' in n) or (mode in ('linear_attention','both') and '.linear_attn.' in n)\n            if selected and enable_backward(l):names.append(n)\n        if not names:out.append({'seed':seed,'mode':mode,'eligible':0,'pass':False});continue\n        frozen={n:p.detach().clone() for n,p in candidate.named_parameters() if not p.requires_grad}\n        b,gb,tb=run(candidate);bad=[]\n        for step in range(2):\n            try:torch.testing.assert_close(b[step],a[step],rtol=.02,atol=.01)\n            except AssertionError:bad.append('loss:'+str(step))\n            assert ga[step].keys()==gb[step].keys()\n            for n in ga[step]:\n                try:torch.testing.assert_close(gb[step][n],ga[step][n],rtol=.03,atol=5e-5)\n                except AssertionError:bad.append(str(step)+':'+n)\n        unchanged=all(torch.equal(p,frozen[n]) for n,p in candidate.named_parameters() if not p.requires_grad)\n        assert unchanged\n        out.append({'seed':seed,'tokens':ids.shape[1],'mode':mode,'eligible':len(names),'pass':not bad,'bad_count':len(bad),'loss_delta':max(float(abs(x-y)) for x,y in zip(a,b)),'baseline_cpu_ms':statistics.median(ta),'candidate_cpu_ms':statistics.median(tb),'frozen_unchanged':unchanged})\nprint(json.dumps({'scope':'HYBRID_QWEN_NATIVE_FORWARD_BACKWARD_ONLY_FIXTURE_NOT_4B','cpu':torch.backends.cpu.get_cpu_capability(),'results':out},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:core-generation-cpu-qualification"
+    ]
+  }
+}
