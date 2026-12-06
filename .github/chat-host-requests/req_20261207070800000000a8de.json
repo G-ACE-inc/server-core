@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/12/files"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'BEFORE\\n'; df -B1 /\npython3 -B - <<'PY'\nimport json,stat,subprocess as s\nfrom pathlib import Path\nroot=Path('/home/admin1/projects/ai-core/models')\nfolder=root/'fern-deepseek-v4-flash-qwen35-4b-7d2150283b34'\np=folder/'model.safetensors'\nassert root.resolve()==root and folder.resolve()==folder\nif p.exists():\n    st=p.lstat()\n    assert stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_size==8411558400\n    ids=s.check_output(['docker','ps','-aq'],text=True).splitlines()\n    cs=json.loads(s.check_output(['docker','inspect',*ids],text=True)) if ids else []\n    token=folder.name.lower()\n    for c in cs:\n        cmd=json.dumps([c.get('Path'),c.get('Args'),c.get('Config',{}).get('Cmd'),c.get('Config',{}).get('Entrypoint')]).lower()\n        assert token not in cmd, 'FERN_REFERENCED_BY_CONTAINER'\n        assert not any(token in m.get('Source','').lower() for m in c.get('Mounts',[])), 'FERN_DIRECT_MOUNT'\n    assert p.lstat()==st\n    p.unlink()\n    print('RETIRED_FERN_WEIGHT_REMOVED',st.st_size,'exists',p.exists(),flush=True)\nelse: print('FERN_WEIGHT_ABSENT',flush=True)\nPY\nprintf 'CACHE_CLEANUP\\n'; timeout 30 docker buildx prune --force --filter until=24h || printf 'CACHE_RC=%s\\n' \"$?\"\nprintf 'AFTER\\n'; df -B1 /\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
