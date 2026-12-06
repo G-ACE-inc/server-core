@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7449994394",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\nfor name in ai-core-model-gate ai-core-training-owner; do\n test \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true\n image=\"$(docker inspect --format '{{.Image}}' \"$name\")\"\n test \"$(docker image inspect --format '{{index .Config.Labels \"org.gace.ai-core.head\"}}' \"$image\")\" = 362e372af91a1677d243dcd73ca3a31c9d140f3d\n echo \"LIVE_REVISION_VERIFIED $name 362e372\"\ndone\ndocker exec ai-core-model-gate python3 -B -c 'import yaml,urllib.request; p=yaml.safe_load(open(\"/app/runtime/model-policy.yaml\")); [urllib.request.urlopen(\"http://127.0.0.1:%d/health\"%v[\"gate_port\"],timeout=2).close() for v in p[\"models\"].values()]; print(\"MODEL_GATE_HEALTH_PASS\")'\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_writer import read_record,resource_snapshot\np=Path('/run/ai-core');w=writer_status(p);r=read_record(p/'training-writer-v1.json');l=json.loads((p/'active-leases.json').read_text())\nd=p/'evaluation-owner';a=d/'approvals'\nprint(json.dumps({'writer':w['state'],'epoch':r['epoch'],'dispatch':w['dispatch'] is not None,'kernel_lock':w['kernel_lock'],'active':l.get('active',{}),'resource':resource_snapshot(),'independent_authority_exists':(d/'authority.py').is_file(),'approval_directory_exists':a.is_dir(),'approval_file_count':sum(1 for f in a.glob('*.json') if f.is_file()) if a.is_dir() else 0}))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-training-observation",
+      "data:core-eval-owner-contract"
+    ]
+  }
+}
