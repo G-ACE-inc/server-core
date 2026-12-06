@@ -1,0 +1,19 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448376790",
+    "implementation_context": "verified_source_reflection"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,shlex,subprocess as s\nssh=\"/mnt/c/Windows/System32/OpenSSH/ssh.exe\"\nremote=\"import json,os;from pathlib import Path;from runtime.training_control import writer_status;from runtime.training_kb_transport import call;w=writer_status(Path('/run/ai-core'));print(json.dumps({'state':w['state'],'lock':w['kernel_lock'],'dispatch':w['dispatch'] is not None,'epoch':w['record']['epoch'],'peer':call(Path('/run/ai-core'),os.geteuid(),'probe')['state']}),flush=True)\"\ncmd=shlex.join([\"sg\",\"docker\",\"-c\",shlex.join([\"docker\",\"exec\",\"ai-core-training-owner\",\"python3\",\"-B\",\"-c\",remote])])\np=s.run([ssh,\"-o\",\"BatchMode=yes\",\"-o\",\"ConnectTimeout=8\",\"-o\",\"StrictHostKeyChecking=yes\",\"contabo\",cmd],capture_output=True,text=True,timeout=20)\nprint(\"KB_OWNER_PROBE_RETURN\",p.returncode,flush=True)\nif p.returncode:\n    import re\n    print(\"ERROR_TYPES\",re.findall(r\"(?m)^([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception)):\",p.stderr)[-3:],flush=True)\n    print(\"STDERR_BYTES\",len(p.stderr.encode()),flush=True)\n    raise SystemExit(4)\nprint(json.dumps(json.loads(p.stdout),sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:kb-owner-probe"
+    ]
+  }
+}
