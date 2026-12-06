@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466906425"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os, pathlib, subprocess as s, stat, json\nroot=pathlib.Path('/home/admin1/projects/ai-core/.ai-core/runs')\nnames=['qwen35-teacher-sft-v1.partial','qwen35-teacher-sft-v1-pre-interactive-20261128','qwen35-teacher-sft-v1-interactive-20261128.partial','qwen35-teacher-sft-v1-interactive-20261128','qwen35-pilot-v03-20261129-01','qwen35-pilot-v03-20261129-01-direct']\nuid=os.geteuid()\nfor n in names:\n p=root/n\n if not p.is_dir():continue\n errs=[]; total=0; owners=set(); links=0\n for b,ds,fs in os.walk(p,onerror=lambda e:errs.append(str(e.filename)),followlinks=False):\n  for x in ds+fs:\n   q=pathlib.Path(b)/x\n   try:\n    st=q.lstat();owners.add(st.st_uid)\n    if stat.S_ISREG(st.st_mode):total+=st.st_blocks*512;links+=st.st_nlink!=1\n    elif not stat.S_ISDIR(st.st_mode):links+=1\n   except OSError:errs.append(str(q))\n print('LEGACY',n,total,'uid',p.stat().st_uid,'owners',sorted(owners),'self_uid',uid,'rw',os.access(p,os.R_OK|os.W_OK|os.X_OK),'special_or_link',links,'errors',len(errs))\nids=s.check_output(['docker','ps','-aq'],text=True).splitlines()\nfor c in json.loads(s.check_output(['docker','inspect',*ids],text=True)):\n if not c['State']['Running']:continue\n for m in c.get('Mounts',[]):\n  src=m.get('Source','')\n  if any(n in src for n in names):print('LIVE_DIRECT_REF',c['Name'],src)\nprint('WRITER_STATE')\nPY\ndocker exec ai-core-model-gate python3 -B -c 'import json;d=json.load(open(\"/run/ai-core/training-writer-v1.json\"));print(d.get(\"state\"),d.get(\"run_id\"))'\ndf -B1 /\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
