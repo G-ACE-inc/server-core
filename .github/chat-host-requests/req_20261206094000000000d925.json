@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448430543",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "repo_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport hashlib,json,subprocess as s,tempfile\nfrom pathlib import Path\nOLD='0d52efefdba561a4b0d67513e6b0b1ef69a62ec3'\nNEW='44915473d065053393bf71c0b28823852d8625e8'\nFILES={\"server/adapters/command-model-gate.js\",\"server/tests/command-model-gate.test.cjs\",\"server/workflow.js\"}\ndef raw(*a):return s.check_output(a,timeout=30)\ndef out(*a):return raw(*a).decode().strip()\ndef inspect(n):return json.loads(raw('docker','inspect',n))[0]\ndef overlay(base,new,uid,files):\n return '\\n'.join(['FROM '+base]+['COPY --chown='+uid+' '+json.dumps([f,'/app/'+f]) for f in sorted(files)]+['LABEL org.gace.dq.head='+new])+'\\n'\ndef main():\n if s.run(['git','cat-file','-e',NEW+'^{commit}'],capture_output=True).returncode:\n  s.run(['git','fetch','--no-tags','origin',NEW],check=True,capture_output=True,timeout=8)\n assert out('git','rev-parse',NEW)==NEW\n assert set(out('git','diff','--name-status',OLD,NEW).splitlines())=={\"M\\t\"+f for f in FILES}\n legacy=inspect('debug-ai-debug-ai-1')['Id']\n expected={p:hashlib.sha256(raw('git','show',NEW+':'+p)).hexdigest() for p in FILES}\n for service,prefix,uid in (('sandbox-runner','dq-sandbox-qual:','0:0'),):\n  name='independent-chat-20261128-'+service+'-1';live=inspect(name)\n  base=prefix+OLD[:7];tag=prefix+NEW[:7]\n  assert live['State']['Running'] and live['Config']['Labels'].get('org.gace.dq.head')==OLD\n  assert live['Image']==out('docker','image','inspect','--format','{{.Id}}',base)\n  with tempfile.TemporaryDirectory(prefix='dq-source-overlay-') as d:\n   path=Path(d)\n   for f in sorted(FILES):\n    p=path/f;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw('git','show',NEW+':'+f))\n   (path/'Dockerfile').write_text(overlay(base,NEW,uid,FILES))\n   exists=s.run(['docker','image','inspect','--format','{{index .Config.Labels \"org.gace.dq.head\"}}',tag],capture_output=True,text=True,timeout=3)\n   if exists.returncode or exists.stdout.strip()!=NEW:\n    print('SANDBOX_STAGE_BUILD_START',flush=True)\n    s.run(['docker','build','--network=none','--pull=false','--tag',tag,d],check=True,timeout=65,capture_output=True)\n   print('SANDBOX_STAGE_IMAGE_PRESENT',flush=True)\n  code='const fs=require(\"fs\"),crypto=require(\"crypto\");let expected='+json.dumps(expected,separators=(',',':'))+';for(const [p,h] of Object.entries(expected)){if(!fs.existsSync(\"/app/\"+p)||crypto.createHash(\"sha256\").update(fs.readFileSync(\"/app/\"+p)).digest(\"hex\")!==h)process.exit(2)}console.log(\"EXACT_TRACKED_SOURCE \"+Object.keys(expected).length);'\n  s.run(['docker','run','--rm','--pull','never','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','256m','--cpus','1','--entrypoint','node',tag,'-e',code],check=True,timeout=8)\n  assert inspect(name)['Id']==live['Id']\n  print('DQ_OFFLINE_IMAGE_VERIFIED',service,NEW,len(expected),flush=True)\n assert inspect('debug-ai-debug-ai-1')['Id']==legacy\nif __name__=='__main__':main()\nPY\n",
+    "parallel_resources": [
+      "service:dq-sandbox-runner-image-stage"
+    ]
+  }
+}
