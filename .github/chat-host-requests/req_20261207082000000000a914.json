@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466530543"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nssh=/mnt/c/Windows/System32/OpenSSH/ssh.exe\nrun=qwen35-formal-dq-local-initial-20261130-v1\nroot=/home/admin1/projects/ai-core/.ai-core/runs\nremote=\"sg docker -c 'docker exec ai-core-model-gate sh -c \\\"cd $root/$run && sha256sum README.md adapter_config.json adapter_model.safetensors trained-receipt.json training-result.json\\\"'\"\nexpected=$(timeout 12 \"$ssh\" -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo \"$remote\" | tr -d '\\r' | sort -k2)\nscript=$(cat <<'PS'\n$ErrorActionPreference='Stop'\n$r='qwen35-formal-dq-local-initial-20261130-v1'\n$base='F:\\AI-Core-training-archive'\n$a=Join-Path (Join-Path $base 'runs') ($r+'.tar')\n$tar=Join-Path $env:SystemRoot 'System32\\tar.exe'\nif((Get-FileHash -Algorithm SHA256 -LiteralPath $a).Hash.ToLowerInvariant() -ne '439b121b196b86b3033c60e87b9ab2123561069fdd31b5f6a4aaa4a989c4c44a'){throw 'ARCHIVE_HASH_MISMATCH'}\n$names=@('README.md','adapter_config.json','adapter_model.safetensors','trained-receipt.json','training-result.json')\n$members=@(& $tar -tf $a)\nif($LASTEXITCODE -ne 0 -or $members.Count -ne 6 -or $r+'/' -notin $members){throw 'ARCHIVE_MEMBERS_INVALID'}\nforeach($n in $names){if($r+'/'+$n -notin $members){throw 'ARCHIVE_MEMBER_MISSING'}}\n$detail=@(& $tar -tvf $a)\nif($LASTEXITCODE -ne 0 -or @($detail|Where-Object {$_ -notmatch '^[-d]'}).Count -ne 0){throw 'ARCHIVE_SPECIAL_MEMBER'}\n$dest=Join-Path $base 'restore-test-20261207-a914'\nif(Test-Path -LiteralPath $dest){throw 'RESTORE_TEST_EXISTS'}\nNew-Item -ItemType Directory -Path $dest | Out-Null\ntry {\n    & $tar -xf $a -C $dest\n    if($LASTEXITCODE -ne 0){throw 'EXTRACT_FAILED'}\n    foreach($n in $names){$p=Join-Path (Join-Path $dest $r) $n; $f=Get-Item -LiteralPath $p; if($f.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'RESTORED_REPARSE'}; Write-Output ((Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash.ToLowerInvariant()+'  '+$n)}\n} finally {Remove-Item -LiteralPath $dest -Recurse -Force}\nPS\n)\nactual=$(timeout 25 \"$ps\" -NoProfile -NonInteractive -Command \"$script\" | tr -d '\\r' | sort -k2)\n[ \"$actual\" = \"$expected\" ]\nprintf 'RESTORED_FILE_HASHES_MATCH=5/5\\n%s\\n' \"$actual\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
