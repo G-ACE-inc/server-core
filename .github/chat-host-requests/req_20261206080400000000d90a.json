@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/90",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nsha=\"1ff53ec7d55e59cf96252ba044605c2ce57237f1\"\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(git branch --show-current)\" = feat/initial-modular-core\ntest -z \"$(git status --porcelain)\"\ngit fetch --no-tags origin main\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$sha\"\ngit merge --ff-only \"$sha\"\nPYTHONPATH=. python3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --target-sha \"$sha\" --source-branch main\nPYTHONPATH=. python3 -B - \"$sha\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nfrom scripts.tumblr_release import request,source_token\nstatus,body=request(8081,'/healthz')\nassert status==200 and json.loads(body)['commit']==sys.argv[1]\ntoken=source_token(Path.home()/'.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token')\nstatus,body=request(8081,'/assistant/pending-patrol',token)\nassert status==200\nresult=json.loads(body)\nassert isinstance(result.get('jobs'),list)\nstatus,body=request(8081,'/ai/status',token)\nassert status==200 and json.loads(body).get('configured') is True\nstatus,body=request(8081,'/')\nassert status==200 and b'chat-media-post' in body and b'attach-open' in body\nprint('TG90_91_CHAT_MEDIA_UI=PASS',flush=True)\nprint('TG90_91_LIVE_COMMIT='+sys.argv[1],flush=True)\nprint('TG90_91_HEALTH_PATROL_STATUS_AI_CONFIG=PASS',flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:tgtumbler-operation-app",
+      "data:tgtumbler-operation-app"
+    ]
+  }
+}
