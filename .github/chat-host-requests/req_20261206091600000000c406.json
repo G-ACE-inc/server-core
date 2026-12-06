@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core\npython3 -B - <<'PY'\nimport tempfile, subprocess, concurrent.futures\nfrom pathlib import Path\nrepo=\"G-ACE-inc/server-core\"\na=\"4e1a44a11dfc685aa5939744a9d1ca50a8c779b4\"\nb=\"4dc1f4551e8adb5dc8134eb2abeb3d30774f2fd0\"\nbase=\"1939ee7589e32c7e8d76bfe11fc993a43909ed16\"\nfiles=[(\"scripts/github_project_chat_turn_gate.py\",a),(\"scripts/github_project_chat_turn_gate_test.py\",a),(\"scripts/work_routine_design_entry_gate.py\",b),(\".github/workflows/server-core-guard.yml\",base)]\nwith tempfile.TemporaryDirectory(prefix=\"cu40-combined-fixture-repair-\") as d:\n    root=Path(d)\n    def fetch(item):\n        p,rev=item\n        dst=root/p\n        dst.parent.mkdir(parents=True,exist_ok=True)\n        dst.write_bytes(subprocess.check_output([\"gh\",\"api\",\"-H\",\"Accept: application/vnd.github.raw+json\",f\"repos/{repo}/contents/{p}?ref={rev}\"]))\n    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:\n        list(pool.map(fetch,files))\n    p=subprocess.run([\"python3\",\"-B\",\"-m\",\"unittest\",\"scripts.github_project_chat_turn_gate_test.DecisionTests.test_existing_guard_requires_design_preflight_for_cu40\"],cwd=root,capture_output=True,text=True)\n    print(p.stdout)\n    print(p.stderr)\n    print(\"MISSING_FIXTURE_CORRECTED_TEST_EXIT\",p.returncode,flush=True)\n    raise SystemExit(p.returncode)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
