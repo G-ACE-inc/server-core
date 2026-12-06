@@ -1,0 +1,30 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448490992",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "repo_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess as s,json,re\nfor name in ('ai-core-model-gate','ai-core-training-owner'):\n r=s.run(['docker','logs','--since','2h','--tail','400',name],capture_output=True,text=True,timeout=8)\n records=[]\n for l in (r.stdout+'\\n'+r.stderr).splitlines():\n  try:v=json.loads(l[l.index('{'):])\n  except (ValueError,TypeError):continue\n  if not isinstance(v,dict):continue\n  keys=('status','error','code','reason','state')\n  q={k:v[k] for k in keys if isinstance(v.get(k),str) and re.fullmatch(r'[A-Z0-9_]{3,100}',v[k])}\n  if q and any(re.search(r'DECISION|NATIVE|REPLAY|TRAINING|RESOURCE|KB_|QUALIFICATION',x) for x in q.values()):records.append(q)\n from collections import Counter\n print(json.dumps({'container':name,'log_exit':r.returncode,'codes':[{'event':json.loads(k),'count':n} for k,n in Counter(json.dumps(v,sort_keys=True) for v in records).most_common(20)],'tail':records[-8:]}),flush=True)\nPY\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,os\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_writer import read_record,resource_snapshot\nfrom runtime.training_kb_transport import call\np=Path('/run/ai-core');w=writer_status(p);r=read_record(p/'training-writer-v1.json') or {}\ncompleted=sorted(set(r.get('completed_runs',{}))|({r['run_id']} if r.get('state')=='RELEASED' else set()))\nprint(json.dumps({'state':w['state'],'generation':w.get('record',{}).get('epoch'),'dispatch':w['dispatch'] is not None,'completed_records':len(completed),'resource':resource_snapshot()}),flush=True)\ntry:\n probe=call(p,os.geteuid(),'probe')\n print(json.dumps({'peer':probe.get('state'),'native_interleaved':'read_next_native_training_interleaved' in probe.get('operations',[])}),flush=True)\n if w['state']=='RELEASED':\n  selected=call(p,os.geteuid(),'read_next_native_training_interleaved',completed)\n  print(json.dumps({'queue_present':selected is not None,'selection':{k:selected.get(k) for k in ('objective','dataset_version','run_id','previous_version','target_model','memory_reservation_bytes')} if isinstance(selected,dict) else None}),flush=True)\nexcept Exception as e: print(json.dumps({'error_type':type(e).__name__,'error_code':getattr(e,'code',None)}),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-training-observation"
+    ]
+  }
+}
