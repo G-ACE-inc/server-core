@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -u\ncd /home/gace/server-core || exit 1\nprintf 'GSERVER_HEAD='; git rev-parse HEAD\nprintf 'GSERVER_BRANCH='; git branch --show-current\nprintf 'GSERVER_TRACKED_DIRTY_COUNT='; git status --porcelain --untracked-files=no | wc -l\nprintf 'GSERVER_ORIGIN_MATCH='; case \"$(git remote get-url origin)\" in https://github.com/G-ACE-inc/server-core.git|git@github.com:G-ACE-inc/server-core.git) echo YES;; *) echo NO;; esac\nprintf 'GSERVER_ADOPTED_PRESENT='; git cat-file -e f6f79bda18bfd44bd2802179a853292d720fd34c^{commit} 2>/dev/null && echo YES || echo NO\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
