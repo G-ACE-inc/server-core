@@ -83,7 +83,7 @@ def design_baseline_section_fields(repo_root: Path, section_id: str, rel_path: s
     if not design_path.is_file():
         raise RuntimeError("DESIGN_BASELINE_FILE_MISSING")
     doc = design_path.read_text(encoding="utf-8")
-    section = gate.extract_marked_section(doc, markers[0], markers[1])
+    section = gate.extract_marked_section(doc, *markers)
     return {
         "design_baseline_path": rel_path,
         "design_baseline_section_id": section_id,

@@ -266,8 +266,7 @@ def attach_work_routine_design_baseline(state: dict, root: Path) -> dict:
     doc = (root / "docs/G_ACE_WORKSPACE.md").read_text(encoding="utf-8")
     section = gate.extract_marked_section(
         doc,
-        "**Design alignment:**",
-        "\n1. Restore the original Mission",
+        *gate.DESIGN_BASELINE_SECTIONS["work_routine_section_6"],
     )
     state = dict(state)
     state.update(
