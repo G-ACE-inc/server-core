@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/1714697f992cb55192c504bfbb6f7d3c87cedc3d",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\ntarget=1714697f992cb55192c504bfbb6f7d3c87cedc3d\nprev=a0a0fb41e20469af32b3902a1e0d681ee964ed7e\ngit cat-file -e \"$target^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$target\"\ngit merge-base --is-ancestor \"$prev\" \"$target\"\ntest \"$(git diff --name-only \"$prev\" \"$target\" | sort)\" = \"$(printf '%s\\n' runtime/model_gate.py tests/test_public_distilled_policy.py)\"\nd=$(mktemp -d)\ntrap 'rm -rf \"$d\"' EXIT\ngit archive \"$target\" runtime tests compose.runtime.yml compose.runtime.distilled.yml | tar -x -C \"$d\"\ncd \"$d\"\npython3 -B -m unittest discover -s tests -p test_public_distilled_policy.py -v\nprintf 'FROM ai-core-model-gate:offline-a0a0fb4\\nCOPY runtime/model_gate.py /app/runtime/model_gate.py\\nLABEL org.gace.core.head=\"%s\"\\n' \"$target\" > Dockerfile\nDOCKER_BUILDKIT=0 timeout 18 docker build --network=none --pull=false -t ai-core-model-gate:offline-1714697 \"$d\" >/dev/null\ntest \"$(docker image inspect ai-core-model-gate:offline-1714697 --format '{{index .Config.Labels \"org.gace.core.head\"}}')\" = \"$target\"\necho CORE_DISTILLED_SCOPED_LOCK_TEST_AND_IMAGE_PASS\n",
+    "parallel_resources": [
+      "service:ai-core-offline-image"
+    ]
+  }
+}
