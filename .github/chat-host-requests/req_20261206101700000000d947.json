@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448712093",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport math,json,os\nfrom pathlib import Path\nfrom runtime.training_writer import read_record\nfrom runtime.training_kb_transport import call\nfrom runtime.decision_distillation import validate_row\np=Path('/run/ai-core');r=read_record(p/'training-writer-v1.json')\ndone=sorted(set(r.get('completed_runs',{}))|{r['run_id']})\ns=call(p,os.geteuid(),'read_next_native_training_interleaved',done)\nb=call(p,os.geteuid(),'prepare_formal_batch',s['dataset_version'],s['target_model'],s['dev_holdout_digest'])\nfor i,x in enumerate(b['batch']['rows']):\n o=x['original'];t=o['target']\n try: validate_row({k:o[k] for k in ('kind','state','question','options','target')},training=True)\n except ValueError as e: print(json.dumps({'index':i,'kind':o['kind'],'target':t,'option_count':len(o['options']),'sum':sum(t),'finite':all(math.isfinite(v) for v in t),'code':str(e)}))\nprint('ROWS',len(b['batch']['rows']))\nPY\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{const r=await fetch('http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787)+'/v1/investigation-benchmark/status/realdebug_ac7db8f50b184052a6a360519c2b7210');const v=await r.json();console.log(JSON.stringify({http:r.status,state:v.state,summary:v.summary,current:v.current,results:v.results?.map(x=>({id:x.id,state:x.state,error_code:x.error_code,repair_pass:x.repair_pass,review_pass:x.review_pass}))}))})()\nJS\n",
+    "parallel_resources": [
+      "data:ai-core-training-observation",
+      "data:dq-durable-state-readback"
+    ]
+  }
+}
