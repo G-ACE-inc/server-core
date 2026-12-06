@@ -1,0 +1,41 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/0252a0ca496f003d44bdfb9385145e192de313aa",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/ai-core"
+    },
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'bash -s' <<'SH'\nset -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\nnew=0252a0ca496f003d44bdfb9385145e192de313aa\ngit fetch --no-tags --no-write-fetch-head origin \"$new\"\ntest \"$(git rev-parse \"$new\")\" = \"$new\"\nparent=$(realpath /home/admin1/projects/ai-core/.worktrees)\ntest \"$parent\" = /home/admin1/projects/ai-core/.worktrees\ntmp=$(mktemp -d \"$parent/.generation-qualification-XXXXXXXX\")\ntrap 'rm -rf -- \"$tmp\"' EXIT\ngit archive \"$new\" | tar -xf - -C \"$tmp\"\ncd \"$tmp\"\nexport OMP_NUM_THREADS=1 MKL_NUM_THREADS=1\npy=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\nnice -n 19 timeout 28s \"$py\" -B -m unittest discover -s tests -p test_decision_distillation.py -k FrozenBF16ProjectionTests -v\nnice -n 19 timeout 28s \"$py\" -B -m unittest discover -s tests -p test_native_teacher_pair_tokens.py -v\necho GENERATION_ATTENTION_AND_CHECKPOINT_REGRESSION_PASS \"$new\"\nSH\n",
+    "parallel_resources": [
+      "data:core-generation-cpu-qualification"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
