@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/1714697f992cb55192c504bfbb6f7d3c87cedc3d",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\nd=$(mktemp -d)\ntrap 'rm -rf \"$d\"' EXIT\ngit archive 1714697f992cb55192c504bfbb6f7d3c87cedc3d compose.runtime.yml compose.runtime.distilled.yml runtime/model-policy.yaml runtime/model-policy.distilled.yaml | tar -x -C \"$d\"\ncd \"$d\"\npython3 -B - <<'PY'\nimport yaml\nfrom pathlib import Path\ndef read(p):return yaml.safe_load(Path(p).read_text())\nold=read(\"compose.runtime.yml\"); new=read(\"compose.runtime.distilled.yml\")\nassert set(old[\"services\"])=={\"coder\",\"qwen35\"} and not set(old[\"services\"])&set(new[\"services\"])\nnew[\"services\"].update(old[\"services\"])\npolicy=read(\"runtime/model-policy.distilled.yaml\")\nfor k,v in read(\"runtime/model-policy.yaml\")[\"models\"].items():\n    policy[\"models\"][k]={**v,\"warm\":False}\nassert len(policy[\"models\"])==6 and sum(v[\"warm\"] for v in policy[\"models\"].values())==3\nPath(\"compose.runtime.transition.yml\").write_text(yaml.safe_dump(new))\nPath(\"model-policy.transition.yaml\").write_text(yaml.safe_dump(policy))\nPY\nprintf 'FROM ai-core-model-gate:offline-1714697\\nCOPY compose.runtime.transition.yml /app/compose.runtime.transition.yml\\nCOPY model-policy.transition.yaml /app/runtime/model-policy.transition.yaml\\nLABEL org.gace.core.transition=\"legacy-cold-only\"\\n' > Dockerfile\nDOCKER_BUILDKIT=0 timeout 18 docker build --network=none --pull=false -t ai-core-model-gate:transition-1714697 . >/dev/null\ndocker run --rm --network none --entrypoint python3 ai-core-model-gate:transition-1714697 /app/runtime/model_gate.py --preflight --compose /app/compose.runtime.transition.yml --policy /app/runtime/model-policy.transition.yaml\necho TRANSITION_IMAGE_ONLY_LEGACY_COLD_NO_LIVE_CHANGE\n",
+    "parallel_resources": [
+      "service:ai-core-offline-image"
+    ]
+  }
+}
