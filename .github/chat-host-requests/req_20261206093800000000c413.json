@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core\ntarget=f6f79bda18bfd44bd2802179a853292d720fd34c\ntest \"$(git branch --show-current)\" = main\ntest -z \"$(git status --porcelain --untracked-files=no)\"\ncase \"$(git remote get-url origin)\" in https://github.com/G-ACE-inc/server-core.git|git@github.com:G-ACE-inc/server-core.git) ;; *) exit 3;; esac\nbefore=$(git rev-parse HEAD)\ngit fetch --no-tags origin refs/heads/main\ngit merge-base --is-ancestor \"$target\" FETCH_HEAD\ngit merge-base --is-ancestor \"$before\" \"$target\"\ngit merge --ff-only \"$target\"\ntest \"$(git rev-parse HEAD)\" = \"$target\"\npython3 -B - <<'PY'\nimport tempfile, os, json, sys\nfrom pathlib import Path\nsys.path.insert(0,str(Path.cwd()/\"scripts\"))\nimport gace_work_routine_turn_receipt as emitter\nimport gace_mutation_rehydrate_check as guard\nroot=Path.cwd()\nwith tempfile.TemporaryDirectory(prefix=\"cu40-adopted-\") as d:\n    receipt=emitter.build_receipt(repo_root=root,profile=\"GPT_CHAT\",control_repo=\"G-ACE-inc/server-core\",current_issue=40,mutation_scope=\"routine_fix\",design_status=\"DESIGN_VERIFIED\",purpose_cu_aligned=True,cu_verified=True,source_design_aligned=True,design_baseline_section_id=\"work_routine_section_6\")\n    p=Path(d)/\"receipt.json\"\n    p.write_text(json.dumps(receipt))\n    os.environ.update(GACE_WORK_ROUTINE_REQUIRED=\"1\",GACE_WORK_ROUTINE_REQUIRE_CONTENT_HASH=\"1\",GACE_WORK_ROUTINE_REPO_ROOT=str(root),GACE_WORK_ROUTINE_TURN=str(p),GACE_CONTROL_REPO=\"G-ACE-inc/server-core\")\n    result=guard.evaluate_work_routine_turn_receipt()\n    assert result is None,result\n    print(\"ADOPTED_RECEIPT_PASS\",receipt[\"design_baseline_section_sha256\"])\nPY\nprintf 'ADOPTED_GSERVER_HEAD='; git rev-parse HEAD\n",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
