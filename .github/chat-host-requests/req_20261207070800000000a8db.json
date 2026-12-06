@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7465749086"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'BEFORE\\n'; df -B1 /\npython3 -B - <<'PY'\nimport os, json, subprocess as s, stat\nfrom pathlib import Path\nroot=Path('/home/admin1/projects/ai-core/models')\nassert root.resolve()==root and root.is_dir()\ntargets=[('ai-qwen3','Qwen3-8B-Q4_K_M.gguf',5027783488),('ai-granite','granite-4.2-8b-Q4_K_M.gguf',5347917952),('ai-ministral','Ministral-3-8B-Reasoning-2512-Q4_K_M.gguf',5198910368)]\ndef run(*a): return s.check_output(a,text=True).strip()\ndef containers():\n    ids=run('docker','ps','-aq').splitlines()\n    return json.loads(run('docker','inspect',*ids)) if ids else []\ndef command(c):\n    return json.dumps([c.get('Path'),c.get('Args'),c.get('Config',{}).get('Cmd'),c.get('Config',{}).get('Entrypoint')])\nfor name, filename, size in targets:\n    p=root/filename\n    if not p.exists(): print('ABSENT',filename,flush=True);continue\n    st=p.lstat()\n    if not stat.S_ISREG(st.st_mode) or st.st_size!=size or st.st_nlink!=1: print('SKIP_IDENTITY',filename,flush=True);continue\n    cs=containers()\n    if any(c['State']['Running'] and filename.lower() in command(c).lower() for c in cs): print('SKIP_ACTIVE',filename,flush=True);continue\n    matched=[c for c in cs if c['Name']=='/'+name]\n    if matched:\n        c=matched[0]\n        if c['State']['Status']!='exited' or filename.lower() not in command(c).lower(): print('SKIP_CONTAINER_IDENTITY',filename,flush=True);continue\n        if any(m.get('Type')=='volume' and m.get('Name')!='ai-core-backend-bus' for m in c.get('Mounts',[])): print('SKIP_VOLUME',filename,flush=True);continue\n        s.run(['docker','rm',c['Id']],check=True,stdout=s.DEVNULL)\n    cs=containers()\n    if any(filename.lower() in command(c).lower() for c in cs): print('SKIP_REFERENCED',filename,flush=True);continue\n    if p.lstat()!=st: print('SKIP_CHANGED',filename,flush=True);continue\n    p.unlink()\n    print('REMOVED_MODEL',filename,size,'exists',p.exists(),flush=True)\nPY\nprintf 'AFTER\\n'; df -B1 /\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
