@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466511279"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail\np=/mnt/c/Windows/System32/OpenSSH/ssh.exe\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nremote=\"set -o pipefail; sg docker -c 'docker exec ai-core-training-owner tar --sort=name -C /home/admin1/projects/ai-core/.ai-core/runs -cf - -- qwen35-formal-dq-local-initial-20261130-v1' | sha256sum\"\nexpected=$(timeout 12s \"$p\" -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo \"$remote\" | awk 'NR==1 {print $1}')\n[[ \"$expected\" =~ ^[a-f0-9]{64}$ ]]\nscript=$(cat <<'PS'\n$ErrorActionPreference='Stop'\n$part='F:\\AI-Core-training-archive\\runs\\qwen35-formal-dq-local-initial-20261130-v1.tar.part'\n$dest='F:\\AI-Core-training-archive\\runs\\qwen35-formal-dq-local-initial-20261130-v1.tar'\nif(Test-Path -LiteralPath $dest){throw 'DEST_ALREADY_EXISTS'}\n$f=Get-Item -LiteralPath $part\nif($f.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'PART_REPARSE_POINT'}\nWrite-Output ('BYTES='+$f.Length)\nWrite-Output ('SHA256='+(Get-FileHash -Algorithm SHA256 -LiteralPath $part).Hash.ToLowerInvariant())\nPS\n)\ninfo=$(\"$ps\" -NoProfile -NonInteractive -Command \"$script\" | tr -d '\\r')\nprintf '%s\\n' \"$info\"\nactual=$(printf '%s\\n' \"$info\" | sed -n 's/^SHA256=//p')\n[[ \"$actual\" = \"$expected\" ]]\nscript=$(cat <<'PS'\n$ErrorActionPreference='Stop'\n$part='F:\\AI-Core-training-archive\\runs\\qwen35-formal-dq-local-initial-20261130-v1.tar.part'\n$dest='F:\\AI-Core-training-archive\\runs\\qwen35-formal-dq-local-initial-20261130-v1.tar'\n[IO.File]::Move($part,$dest)\nWrite-Output ('FINAL_BYTES='+(Get-Item -LiteralPath $dest).Length)\nWrite-Output ('FINAL_SHA256='+(Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash.ToLowerInvariant())\nPS\n)\ninfo=$(\"$ps\" -NoProfile -NonInteractive -Command \"$script\" | tr -d '\\r')\nprintf '%s\\n' \"$info\"\n[[ \"$(printf '%s\\n' \"$info\" | sed -n 's/^FINAL_SHA256=//p')\" = \"$expected\" ]]\nprintf 'SOURCE_DEST_SHA256_MATCH=%s\\n' \"$expected\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
