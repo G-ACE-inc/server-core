@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/commit/44f70fea04715f7a696a637eb00ae6da6479128c",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c22cae2b557bbd44334405fa68e47c4c7d703737",
+    "repo_sha": "c22cae2b557bbd44334405fa68e47c4c7d703737",
+    "command": "python3 - <<'GACE_PY_71fbe96638c5e8da'\nimport os, sys, subprocess, json, tempfile, hashlib\nfrom pathlib import Path\nsys.dont_write_bytecode = True\nroot=Path('/home/admin1/server-core')\nold='c22cae2b557bbd44334405fa68e47c4c7d703737'\nadopted='44f70fea04715f7a696a637eb00ae6da6479128c'\nblobs={'docs/COMMAND_ROUTINE.md': 'd1232d6700d0f4339c78b04230fd29a4572b9d9e', 'scripts/chat_host_command_prepare.py': '167c270206641ed960ded4584a70d3d9872d58fa', 'scripts/servercore_bounded_host_gateway_send.py': '7c5f41aec3d0bb25f1374068b157ae74fde77f13', '.github/workflows/chatgpt-live-api-verify.yml': 'ed6a6fe6ce29824a89ae0ee875c6995deacb3895', 'tests/chat_host_command_prepare_test.py': '3d4fda12eb6255b608310cb8bbb260d9b471da78', 'tests/test_terminal_unbounded_command_regression.py': '8807d28af2cf55ec505efaa1a71bc1ec1e0e45fb'}\nos.chdir(root)\ndef git(*args):\n    return subprocess.check_output(['git', *args], text=True).strip()\nassert git('rev-parse','--show-toplevel') == str(root), 'ROOT_MISMATCH'\nassert git('rev-parse','HEAD') == old, 'OLD_HEAD_MISMATCH'\nassert git('remote','get-url','origin') in ('https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git'), 'ORIGIN_MISMATCH'\nassert not git('status','--porcelain','--untracked-files=no'), 'TRACKED_DIRTY'\nsubprocess.run(['git','fetch','--no-tags','origin','refs/heads/main'],check=True)\nremote=git('rev-parse','FETCH_HEAD')\nsubprocess.run(['git','merge-base','--is-ancestor',adopted,remote],check=True)\nassert git('branch','--show-current')=='main', 'BRANCH_MISMATCH'\ntarget=remote\nsubprocess.run(['git','merge-base','--is-ancestor',old,target],check=True)\npaths=git('diff','--name-only',old,target).splitlines()\nassert all(p in blobs or p.startswith('.github/chat-host-requests/') for p in paths), 'UNRELATED_SOURCE_CHANGE'\nfor path,sha in blobs.items():\n    assert git('rev-parse',target+':'+path)==sha, 'ADOPTED_BLOB_MISMATCH'\nsys.path.insert(0,str(root/'scripts'))\nfrom servercore_contabo_terminal_recover import require_source_authority\nrequire_source_authority(target)\nsubprocess.run([sys.executable,'-B','scripts/servercore_source_reflect.py','--expected-before',old,'--target-sha',target],check=True)\ndraft={'chat_decision_checkpoint':{'phase':'START'},'bounded_host_request':{'enabled':True,'command_id':'host.command','repository':'G-ACE-inc/server-core','expected_sha':target,'repo_sha':target},'gitops_request':{'enabled':False},'source_reflect_request':{'enabled':False}}\nassert git('rev-parse','HEAD') == target\nsys.path.insert(0,str(root))\nfrom scripts import chat_host_command_prepare as author\nwith tempfile.TemporaryDirectory(prefix='cu40-author-check-') as temp:\n    p=Path(temp); d=p/'draft.json'; s=p/'command.sh'; out=p/'.github/chat-host-requests'; out.mkdir(parents=True)\n    d.write_text(json.dumps(draft))\n    s.write_text(\"printf 'unterminated\")\n    try: author.assemble_request(d,s,out,'bash')\n    except ValueError as e: assert str(e).startswith('HOST_COMMAND_SHELL_SYNTAX_INVALID'),str(e)\n    else: raise AssertionError('INVALID_SHELL_ACCEPTED')\n    assert not list(out.iterdir())\n    s.write_bytes(b\"set -euo pipefail\\r\\nprintf 'CU40-author-pass\\\\n'\\r\\n\")\n    report=author.assemble_request(d,s,out,'bash')\n    body=json.loads(Path(report['request_file']).read_bytes())['bounded_host_request']['command']\n    assert report['source_crlf_normalized'] and report['wire_format_verified'] and report['request_roundtrip_verified'] and not report['dispatch_authorized']\n    assert report['authored_command_sha256']==hashlib.sha256(body.encode()).hexdigest()\n    print('ADOPTED_AUTHOR_PREPARE_PASS',target,report['authored_command_sha256'],flush=True)\nGACE_PY_71fbe96638c5e8da\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
