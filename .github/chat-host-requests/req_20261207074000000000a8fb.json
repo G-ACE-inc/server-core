@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466359865"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'DISK\\n'; df -B1 /\nprintf 'PARSER WORKTREE\\n'\np=/home/admin1/projects/Deterministic-Japanese-Parser-MCP\nGIT_OPTIONAL_LOCKS=0 git -C \"$p\" rev-parse HEAD\nGIT_OPTIONAL_LOCKS=0 git -C \"$p\" ls-files -- work | head -30 || true\nGIT_OPTIONAL_LOCKS=0 git -C \"$p\" check-ignore -v -- work/direct-final-compiled work/direct-final-runtime work/direct-final-release-input || true\nfor q in \"$p/work/direct-final-compiled\" \"$p/work/direct-final-runtime\" \"$p/work/direct-final-release-input\"; do [ ! -d \"$q\" ] || du -sx -B1 \"$q\"; done\nprintf 'PARSER CONTAINER REFERENCE\\n'; docker inspect --format '{{.Name}} {{.State.Status}} {{.Image}}{{range .Mounts}} {{.Source}}:{{.Destination}}{{end}}' djpmcp-http\nprintf 'DEPLOYMENT ARCHIVE METADATA\\n'; find /home/admin1/logs/TGserver/deployments -xdev -type f -size +32M -printf '%s %TY-%Tm-%Td %p\\n' | sort -nr\nprintf 'ALL IMAGE REFERENCES\\n'\npython3 -B - <<'PY'\nimport json,subprocess as s\nids=s.check_output(['docker','ps','-aq'],text=True).splitlines()\nused=set(s.check_output(['docker','inspect','--format','{{.Image}}',*ids],text=True).splitlines()) if ids else set()\nrows=[json.loads(x) for x in s.check_output(['docker','image','ls','--no-trunc','--format','{{json .}}'],text=True).splitlines()]\nseen=set()\nfor r in rows:\n    ident=r['ID']; seen.add(ident)\n    print('IMAGE',ident,r['Repository']+':'+r['Tag'],r['Size'],r['CreatedSince'],'REFERENCED' if ident in used else 'UNREFERENCED')\nprint('IMAGE_TOTAL',len(seen),'UNREFERENCED',len(seen-used),'REFERENCED',len(seen&used))\nPY\nprintf 'END\\n'; df -B1 /\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
