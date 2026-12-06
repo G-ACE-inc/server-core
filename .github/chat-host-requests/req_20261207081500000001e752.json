@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/12#issuecomment-7466485567",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess\nfrom urllib.parse import urlparse\nnames=subprocess.check_output(['docker','ps','-a','--format','{{.Names}}'],text=True).splitlines()\nfor name in names:\n    if not(name.startswith('ai-') or 'debug' in name.lower() or 'dq-' in name.lower()):continue\n    v=json.loads(subprocess.check_output(['docker','inspect',name],text=True))[0]\n    labels=v['Config'].get('Labels') or {}\n    links={}\n    for item in v['Config'].get('Env') or []:\n        key,sep,value=item.partition('=')\n        if not sep:continue\n        if key in ('DEBUG_AI_PERSONAL_DEVELOPMENT','DEBUG_AI_CHAT_ENABLED','DEBUG_AI_ROLE_EXECUTION_MODE','DEBUG_AI_CORE_GATE_DISPATCH_MODE'):\n            links[key]=value\n        elif key.startswith('DEBUG_AI_CORE_GATE_') and key.endswith('_URL'):\n            try:\n                u=urlparse(value); links[key]=u.port\n            except ValueError:links[key]='INVALID'\n        elif key=='DEBUG_AI_COMMAND_MODEL_GATES':\n            try:links[key]=sorted(json.loads(value))\n            except ValueError:links[key]='INVALID'\n    print(json.dumps({'name':name,'running':v['State']['Running'],'image':v['Config']['Image'],'image_id':v['Image'],'project':labels.get('com.docker.compose.project'),'service':labels.get('com.docker.compose.service'),'config_files':labels.get('com.docker.compose.project.config_files'),'working_dir':labels.get('com.docker.compose.project.working_dir'),'config_hash':labels.get('com.docker.compose.config-hash'),'restart':v['HostConfig']['RestartPolicy']['Name'],'model_links':links},sort_keys=True))\nPY\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nfrom pathlib import Path\nimport json\nfrom runtime.training_control import writer_status\nfrom runtime.model_gate import parent_cgroup_folder\nfolder=Path('/run/ai-core'); w=writer_status(folder)\nprint('WRITER',json.dumps({k:w.get(k) for k in ('state','kernel_lock','dispatch','stop_requested')}))\nprint('LEASES', (folder/'active-leases.json').read_text())\nprint('HANDOFF', (folder/'handoff-state.json').read_text() if (folder/'handoff-state.json').exists() else 'ABSENT')\nroot=parent_cgroup_folder()\nfor k in ('memory.current','memory.high','memory.max','memory.swap.current','memory.events','cpu.max'):\n    print(k,(root/k).read_text().strip())\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-deployment-observe"
+    ]
+  }
+}
