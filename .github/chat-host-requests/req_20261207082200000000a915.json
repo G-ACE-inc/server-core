@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466906425"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ncd \"$HOME/.local/state/contabo-training-archive\"\npid=$(cat job-v2.pid)\nif kill -0 \"$pid\" 2>/dev/null && grep -q job-v2.py \"/proc/$pid/cmdline\"; then printf 'PROCESS_ALIVE=yes\\n'; else printf 'PROCESS_ALIVE=no\\n'; fi\ngrep -E ' (VERIFIED|EXISTING|COPY|END) ' job-v2.log | tail -12 || true\nprintf 'TRANSFER_ERRORS='; grep -c ' ERROR ' job-v2.log || true\n/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; $files=Get-ChildItem -LiteralPath \"F:\\AI-Core-training-archive\\runs\" -File; $final=@($files|Where-Object {$_.Name.EndsWith(\".tar\")}); $parts=@($files|Where-Object {$_.Name.EndsWith(\".part\")}); Write-Output (\"FINAL_COUNT=\"+$final.Count); Write-Output (\"FINAL_BYTES=\"+($final|Measure-Object Length -Sum).Sum); Write-Output (\"PART_BYTES=\"+($parts|Measure-Object Length -Sum).Sum)'\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'df -B1 /; sg docker -c \"docker inspect --format {{.State.Status}} ai-core-training-owner\"; p=/home/admin1/projects/ai-core/.ai-core/runs/qwen35-formal-dq-local-initial-20261130-v1.optimizer; if test -w \"$p\" && test -x \"$p\"; then echo SOURCE_OWNER_WRITE=YES; else echo SOURCE_OWNER_WRITE=NO; fi'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
