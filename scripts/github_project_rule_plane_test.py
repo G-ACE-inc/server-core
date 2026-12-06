@@ -15,6 +15,7 @@ assert p["rule_planes"]["gpt_chat"]["issue_number"] == 17
 assert p["rule_planes"]["server_ai"]["payload_class"] == "MINIMAL"
 assert p["rule_planes"]["gpt_chat"]["payload_class"] == "EXTENDED"
 assert p["rule_planes"]["gpt_chat"]["server_ai_default_load"] is False
+assert p["rule_planes"]["gpt_chat"]["server_core_load_mode"] == "WORK_ROUTINE_ENTRY_AND_RELEVANT_DEPENDENCIES"
 assert p["authority_model"]["current_control_plane"] == "GITHUB_PROJECT"
 assert p["authority_model"]["server_core_role"] == "BOOTSTRAP_ROUTER_CONTROL_ROOM"
 assert p["authority_model"]["full_gpt_rule_payload_in_server_ai_context_forbidden"] is True
@@ -89,6 +90,10 @@ for token in (
 ):
     assert token in workspace, ("missing system allocation/verification boundary", token)
 
+assert p["rule_planes"]["gpt_chat"]["server_core_load_mode"] in router
+assert "not conditional on Host use" in router
+assert "not as a global barrier" in workspace
+assert "its own dependencies and admission are verified" in workspace
 assert "Project-list containment gate" in router
 assert "TOP_LEVEL_CHILD_PROJECT_BLOCKED" in router
 assert "ALLOWED_IN_PARENT=" in workspace
