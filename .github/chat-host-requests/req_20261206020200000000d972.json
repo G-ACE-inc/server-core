@@ -1,0 +1,30 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7449419216",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess,json,os\nfrom pathlib import Path\nroot=Path('/home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203')\ns=(root/'scripts/host_gate_refresh.sh').read_text()\na=s.index('cutover_fence_pid=\"\"');b=s.index('[[ \"$(docker run --rm',a)\nsnippet=s[a:b]\n# Reproduce exact function without source, Compose, trap or service changes.\n# Keep stderr private; only known error signatures and exit status are emitted.\nfor mode in ('pipe','devnull'):\n    cmd='set -Eeuo pipefail\\nowner=ai-core-training-owner\\n'+snippet+'\\ntrap release_cutover_fence EXIT\\nacquire_cutover_fence\\necho FENCE_HELD\\nrelease_cutover_fence\\necho FENCE_RELEASED\\n'\n    try:\n        p=subprocess.run(['bash','-c',cmd],input=b'' if mode=='pipe' else None,stdin=subprocess.DEVNULL if mode=='devnull' else None,capture_output=True,timeout=12)\n    except subprocess.TimeoutExpired:\n        print(json.dumps({'mode':mode,'state':'BUSY_OR_TIMEOUT'}));continue\n    e=p.stderr.decode(errors='replace')\n    print(json.dumps({'mode':mode,'exit':p.returncode,'stdout':[x for x in p.stdout.decode().splitlines() if x in ('FENCE_HELD','FENCE_RELEASED','AI_CORE_CUTOVER_FENCE_UNAVAILABLE')],'stderr_bytes':len(p.stderr),'markers':[x for x in ('AssertionError','Bad file descriptor','unbound variable','Broken pipe','MODEL_RESOURCE_LEASE_BUSY','MODEL_RESOURCE_LOCK_INVALID','MODEL_RESOURCE_LOCK_UNAVAILABLE','ModuleNotFoundError','PermissionError','select','Traceback') if x in e]}))\nPY\n",
+    "parallel_resources": [
+      "data:core-cutover-fence-diagnostic"
+    ]
+  }
+}
