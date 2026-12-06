@@ -1,0 +1,24 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7451325583"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'bash -lc \"python3 -B -\"' <<'PY'\nimport subprocess as s, json, shlex\ndef docker(*args):\n    return s.check_output(['sg','docker','-c',shlex.join(['docker',*args])],text=True,timeout=15).strip()\nfor name in ('ai-core-model-gate','ai-core-training-owner'):\n    image=docker('inspect','--format','{{.Image}}',name)\n    print(name,docker('image','inspect','--format','{{index .Config.Labels \"org.gace.ai-core.head\"}}',image),docker('inspect','--format','{{.State.Running}}',name),flush=True)\nowner='ai-core-training-owner'\nprint(docker('exec',owner,'python3','-B','-c','from pathlib import Path;from runtime.training_control import writer_status;from runtime.training_writer import read_record,resource_snapshot;import json;p=Path(\"/run/ai-core\");w=writer_status(p);r=read_record(p/\"training-writer-v1.json\");print(json.dumps({\"state\":w[\"state\"],\"epoch\":r[\"epoch\"],\"run\":r[\"run_id\"],\"kernel_lock\":w[\"kernel_lock\"],\"dispatch\":w[\"dispatch\"] is not None,\"resource\":resource_snapshot()}))'),flush=True)\ndq='independent-chat-20261128-debug-ai-1'\nprint('DQ_REVISION',docker('inspect','--format','{{index .Config.Labels \"org.gace.dq.head\"}}',dq),flush=True)\njs=\"\"\"(async()=>{const o='http://127.0.0.1:'+process.env.DEBUG_AI_PORT;const get=async p=>{const r=await fetch(o+p,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('HTTP_'+r.status);return r.json()};const b=await get('/v1/investigation-benchmark/status/realdebug_34df669d4047421cb93ebc7c5473d895');const rows=[];for(const x of [...b.results,...(b.current?[b.current]:[])]){if(!x.run_id)continue;const v=await get('/v1/status/'+x.run_id),d=v.durable||{};rows.push({case:x.id||x.case_id,run_id:x.run_id,state:d.job_status,step:d.workflow_cursor?.step_id,failure:d.last_execution_failure,roles:(d.role_invocations||[]).map(z=>({role:z.role,phase:z.phase,model:z.model,failure_code:z.failure_code}))})}console.log(JSON.stringify({profile:b.execution_profile,state:b.state,summary:b.summary,rows}));})().catch(e=>{console.error(e.message);process.exitCode=1})\"\"\"\nprint(docker('exec',dq,'node','-e',js),flush=True)\nPY\n",
+    "parallel_resources": [
+      "data:dq-core-current-observation"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
