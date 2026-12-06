@@ -1,0 +1,22 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448376790",
+    "implementation_context": "not_applicable",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s,re\nps=\"$ErrorActionPreference='Stop'\\n$t=Get-ScheduledTask -TaskPath '\\\\' -TaskName 'G-ACE-KB-TrainingOwnerTransport'\\n$identity=[System.Security.Principal.WindowsIdentity]::GetCurrent()\\n$sid=(New-Object System.Security.Principal.NTAccount([string]$t.Principal.UserId)).Translate([System.Security.Principal.SecurityIdentifier]).Value\\nif($sid -ne $identity.User.Value -or @($t.Actions).Count -ne 1){throw 'TASK_IDENTITY_MISMATCH'}\\n$a=$t.Actions[0]\\nif($a.Execute -ne 'D:\\\\Development\\\\Runtime\\\\Python313\\\\python.exe' -or $a.Arguments -notmatch 'learning_asset_core_transport\\\\.py' -or $a.Arguments -notmatch '--supervise'){throw 'TASK_SCOPE_CHANGED'}\\nif($a.Arguments -notmatch '--authority-sha256\\\\s+\\\"?([a-f0-9]{64})'){throw 'TASK_PIN_MISSING'}\\n$pin=$Matches[1]\\nif((Get-FileHash -Algorithm SHA256 -LiteralPath 'F:\\\\G-ACE-KB\\\\data\\\\learning\\\\authority.py').Hash.ToLower() -ne $pin){throw 'AUTHORITY_PIN_CHANGED'}\\n$head=(& git -C 'F:\\\\G-ACE-KB\\\\repo' rev-parse HEAD).Trim()\\nif($head -ne 'f09a5788187640dd9f3b060270db80dc56b51607' -or @(& git -C 'F:\\\\G-ACE-KB\\\\repo' status --porcelain --untracked-files=no).Count -ne 0){throw 'KB_SOURCE_CHANGED'}\\nfunction Get-OwnerProcess {\\n  @(Get-CimInstance Win32_Process | Where-Object {$_.Name -match '^python' -and $_.CommandLine -match 'learning_asset_core_transport\\\\.py' -and $_.CommandLine -match '--supervise'})\\n}\\n$old=@(Get-OwnerProcess)\\nif([string]$t.State -ne 'Running' -or $old.Count -ne 1){throw 'EXISTING_OWNER_STATE_CHANGED'}\\n[pscustomobject]@{status=\\'KB_OWNER_PREFLIGHT_PASS\\';head=$head;state=[string]$t.State;process_count=$old.Count;authority_pin_valid=$true;principal_match=$true}|ConvertTo-Json -Compress\"\npowershell=\"/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\"\np=s.run([powershell,\"-NoProfile\",\"-NonInteractive\",\"-Command\",ps],capture_output=True,text=True,timeout=20)\nprint(\"KB_PREFLIGHT_EXIT\",p.returncode,flush=True)\nif p.returncode:\n    for marker in (\"TASK_IDENTITY_MISMATCH\",\"TASK_SCOPE_CHANGED\",\"TASK_PIN_MISSING\",\"AUTHORITY_PIN_CHANGED\",\"KB_SOURCE_CHANGED\",\"EXISTING_OWNER_STATE_CHANGED\"):\n        if marker in p.stderr or marker in p.stdout:print(marker,flush=True)\n    print(\"STDERR_BYTES\",len(p.stderr.encode()),flush=True)\n    raise SystemExit(4)\nprint(json.dumps(json.loads(p.stdout),sort_keys=True),flush=True)\nPY\n",
+    "parallel_resources": [
+      "service:kb-training-owner-transport"
+    ]
+  }
+}
