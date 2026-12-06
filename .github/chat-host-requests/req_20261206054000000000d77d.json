@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/77",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(git rev-parse HEAD)\" = \"c558a6a0ab1c0cd8bbdd09581d3a07da0727f576\"\nPYTHONPATH=. python3 -B - <<'PY'\nimport os,tempfile,json,time\nfrom pathlib import Path\nfrom unittest.mock import patch\nfrom tumblrkit.appserve import AppServer,build_release\nfrom tumblrkit.assistant import Assistant,ScriptedProvider\nfrom tumblrkit.bridge import Bridge\nfrom tests.test_app_serve import APP,SHA_A,TOKEN,fetch\nfrom tests.assistant_acceptance_support import request\nfrom tests.test_conversation import Probe\ntags=[\"tag\"+str(i) for i in range(7)]\nreads=[]\nprobe=Probe()\ndef perform(action,target,payload):\n    if action!=\"tumblr.discover\":raise AssertionError(\"external_write_forbidden\")\n    reads.append(target)\n    return {\"verified\":True,\"rows\":[],\"page_blogs\":[target.rsplit(\":\",1)[1]]}\nprobe.perform=perform\nmodel=ScriptedProvider(\"openrouter\",error=\"unexpected_model_call\",paid=False)\ndef bot():return Assistant(bridge=Bridge({\"tumblr\":probe}),providers=[model])\nwith tempfile.TemporaryDirectory(prefix=\"tgtumbler-patrol-\") as tmp:\n    root=Path(tmp)\n    home=root/\"home\"\n    (home/\".config\"/\"tgtumbler\"/\"tumblr-oauth\").mkdir(parents=True,mode=0o700)\n    with patch.dict(os.environ,{\"HOME\":str(home),\"PATH\":os.environ.get(\"PATH\",\"\")},clear=True):\n        release=build_release(APP,root/\"dist\",SHA_A)\n        with AppServer(release,TOKEN,assistant=bot()) as server:\n            server.assistant.catalog_perform=lambda *_:{\"verified\":True,\"tags\":tags}\n            out=request(server,message=\"登録タグを巡回して\")\n            assert out[\"state\"]==\"input_required\" and len(reads)==5\n            token=out[\"resume_plan\"]\n        next_server=AppServer(release,TOKEN,assistant=bot())\n        next_server.patrol_worker_enabled=True\n        with next_server as server:\n            # No HTTP clients or new assistant turns during actual timer execution.\n            deadline=time.monotonic()+20\n            while len(reads)<7 and time.monotonic()<deadline:time.sleep(.1)\n            assert reads==[\"refresh:tag:\"+tag for tag in tags]\n            assert not model.prompts\n            base=\"http://127.0.0.1:\"+str(server.port)\n            assert fetch(base+\"/assistant/pending-patrol\")[0]==401\n            status,raw,_=fetch(base+\"/assistant/pending-patrol\",TOKEN)\n            assert status==200\n            jobs=json.loads(raw)[\"jobs\"]\n            assert any(j[\"resume_plan\"]==token and j[\"status\"]==\"finished\" and j[\"remaining_tags\"]==0 for j in jobs)\n            restored=request(server,resume_plan=token)\n            assert restored[\"state\"]==\"completed\" and not restored[\"executed\"]\n            assert len(reads)==7\nprint(\"ISOLATED_HTTP_RESTART_TIMER_READS_7_AI_0_WRITES_0_AUTH_RESTORE_PASS\",flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "test:tgtumbler-isolated-patrol"
+    ]
+  }
+}
