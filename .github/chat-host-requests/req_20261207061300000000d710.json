@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7464969419",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport hashlib,subprocess as s,json\nTARGET='47a8f604ae16dffc6790a2e9fa2cbc82a99a4577'\ndef raw(*a):return s.check_output(a,timeout=10)\ndef out(*a):return raw(*a).decode().strip()\ntracked=out('git','ls-tree','-r','--name-only',TARGET,'bin','mcp','scripts','docs','orchestrator','server','package.json').splitlines()\nexpected={p:hashlib.sha256(raw('git','show',TARGET+':'+p)).hexdigest() for p in tracked}\ncode='const fs=require(\"fs\"),crypto=require(\"crypto\");let expected='+json.dumps(expected,separators=(',',':'))+';for(const [p,h] of Object.entries(expected)){if(!fs.existsSync(\"/app/\"+p)||crypto.createHash(\"sha256\").update(fs.readFileSync(\"/app/\"+p)).digest(\"hex\")!==h)process.exit(2)}console.log(\"EXACT_TRACKED_SOURCE \"+Object.keys(expected).length);'\nfor prefix in ('dq-orchestrator-qual:','dq-sandbox-qual:'):\n tag=prefix+TARGET[:7]\n assert out('docker','image','inspect','--format','{{index .Config.Labels \"org.gace.dq.head\"}}',tag)==TARGET\n s.run(['docker','run','--rm','--pull','never','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','256m','--cpus','1','--entrypoint','node',tag,'-e',code],check=True,timeout=10)\ncode=\"from pathlib import Path;from runtime.training_control import writer_status;s=writer_status(Path('/run/ai-core'));print('IDLE' if s['state']=='RELEASED' and s['kernel_lock']=='SHARED_AVAILABLE' and s['dispatch'] is None else 'BUSY')\"\nprint('DQ_EXISTING_DEPLOY_TRAINING_BOUNDARY',out('docker','exec','ai-core-training-owner','python3','-B','-c',code),flush=True)\nprint('DQ_LIVE_HEAD',out('docker','inspect','--format','{{index .Config.Labels \"org.gace.dq.head\"}}','independent-chat-20261128-debug-ai-1'),flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/debug-ai",
+      "service:dq-offline-image"
+    ]
+  }
+}
