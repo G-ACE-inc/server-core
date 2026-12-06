@@ -72,6 +72,8 @@ Cross-project deployment, Gateway Producer integration, DNS/Tunnel/Access change
 - The exact domain map belongs to the private Gserver/Gateway integration Current and authorized private deployment contract. [Notion Gserver/TGserver handoff](https://app.notion.com/p/407cdcf128e4810f9fc8d7f3d97aba8c) under "Cloudflareドメイン所有区分・Gserver優先・事前承認" is GPT CHAT context/history, not a SERVER_AI read/write prerequisite. SERVER_AI verifies an accessible owner Current/repository contract or authorized Host configuration; if unavailable, keep DOMAIN_OWNER_UNVERIFIED and hold only that domain operation. Do not copy active Hostnames or Secrets to public Source/issues. Use only the applicable [Rule #16](https://github.com/G-ACE-inc/server-core/issues/16) or [Rule #17](https://github.com/G-ACE-inc/server-core/issues/17).
 - Past Gserver-to-Astera-zone canary evidence remains historical fact. It does not authorize any **new** cross-zone send, even a read-only-looking HTTP probe. Live migration/activation is NOT_VERIFIED until the correct G-ACE path is tested and allowed.
 
+**Master-approved common ServerTerminal route (2026-11-09):** For ordinary development in GitHub Project #1-registered repositories admitted by Gserver `host.command`, the existing server-core control-plane route may use `preview.asterav8.jp/internal/events`, `gserver-terminal.asterav8.jp`, and `gserver-result.asterav8.jp` for authenticated request/result traffic without per-repository domain approval. This narrow exception is not product ingress and does not authorize app/webhook ingress, DNS/Tunnel/Access/Secret/provider changes or Host permission expansion. Checkout selection follows COMMAND_ROUTINE.md (Shell `cd`), not project_context. Gserver lifecycle follows the owning Docker/Compose procedure and actual admission; missing Contabo deploy/docker registry entries do not determine Gserver authority. Existing authentication, applicable SHA/admission checks and private-output handling remain required. All other cross-zone restrictions and historical-route freezes remain in force.
+
 ## webhook gateway Integration
 
 webhook gatewayはEvent連携入口として利用する。
@@ -159,20 +161,8 @@ ProjectがMCPまたはToolを利用する場合:
 
 #### Gserver ServerTerminal: Project登録後の共通実行入口
 
-GitHub Project #1に対象RepositoryのIssueまたはPRをItemとして追加する。GPT CHATの既存
-`host.command`でGserverを選び、`project_context: {"repository": "owner/repo"}`を渡す。
-必要な場合だけ`sha`を追加して対象checkoutのHEADを固定する。個別Repository用の
-Host target、Token、Terminal設定を増やさない。
-
-GPT CHATはProject #1のItemを既存GitHub認証で照合してから、承認済みのGserver Hostへ
-対象Repositoryを渡す。Host側ではProject用の別Token/CLI認証を要求しない。Workspaceに
-登録済みのcheckoutと`projects/`配下の既存親Projectにあるcheckoutをoriginで探す。
-`旧project/`の履歴用コピーは実行候補から外す。まだ無ければ既存`projects/`の
-直下へ初回だけcloneする。`projects/`は既にWorkspace folderなので、新しいRepositoryを
-Workspace fileへ個別追記する必要はない。Project Itemが確認できない場合はGPT CHATが
-要求を投入しない。Hostでcloneに失敗する、originが一致しない、複数checkoutがある、
-指定SHAとHEADが異なる場合は理由を返して停止する。Project Itemは発見条件であり、
-既存Gserver Host admissionや変更・本番操作の権限を拡張しない。
+GitHub Project #1へのItem登録・Current照合は開発管理上の責務とする。通常のGserver実行は [COMMAND_ROUTINE.md](COMMAND_ROUTINE.md) と [共通Host経路](GITHUB_PROJECT_CHAT_HOST_ROUTE.md) を正本とし、既存 `host.command` のShell本文で確認済みcheckoutへ `cd` する。
+`project_context` はGserverのcheckout選択・自動探索・SHA固定・実行許可を行わない。Project Itemの未確認だけで認証済み自由コマンドを停止しない。既存checkoutの選択、必要な初回取得、所有権・親ディレクトリ・origin・HEADの確認は作業内容に応じて既存Workspace契約に従う。登録・メタデータはHost認可や本番変更権限を拡張しない。Repo別Host target、Token、Terminalを増やさない。Contaboの既存契約は変更しない。
 
 GitHub Item追加のCLI例は、既存`gh`が認証済みで、対象Issueと登録先を確認した場合だけ使う。例中の値をそのまま本番へ送らない。
 

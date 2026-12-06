@@ -37,7 +37,7 @@
       "issue_url": "https://github.com/G-ACE-inc/server-core/issues/17",
       "payload_class": "EXTENDED",
       "server_ai_default_load": false,
-      "server_core_load_mode": "WHEN_WORKSPACE_OR_SERVER_CAPABILITY_REQUIRED",
+      "server_core_load_mode": "WORK_ROUTINE_ENTRY_AND_RELEVANT_DEPENDENCIES",
       "consumer_surfaces": [
         "GPT_CHAT",
         "CHATGPT_WORK_ORCHESTRATOR"

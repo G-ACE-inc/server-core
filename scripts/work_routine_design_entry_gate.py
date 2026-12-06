@@ -29,20 +29,24 @@ IMPLEMENTATION_CONTEXTS = {"proposed_pr_staging", "adopted_main_implementation",
 DESIGN_BASELINE_CANONICAL_PATH = "docs/G_ACE_WORKSPACE.md"
 DESIGN_BASELINE_SECTIONS = {
     "work_routine_section_6": (
-        "**Design alignment:**",
-        "\n1. Restore the original Mission",
+        "<!-- CU40_DESIGN_BASELINE_BEGIN -->",
+        "<!-- CU40_DESIGN_BASELINE_END -->",
     ),
 }
 
 
 def extract_marked_section(text: str, start_marker: str, end_marker: str) -> str:
-    start = text.find(start_marker)
-    if start < 0:
-        raise ValueError("section_start_missing")
-    end = text.find(end_marker, start)
-    if end < 0:
-        raise ValueError("section_end_missing")
-    return text[start:end].strip()
+    lines = text.splitlines(keepends=True)
+    starts = [i for i, line in enumerate(lines) if line.strip() == start_marker]
+    ends = [i for i, line in enumerate(lines) if line.strip() == end_marker]
+    if len(starts) != 1:
+        raise ValueError("section_start_missing_or_ambiguous")
+    if len(ends) != 1 or ends[0] <= starts[0]:
+        raise ValueError("section_end_missing_or_ambiguous")
+    section = "".join(lines[starts[0] + 1:ends[0]]).strip()
+    if not section:
+        raise ValueError("section_empty")
+    return section
 
 
 def design_baseline_hash_required(state: dict) -> bool:

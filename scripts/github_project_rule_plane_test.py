@@ -15,6 +15,7 @@ assert p["rule_planes"]["gpt_chat"]["issue_number"] == 17
 assert p["rule_planes"]["server_ai"]["payload_class"] == "MINIMAL"
 assert p["rule_planes"]["gpt_chat"]["payload_class"] == "EXTENDED"
 assert p["rule_planes"]["gpt_chat"]["server_ai_default_load"] is False
+assert p["rule_planes"]["gpt_chat"]["server_core_load_mode"] == "WORK_ROUTINE_ENTRY_AND_RELEVANT_DEPENDENCIES"
 assert p["authority_model"]["current_control_plane"] == "GITHUB_PROJECT"
 assert p["authority_model"]["server_core_role"] == "BOOTSTRAP_ROUTER_CONTROL_ROOM"
 assert p["authority_model"]["full_gpt_rule_payload_in_server_ai_context_forbidden"] is True
@@ -89,6 +90,15 @@ for token in (
 ):
     assert token in workspace, ("missing system allocation/verification boundary", token)
 
+assert p["rule_planes"]["gpt_chat"]["server_core_load_mode"] in router
+assert "not conditional on Host use" in router
+assert "not as a global barrier" in workspace
+assert "its own dependencies and admission are verified" in workspace
+assert "**Mission state:**" in workspace
+assert "**Operation mapping and execution:**" in workspace
+integration = (ROOT / "docs/PROJECT_INTEGRATION_RULES.md").read_text(encoding="utf-8")
+assert "`project_context` はGserverのcheckout選択・自動探索・SHA固定・実行許可を行わない" in integration
+assert "Shell本文で確認済みcheckoutへ `cd`" in integration
 assert "Project-list containment gate" in router
 assert "TOP_LEVEL_CHILD_PROJECT_BLOCKED" in router
 assert "ALLOWED_IN_PARENT=" in workspace
@@ -215,7 +225,10 @@ assert "Workspace §6 alone owns execution, refresh, recovery, reconciliation an
 assert "necessary owner relay: MASTER_TERMINAL_COMMAND.md" in router
 assert "## 6. Development Routine" in routine
 assert "Immediately refill free slots with actual eligible tool operations" in routine
-assert "Repeat steps 2–3" in routine
+assert "**Execute → observe → advance:**" in routine
+assert "batch independent admitted operations" in routine
+assert "do not discard successful siblings" in routine
+assert "without triggering a separate report phase" in routine
 assert "### 6.4 Capacity-safe continuity" in routine
 for obsolete in (
     "At the start of every GPT CHAT turn",

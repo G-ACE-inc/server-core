@@ -31,6 +31,20 @@ def base_rule(**overrides):
 
 
 class WorkRoutineDesignEntryGateTests(unittest.TestCase):
+    def test_stable_design_boundary_and_fail_closed(self):
+        begin, end = gate.DESIGN_BASELINE_SECTIONS["work_routine_section_6"]
+        baseline = "**Design alignment:** unchanged design"
+        doc = f"heading\n{begin}\n{baseline}\n{end}\n1. Any new routine wording\n"
+        self.assertEqual(gate.extract_marked_section(doc, begin, end), baseline)
+        for broken in (
+            doc.replace(begin, ""), doc.replace(end, ""),
+            doc + begin, doc + end,
+            f"{end}\n{baseline}\n{begin}", f"{begin}\n{end}",
+        ):
+            with self.subTest(broken=broken):
+                with self.assertRaises(ValueError):
+                    gate.extract_marked_section(broken, begin, end)
+
     def test_rule_entry_pass_and_missing_manifest(self):
         self.assertEqual(gate.evaluate_turn(base_rule()), "PASS")
         self.assertEqual(
@@ -266,8 +280,7 @@ def attach_work_routine_design_baseline(state: dict, root: Path) -> dict:
     doc = (root / "docs/G_ACE_WORKSPACE.md").read_text(encoding="utf-8")
     section = gate.extract_marked_section(
         doc,
-        "**Design alignment:**",
-        "\n1. Restore the original Mission",
+        *gate.DESIGN_BASELINE_SECTIONS["work_routine_section_6"],
     )
     state = dict(state)
     state.update(
