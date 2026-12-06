@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/75",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nsha=\"31665fa9e666b7b69320ef53007b23219bcea8bb\"\ncd \"$root\"\ngit fetch --no-tags origin main\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$sha\"\ntmp=$(mktemp -d)\ntrap 'rm -rf \"$tmp\"' EXIT\ngit archive \"$sha\" | tar -x -C \"$tmp\"\ncd \"$tmp\"\nPYTHONPATH=. python3 -B - \"$root\" \"$sha\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nfrom scripts.tumblr_release import owner_runtime_env,validated_live_ai\nfrom tumblrkit.assistant import Assistant,providers_from_env,ai_runtime_status\nfrom tumblrkit.bridge import Bridge\nroot=Path(sys.argv[1])\nenv=owner_runtime_env(root)\nstatus=ai_runtime_status(env)\nprint(json.dumps({\"source_sha\":sys.argv[2],\"configured\":status[\"configured\"],\"live_enabled\":status[\"live_enabled\"]}),flush=True)\nif not status[\"live_enabled\"] or not validated_live_ai(root,env):\n    print(\"LIVE_AI_PROBE=OWNER_OPT_IN_UNAVAILABLE\",flush=True)\n    raise SystemExit(2)\nproviders=[p for p in providers_from_env(env) if p.name==\"openrouter\" and not p.paid]\nif len(providers)!=1:raise SystemExit(2)\ncalls=[]\nclass IsolatedReader:\n    def perform(self,action,target,payload):\n        calls.append((action,target))\n        if action!=\"tumblr.discover\" or target not in (\"tag:art\",\"related:art\"):\n            raise ValueError(\"isolated_probe_action_blocked\")\n        return {\"verified\":True,\"rows\":[{\"blog\":\"alpha\",\"candidate_id\":\"alpha:1\",\"title\":\"fixture video\",\"type\":\"video\",\"url\":\"https://alpha.tumblr.com/post/1\"},{\"blog\":\"beta\",\"candidate_id\":\"beta:2\",\"title\":\"fixture image\",\"type\":\"image\",\"url\":\"https://beta.tumblr.com/post/2\"},{\"blog\":\"gamma\",\"candidate_id\":\"gamma:3\",\"title\":\"fixture video\",\"type\":\"video\",\"url\":\"https://gamma.tumblr.com/post/3\"}]}\nclass Diagnostic(Assistant):\n    def _ask(self,*args,**kwargs):\n        plan,provider=super()._ask(*args,**kwargs)\n        if isinstance(plan,dict):\n            print(json.dumps({\"plan_keys\":sorted(k for k in plan if k in (\"action\",\"target\",\"fields\",\"question\",\"reply\",\"operations\",\"dependent_operations\",\"result_steps\")),\"selected_action\":plan.get(\"action\") if plan.get(\"action\") in Assistant.RESULT_SOURCES else (\"other\" if plan.get(\"action\") else \"empty\"),\"question_present\":bool(plan.get(\"question\")),\"source_count\":len(plan[\"operations\"]) if isinstance(plan.get(\"operations\"),list) else None,\"steps_count\":len(plan[\"result_steps\"]) if isinstance(plan.get(\"result_steps\"),list) else None},sort_keys=True),flush=True)\n        return plan,provider\nengine=Diagnostic(bridge=Bridge({\"tumblr\":IsolatedReader()}),providers=providers)\nresult=engine.turn(\"artというタグから新しい投稿を調べ、動画だけに絞って先頭1件のフォローとリブログの候補を表示したい。\",session_id=\"isolated-fresh-result-probe\")\nviews=result.get(\"views\",[])\ncandidate=next((v for v in reversed(views) if v.get(\"candidate_selection\") is True),{})\nok=(result.get(\"state\")==\"completed\" and result.get(\"provider\")==\"openrouter\" and len(calls)==1 and calls[0]==(\"tumblr.discover\",\"tag:art\") and [r.get(\"candidate_id\") for r in candidate.get(\"rows\",[])]==[\"alpha:1\"] and set(candidate.get(\"candidate_actions\",[]))=={\"follow\",\"reblog\"})\nprint(json.dumps({\"state\":result.get(\"state\"),\"provider\":result.get(\"provider\"),\"diagnostic\":result.get(\"diagnostic\"),\"fixture_calls\":len(calls),\"candidate_count\":len(candidate.get(\"rows\",[])),\"exact_candidate_match\":bool(candidate.get(\"rows\") and candidate[\"rows\"][0].get(\"candidate_id\")==\"alpha:1\"),\"actions\":candidate.get(\"candidate_actions\",[]),\"tumblr_mutations\":0},sort_keys=True),flush=True)\nprint(\"LIVE_AI_FRESH_RESULT_PROBE=\"+(\"PASS\" if ok else \"NOT_ACCEPTED\"),flush=True)\nraise SystemExit(0 if ok else 3)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "data:tgtumbler-ai-quota"
+    ]
+  }
+}
