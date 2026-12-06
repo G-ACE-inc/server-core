@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/commit/b6b3ae6090f8a088478a4e561e6872048874d6f6",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c22cae2b557bbd44334405fa68e47c4c7d703737",
+    "repo_sha": "c22cae2b557bbd44334405fa68e47c4c7d703737",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\ntest \"$(git rev-parse HEAD)\" = c22cae2b557bbd44334405fa68e47c4c7d703737\npython3 -B - <<'PY'\nimport tempfile,json\nfrom pathlib import Path\nfrom scripts.servercore_host_output_export import export_output\nfrom scripts.chat_cu_continuation import resume,restore,continuation_checkpoint\nrepo=\"G-ACE-inc/server-core\"\naction=\"Contabo receipt activation result recovery\"\nother=\"Gserver receipt activation result recovery\"\nnext_work=\"Record verified Contabo activation in Notion\"\nstate={\"phase\":\"FAILURE\",\"failed_step\":\"PR417 adoption preflight\",\"failure_evidence\":\"https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7463516181\",\"remaining_actions\":[\"Verify integrated Host activation\",\"Verify native rolling execution\",\"Verify persistent cross-chat continuity\"],\"independent_actions\":[action,other,next_work],\"completed_actions\":[],\"pending_actions\":{action:\"req_20261207044200000000c421\",other:\"req_20261207044200000000c420\"}}\nwith tempfile.TemporaryDirectory(prefix=\"cu40-recover-\") as d:\n    z=Path(d)/\"output.zip\"\n    export_output(\"req_20261207044200000000c421\",z,result_dir=Path('/home/admin1/logs/servercore-service-deploy'),zipped=True)\n    cp=continuation_checkpoint(restore(repo,47692956920,\"req_20261207044200000000c421\"),\"https://github.com/G-ACE-inc/server-core/issues/40\")\n    result=resume(cp,host_output_zip=z,turn_state=state)\n    p=result[\"pending_reconciliation\"]\n    assert result[\"verified_host_output\"][\"output_complete\"] is True\n    assert p[\"settlement\"]==\"RECOVERY_COMPLETED\",p\n    assert p[\"next_independent_action\"]==next_work,p\n    assert p[\"turn_state\"][\"pending_actions\"]=={other:\"req_20261207044200000000c420\"}\n    assert p[\"turn_state\"][\"remaining_actions\"]==state[\"remaining_actions\"]\n    print(json.dumps({\"settlement\":p[\"settlement\"],\"next_independent_action\":p[\"next_independent_action\"],\"remaining_actions\":p[\"turn_state\"][\"remaining_actions\"],\"pending_actions\":p[\"turn_state\"][\"pending_actions\"],\"completed_actions\":p[\"turn_state\"][\"completed_actions\"]},sort_keys=True),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
