@@ -1,0 +1,30 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7453335422",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ncd /home/admin1/server-core\npython3 -B - <<'PY'\nimport json, subprocess as s\nfrom pathlib import Path\nnames=['ai-core-training-owner','independent-chat-20261128-debug-ai-1','independent-chat-20261128-sandbox-runner-1']\nfor name in names:\n c=json.loads(s.check_output(['docker','inspect',name]))[0]\n h=c['HostConfig']; pid=c['State']['Pid']\n cg=next(x.split(':',2)[2] for x in Path('/proc/%d/cgroup'%pid).read_text().splitlines() if x.startswith('0::'))\n p=Path('/sys/fs/cgroup')/cg.lstrip('/')\n print(json.dumps({'name':name,'running':c['State']['Running'],'head':c['Config']['Labels'].get('org.gace.dq.head'),'cgroup':cg,'cpu_max':(p/'cpu.max').read_text().strip(),'memory_current':int((p/'memory.current').read_text()),'memory_max':(p/'memory.max').read_text().strip(),'memory_high':(p/'memory.high').read_text().strip(),'docker_memory':h['Memory'],'docker_nano_cpus':h['NanoCpus'],'cgroup_parent':h['CgroupParent']}))\nprint(next(x for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemAvailable:')))\nPY\ndocker exec ai-core-training-owner python3 -B -c 'import json; from pathlib import Path; from runtime.training_control import writer_status; from runtime.training_writer import resource_snapshot; s=writer_status(Path(\"/run/ai-core\")); print(json.dumps({\"state\":s[\"state\"],\"epoch\":(s[\"record\"] or {}).get(\"epoch\"),\"stop_requested\":s[\"stop_requested\"],\"resource\":resource_snapshot()}))'\n",
+    "parallel_resources": [
+      "data:dq-isolated-deploy-observation"
+    ]
+  }
+}
