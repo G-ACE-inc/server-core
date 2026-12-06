@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core\npython3 -B - <<'PY'\nimport tempfile,subprocess,concurrent.futures,json,sys\nfrom pathlib import Path\nrepo=\"G-ACE-inc/server-core\"\nrev=\"f6f79bda18bfd44bd2802179a853292d720fd34c\"\nfiles=\"chat_cu_continuation github_project_chat_turn_gate work_routine_design_entry_gate chat_host_observation_gh_restore chat_host_observation_artifact_readback servercore_terminal_late_receipt servercore_bounded_result_poll servercore_host_output_artifact_assemble servercore_host_output_private_artifact_publish servercore_host_output_cipher_inbox servercore_host_output_gateway_relay servercore_host_output_export\".split()\nwith tempfile.TemporaryDirectory(prefix=\"cu40-adopted-live-\") as d:\n    root=Path(d)\n    scripts=root/\"scripts\"\n    scripts.mkdir()\n    def fetch(name):\n        p=\"scripts/\"+name+\".py\"\n        (root/p).write_bytes(subprocess.check_output([\"gh\",\"api\",\"-H\",\"Accept: application/vnd.github.raw+json\",f\"repos/{repo}/contents/{p}?ref={rev}\"]))\n    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:\n        list(pool.map(fetch,files))\n    sys.path.insert(0,str(root))\n    from scripts.chat_cu_continuation import resume,restore,continuation_checkpoint\n    reflection=\"Reflect Contabo adopted source\"\n    diag=\"Inspect Contabo checkout owner and worktrees\"\n    independent=\"Inspect Gserver checkout owner and worktrees\"\n    state={\"phase\":\"FAILURE\",\"failed_step\":reflection,\"failure_evidence\":\"https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448495391\",\"remaining_actions\":[reflection,\"Reflect Gserver adopted source\",\"Verify native rolling execution\",\"Verify cross-chat continuation\"],\"independent_actions\":[diag,independent],\"completed_actions\":[],\"pending_actions\":{reflection:\"req_20261206093900000000c414\",diag:\"req_20261206094400000000c418\"},\"blocked_actions\":{\"Reflect Gserver adopted source\":\"Other branch and one tracked change; original request c413\"}}\n    cp=continuation_checkpoint(restore(repo,47588580938,\"req_20261206093900000000c414\"),\"https://github.com/G-ACE-inc/server-core/issues/40\")\n    result=resume(cp,private_output_run_id=47588735189,turn_state=state)\n    p=result[\"pending_reconciliation\"]\n    print(json.dumps({\"adopted_source\":rev,\"observation\":result[\"observation\"],\"output_verified\":result[\"verified_host_output\"][\"output_complete\"],\"settlement\":p[\"settlement\"],\"next_independent_action\":p[\"next_independent_action\"],\"next_tool_action\":p[\"next_tool_action\"],\"pending_actions\":p[\"turn_state\"][\"pending_actions\"],\"blocked_actions\":p[\"turn_state\"][\"blocked_actions\"]},sort_keys=True),flush=True)\n    assert p[\"settlement\"]==\"REPAIR_REQUIRED\"\n    assert p[\"next_independent_action\"]==independent\n    assert result[\"verified_host_output\"][\"output_complete\"] is True\nPY\n",
+    "parallel_resources": [
+      "data:cu40-continuation-observation"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
