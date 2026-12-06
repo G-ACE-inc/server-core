@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7465749086"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'BEFORE\\n'; df -B1 /\nprintf 'CACHE\\n'; timeout 25 docker builder prune -f --filter until=48h || printf 'CACHE_RC=%s\\n' \"$?\"\nprintf 'OLD QUALIFICATION IMAGES\\n'\npython3 -B - <<'PY'\nimport subprocess as s, json, datetime, time\n\ndef run(*a): return s.check_output(a,text=True).strip()\ndef refs():\n    ids=run('docker','ps','-aq').splitlines()\n    return set(run('docker','inspect','--format','{{.Image}}',*ids).splitlines()) if ids else set()\nrows=[json.loads(x) for x in run('docker','image','ls','--no-trunc','--format','{{json .}}').splitlines()]\nused=refs(); groups={}; seen=set()\nfor r in rows:\n    repo=r['Repository']; tag=r['Tag']; ident=r['ID']\n    if repo not in ('ai-core-model-gate','dq-sandbox-qual','dq-orchestrator-qual') or tag in ('<none>','latest'): continue\n    if repo=='ai-core-model-gate' and not tag.startswith('offline-'): continue\n    if ident in used: continue\n    if ident not in seen: groups.setdefault(repo,[]).append(r);seen.add(ident)\nremoved=0; failed=0; start=time.monotonic()\nfor repo, items in groups.items():\n    print('SERIES',repo,'unused',len(items),flush=True)\n    for r in items[2:]:\n        if time.monotonic()-start>45: break\n        ident=r['ID']; tag=r['Repository']+':'+r['Tag']\n        if ident in refs(): continue\n        if sum(x['ID']==ident for x in rows)!=1: continue\n        p=s.run(['docker','image','rm',tag],capture_output=True,text=True,timeout=8)\n        if p.returncode==0: removed+=1\n        else: failed+=1; print('FAILED',tag,p.stderr[:200],flush=True)\n        if failed>=3: break\n    if failed>=3: break\nprint('REMOVED',removed,'FAILED',failed,flush=True)\nPY\nprintf 'AFTER\\n'; df -B1 /\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
