@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448877889",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{\nconst origin='http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787)\nconst get=async path=>{const r=await fetch(origin+path,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('STATUS_HTTP_'+r.status);return r.json()}\nconst v=await get('/v1/status/run_mxb4kzer_42dfc981bd'),d=v.durable||{}\nconst slim=o=>o&&typeof o==='object'?Object.fromEntries(['role','role_id','status','state','step_id','step_phase','iteration','attempt','attempt_id','started_at','updated_at','completed_at','error_code','failure_code','code','generation','execution_epoch','deadline_at','duration_ms'].filter(k=>['string','number','boolean'].includes(typeof o[k])||o[k]===null).map(k=>[k,o[k]])):null\nconst entries=o=>o&&typeof o==='object'?Object.entries(o).map(([k,x])=>({key:k,meta:slim(x),keys:x&&typeof x==='object'?Object.keys(x):[]})):[]\nconst b=await get('/v1/investigation-benchmark/status/realdebug_ac7db8f50b184052a6a360519c2b7210')\nconsole.log(JSON.stringify({run_state:v.state,updated_at:v.updated_at,job_status:d.job_status,active_in_process:d.active_in_process,cursor:slim(d.workflow_cursor),invocations:entries(d.role_invocations),executions:entries(d.role_executions),failure:slim(d.last_execution_failure),suite_state:b.state,summary:b.summary,current:b.current,results:(b.results||[]).map(x=>({case_id:x.case_id,status:x.status,state:x.state,error_code:x.error_code,failure_code:x.failure_code}))}))\n})().catch(e=>{console.error(e.name);process.exitCode=1})\nJS\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_writer import read_record,resource_snapshot\np=Path('/run/ai-core')\nw=writer_status(p);r=read_record(p/'training-writer-v1.json')\nleases=json.loads((p/'active-leases.json').read_text())\nprint(json.dumps({'writer':w['state'],'epoch':r['epoch'],'dispatch':w['dispatch'] is not None,'kernel_lock':w['kernel_lock'],'leases':leases.get('active',{}),'resource':resource_snapshot()}))\nPY\n",
+    "parallel_resources": [
+      "data:dq-durable-state-readback",
+      "data:ai-core-training-observation"
+    ]
+  }
+}
