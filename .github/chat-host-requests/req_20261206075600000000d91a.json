@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/85",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ngit fetch --no-tags origin fix/chat-media-large-upload-20261206\ntest \"$(git rev-parse FETCH_HEAD)\" = \"0b67647545f5dac1c2c7665240cdcddcc21bce16\"\nscratch=\"$(mktemp -d)\"\ntrap 'rm -rf -- \"$scratch\"' EXIT\ngit archive FETCH_HEAD | tar -x -C \"$scratch\"\ncd \"$scratch\"\nPYTHONPATH=. python3 -B -m unittest tests.test_attachments.ChatMediaPublishTests tests.test_attachments.LargeMediaUploadTests tests.test_conversation_followup.BrowserRetryTests\necho TG_CHAT_MEDIA_TARGETED_TESTS=PASS\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "data:tgtumbler-chat-media-isolated"
+    ]
+  }
+}
