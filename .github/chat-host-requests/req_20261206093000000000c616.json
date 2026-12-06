@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/02b4ddd08799448f55f2ddf643af7d896413f5cd",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport hashlib,json,subprocess as s,tempfile,os\nfrom pathlib import Path\nOLD=\"3fc7fed207791a1385d3b927b68c5fa19a83e5c8\"\nNEW=\"02b4ddd08799448f55f2ddf643af7d896413f5cd\"\nFILES=set([\"server/adapters/ai-core.js\",\"server/adapters/chat-model-gate.js\",\"server/control/real-debug-benchmark.js\",\"server/control/skill-registry.js\",\"server/roles.js\",\"server/tests/ai-core-coder-stream-qualification.test.cjs\",\"server/tests/durable-workflow-recovery-data.test.cjs\",\"server/tests/read-only-verify.test.cjs\",\"server/tests/real-debug-benchmark.test.cjs\",\"server/tests/sandbox-candidate-verification.test.cjs\",\"server/workflow-observed.js\",\"server/workflow.js\"])\ndef raw(*a):return s.check_output(a,timeout=10)\ndef out(*a):return raw(*a).decode().strip()\ndef inspect(n):return json.loads(raw(\"docker\",\"inspect\",n))[0]\ndef resources():\n code=\"import json;from runtime.training_writer import resource_snapshot,DECISION_MEMORY_MARGIN;print(json.dumps(dict(resource_snapshot(),margin=DECISION_MEMORY_MARGIN)))\"\n x=json.loads(raw(\"docker\",\"exec\",\"ai-core-training-owner\",\"python3\",\"-B\",\"-c\",code))\n assert x[\"swap\"]==0 and x[\"current\"]+x[\"margin\"]<=x[\"high\"] and x[\"owner_current\"]+x[\"margin\"]<=x[\"owner_max\"] and x[\"host_available\"]>=6*1024**3,\"OFFLINE_BUILD_RESOURCE_HEADROOM_UNAVAILABLE\"\n return x\nbefore=resources()\napp=\"independent-chat-20261128-debug-ai-1\";runner=\"independent-chat-20261128-sandbox-runner-1\"\nlive={n:inspect(n) for n in (app,runner,\"debug-ai-debug-ai-1\")}\nassert all(v[\"State\"][\"Running\"] for v in live.values())\nassert all(live[n][\"Config\"][\"Labels\"].get(\"org.gace.dq.head\")==OLD for n in (app,runner))\nfor n in (app,runner):\n pid=live[n][\"State\"][\"Pid\"]\n cg=next(l.split(\":\",2)[2] for l in Path(\"/proc/%d/cgroup\"%pid).read_text().splitlines() if l.startswith(\"0::\"))\n assert not cg.startswith(\"/ai.slice/ai-core.slice/\")\nif s.run([\"git\",\"cat-file\",\"-e\",NEW+\"^{commit}\"],capture_output=True).returncode:s.run([\"git\",\"fetch\",\"--no-tags\",\"origin\",NEW],check=True,capture_output=True,timeout=12)\nassert set(out(\"git\",\"diff\",\"--name-only\",OLD,NEW).splitlines())==FILES\nfor n,prefix,uid in ((app,\"dq-orchestrator-qual:\",\"1000:1000\"),(runner,\"dq-sandbox-qual:\",\"0:0\")):\n base=prefix+OLD[:7];tag=prefix+NEW[:7]\n assert live[n][\"Image\"]==out(\"docker\",\"image\",\"inspect\",\"--format\",\"{{.Id}}\",base)\n with tempfile.TemporaryDirectory(prefix=\"dq-source-overlay-\") as d:\n  p=Path(d)\n  for f in sorted(FILES):\n   q=p/\"overlay\"/f;q.parent.mkdir(parents=True,exist_ok=True);q.write_bytes(raw(\"git\",\"show\",NEW+\":\"+f))\n  (p/\"Dockerfile\").write_text(\"\\n\".join([\"FROM \"+base,\"COPY --chown=\"+uid+\" overlay/ /app/\",\"LABEL org.gace.dq.head=\"+NEW])+\"\\n\")\n  result=s.run([\"docker\",\"build\",\"--network=none\",\"--pull=false\",\"--tag\",tag,d],env={**os.environ,\"DOCKER_BUILDKIT\":\"0\"},capture_output=True,text=True,timeout=15)\n  if result.returncode:print(\"DQ_BUILD_FAILED\",result.stderr[-1000:],flush=True);raise SystemExit(result.returncode)\n assert out(\"docker\",\"image\",\"inspect\",\"--format\",'{{index .Config.Labels \"org.gace.dq.head\"}}',tag)==NEW\n assert all(inspect(k)[\"Id\"]==v[\"Id\"] for k,v in live.items())\n current=resources();assert current[\"oom\"]==before[\"oom\"] and current[\"oom_kill\"]==before[\"oom_kill\"]\n print(\"DQ_CANDIDATE_IMAGE_BUILT\",tag,\"LIVE_UNCHANGED\",True,flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/debug-ai",
+      "service:dq-offline-image"
+    ]
+  }
+}
