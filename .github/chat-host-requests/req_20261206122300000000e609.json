@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7450324599",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst {createAiCoreAdapter}=require('/app/server/adapters/ai-core.js');\nconst {compileInvocation}=require('/app/server/control/invocation-compiler.js');\n(async()=>{\nconst gate=JSON.parse(process.env.DEBUG_AI_COMMAND_MODEL_GATES||'{}');\nconst ai=createAiCoreAdapter({dispatchMode:'model_gates',modelGateBaseUrls:{coder:process.env.DEBUG_AI_CORE_GATE_CODER_URL},commandModelGates:gate,commandExternalQualification:false,requireRuntimeContextQualification:true,runtimeContextTokens:process.env.DEBUG_AI_CORE_CONTEXT_TOKENS,maxTransportTimeoutAttempts:1});\nconst fs=require('node:fs');\nconst source=fs.readFileSync('/app/server/roles.js','utf8');\nconst excerpt=source.slice(source.indexOf('const ROLE_EXECUTION_PROFILES'),source.indexOf('const EXTERNAL_REVIEW_POINTS'));\nconst user=JSON.stringify({task:'Inspect the actual source for the requested Coder-only six-role route. Identify the relevant symbols and the observed mismatch. Preserve the existing mixed profile for historical runs; do not edit anything.',source_facts:[{file:'server/roles.js',source:excerpt}],expected:'All six roles use coder in a separate explicit execution route while 4B trains.'});\nconst result=await ai.callRoleModel('code_scout','coder',{user,system:'Return only the role JSON; use supplied source facts, no invented paths.',maxTokens:700,timeoutMsOverride:30000,queueTimeoutMs:30000,responseFormat:'json_object'});\nconsole.log(JSON.stringify({role:result.role,model:result.model,content:result.content,telemetry:result.telemetry,control_plane:result.control_plane}));\nif(!String(result.model).includes('qwen2.5-coder'))throw Error('CODER_IDENTITY_MISMATCH');\n})().catch(e=>{console.error(JSON.stringify({code:e.code||e.name,message:String(e.message).slice(0,400)}));process.exitCode=1})\nJS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
