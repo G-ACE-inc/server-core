@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7448276058",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "repo_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{const r=await fetch('http://127.0.0.1:'+(process.env.DEBUG_AI_PORT||8787)+'/v1/investigation-benchmark/status/realdebug_e29d5cd86d92436cb0f58e60df2f5015',{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('HTTP_'+r.status);const v=await r.json();console.log(JSON.stringify({benchmark_id:v.benchmark_id,state:v.state,current:v.current,summary:v.summary,results:v.results.map(x=>({id:x.id,state:x.state,error_code:x.error_code,repair_pass:x.repair_pass,review_pass:x.review_pass,run_id:x.run_id}))}));})().catch(e=>{console.error(e.message);process.exit(1)})\nJS\ndocker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' independent-chat-20261128-debug-ai-1\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_writer import read_record\nfrom runtime.run_teacher_sft_v1 import run_paths\nfrom runtime.training_job import read_job\np=Path('/run/ai-core');w=writer_status(p);r=w.get('record') or {};j=read_record(p/'training-writer-v1.json') or {};runs=dict(j.get('completed_runs',{}))\nif r.get('state')=='RELEASED':runs[r['run_id']]={'generation':r['epoch'],'model':r['model']}\nrows=[]\nfor run,owner in sorted(runs.items(),key=lambda x:x[1]['generation']):\n    if not run.startswith('decision-') or owner['model']!='qwen35':continue\n    root,_=run_paths(run,model_key='qwen35');f=root/'decision-result.json'\n    if not f.is_file() or f.is_symlink():continue\n    raw=f.read_bytes();m=json.loads(raw);job=read_job(p,m['dispatch_packet_digest'])\n    rows.append({'run':run,'sha':hashlib.sha256(raw).hexdigest(),'prev':job['params'].get('previous_decision'),'steps':m.get('steps'),'metrics':m.get('metrics'),'dev':m.get('dev_report')})\nprint(json.dumps({'writer':w['state'],'generation':r.get('epoch'),'completed':len(rows),'steps':sum(x['steps'] for x in rows),'prev_example':rows[-1]['prev'] if rows else None,'link_run_matches':sum(rows[i]['run'] in json.dumps(rows[i+1]['prev']) for i in range(len(rows)-1)),'link_hash_matches':sum(rows[i]['sha'] in json.dumps(rows[i+1]['prev']) for i in range(len(rows)-1)),'last_metrics':rows[-1]['metrics'] if rows else None,'last_dev':rows[-1]['dev'] if rows else None},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "data:ai-core-training-readback",
+      "service:debug-ai-independent-chat"
+    ]
+  }
+}
