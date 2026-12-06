@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466999311"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\numask 077\nD=$HOME/.local/state/contabo-training-archive\ncd \"$D\"\nset -C\ncat >patch-legacy.py <<'PY'\nfrom pathlib import Path\nimport hashlib\nraw=Path('job.py').read_bytes()\nassert hashlib.sha256(raw).hexdigest()=='56d3e3fd0284d614c7d95365bde204c9f07ee2522f92e52c53183df583691031'\ns=raw.decode()\ndef replace(old,new):\n global s\n assert s.count(old)==1, old\n s=s.replace(old,new)\nreplace(\"'docker','exec','ai-core-training-owner'\",\"'docker','exec','ai-core-model-gate'\")\nreplace(\"'contabo-training-archive/lock'\",\"'contabo-training-archive/legacy-lock'\") if \"'contabo-training-archive/lock'\" in s else replace(\"'.local/state/contabo-training-archive/lock'\",\"'.local/state/contabo-training-archive/legacy-lock'\")\na=s.index('rows=remote('); b=s.index(\"log('PLAN'\",a)\ns=s[:a]+'''names=['qwen35-teacher-sft-v1-pre-interactive-20261128','qwen35-teacher-sft-v1-interactive-20261128','qwen35-pilot-v03-20261129-01','qwen35-pilot-v03-20261129-01-direct','qwen35-teacher-sft-v1.partial','qwen35-teacher-sft-v1-interactive-20261128.partial']\nitems=list(enumerate(names))\n'''+s[b:]\nreplace(\"src=docker('tar','--sort=name','-C',R,'-cf','-','--',name)\",\"\"\"check='import os,sys,pathlib,stat; p=pathlib.Path(sys.argv[1]); assert p.is_dir() and p.resolve()==p and p.stat().st_uid==os.geteuid() and os.access(p,os.R_OK|os.W_OK|os.X_OK); print(\"OWNER_PATH_OK\")'\n        assert remote(shlex.join(['python3','-B','-c',check,R+'/'+name]))=='OWNER_PATH_OK'\n        src=shlex.join(['tar','--sort=name','-C',R,'-cf','-','--',name])\"\"\")\ncompile(s,'job-legacy.py','exec')\nwith Path('job-legacy.py').open('x') as f:f.write(s)\nprint('LEGACY_JOB_SHA256',hashlib.sha256(s.encode()).hexdigest())\nPY\nprintf '%s  %s\\n' fb8c73b12a8e312c76890de50c4728958a1399cb5a5ad7d7dca3f9590e667d34 patch-legacy.py | sha256sum -c\npython3 -B patch-legacy.py\nnohup setsid python3 -B -u \"$D/job-legacy.py\" </dev/null >\"$D/job-legacy.log\" 2>&1 &\npid=$!\nprintf '%s\\n' \"$pid\" >job-legacy.pid\nsleep 4\nkill -0 \"$pid\"\ntail -5 job-legacy.log\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
