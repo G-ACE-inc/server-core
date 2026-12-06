@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 - <<'GACE_PY_f872f2b9a81b0129'\nimport json, os, re, subprocess, time\nos.chdir('/home/gace/server-core/.worktrees/cu40-adopted-main-20261206')\nr='G-ACE-inc/server-core'\nhead='91ddd067b9787d4052f2023de7e20099911c49f9'\nbase='c918337cc44b873e086db27e178145ff0a30efd9'\nmain_before='86abb699ebb85518245383e93b1ba1ecb3ed94e3'\nexpected={'docs/COMMAND_ROUTINE.md','scripts/chat_host_command_prepare.py','scripts/servercore_bounded_host_gateway_send.py','.github/workflows/chatgpt-live-api-verify.yml','tests/chat_host_command_prepare_test.py','tests/test_terminal_unbounded_command_regression.py'}\ndef api(path,*args):\n    p=subprocess.run(['gh','api',path,*args],capture_output=True,text=True,timeout=15)\n    if p.returncode:\n        print('API_FAILED',path,p.returncode,flush=True)\n        raise SystemExit(2)\n    return json.loads(p.stdout)\nfor i in range(5):\n    pr=api('repos/'+r+'/pulls/418')\n    assert pr['head']['sha']==head and pr['base']['ref']=='main' and pr['draft'] and pr['state']=='open' and not pr['merged'], 'PR_IDENTITY'\n    if pr['mergeable'] is not None: break\n    time.sleep(1)\nassert pr['mergeable'] is True, 'MERGEABILITY_UNCONFIRMED'\nassert not pr.get('requested_reviewers') and not pr.get('requested_teams'), 'REVIEW_REQUESTED'\nbranch=api('repos/'+r+'/branches/main')\nassert branch['protected'] is False and api('repos/'+r+'/rules/branches/main')==[], 'ACTIVE_PROTECTION'\ncurrent=branch['commit']['sha']\nchange=api('repos/'+r+'/compare/'+main_before+'...'+current)\nassert change['merge_base_commit']['sha']==main_before and change['ahead_by']==1, 'UNEXPECTED_MAIN_CHANGE'\nassert len(change['files'])==1 and re.fullmatch(r'\\.github/chat-host-requests/req_[a-f0-9]{24}\\.json',change['files'][0]['filename']), 'UNEXPECTED_REQUEST_FILE'\nassert {f['filename'] for f in api('repos/'+r+'/compare/'+base+'...'+head)['files']}==expected, 'UNEXPECTED_PR_CHANGE'\nassert api('repos/'+r+'/branches/main')['commit']['sha']==current, 'MAIN_MOVED'\nprint('ADOPTION_PRECONDITIONS_VERIFIED',flush=True)\nm=api('repos/'+r+'/merges','--method','POST','-f','base=main','-f','head='+head,'-f','commit_message=Adopt exact CI-verified CU40 command-authoring PR 418')\np=api('repos/'+r+'/pulls/418')\nprint('MERGE_RESPONSE',m['sha'],'PR_MERGED',p['merged'],flush=True)\nGACE_PY_f872f2b9a81b0129\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
