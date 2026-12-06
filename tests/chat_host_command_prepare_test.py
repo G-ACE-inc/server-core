@@ -140,12 +140,38 @@ class CommandQualityTests(unittest.TestCase):
             self.assertTrue(result["shell_syntax_checked"])
             self.assertEqual(result["python_blocks_checked"], 1)
             self.assertTrue(result["request_roundtrip_verified"])
+            self.assertTrue(result["wire_format_verified"])
             self.assertEqual(result["authored_command_sha256"], hashlib.sha256(expected.encode()).hexdigest())
             self.assertEqual(result["request_sha256"], hashlib.sha256(written).hexdigest())
             self.assertFalse(result["dispatch_authorized"])
             self.assertEqual(result["selector_diagnostics"]["terminal_mode"], "FREE")
             source.write_text("printf 'unterminated")
             with self.assertRaisesRegex(ValueError, "HOST_COMMAND_SHELL_SYNTAX_INVALID"):
+                author.assemble_request(draft, source, output, "bash")
+            self.assertEqual(len(list(output.iterdir())), 1)
+
+    def test_crlf_normalized_before_validation_and_sender_target_checked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / ".github/chat-host-requests"
+            output.mkdir(parents=True)
+            draft, source = root / "draft.json", root / "command.sh"
+            data = copy.deepcopy(DRAFT)
+            data["bounded_host_request"].update({
+                "repository": "seigo-gace/G-ACEserver", "host_target": "gserver",
+                "expected_sha": "GITHUB_WORKFLOW_SHA",
+            })
+            draft.write_text(json.dumps(data))
+            source.write_bytes(b"set -euo pipefail\r\nprintf ok\r\n")
+            result = author.assemble_request(draft, source, output, "bash")
+            self.assertTrue(result["source_crlf_normalized"])
+            self.assertTrue(result["dispatcher_sha_deferred"])
+            self.assertTrue(result["wire_format_verified"])
+            self.assertEqual(json.loads(Path(result["request_file"]).read_bytes())["bounded_host_request"]["command"],
+                             "set -euo pipefail\nprintf ok\n")
+            data["bounded_host_request"]["repository"] = "G-ACE-inc/server-core"
+            draft.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "GSERVER_TARGET_MISMATCH"):
                 author.assemble_request(draft, source, output, "bash")
             self.assertEqual(len(list(output.iterdir())), 1)
 

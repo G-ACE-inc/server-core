@@ -109,7 +109,10 @@ def assemble_request(draft, command_file, output_directory, language):
     if (not isinstance(data, dict) or not isinstance(data.get("bounded_host_request"), dict)
             or data["bounded_host_request"].get("command_id") != "host.command"):
         raise ValueError("REQUEST_COMMAND_KIND_INVALID")
-    source = Path(command_file).read_bytes().decode("utf-8")
+    raw_source = Path(command_file).read_bytes().decode("utf-8")
+    # Retain the previous cross-platform text-file behavior, but normalize
+    # before validation, not during or after serialization.
+    source = raw_source.replace("\r\n", "\n")
     if language not in {"python", "bash"}:
         raise ValueError("COMMAND_LANGUAGE_INVALID")
     # Author-side validation applies to both Hosts; the free Gserver receiver
@@ -124,6 +127,28 @@ def assemble_request(draft, command_file, output_directory, language):
     # Reuse the selector check only if it checked exactly the authored text.
     evidence = (selector_evidence.copy() if selected_command == command and
                 selector_evidence.get("shell_syntax_checked") is True else validate_command(command))
+    # Reuse the existing pure sender format checks; this is not dispatch or
+    # Host authorization. Actions resolves its SHA placeholder at runtime.
+    try:
+        from scripts import servercore_bounded_host_gateway_send as sender
+    except ModuleNotFoundError:
+        import servercore_bounded_host_gateway_send as sender
+    bounded = selected["bounded_host_request"]
+    expected_sha = bounded.get("expected_sha")
+    deferred_sha = expected_sha == "GITHUB_WORKFLOW_SHA"
+    if not deferred_sha and not isinstance(expected_sha, str):
+        raise ValueError("EXPECTED_SHA_INVALID")
+    try:
+        wire = sender.validate_cli("host.command", "0" * 40 if deferred_sha else expected_sha,
+                                   sender.load_contract(sender.DEFAULT_CONTRACT),
+                                   repository=bounded.get("repository"), repo_sha=bounded.get("repo_sha"),
+                                   host_command=selected_command, host_target=bounded.get("host_target") or None,
+                                   source_preflight=bounded.get("source_preflight") is True,
+                                   parallel_resources=bounded.get("parallel_resources"))
+    except sender.SendError as exc:
+        raise ValueError(str(exc)) from None
+    if wire["command"] != selected_command:
+        raise ValueError("HOST_COMMAND_VALIDATED_TEXT_MISMATCH")
     authored_digest = hashlib.sha256(command.encode("utf-8")).hexdigest()
     if evidence["command_sha256"] != authored_digest:
         raise ValueError("HOST_COMMAND_VALIDATED_TEXT_MISMATCH")
@@ -148,6 +173,9 @@ def assemble_request(draft, command_file, output_directory, language):
             "request_sha256": hashlib.sha256(encoded).hexdigest(),
             "selected_command_sha256": hashlib.sha256(selected_command.encode("utf-8")).hexdigest(),
             "request_roundtrip_verified": True,
+            "source_crlf_normalized": raw_source != source,
+            "wire_format_verified": True,
+            "dispatcher_sha_deferred": deferred_sha,
             "selector_diagnostics": selector_evidence,
             "dispatch_authorized": False}
 
@@ -166,8 +194,10 @@ def main():
             result = assemble_request(args.request_draft, args.command_file,
                                       args.output_directory, args.language)
         else:
-            source = args.command_file.read_bytes().decode("utf-8")
-            result = validate_command(python_command(source) if args.language == "python" else source)
+            raw_source = args.command_file.read_bytes().decode("utf-8")
+            source = raw_source.replace("\r\n", "\n")
+            result = validate_command(python_command(source, validate=False) if args.language == "python" else source)
+            result["source_crlf_normalized"] = raw_source != source
         print(json.dumps(result, sort_keys=True))
     except (ValueError, TypeError, AttributeError, OSError) as exc:
         print("HOST_COMMAND_PREPARE=FAILED")
