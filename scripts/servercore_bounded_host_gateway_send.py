@@ -13,8 +13,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-import servercore_gserver_target
-from servercore_terminal_parallel_scope import normalize_resources
+try:
+    from scripts import servercore_gserver_target
+    from scripts.servercore_terminal_parallel_scope import normalize_resources
+except ModuleNotFoundError:
+    import servercore_gserver_target
+    from servercore_terminal_parallel_scope import normalize_resources
 
 DEFAULT_CONTRACT = Path(__file__).resolve().parents[1] / "operations" / "github-project-bounded-host.json"
 SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
@@ -275,7 +279,10 @@ def main():
     parser.add_argument("--repository")
     parser.add_argument("--service")
     parser.add_argument("--docker-operation")
-    parser.add_argument("--host-command")
+    command_input = parser.add_mutually_exclusive_group()
+    command_input.add_argument("--host-command")
+    command_input.add_argument("--host-command-file", type=Path,
+                               help="Read exact UTF-8 command bytes without shell argument or newline loss")
     parser.add_argument("--deploy-request-id")
     parser.add_argument("--path")
     parser.add_argument("--offset", type=int)
@@ -299,6 +306,14 @@ def main():
             parallel_resources = normalize_resources(json.loads(args.parallel_resources_json))
         except (ValueError, TypeError):
             parser.error("HOST_PARALLEL_RESOURCES_INVALID")
+    host_command = args.host_command
+    if args.host_command_file is not None:
+        if args.command_id != "host.command":
+            parser.error("UNEXPECTED_HOST_COMMAND")
+        try:
+            host_command = args.host_command_file.read_bytes().decode("utf-8")
+        except (OSError, UnicodeError):
+            parser.error("HOST_COMMAND_FILE_UNREADABLE")
     request = validate_cli(args.command_id, args.expected_sha, contract,
                            expected_before=args.expected_before,
                            reflect_repository=args.reflect_repository, reflect_branch=args.reflect_branch,
@@ -309,7 +324,7 @@ def main():
                            timeout_s=args.timeout_s,
                            fresh=None if args.fresh is None else args.fresh == "true",
                            repo_sha=args.repo_sha, docker_operation=args.docker_operation,
-                           host_command=args.host_command,
+                           host_command=host_command,
                            source_preflight=args.source_preflight,
                            host_target=args.host_target,
                            request_id=args.request_id, parallel_resources=parallel_resources)

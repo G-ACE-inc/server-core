@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import io
 import json
 import os
@@ -14,7 +15,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from scripts import chat_host_command_prepare as author
-from scripts.chatgpt_isolated_request_select import prepare, select
+from scripts.chatgpt_isolated_request_select import prepare, select, MAX_REQUEST_FILE_BYTES
 from scripts import servercore_bounded_host_gateway_send as sender
 from scripts import servercore_bounded_host_receiver as receiver
 
@@ -114,7 +115,7 @@ class CommandQualityTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "HOST_COMMAND_.*SYNTAX_INVALID"):
                     prepare(path)
 
-    def test_gserver_request_assembly_preserves_interpreter_errors(self):
+    def test_gserver_author_rejects_bad_source_then_preserves_corrected_text(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             output = root / ".github/chat-host-requests"
@@ -127,11 +128,70 @@ class CommandQualityTests(unittest.TestCase):
             })
             draft.write_text(json.dumps(data))
             source.write_text("print('unterminated)")
+            with self.assertRaisesRegex(ValueError, "HOST_COMMAND_PYTHON_SYNTAX_INVALID"):
+                author.assemble_request(draft, source, output, "python")
+            self.assertEqual(list(output.iterdir()), [])
+            source.write_text("print('日本語 $HOME')\n", encoding="utf-8")
             result = author.assemble_request(draft, source, output, "python")
-            selected = prepare(Path(result["request_file"]))["bounded_host_request"]
-            self.assertEqual(
-                selected["command"],
-                author.python_command(source.read_text(), validate=False))
+            written = Path(result["request_file"]).read_bytes()
+            expected = author.python_command(source.read_text(encoding="utf-8"))
+            self.assertEqual(json.loads(written)["bounded_host_request"]["command"], expected)
+            self.assertEqual(prepare(Path(result["request_file"]))["bounded_host_request"]["command"], expected)
+            self.assertTrue(result["shell_syntax_checked"])
+            self.assertEqual(result["python_blocks_checked"], 1)
+            self.assertTrue(result["request_roundtrip_verified"])
+            self.assertTrue(result["wire_format_verified"])
+            self.assertEqual(result["authored_command_sha256"], hashlib.sha256(expected.encode()).hexdigest())
+            self.assertEqual(result["request_sha256"], hashlib.sha256(written).hexdigest())
+            self.assertFalse(result["dispatch_authorized"])
+            self.assertEqual(result["selector_diagnostics"]["terminal_mode"], "FREE")
+            source.write_text("printf 'unterminated")
+            with self.assertRaisesRegex(ValueError, "HOST_COMMAND_SHELL_SYNTAX_INVALID"):
+                author.assemble_request(draft, source, output, "bash")
+            self.assertEqual(len(list(output.iterdir())), 1)
+
+    def test_crlf_normalized_before_validation_and_sender_target_checked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / ".github/chat-host-requests"
+            output.mkdir(parents=True)
+            draft, source = root / "draft.json", root / "command.sh"
+            data = copy.deepcopy(DRAFT)
+            data["bounded_host_request"].update({
+                "repository": "seigo-gace/G-ACEserver", "host_target": "gserver",
+                "expected_sha": "GITHUB_WORKFLOW_SHA",
+            })
+            draft.write_text(json.dumps(data))
+            source.write_bytes(b"set -euo pipefail\r\nprintf ok\r\n")
+            result = author.assemble_request(draft, source, output, "bash")
+            self.assertTrue(result["source_crlf_normalized"])
+            self.assertTrue(result["dispatcher_sha_deferred"])
+            self.assertTrue(result["wire_format_verified"])
+            self.assertEqual(json.loads(Path(result["request_file"]).read_bytes())["bounded_host_request"]["command"],
+                             "set -euo pipefail\nprintf ok\n")
+            data["bounded_host_request"]["repository"] = "G-ACE-inc/server-core"
+            draft.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "GSERVER_TARGET_MISMATCH"):
+                author.assemble_request(draft, source, output, "bash")
+            self.assertEqual(len(list(output.iterdir())), 1)
+
+    def test_request_readback_mismatch_removes_incomplete_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / ".github/chat-host-requests"
+            output.mkdir(parents=True)
+            draft, source = root / "draft.json", root / "command.sh"
+            draft.write_text(json.dumps(DRAFT))
+            source.write_text("printf ok\n")
+            real_read_bytes = Path.read_bytes
+            def altered(path):
+                if path.parent == output:
+                    return b'{}'
+                return real_read_bytes(path)
+            with patch.object(Path, "read_bytes", altered):
+                with self.assertRaisesRegex(ValueError, "HOST_COMMAND_READBACK_MISMATCH"):
+                    author.assemble_request(draft, source, output, "bash")
+            self.assertEqual(list(output.iterdir()), [])
 
     def test_assembly_does_not_require_start_checkpoint_in_selector(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -150,7 +210,7 @@ class CommandQualityTests(unittest.TestCase):
             output = root / ".github/chat-host-requests"
             output.mkdir(parents=True)
             draft, source = root / "draft.json", root / "large.sh"
-            draft.write_text(json.dumps(DRAFT)); source.write_text("#" + "x" * 9000)
+            draft.write_text(json.dumps(DRAFT)); source.write_text("#" + "x" * MAX_REQUEST_FILE_BYTES)
             with self.assertRaisesRegex(ValueError, "REQUEST_FILE_INVALID"):
                 author.assemble_request(draft, source, output, "bash")
             self.assertEqual(list(output.iterdir()), [])

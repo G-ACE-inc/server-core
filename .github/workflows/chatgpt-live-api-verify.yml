@@ -128,7 +128,14 @@ jobs:
             request_id="${CHAT_HOST_REQUEST_ID:-}"
             [[ "$request_id" =~ ^req_[a-f0-9]{24}$ ]] || { echo "HOST_REQUEST_ID_INVALID"; exit 48; }
             send+=(--request-id "$request_id")
-            send+=(--repository "$(jq -r '.bounded_host_request.repository' "$target")" --host-command "$(jq -r '.bounded_host_request.command' "$target")" --repo-sha "$(jq -r '.bounded_host_request.repo_sha' "$target")")
+            # Command substitution strips trailing newlines and an argv item has
+            # a platform size limit. Preserve the selected UTF-8 body in a private
+            # temporary file and use the same sender/receiver digest contract.
+            command_file="$(mktemp)"
+            trap 'rm -f -- "$command_file"' EXIT
+            chmod 600 "$command_file"
+            jq -j '.bounded_host_request.command' "$target" > "$command_file"
+            send+=(--repository "$(jq -r '.bounded_host_request.repository' "$target")" --host-command-file "$command_file" --repo-sha "$(jq -r '.bounded_host_request.repo_sha' "$target")")
             host_target="$(jq -r '.bounded_host_request.host_target // empty' "$target")"
             if [[ -n "$host_target" ]]; then send+=(--host-target "$host_target"); fi
             if jq -e '.bounded_host_request | has("parallel_resources")' "$target" >/dev/null; then
@@ -155,7 +162,7 @@ jobs:
             if [[ -n "${host_target:-}" ]]; then
               echo "BOUNDED_HOST_TARGET=$host_target"
               echo "BOUNDED_HOST_REPO_SHA=$(jq -r '.bounded_host_request.repo_sha' "$target")"
-              echo "BOUNDED_HOST_COMMAND_SHA=$(printf '%s' "$(jq -r '.bounded_host_request.command' "$target")" | sha256sum | cut -d' ' -f1)"
+              echo "BOUNDED_HOST_COMMAND_SHA=$(sha256sum "$command_file" | cut -d' ' -f1)"
             fi
           } >> "$GITHUB_ENV"
           echo "SERVERCORE_BOUNDED_HOST_DISPATCH=QUEUED"
