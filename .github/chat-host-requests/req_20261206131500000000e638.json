@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/gace-dev-kb"
+    },
+    "parallel_resources": [
+      "data:seigo-gace/kb-decision-dev"
+    ],
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,hashlib,json,sys\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB');data=root/'data'/'learning'\nfiles=[data/'authority.py',data/'authority-next-direct-native-qwen35-exact-budget-20261204.py']\nfor p in files:\n raw=p.read_bytes();tree=ast.parse(raw)\n print(json.dumps({'name':p.name,'sha256':hashlib.sha256(raw).hexdigest(),'top_level_assignments':[t.id for n in tree.body if isinstance(n,ast.Assign) for t in n.targets if isinstance(t,ast.Name)],'functions':[n.name for n in tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))],'compose_calls':[{'lineno':n.lineno,'func':ast.unparse(n.func),'kwargs':[k.arg for k in n.keywords],'args':[ast.unparse(x) for x in n.args if isinstance(x,ast.Name)]} for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and ('compose' in n.func.id or 'direct' in n.func.id) and 'compose' in n.func.id]}))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
