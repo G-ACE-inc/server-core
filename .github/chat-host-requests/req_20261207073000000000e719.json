@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/seigo-gace/ai-core/pull/12"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request\nfor endpoint in ('handoff','training','resources'):\n    req=urllib.request.Request('http://127.0.0.1:18185/internal/'+endpoint+'/status',headers={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']})\n    with urllib.request.urlopen(req,timeout=8) as resp:\n        result=json.load(resp)\n    if endpoint=='resources':\n        result={k:result.get(k) for k in ('memory','cpu_max','active','queued','admission_inflight','transitioning','recovery_pending','memory_events')}\n    print(endpoint,json.dumps(result,sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-gate-observe"
+    ]
+  }
+}
