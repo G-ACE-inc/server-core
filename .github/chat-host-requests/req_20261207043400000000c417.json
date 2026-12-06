@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "446edf1692040dd20b76f37ca581b5f919e0a2f5",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core/.worktrees/cu40-adopted-main-20261206\npython3 -B - <<'PY'\nimport json,subprocess\nr=\"G-ACE-inc/server-core\"\nhead=\"cd894c33b3ead76952eb84e65a72e0cf80888264\"\nbase=\"bbdd9ad1b61a3155f8a2cf04142c5f9105e5396c\"\nrequest_path=\".github/chat-host-requests/req_20261207043400000000c417.json\"\ndef api(path,*args):\n    p=subprocess.run([\"gh\",\"api\",path,*args],capture_output=True,text=True,check=False,timeout=15)\n    if p.returncode:\n        print(\"API_FAILED\",path,flush=True)\n        raise SystemExit(2)\n    return json.loads(p.stdout)\npr=api(\"repos/\"+r+\"/pulls/417\")\nassert pr[\"head\"][\"sha\"]==head and pr[\"base\"][\"ref\"]==\"main\" and pr[\"draft\"] and pr[\"state\"]==\"open\" and not pr[\"merged\"] and pr[\"mergeable\"] is True\nassert not pr.get(\"requested_reviewers\") and not pr.get(\"requested_teams\")\nbranch=api(\"repos/\"+r+\"/branches/main\")\nassert branch[\"protected\"] is False\nrules=api(\"repos/\"+r+\"/rules/branches/main\")\nassert rules==[], \"ACTIVE_BRANCH_RULES\"\ncurrent=branch[\"commit\"][\"sha\"]\ndelta=api(\"repos/\"+r+\"/compare/\"+base+\"...\"+current)\nassert delta[\"merge_base_commit\"][\"sha\"]==base\nassert [f[\"filename\"] for f in delta[\"files\"]]==[request_path]\ndiff=api(\"repos/\"+r+\"/compare/\"+base+\"...\"+head)\nexpected={\"docs/CU40_EXECUTION_CONTINUITY_DESIGN.md\",\"docs/GITHUB_PROJECT_RULE_PLANE.md\",\"docs/G_ACE_WORKSPACE.md\",\"docs/LOAD_SCOPE.md\",\"docs/PROJECT_INTEGRATION_RULES.md\",\"operations/github-project-rule-plane.json\",\"scripts/gace_work_routine_turn_receipt.py\",\"scripts/github_project_rule_plane_test.py\",\"scripts/work_routine_design_entry_gate.py\",\"scripts/work_routine_design_entry_gate_test.py\"}\nassert {f[\"filename\"] for f in diff[\"files\"]}==expected\nassert api(\"repos/\"+r+\"/branches/main\")[\"commit\"][\"sha\"]==current\nprint(\"ADOPTION_PRECONDITIONS_VERIFIED\",flush=True)\nm=api(\"repos/\"+r+\"/merges\",\"--method\",\"POST\",\"-f\",\"base=main\",\"-f\",\"head=\"+head,\"-f\",\"commit_message=Adopt CI-verified CU40 PR 417 via existing repository merge route\")\np=api(\"repos/\"+r+\"/pulls/417\")\nassert p[\"merged\"] is True and p[\"head\"][\"sha\"]==head\nprint(\"ADOPTED\",m[\"sha\"],p[\"merge_commit_sha\"],flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
