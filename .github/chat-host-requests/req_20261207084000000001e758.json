@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/1714697f992cb55192c504bfbb6f7d3c87cedc3d",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s,pathlib\ndef out(*a):return s.check_output(a,text=True).strip()\ndef ins(n):return json.loads(out(\"docker\",\"inspect\",n))[0]\ng=ins(\"ai-core-model-gate\");labels=g[\"Config\"][\"Labels\"];root=labels[\"com.docker.compose.project.working_dir\"]\nargs=[\"docker\",\"compose\",\"--project-directory\",root,\"--env-file\",root+\"/.env\",\"-p\",\"ai-core-gate\"]\nfor f in labels[\"com.docker.compose.project.config_files\"].split(\",\"):\n assert pathlib.Path(f).is_file()\n args+=[\"-f\",f]\nr=s.run(args+[\"config\",\"--hash\",\"gate\"],capture_output=True,text=True)\nmatch=r.returncode==0 and r.stdout.strip().split()[-1]==labels[\"com.docker.compose.config-hash\"]\nprint(\"EXACT_ROLLBACK_COMPOSE_MATCH\",match)\nassert match\nassert not ins(\"ai-core-training-owner\")[\"State\"][\"Running\"]\nprint(\"OWNER_STOPPED\")\ncode='import json,os,urllib.request; h={\"Authorization\":\"Bearer \"+os.environ[\"AI_CORE_API_KEY\"]}; v=json.load(urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:18184/internal/resources/status\",headers=h),timeout=5)); assert not any(v[\"active\"].values()) and not v[\"recovery_pending\"] and v[\"queued\"]==0 and v[\"admission_inflight\"]==0 and not v[\"transitioning\"]; print(\"GATE_IDLE\")'\nprint(out(\"docker\",\"exec\",\"ai-core-model-gate\",\"python3\",\"-B\",\"-c\",code))\nfor n in (\"independent-chat-20261128-debug-ai-1\",\"debug-ai-debug-ai-1\"):\n code='const fs=require(\"node:fs\"),path=require(\"node:path\");if(require(\"/app/server/command-module/teaching-coordinator.js\").hasActiveUserWork({runtimeRoot:\"/app/runtime\"}))process.exit(4);const root=\"/sandbox-jobs/jobs\";if(fs.existsSync(root)&&fs.readdirSync(root).some(n=>fs.existsSync(path.join(root,n,\"request.json\"))&&!fs.existsSync(path.join(root,n,\"result.json\"))))process.exit(4);console.log(\"IDLE\")'\n r=s.run([\"docker\",\"exec\",n,\"node\",\"-e\",code],capture_output=True,text=True,timeout=7)\n print(n,\"IDLE\",r.returncode==0)\n assert r.returncode==0\nprint(\"TRANSITION_PREFLIGHT_PASS\")\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-gate",
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
