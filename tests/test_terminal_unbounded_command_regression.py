@@ -3,6 +3,7 @@ import sys
 import unittest
 import json
 import tempfile
+import subprocess
 import hashlib
 from unittest.mock import patch
 from contextlib import redirect_stdout
@@ -32,7 +33,13 @@ class CommandPayloadTests(unittest.TestCase):
         self.assertGreater(len(command.encode("utf-8")), 131072)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "command.sh")
-            path.write_bytes(command.encode("utf-8"))
+            selected = Path(directory, "selected.json")
+            selected.write_text(json.dumps({"bounded_host_request": {"command": command}}, ensure_ascii=False), encoding="utf-8")
+            # Exercise the same exact extraction used by the Actions dispatch.
+            with path.open("wb") as output:
+                subprocess.run(["jq", "-j", ".bounded_host_request.command", str(selected)],
+                               stdout=output, check=True, timeout=5)
+            self.assertEqual(path.read_bytes(), command.encode("utf-8"))
             argv = ["send", "--command-id", "host.command", "--expected-sha", SHA,
                     "--repository", "G-ACE-inc/server-core", "--repo-sha", SHA,
                     "--host-command-file", str(path)]
