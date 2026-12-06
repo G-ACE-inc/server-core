@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7450906185",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\n(async()=>{const o='http://127.0.0.1:'+process.env.DEBUG_AI_PORT;const get=async p=>{const r=await fetch(o+p,{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('HTTP_'+r.status);return r.json()};for(const id of ['realdebug_87be28ece7e744fc967cb191e28009d8','realdebug_34df669d4047421cb93ebc7c5473d895']){const b=await get('/v1/investigation-benchmark/status/'+id);const rows=[];for(const x of [...b.results,...(b.current?[b.current]:[])]){if(!x.run_id)continue;const v=await get('/v1/status/'+x.run_id),d=v.durable||{};rows.push({case:x.id||x.case_id,state:d.job_status,step:d.workflow_cursor?.step_id,failure:d.last_execution_failure,roles:(d.role_invocations||[]).map(z=>({role:z.role,phase:z.phase,model:z.model,failure_code:z.failure_code}))})}console.log(JSON.stringify({id,profile:b.execution_profile,state:b.state,rows}));}})().catch(e=>{console.error(e.message);process.exitCode=1})\nJS\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport os,json\nfrom pathlib import Path\nfrom runtime.training_writer import live_status\nfrom runtime.model_gate import load_policy,DEFAULT_POLICY\np=load_policy(DEFAULT_POLICY)['models']\nd=live_status(p['qwen35']['gate_port'],os.environ['AI_CORE_API_KEY'])\nprint(json.dumps({k:d.get(k) for k in ('active','resident','pending','queued','queued_by_model','transitioning','coexecution_model','handoff')}))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
