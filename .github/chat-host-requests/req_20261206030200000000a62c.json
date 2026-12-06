@@ -1,0 +1,35 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/59",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest -z \"$(git status --porcelain)\"\nPYTHONPATH=. python3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom scripts.tumblr_release import owner_runtime_env,validated_live_ai\nfrom tumblrkit.assistant import Assistant,providers_from_env,ai_runtime_status\nroot=Path.cwd()\nenv=owner_runtime_env(root)\nstatus=ai_runtime_status(env)\nprint(json.dumps({k:status[k] for k in (\"configured\",\"live_enabled\",\"routing_mode\",\"quota_configured\",\"providers\")},sort_keys=True),flush=True)\nif not status[\"live_enabled\"] or not validated_live_ai(root,env):\n    print(\"LIVE_AI_DEPENDENCY_PROBE=OWNER_OPT_IN_UNAVAILABLE\",flush=True)\n    raise SystemExit(2)\nproviders=[p for p in providers_from_env(env) if p.name==\"openrouter\" and not p.paid]\nif len(providers)!=1:\n    print(\"LIVE_AI_DEPENDENCY_PROBE=FREE_PROVIDER_UNAVAILABLE\",flush=True)\n    raise SystemExit(2)\nseen=[]\ndef fixture(action,fields):\n    seen.append(action)\n    if action==\"publisher.01\" and isinstance(fields.get(\"text\"),str) and fields[\"text\"].strip():\n        return {\"verified\":True,\"summary\":\"隔離試験原稿\",\"draft_id\":\"a\"*32}\n    if action==\"publisher.06\" and fields.get(\"draft_id\")==\"a\"*32 and seen==[\"publisher.01\",\"publisher.06\"]:\n        return {\"verified\":True,\"summary\":\"隔離試験確認\",\"draft_id\":\"a\"*32}\n    raise ValueError(\"isolated_probe_action_blocked\")\nresult=Assistant(providers=providers,catalog_perform=fixture).turn(\"下書きを用意して内容確認まで進めたい\",session_id=\"isolated-ai-probe\")\nsteps=[{\"action\":row.get(\"action\"),\"state\":row.get(\"state\")} for row in result.get(\"execution_steps\",[]) if isinstance(row,dict)]\nok=result.get(\"state\")==\"completed\" and seen==[\"publisher.01\",\"publisher.06\"] and steps==[{\"action\":\"publisher.01\",\"state\":\"SUCCEEDED\"},{\"action\":\"publisher.06\",\"state\":\"SUCCEEDED\"}]\nprint(json.dumps({\"state\":result.get(\"state\"),\"provider\":result.get(\"provider\"),\"steps\":steps,\"fixture_calls\":seen,\"tumblr_mutations\":0},sort_keys=True),flush=True)\nprint(\"LIVE_AI_DEPENDENCY_PROBE=\"+(\"PASS\" if ok else \"NOT_ACCEPTED\"),flush=True)\nraise SystemExit(0 if ok else 3)\nPY",
+    "parallel_resources": [
+      "data:tgtumbler-ai-quota"
+    ]
+  }
+}
