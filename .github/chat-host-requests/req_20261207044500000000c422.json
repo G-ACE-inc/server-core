@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core/.worktrees/cu40-adopted-main-20261206\ntest \"$(git rev-parse HEAD)\" = b6b3ae6090f8a088478a4e561e6872048874d6f6\npython3 -B - <<'PY'\nimport tempfile,json\nfrom pathlib import Path\nfrom scripts.servercore_host_output_export import export_output\nfrom scripts.chat_cu_continuation import resume,restore,continuation_checkpoint\nrepo=\"G-ACE-inc/server-core\"\naction=\"Gserver receipt activation result recovery\"\nother=\"Contabo receipt activation result recovery\"\nnext_work=\"Record verified Gserver activation in Current\"\nstate={\"phase\":\"FAILURE\",\"failed_step\":\"PR417 adoption preflight\",\"failure_evidence\":\"https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7463516181\",\"remaining_actions\":[\"Verify integrated Host activation\",\"Verify native rolling execution\",\"Verify persistent cross-chat continuity\"],\"independent_actions\":[action,other,next_work],\"completed_actions\":[],\"pending_actions\":{action:\"req_20261207044200000000c420\",other:\"req_20261207044200000000c421\"}}\nwith tempfile.TemporaryDirectory(prefix=\"cu40-recover-\") as d:\n    z=Path(d)/\"output.zip\"\n    export_output(\"req_20261207044200000000c420\",z,result_dir=Path.home()/'.local/state/gserver-terminal/results',zipped=True)\n    cp=continuation_checkpoint(restore(repo,47692950856,\"req_20261207044200000000c420\"),\"https://github.com/G-ACE-inc/server-core/issues/40\")\n    result=resume(cp,host_output_zip=z,turn_state=state)\n    p=result[\"pending_reconciliation\"]\n    assert result[\"verified_host_output\"][\"output_complete\"] is True\n    assert p[\"settlement\"]==\"RECOVERY_COMPLETED\",p\n    assert p[\"next_independent_action\"]==next_work,p\n    assert p[\"turn_state\"][\"pending_actions\"]=={other:\"req_20261207044200000000c421\"}\n    assert p[\"turn_state\"][\"remaining_actions\"]==state[\"remaining_actions\"]\n    print(json.dumps({\"settlement\":p[\"settlement\"],\"next_independent_action\":p[\"next_independent_action\"],\"remaining_actions\":p[\"turn_state\"][\"remaining_actions\"],\"pending_actions\":p[\"turn_state\"][\"pending_actions\"],\"completed_actions\":p[\"turn_state\"][\"completed_actions\"]},sort_keys=True),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
