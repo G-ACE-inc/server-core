@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/44915473d065053393bf71c0b28823852d8625e8",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "repo_sha": "affbec77b06c82a9a60e4fcb8f5a19437caf7f14",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport subprocess as s\ntag='dq-orchestrator-qual:4491547'\nhead='44915473d065053393bf71c0b28823852d8625e8'\nassert s.check_output(['docker','image','inspect','--format','{{index .Config.Labels \"org.gace.dq.head\"}}',tag],text=True).strip()==head\nr=s.run(['docker','run','--rm','--pull','never','--network','none','--read-only','--tmpfs','/tmp:rw,nosuid,nodev,size=128m','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','512m','--cpus','1','--entrypoint','node',tag,'--test','/app/server/tests/command-model-gate.test.cjs'],capture_output=True,text=True,timeout=55)\nprint(r.stdout[-10000:],flush=True)\nif r.returncode:print('REGRESSION_STDERR_BYTES',len(r.stderr.encode()),flush=True)\nraise SystemExit(r.returncode)\nPY\n",
+    "parallel_resources": [
+      "service:dq-debug-ai-image-test"
+    ]
+  }
+}
