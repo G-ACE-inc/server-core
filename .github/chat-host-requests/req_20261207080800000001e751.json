@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request\nreq=urllib.request.Request('http://127.0.0.1:18185/internal/training/status',headers={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']})\nwith urllib.request.urlopen(req,timeout=5) as response:\n    data=json.load(response)\nprint(json.dumps({k:data.get(k) for k in ('state','kernel_lock','dispatch','stop_requested')},sort_keys=True))\nassert data.get('state') in ('FAILED','STOPPED','COMPLETED','NO_RECORD','PAUSED'), 'ACTIVE_OR_UNKNOWN_TRAINING'\nassert data.get('kernel_lock')=='SHARED_AVAILABLE' and data.get('dispatch') is None, 'TRAINING_NOT_IDLE'\nPY\nif docker inspect ai-core-training-owner --format '{{.State.Running}}' 2>/dev/null | grep -qx true; then\n  test \"$(docker inspect ai-core-training-owner --format '{{.HostConfig.RestartPolicy.Name}}')\" = no\n  docker stop -t 8 ai-core-training-owner\nfi\ntest \"$(docker inspect ai-core-training-owner --format '{{.State.Running}}' 2>/dev/null || true)\" != true\nprintf 'TRAINING_OWNER_STOPPED_CHECKPOINTS_RETAINED\\n'\n",
+    "parallel_resources": [
+      "service:ai-core-training-owner"
+    ]
+  }
+}
