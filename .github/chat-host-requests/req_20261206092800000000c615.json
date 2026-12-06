@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7455072189",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\npython3 -B - <<'PY'\nimport json,subprocess as s,tempfile,io,tarfile,os\nfrom pathlib import Path\ntarget=\"b11114925cdc90ba5c146733efb6afbc83c50dd1\"\ndef raw(*a,timeout=10):return s.check_output(a,timeout=timeout)\ndef out(*a):return raw(*a).decode().strip()\ndef resources():\n code=\"import json;from runtime.training_writer import resource_snapshot,DECISION_MEMORY_MARGIN;print(json.dumps(dict(resource_snapshot(),margin=DECISION_MEMORY_MARGIN)))\"\n x=json.loads(raw(\"docker\",\"exec\",\"ai-core-training-owner\",\"python3\",\"-B\",\"-c\",code))\n assert x[\"swap\"]==0 and x[\"current\"]+x[\"margin\"]<=x[\"high\"] and x[\"owner_current\"]+x[\"margin\"]<=x[\"owner_max\"] and x[\"host_available\"]>=6*1024**3,\"OFFLINE_BUILD_RESOURCE_HEADROOM_UNAVAILABLE\"\n return x\nbefore=resources()\ncontainer=\"ai-core-training-owner\"\nbase=out(\"docker\",\"inspect\",\"--format\",\"{{.Config.Image}}\",container)\nbase_id=out(\"docker\",\"inspect\",\"--format\",\"{{.Image}}\",container)\nbase_head=out(\"docker\",\"image\",\"inspect\",\"--format\",'{{index .Config.Labels \"org.gace.ai-core.head\"}}',base_id)\nassert base_head==\"23ea1497b1689c636cb7254ea760060bfef6d882\",\"LIVE_BASE_CHANGED\"\nassert out(\"docker\",\"image\",\"inspect\",\"--format\",\"{{.Id}}\",base)==base_id\ntag=\"ai-core-model-gate:offline-\"+target[:7]\nhistory=out(\"docker\",\"buildx\",\"history\",\"ls\",\"--format\",\"{{json .}}\")\nassert any(json.loads(l).get(\"ref\")==\"default/default/8b0axwmu1ohb9h9melz65din4\" and json.loads(l).get(\"status\")==\"Error\" for l in history.splitlines()),\"PRIOR_BUILD_NOT_TERMINAL\"\nassert s.run([\"docker\",\"image\",\"inspect\",tag],capture_output=True,timeout=8).returncode!=0,\"CANDIDATE_ALREADY_EXISTS\"\nif s.run([\"git\",\"cat-file\",\"-e\",target+\"^{commit}\"],capture_output=True).returncode:\n s.run([\"git\",\"fetch\",\"--no-tags\",\"origin\",target],check=True,capture_output=True,timeout=15)\nassert s.run([\"git\",\"merge-base\",\"--is-ancestor\",base_head,target]).returncode==0\nwith tempfile.TemporaryDirectory(prefix=\"core-native-live-capacity-\") as d:\n with tarfile.open(fileobj=io.BytesIO(raw(\"git\",\"archive\",target,\"runtime\",\"compose.runtime.yml\",\"Dockerfile.gate.refresh\"))) as archive:archive.extractall(d,filter=\"data\")\n p=s.run([\"docker\",\"build\",\"--network=none\",\"--pull=false\",\"-f\",d+\"/Dockerfile.gate.refresh\",\"--target\",\"full-refresh\",\"--build-arg\",\"GATE_BASE_IMAGE=\"+base,\"--label\",\"org.gace.ai-core.head=\"+target,\"-t\",tag,d],env={**os.environ,\"DOCKER_BUILDKIT\":\"0\"},capture_output=True,text=True,timeout=30)\n if p.returncode:\n  print(\"CLASSIC_BUILDER_FAILED\",p.stderr[-1200:],flush=True)\n  raise SystemExit(p.returncode)\nafter=resources()\nassert after[\"oom\"]==before[\"oom\"] and after[\"oom_kill\"]==before[\"oom_kill\"]\nassert out(\"docker\",\"inspect\",\"--format\",\"{{.Image}}\",container)==base_id\nassert out(\"docker\",\"image\",\"inspect\",\"--format\",'{{index .Config.Labels \"org.gace.ai-core.head\"}}',tag)==target\nprint(\"CORE_EXACT_CANDIDATE_IMAGE_BUILT\",target,\"LIVE_UNCHANGED\",True,flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/ai-core",
+      "service:ai-core-offline-image"
+    ]
+  }
+}
