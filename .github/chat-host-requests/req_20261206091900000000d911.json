@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/actions/runs/47631940643",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(git rev-parse HEAD)\" = \"2b0a538e3713a962987dc6178ecbde84ad4fc0f6\"\ntest -z \"$(git status --porcelain)\"\nPYTHONPATH=. python3 -B - <<'PY'\nfrom pathlib import Path\nfrom scripts.tumblr_release import owner_runtime_env,validated_live_ai\nfrom scripts.tumblr_ai_authoring_probe import verify_composite\nfrom tumblrkit.assistant import providers_from_env\nroot=Path.cwd()\nenv=owner_runtime_env(root)\nif not validated_live_ai(root,env):\n    print(\"COMPOSITE=OWNER_OPT_IN_UNAVAILABLE\")\n    raise SystemExit(2)\nproviders=[p for p in providers_from_env(env) if p.name==\"openrouter\" and not p.paid]\nif len(providers)!=1 or env.get(\"TUMBLR_OPENROUTER_MODEL\")!=\"openrouter/free\":\n    print(\"COMPOSITE=FREE_PROVIDER_UNAVAILABLE\")\n    raise SystemExit(2)\nok=verify_composite(providers[0],diagnostic=True)\nprint(\"LIVE_FREE_COMPOSITE=\"+(\"PASS\" if ok else \"FAIL\"))\nprint(\"REAL_TUMBLR_MUTATIONS=0\")\nraise SystemExit(0 if ok else 3)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "data:tgtumbler-ai-quota"
+    ]
+  }
+}
