@@ -225,7 +225,10 @@ assert "Workspace §6 alone owns execution, refresh, recovery, reconciliation an
 assert "necessary owner relay: MASTER_TERMINAL_COMMAND.md" in router
 assert "## 6. Development Routine" in routine
 assert "Immediately refill free slots with actual eligible tool operations" in routine
-assert "Repeat steps 2–3" in routine
+assert "**Execute → observe → advance:**" in routine
+assert "batch independent admitted operations" in routine
+assert "do not discard successful siblings" in routine
+assert "without triggering a separate report phase" in routine
 assert "### 6.4 Capacity-safe continuity" in routine
 for obsolete in (
     "At the start of every GPT CHAT turn",
