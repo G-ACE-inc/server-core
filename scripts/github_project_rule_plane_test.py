@@ -58,12 +58,12 @@ for token in (
     "This §6 alone owns CHAT execution procedure",
     "Restore the original Mission",
     "MISSION",
-    "scope, CU, mutation owner",
-    "scope, CU, mutation owner",
+    "IN_SCOPE / OUT_OF_SCOPE",
+    "CURRENT_CHANGE_UNIT",
     "Mutation Owner",
     "full acceptance",
     "exact next gate",
-    "owning CU Current",
+    "CURRENT_REFERENCE (owning CU and verified revision/readback)",
     "SCOPE_DRIFT_BLOCKED",
     "limits only mismatched operation",
 ):
@@ -144,7 +144,7 @@ for required in (
 for required in (
     "### 3.2 Current/work-location preflight",
     "PREFLIGHT_LOCATION_UNVERIFIED",
-    "exact next gate",
+    "EXACT_NEXT_GATE",
 ):
     assert required in router, required
 
@@ -154,7 +154,7 @@ for marker in (
     "Resolve design baseline from Current/README",
     "DESIGN_BASELINE_NOT_VERIFIED",
     "DESIGN_DRIFT_REVIEW_REQUIRED",
-    "actual diff, affected design requirements",
+    "initial diff, before PR/merge",
 ):
     assert marker in workspace, ("WORK_ROUTINE_DESIGN_GATE_MISSING", marker)
 for marker in (
