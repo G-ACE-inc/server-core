@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/gace-dev-kb"
+    },
+    "parallel_resources": [
+      "data:seigo-gace/kb-decision-dev"
+    ],
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,hashlib,json,sys,time,types\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB');repo=root/'repo';data=root/'data'/'learning'\nsys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_store import build_direct_native_training_plan,direct_source_right\nfrom learning_asset_public_intake import read_direct_native_training_range\nstage=data/'authority-next-direct-native-qwen35-exact-budget-20261204.py';live=data/'authority.py'\nraw=stage.read_bytes();before=live.read_bytes()\nassert hashlib.sha256(raw).hexdigest()=='cf7f4bd355313fe9e3cdd47ffb682f327718aa27b048dfd6f491542c3d2614e9'\ndef literal(name,src):\n return ast.literal_eval(src.split(b'\\n'+name.encode()+b'=',1)[1].split(b'\\n',1)[0].decode())\ncfg=literal('_native_config',raw);profile=literal('_native_sequence_profile',raw)\nplan=build_direct_native_training_plan(cfg['sources'],cfg['plans'],16,sequence_profile=profile)\nfirst=plan['queue'][0];source=plan['direct_sources_by_version'][first['dataset_version']]\nassert sum(s['row_count'] for s in cfg['sources'])==13930\nassert source['repo']=='Jackrong/DeepSeek-V4-Distill-8000x'\nstart=time.perf_counter()\nrows=read_direct_native_training_range(root,source,dataset_version=first['dataset_version'],target_model=first['target_model'])\ncold=time.perf_counter()-start\nstart=time.perf_counter()\nagain=read_direct_native_training_range(root,source,dataset_version=first['dataset_version'],target_model=first['target_model'])\nwarm=time.perf_counter()-start\nassert rows==again and len(rows)==source['row_count']\nprint(json.dumps({'status':'EXISTING_GENERATION_SOURCE_READY','rows_total':13930,'jobs':len(plan['queue']),'first_batch':len(rows),'first_version':first['dataset_version'],'first_source':source['repo'],'cold_seconds':round(cold,5),'warm_seconds':round(warm,5),'identical_rows':True,'original_stage_unchanged':True,'live_sha256':hashlib.sha256(before).hexdigest(),'prior_grant_time_valid':cfg['issued_at']<=time.time()<cfg['expires_at']}),flush=True)\nm=types.ModuleType('_existing_generation_owner_preflight');m.__file__=str(stage)\nexec(compile(raw,str(stage),'exec',dont_inherit=True),m.__dict__)\ntry:\n grant=direct_source_right(root,source,first['target_model'],'local_learning',m.read_rights)\n receipt=m.read_independent_dev(first['dataset_version'],first['dev_holdout_digest'])\n assert receipt['purpose']=='DEV' and receipt['rows_sha256']==first['dev_holdout_digest']\n print(json.dumps({'status':'EXISTING_OWNER_GENERATION_RIGHTS_AND_DEV_PASS','dev_rows':len(receipt['rows'])}),flush=True)\nexcept Exception as exc:\n print(json.dumps({'status':'GENERATION_AUTHORITY_PREFLIGHT_PENDING','error':getattr(exc,'code',str(exc))[:150]}),flush=True)\nassert live.read_bytes()==before and stage.read_bytes()==raw\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
