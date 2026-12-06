@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466130609"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'BEFORE\\n'; df -B1 /\npython3 -B - <<'PY'\nimport subprocess as s,json,concurrent.futures\nids=s.check_output(['docker','ps','-aq'],text=True).splitlines()\ndef inspect(ident):\n    try:\n        raw=s.check_output(['docker','inspect','--size','--format','{{json .}}',ident],text=True,timeout=7,stderr=s.PIPE)\n        c=json.loads(raw)\n        return {'name':c['Name'],'state':c['State']['Status'],'rw':c.get('SizeRw'),'rootfs':c.get('SizeRootFs'),'mount_count':len(c.get('Mounts',[])),'volume_count':sum(m.get('Type')=='volume' for m in c.get('Mounts',[]))}\n    except (s.TimeoutExpired,s.CalledProcessError,ValueError) as e:\n        return {'id':ident,'error':type(e).__name__}\nwith concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:\n    rows=list(ex.map(inspect,ids))\nfor r in sorted(rows,key=lambda r:r.get('rw') or -1,reverse=True):print(json.dumps(r),flush=True)\nprint('TOTAL_WRITABLE',sum(r.get('rw') or 0 for r in rows if 'error' not in r),'errors',sum('error' in r for r in rows),flush=True)\nPY\nprintf 'DOCKER SUMMARY\\n'; timeout 18 docker system df || printf 'DOCKER_DF_RC=%s\\n' \"$?\"\nprintf 'AFTER\\n'; df -B1 /\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
