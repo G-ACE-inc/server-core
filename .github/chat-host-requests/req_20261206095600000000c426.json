@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -euo pipefail\ntrap 'printf \"CU40_GSERVER_FAILED_LINE=%s\\n\" \"$LINENO\" >&2' ERR\ncd /home/gace/server-core\nparent=/home/gace/server-core\ndest=\"$parent/.worktrees/cu40-adopted-main-20261206\"\ntarget=f6f79bda18bfd44bd2802179a853292d720fd34c\nprintf 'PREFLIGHT_ROOT\\n'\ntest \"$(git rev-parse --show-toplevel)\" = \"$parent\"\nprintf 'PREFLIGHT_LEGACY\\n'\ntest \"$(git rev-parse HEAD)\" = 5ef20b73bc074bd3ab788083dc2ad1dc6132ed2f\ntest \"$(git branch --show-current)\" = codex/main/terminal-result-capacity-20261128\nbefore_dirty=$(git status --porcelain --untracked-files=no)\nbefore_blob=$(git hash-object scripts/servercore_gserver_target.py)\nbefore_main=$(git rev-parse refs/heads/main)\nprintf 'PREFLIGHT_CONTAINMENT\\n'\ntest \"$(realpath \"$parent/.worktrees\")\" = \"$parent/.worktrees\"\ntest ! -e \"$dest\"\ncase \"$(git remote get-url origin)\" in https://github.com/G-ACE-inc/server-core.git|git@github.com:G-ACE-inc/server-core.git) ;; *) exit 3;; esac\nprintf 'FETCH_ADOPTED_SOURCE\\n'\ngit fetch --no-tags origin refs/heads/main\ngit merge-base --is-ancestor \"$target\" FETCH_HEAD\nprintf 'PREFLIGHT_PARENT_EXCLUSION\\n'\nif ! git check-ignore -q -- \".worktrees/cu40-adopted-main-20261206/\"; then\n  exclude=$(git rev-parse --git-path info/exclude)\n  test \"$(realpath \"$exclude\")\" = \"$parent/.git/info/exclude\"\n  test -f \"$exclude\" && test ! -L \"$exclude\"\n  printf '\\n/.worktrees/cu40-adopted-main-20261206/\\n' >> \"$exclude\"\n  git check-ignore -q -- \".worktrees/cu40-adopted-main-20261206/\"\n  printf 'LOCAL_EXCLUDE_ADDED_FOR_ONE_WORKTREE\\n'\nfi\nprintf 'CREATE_PINNED_EXISTING_REPO_WORKTREE\\n'\ngit worktree add --detach \"$dest\" \"$target\"\ntest \"$(git rev-parse HEAD)\" = 5ef20b73bc074bd3ab788083dc2ad1dc6132ed2f\ntest \"$(git status --porcelain --untracked-files=no)\" = \"$before_dirty\"\ntest \"$(git hash-object scripts/servercore_gserver_target.py)\" = \"$before_blob\"\ntest \"$(git rev-parse refs/heads/main)\" = \"$before_main\"\ncd \"$dest\"\ntest \"$(git rev-parse HEAD)\" = \"$target\"\ntest \"$(git rev-parse HEAD:docs/G_ACE_WORKSPACE.md)\" = d4e1938ec9969dac723badc7eaee16f4a5111f7e\ntest \"$(git rev-parse HEAD:scripts/work_routine_design_entry_gate.py)\" = c51fb9614c6128d8f9d7839fcc9ea764419d3dca\npython3 -B - <<'PY'\nimport tempfile,os,json,sys\nfrom pathlib import Path\nroot=Path.cwd();sys.path.insert(0,str(root/\"scripts\"))\nimport gace_work_routine_turn_receipt as emitter\nimport gace_mutation_rehydrate_check as guard\nwith tempfile.TemporaryDirectory(prefix=\"cu40-adopted-\") as d:\n    receipt=emitter.build_receipt(repo_root=root,profile=\"GPT_CHAT\",control_repo=\"G-ACE-inc/server-core\",current_issue=40,mutation_scope=\"routine_fix\",design_status=\"DESIGN_VERIFIED\",purpose_cu_aligned=True,cu_verified=True,source_design_aligned=True,design_baseline_section_id=\"work_routine_section_6\")\n    p=Path(d)/\"receipt.json\";p.write_text(json.dumps(receipt))\n    os.environ.update(GACE_WORK_ROUTINE_REQUIRED=\"1\",GACE_WORK_ROUTINE_REQUIRE_CONTENT_HASH=\"1\",GACE_WORK_ROUTINE_REPO_ROOT=str(root),GACE_WORK_ROUTINE_TURN=str(p),GACE_CONTROL_REPO=\"G-ACE-inc/server-core\")\n    result=guard.evaluate_work_routine_turn_receipt()\n    assert result is None,result\n    print(\"ADOPTED_RECEIPT_PASS\",receipt[\"design_baseline_section_sha256\"])\nPY\nprintf 'ADOPTED_GSERVER_WORKTREE_HEAD='; git rev-parse HEAD\nprintf 'LEGACY_GSERVER_CHECKOUT_AND_LOCAL_MAIN_PRESERVED=YES\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
