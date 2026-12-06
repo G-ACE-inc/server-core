@@ -1,0 +1,38 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7464794612",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ntest \"$(docker inspect --format '{{index .Config.Labels \"org.gace.dq.head\"}}' independent-chat-20261128-debug-ai-1)\" = 3fc7fed207791a1385d3b927b68c5fa19a83e5c8\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process');\n(async()=>{\n const base='http://127.0.0.1:'+process.env.DEBUG_AI_PORT;\n const d=fs.mkdtempSync(path.join(os.tmpdir(),'coder-real-h09-'));\n try{\n const cfg=path.join(d,'case.json');\n cp.execFileSync(process.execPath,['/app/scripts/codegen-benchmark-suite.js','build-case','hard','h09',cfg],{timeout:5000});\n const c=JSON.parse(fs.readFileSync(cfg,'utf8')),repo=path.join(process.env.DEBUG_AI_WORKSPACE_ROOT||'/workspace','debug-ai');\n if(fs.existsSync(path.join(repo,c.selected_paths[0])))throw Error('BENCHMARK_TARGET_ALREADY_EXISTS');\n const r=await fetch(base+'/v1/codegen-benchmark/start',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo,level:c.level,case_id:c.id,task:c.task,diagnosis:c.diagnosis,selected_paths:c.selected_paths}),signal:AbortSignal.timeout(10000)});\n const x=await r.json();console.log(JSON.stringify({http:r.status,run_id:x.run_id,state:x.state,case_id:x.case_id,level:x.level,production_apply:false}));\n if(r.status!==202||!x.run_id||x.state!=='RUNNING')throw Error('CODEGEN_NOT_ACCEPTED');\n }finally{fs.rmSync(d,{recursive:true,force:true});}\n})().catch(e=>{console.error(e.message);process.exitCode=1})\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-isolated",
+      "data:dq-coder-patch-engineer"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
