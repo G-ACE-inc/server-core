@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/commit/b6b3ae6090f8a088478a4e561e6872048874d6f6",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -euo pipefail\ncd /home/admin1/server-core\nold=7b9be65b6de5d79c71b86ef0726505718586596d\nadopted=b6b3ae6090f8a088478a4e561e6872048874d6f6\ntest \"$(git branch --show-current)\" = main\ntest \"$(git rev-parse HEAD)\" = \"$old\"\ntest -z \"$(git status --porcelain --untracked-files=no)\"\ntarget=$(gh api repos/G-ACE-inc/server-core/branches/main --jq .commit.sha)\ngit fetch --no-tags origin refs/heads/main\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$target\"\ngit merge-base --is-ancestor \"$adopted\" \"$target\"\npython3 -B - \"$old\" \"$target\" <<'PY'\nimport subprocess,sys\nallowed=set([\"docs/CU40_EXECUTION_CONTINUITY_DESIGN.md\",\"docs/GITHUB_PROJECT_RULE_PLANE.md\",\"docs/G_ACE_WORKSPACE.md\",\"docs/LOAD_SCOPE.md\",\"docs/PROJECT_INTEGRATION_RULES.md\",\"operations/github-project-rule-plane.json\",\"scripts/gace_work_routine_turn_receipt.py\",\"scripts/github_project_rule_plane_test.py\",\"scripts/work_routine_design_entry_gate.py\",\"scripts/work_routine_design_entry_gate_test.py\"])\npaths=subprocess.check_output([\"git\",\"diff\",\"--name-only\",sys.argv[1],sys.argv[2]],text=True).splitlines()\nassert all(p in allowed or p.startswith(\".github/chat-host-requests/\") for p in paths), [p for p in paths if p not in allowed and not p.startswith(\".github/chat-host-requests/\")]\nPY\npython3 -B - \"$target\" <<'PY'\nimport sys\nsys.path.insert(0,\"scripts\")\nfrom servercore_contabo_terminal_recover import require_source_authority\nrequire_source_authority(sys.argv[1])\nPY\npython3 -B scripts/servercore_source_reflect.py --expected-before \"$old\" --target-sha \"$target\"\ntest \"$(git rev-parse HEAD:docs/G_ACE_WORKSPACE.md)\" = 21c0f3c1466fd56753831ac9d0959a2e72cf378f\ntest \"$(git rev-parse HEAD:scripts/work_routine_design_entry_gate.py)\" = 28308ee5cfdff4e98eefd127991a1360508c8c93\ntest \"$(git rev-parse HEAD:scripts/gace_work_routine_turn_receipt.py)\" = 8a5ee8187dcb97691e8a871e5d34d90f6004ec0f\ntest \"$(git rev-parse HEAD:operations/github-project-rule-plane.json)\" = 43be3ad1c888eebd4a84126ef23a440ae283063a\npython3 -B - <<'PY'\nimport tempfile,os,json,sys\nfrom pathlib import Path\nroot=Path.cwd();sys.path.insert(0,str(root/\"scripts\"))\nimport gace_work_routine_turn_receipt as emitter\nimport gace_mutation_rehydrate_check as guard\nwith tempfile.TemporaryDirectory(prefix=\"cu40-adopted-\") as d:\n    receipt=emitter.build_receipt(repo_root=root,profile=\"GPT_CHAT\",control_repo=\"G-ACE-inc/server-core\",current_issue=40,mutation_scope=\"routine_fix\",design_status=\"DESIGN_VERIFIED\",purpose_cu_aligned=True,cu_verified=True,source_design_aligned=True,design_baseline_section_id=\"work_routine_section_6\")\n    assert receipt[\"design_baseline_section_sha256\"]==\"931cad652a7b18fcb50e12c85b8abcc6ea89faec7f4d564eff53aa61398d5d38\"\n    p=Path(d)/\"receipt.json\";p.write_text(json.dumps(receipt))\n    os.environ.update(GACE_WORK_ROUTINE_REQUIRED=\"1\",GACE_WORK_ROUTINE_REQUIRE_CONTENT_HASH=\"1\",GACE_WORK_ROUTINE_REPO_ROOT=str(root),GACE_WORK_ROUTINE_TURN=str(p),GACE_CONTROL_REPO=\"G-ACE-inc/server-core\")\n    result=guard.evaluate_work_routine_turn_receipt()\n    assert result is None,result\n    print(\"ADOPTED_RECEIPT_PASS\",receipt[\"design_baseline_section_sha256\"])\nPY\nprintf 'ADOPTED_HOST_HEAD='; git rev-parse HEAD\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
