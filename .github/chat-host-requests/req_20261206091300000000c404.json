@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "G-ACE-inc/server-core"
+    },
+    "command": "set -euo pipefail\ncd /home/gace/server-core\npython3 -B - <<'PY'\nimport tempfile,subprocess,concurrent.futures\nfrom pathlib import Path\nrepo=\"G-ACE-inc/server-core\"\nbase=\"1939ee7589e32c7e8d76bfe11fc993a43909ed16\"\na=\"4e1a44a11dfc685aa5939744a9d1ca50a8c779b4\"\nb=\"4dc1f4551e8adb5dc8134eb2abeb3d30774f2fd0\"\nfirst=[\"chat_cu_continuation.py\",\"chat_cu_continuation_test.py\",\"github_project_chat_turn_gate.py\",\"github_project_chat_turn_gate_test.py\"]\nsecond=[\"work_routine_design_entry_gate.py\",\"work_routine_design_entry_gate_test.py\",\"gace_work_routine_turn_receipt.py\",\"gace_work_routine_turn_receipt_test.py\"]\ndeps=[\"chat_host_observation_gh_restore.py\",\"chat_host_observation_artifact_readback.py\",\"servercore_terminal_late_receipt.py\",\"servercore_bounded_result_poll.py\",\"servercore_host_output_artifact_assemble.py\",\"servercore_host_output_private_artifact_publish.py\",\"servercore_host_output_cipher_inbox.py\",\"servercore_host_output_gateway_relay.py\",\"servercore_host_output_export.py\",\"chat_notion_cu_context.py\",\"chat_notion_context_ingest.py\",\"chat_notion_development_evidence.py\",\"chat_notion_comment_adapter.py\",\"chat_notion_page_evidence.py\"]\npaths=[(\"scripts/\"+p,a) for p in first]+[(\"scripts/\"+p,b) for p in second]+[(\"scripts/\"+p,base) for p in deps]+[(\"docs/G_ACE_WORKSPACE.md\",b),(\"operations/github-project-rule-plane.json\",base),(\".github/workflows/chatgpt-live-api-verify.yml\",base)]\nwith tempfile.TemporaryDirectory(prefix=\"cu40-combined-test-fixtures-\") as td:\n    root=Path(td)\n    def fetch(item):\n        p,rev=item\n        dest=root/p\n        dest.parent.mkdir(parents=True,exist_ok=True)\n        dest.write_bytes(subprocess.check_output([\"gh\",\"api\",\"-H\",\"Accept: application/vnd.github.raw+json\",f\"repos/{repo}/contents/{p}?ref={rev}\"]))\n    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:\n        list(pool.map(fetch,paths))\n    print(\"EXACT_SOURCE_FIXTURES\",len(paths),flush=True)\n    result=subprocess.run([\"python3\",\"-B\",\"-m\",\"unittest\",\"scripts.github_project_chat_turn_gate_test\",\"scripts.work_routine_design_entry_gate_test\",\"scripts.gace_work_routine_turn_receipt_test\",\"scripts.chat_cu_continuation_test\"],cwd=root,capture_output=True,text=True)\n    print(result.stdout[-1500:])\n    print(result.stderr[-3500:])\n    print(\"COMBINED_EXISTING_TESTS_EXIT\",result.returncode,flush=True)\n    raise SystemExit(result.returncode)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
