@@ -1,0 +1,19 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17#issuecomment-7406864453"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport hashlib,json,subprocess,sys\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB');repo=root/'repo';data=root/'data'/'learning'\nhead='f09a5788187640dd9f3b060270db80dc56b51607'\nassert subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip()==head\nassert not subprocess.check_output(['git','-C',str(repo),'diff','HEAD','--name-only']).strip()\nstage=data/'decision-dev-candidate-20261204-b407.json'\nraw=stage.read_bytes();assert hashlib.sha256(raw).hexdigest()=='47a936a9994de7b0f0a55ea9cb4885d896043c292d67e0dda1cde2b29fdd1119'\nv=json.loads(raw);c=v['candidate'];r=v['screen'];reuse=v['screen_reuse']\nsys.path.insert(0,str(repo/'scripts'))\nfrom learning_asset_decision_dev import build_candidate,encoded\nassert c==build_candidate(c['seed'])\nassert len(c['rows'])==len(set(c['families']))==30\nassert r['exact_risk_count']==r['lexical_risk_count']==0\nassert reuse['new_candidate_sha256']==c['rows_sha256'] and reuse['state_question_family_identical'] and reuse['gold_identical']\nassert c['execution_authorized'] is False and c['rights_granted'] is False and c['semantic_verified'] is False\nfrom collections import Counter\nkinds=Counter(json.loads(row[2][1]['content'])['kind'] for row in c['rows'])\nassert kinds=={'choice':10,'noul':10,'score':10}\nprint(json.dumps({'status':'EXACT_INDEPENDENT_ORACLE_CANDIDATE_REBUILD_PASS','source_head':head,'cases':len(c['rows']),'kinds':dict(kinds),'original_screen_rows':sum(x['rows'] for x in r['sources']),'original_screen_reused':True,'semantic_verified':False,'execution_authorized':False,'formal_evaluation':False}),flush=True)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/gace-dev-kb",
+      "data:seigo-gace/kb-decision-dev"
+    ]
+  }
+}
