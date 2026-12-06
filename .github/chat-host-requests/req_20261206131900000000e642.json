@@ -1,0 +1,33 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7451131597",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\ntarget=23ea1497b1689c636cb7254ea760060bfef6d882\nbase=ai-core-model-gate:offline-852b3d1\ntag=ai-core-model-gate:offline-23ea149\ngit cat-file -e \"$target^{commit}\"\ntest \"$(docker image inspect --format '{{index .Config.Labels \"org.gace.ai-core.head\"}}' \"$base\")\" = 852b3d17edcbe59fe220f4a5375f90b5e55b44de\nbefore=$(docker inspect --format '{{.Id}} {{.Image}}' ai-core-training-owner ai-core-model-gate)\ntmp=$(mktemp -d)\ntrap 'rm -rf \"$tmp\"' EXIT\ngit archive \"$target\" Dockerfile.gate.refresh runtime compose.runtime.yml | tar -xf - -C \"$tmp\"\nDOCKER_BUILDKIT=0 docker build --network=none --pull=false -f \"$tmp/Dockerfile.gate.refresh\" --target full-refresh --build-arg GATE_BASE_IMAGE=\"$base\" --label org.gace.ai-core.head=\"$target\" -t \"$tag\" \"$tmp\"\npython3 -B - \"$target\" \"$tag\" <<'PY'\nimport hashlib,subprocess as s,sys\ntarget,tag=sys.argv[1:]\npaths=s.check_output(['git','ls-tree','-r','--name-only',target,'runtime','compose.runtime.yml'],text=True).splitlines()\nexpected={p:hashlib.sha256(s.check_output(['git','show',target+':'+p])).hexdigest() for p in paths}\ncode=\"import hashlib,pathlib; expected=\"+repr(expected)+\"; actual={str(p.relative_to('/app')):hashlib.sha256(p.read_bytes()).hexdigest() for p in pathlib.Path('/app/runtime').rglob('*') if p.is_file()}; actual['compose.runtime.yml']=hashlib.sha256(pathlib.Path('/app/compose.runtime.yml').read_bytes()).hexdigest(); assert actual==expected; print('EXACT_RUNTIME_SOURCE_PASS',len(expected))\"\ns.run(['docker','run','--rm','--pull','never','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','256m','--cpus','1','--entrypoint','python3',tag,'-B','-c',code],check=True,timeout=20)\nPY\ntest \"$(docker inspect --format '{{.Id}} {{.Image}}' ai-core-training-owner ai-core-model-gate)\" = \"$before\"\necho CORE_CHECKPOINT_YIELD_AND_GENERATION_CANDIDATE_VERIFIED \"$target\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
