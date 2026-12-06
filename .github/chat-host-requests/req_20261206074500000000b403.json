@@ -1,0 +1,30 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ndocker exec -i ai-core-training-owner python3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.training_control import writer_status\nfrom runtime.training_writer import resource_snapshot,read_record\nfrom runtime.run_teacher_sft_v1 import run_paths\nfolder=Path(\"/run/ai-core\")\ns=writer_status(folder)\nr=read_record(folder/\"training-writer-v1.json\")\nh=r.get(\"completed_runs\",{})\ncounts={\"jev\":0,\"original_generation\":0,\"education\":0,\"other\":0}\nsteps=0;latest=[]\nfor run,owner in h.items():\n if owner.get(\"model\")!=\"qwen35\":continue\n k=\"jev\" if run.startswith(\"decision-\") else \"education\" if run.startswith(\"native-education-\") else \"original_generation\" if run.startswith(\"direct-native-\") else \"other\"\n counts[k]+=1\n if k==\"jev\":\n  p=run_paths(run,model_key=\"qwen35\")[0]/\"decision-result.json\"\n  if p.is_file() and not p.is_symlink():\n   m=json.loads(p.read_bytes());steps+=m.get(\"steps\",0)\n   latest.append((owner[\"generation\"],run,m.get(\"steps\"),m.get(\"manifest_sha256\"),m.get(\"dev_report\",{}).get(\"scope\")))\nprint(json.dumps({\"writer_state\":s[\"state\"],\"epoch\":r[\"epoch\"],\"stop_requested\":s[\"stop_requested\"],\"completed\":counts,\"jev_steps_from_saved_receipts\":steps,\"latest_jev\":sorted(latest)[-1:] ,\"resource\":resource_snapshot()}))\nPY\n",
+    "parallel_resources": [
+      "data:core-runtime-observation"
+    ]
+  }
+}
