@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/68",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nPYTHONPATH=. python3 -B - <<'PY'\nimport http.client,json,re\nfrom pathlib import Path\nfrom scripts.tumblr_release import request,source_token\nstatus,body=request(8081,'/healthz')\nassert status==200\nrevision=json.loads(body)['commit']\ntoken=source_token(Path.home()/'.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token')\nconn=http.client.HTTPConnection('127.0.0.1',8081,timeout=40)\ntry:\n    conn.request('POST','/assistant',body=json.dumps({'catalog_action':'tumblr_api.communities','catalog_payload':{}}),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})\n    response=conn.getresponse()\n    result=json.loads(response.read())\n    assert response.status==200\nfinally:conn.close()\nstate=result.get('state','unknown')\nassert state in ('completed','failed','not_connected','guidance','input_required')\ncode=result.get('error_code','')\nif not isinstance(code,str) or not re.fullmatch(r'[a-zA-Z0-9_]{0,80}',code):code=''\nif not code:\n    match=re.search(r'（([a-zA-Z0-9_]{1,80})）',result.get('text',''))\n    code=match.group(1) if match else ''\nview=result.get('view')\nrows=view.get('rows') if isinstance(view,dict) else None\nprint(json.dumps({'live_commit':revision,'action':'tumblr_api.communities','state':state,'error_code':code,'row_count':len(rows) if isinstance(rows,list) else None,'provider_mutation':False,'account_content_printed':False},sort_keys=True))\nprint('LIVE_COMMUNITY_READ_PROBE_RECORDED=PASS')\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "service:tgtumbler-operation-app",
+      "data:tgtumbler-operation-app"
+    ]
+  }
+}
