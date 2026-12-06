@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/642b992a0214f507cb46322d6a08c8bbeedfc2e5",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport subprocess as s,tempfile,hashlib\nfrom pathlib import Path\nold='44915473d065053393bf71c0b28823852d8625e8';new='642b992a0214f507cb46322d6a08c8bbeedfc2e5'\nfiles=['server/workflow.js','server/tests/sandbox-candidate-verification.test.cjs']\ns.run(['git','fetch','--no-tags','origin',new],check=True,capture_output=True,timeout=20)\nassert set(s.check_output(['git','diff','--name-only',old,new],text=True).splitlines())==set(files)\nbase='dq-orchestrator-qual:'+old[:7]\nassert s.check_output(['docker','image','inspect','--format','{{index .Config.Labels \"org.gace.dq.head\"}}',base],text=True).strip()==old\nwith tempfile.TemporaryDirectory(prefix='dq-refix-test-') as d:\n    for f in files:\n        p=Path(d)/Path(f).name;p.write_bytes(s.check_output(['git','show',new+':'+f]));p.chmod(0o644)\n    args=['docker','run','--rm','--pull','never','--network','none','--read-only','--tmpfs','/tmp:rw,nosuid,nodev,size=128m','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','512m','--cpus','1']\n    for f in files:args+=['--mount','type=bind,src='+str(Path(d)/Path(f).name)+',dst=/app/'+f+',readonly']\n    r=s.run(args+['--entrypoint','node',base,'--test','/app/server/tests/sandbox-candidate-verification.test.cjs'],capture_output=True,text=True,timeout=55)\n    print(r.stdout[-18000:],flush=True)\n    print('REGRESSION_EXIT',r.returncode,'STDERR_BYTES',len(r.stderr.encode()),flush=True)\n    raise SystemExit(r.returncode)\nPY\n",
+    "parallel_resources": [
+      "data:dq-refix-regression"
+    ]
+  }
+}
