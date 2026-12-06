@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/533cd984c11d5020d4606b7c628860c05498f655",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\ntarget=533cd984c11d5020d4606b7c628860c05498f655\nmodels=/home/admin1/projects/ai-core/models\nd=$(mktemp -d)\ntrap 'rm -rf \"$d\"' EXIT\ngit show \"$target:scripts/fetch-distilled-weight.sh\" > \"$d/fetch.sh\"\nbash -n \"$d/fetch.sh\"\nrc=0\nAI_CORE_DOWNLOAD_SECONDS=25 bash \"$d/fetch.sh\" deepseek4b \"$models\" || rc=$?\nprintf 'DOWNLOAD_MODEL=deepseek4b RC=%s\\n' \"$rc\"\nfind \"$models\" -maxdepth 1 -name 'DeepSeek-V4-Pro-Qwen3.5-4B.Q4_K_M.gguf*' -printf '%f %s\\n'\nexit \"$rc\"\n",
+    "parallel_resources": [
+      "data:core-weight-deepseek4b"
+    ]
+  }
+}
