@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7466178666",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,re,stat,subprocess,time\nfrom pathlib import Path\nfrom runtime.model_gate import model_resource_lock\npattern=re.compile(r'ai-distilled-qual-(deepseek4b|qwen38)-[0-9a-f]{8}')\nfiles={'deepseek4b':'DeepSeek-V4-Pro-Qwen3.5-4B.Q4_K_M.gguf','qwen38':'Qwen3.8-4B-Q4_K_M.gguf'}\nwith model_resource_lock('/run/ai-core',exclusive=True):\n    names=subprocess.check_output(['docker','ps','-a','--format','{{.Names}}'],text=True,timeout=5).splitlines()\n    for name in names:\n        m=pattern.fullmatch(name)\n        if not m:continue\n        r=subprocess.run(['docker','inspect',name],capture_output=True,text=True,timeout=3)\n        if r.returncode:continue\n        obj=json.loads(r.stdout)[0]; cmd=obj['Config']['Cmd']; host=obj['HostConfig']\n        assert host['AutoRemove'] and host['NetworkMode']=='none' and '/models/'+files[m[1]] in cmd, 'QUAL_CONTAINER_IDENTITY_MISMATCH'\n        if obj['State']['Running']:subprocess.run(['docker','stop','-t','1',name],check=False,capture_output=True,timeout=5)\n        for _ in range(12):\n            r=subprocess.run(['docker','inspect',name],capture_output=True,text=True,timeout=3)\n            if r.returncode:break\n            obj=json.loads(r.stdout)[0]\n            if not obj['State']['Running'] and obj['State']['Status']!='removing':\n                subprocess.run(['docker','rm',name],check=False,capture_output=True,timeout=3)\n            time.sleep(.25)\n        assert subprocess.run(['docker','inspect',name],capture_output=True,timeout=3).returncode!=0, 'QUAL_CONTAINER_STILL_PRESENT'\n        print('QUAL_CONTAINER_REMOVED',name)\n    for p in Path('/run/ai-core-backend').glob('ai-distilled-qual-*.sock'):\n        name=p.name[:-5]\n        if pattern.fullmatch(name) and stat.S_ISSOCK(p.lstat().st_mode):\n            assert subprocess.run(['docker','inspect',name],capture_output=True,timeout=3).returncode!=0\n            p.unlink()\n    print('QUAL_CLEANUP_VERIFIED')\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-qualification"
+    ]
+  }
+}
