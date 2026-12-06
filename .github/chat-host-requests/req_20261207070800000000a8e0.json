@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7465898395"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nprintf 'BEFORE\\n'; df -B1 /\npython3 -B - <<'PY'\nimport subprocess as s,json,time,re\n\ndef run(*a):return s.check_output(a,text=True).strip()\ndef refs():\n    ids=run('docker','ps','-aq').splitlines()\n    return set(run('docker','inspect','--format','{{.Image}}',*ids).splitlines()) if ids else set()\ndef rows():return [json.loads(x) for x in run('docker','image','ls','--no-trunc','--format','{{json .}}').splitlines()]\nold=rows(); used=refs(); groups={}\nfor r in old:\n    repo,tag,ident=r['Repository'],r['Tag'],r['ID']\n    if repo not in ('ai-core-model-gate','dq-sandbox-qual','dq-orchestrator-qual'):continue\n    if not re.fullmatch(r'(?:offline-)?[a-f0-9]{7,40}',tag):continue\n    if ident in used or sum(x['ID']==ident for x in old)!=1:continue\n    groups.setdefault(repo,[]).append(r)\ncandidates=[]\nfor repo,items in groups.items():\n    print('SERIES',repo,'eligible',len(items),'preserve',min(2,len(items)),flush=True)\n    candidates.extend(items[2:])\nstart=time.monotonic(); attempted=[]; failures=0\nfor i in range(0,len(candidates),20):\n    remaining=65-(time.monotonic()-start)\n    if remaining<5:break\n    used=refs(); batch=[r for r in candidates[i:i+20] if r['ID'] not in used]\n    if not batch:continue\n    attempted.extend(batch)\n    try:\n        p=s.run(['docker','image','rm',*[r['Repository']+':'+r['Tag'] for r in batch]],capture_output=True,text=True,timeout=remaining)\n        if p.returncode: failures+=1; print('BATCH_RC',p.returncode,p.stderr[:300],flush=True)\n    except s.TimeoutExpired: print('BATCH_DEADLINE',flush=True);break\n    if failures:break\nfresh=rows();ids={r['ID'] for r in fresh};tags={(r['Repository'],r['Tag']) for r in fresh}\nprint('ATTEMPTED',len(attempted),'REMOVED_TAGS',sum((r['Repository'],r['Tag']) not in tags for r in attempted),'REMOVED_IDS',sum(r['ID'] not in ids for r in attempted),'REMAINING_ELIGIBLE',sum(r['ID'] in ids for r in candidates),'TOTAL_IDS',len(ids),'BATCH_FAILURES',failures,flush=True)\nPY\nprintf 'AFTER\\n'; df -B1 /\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
