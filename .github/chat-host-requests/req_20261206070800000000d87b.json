@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/tumblr-integration/pull/87",
+    "implementation_context": "adopted_main_implementation"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest -z \"$(git status --porcelain)\"\nroot=\"$PWD\"\ngit fetch --no-tags origin main\ntest \"$(git rev-parse FETCH_HEAD)\" = \"6b851b48c8cb228b1c1a4171994af74c9cbf188a\"\nscratch=\"$(mktemp -d)\"\ntrap 'rm -rf -- \"$scratch\"' EXIT\ngit archive FETCH_HEAD | tar -x -C \"$scratch\"\ncd \"$scratch\"\nPYTHONPATH=. python3 -B - \"$root\" <<'PY'\nimport json,sys,tempfile\nfrom pathlib import Path\nfrom scripts.tumblr_release import owner_runtime_env,validated_live_ai\nfrom tumblrkit.assistant import Assistant,providers_from_env\nfrom tumblrkit.drafts import DraftStore\nfrom tumblrkit.official_controls import perform\nfrom tests.test_official_post_write import PostFixture\nroot=Path(sys.argv[1])\nenv=owner_runtime_env(root)\nif not validated_live_ai(root,env):\n    print(\"LIVE_POST_PROPOSAL=OWNER_OPT_IN_UNAVAILABLE\")\n    raise SystemExit(2)\nproviders=[p for p in providers_from_env(env) if p.name==\"openrouter\" and not p.paid]\nif len(providers)!=1 or env.get(\"TUMBLR_OPENROUTER_MODEL\")!=\"openrouter/free\":\n    print(\"LIVE_POST_PROPOSAL=FREE_PROVIDER_UNAVAILABLE\")\n    raise SystemExit(2)\nclass Counted:\n    name=\"openrouter\"\n    paid=False\n    calls=0\n    def complete(self,prompt):\n        self.calls+=1\n        return providers[0].complete(prompt)\nmodel=Counted()\nf=PostFixture()\nwith tempfile.TemporaryDirectory() as tmp:\n    store=DraftStore(Path(tmp)/\"drafts.db\")\n    assistant=Assistant(providers=[model],catalog_perform=lambda action,fields:perform(f.adapter(),action,fields,store))\n    first=assistant.turn(\"Tumblr公式NPF投稿作成操作で、本文 hello のテキストブロック1個を state=draft として作成する提案を出して。公開しないで、承認前には実行しないで。\",session_id=\"isolated-post-proposal\")\n    proposal=first.get(\"state\")==\"confirmation_required\" and first.get(\"action\")==\"tumblr_api.post_npf_create\"\n    no_write=not any(c[0]==\"write\" for c in f.calls)\n    writes=[]\n    if proposal and no_write:\n        second=assistant.turn(\"\",request_id=first[\"request_id\"],confirm=True,session_id=\"isolated-post-proposal\")\n        writes=[c for c in f.calls if c[0]==\"write\"]\n        ok=second.get(\"state\")==\"completed\" and len(writes)==1 and writes[0][3].get(\"state\")==\"draft\" and writes[0][3].get(\"content\")==[{\"type\":\"text\",\"text\":\"hello\"}] and model.calls==1\n    else:ok=False\n    print(json.dumps({\"model_calls\":model.calls,\"proposal_exact\":proposal,\"before_confirmation_no_write\":no_write,\"fixture_writes\":len(writes),\"verified_exact\":ok,\"real_tumblr_mutations\":0},sort_keys=True),flush=True)\n    raise SystemExit(0 if ok else 3)\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/tumblr-integration",
+      "data:tgtumbler-ai-quota"
+    ]
+  }
+}
