@@ -1,0 +1,26 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/gace-dev-kb"
+    },
+    "parallel_resources": [
+      "data:seigo-gace/kb-native-teacher-audit"
+    ],
+    "command": "set -eu\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoProfile -NonInteractive -Command \"& 'D:\\Development\\Runtime\\Python313\\python.exe' -B -; exit \\$LASTEXITCODE\" <<'PY'\nimport ast,csv,gzip,hashlib,json,math,sys,time\nfrom pathlib import Path\nroot=Path(r'F:\\G-ACE-KB');sys.path.insert(0,str(root/'repo'/'scripts'))\nfrom learning_asset_public_intake import native_source_path,native_teacher_payload,source_identity\nstage=root/'data'/'learning'/'authority-next-direct-native-qwen35-exact-budget-20261204.py'\nraw=stage.read_bytes()\nassert hashlib.sha256(raw).hexdigest()=='cf7f4bd355313fe9e3cdd47ffb682f327718aa27b048dfd6f491542c3d2614e9'\ncfg=ast.literal_eval(raw.split(b'\\n_native_config=',1)[1].split(b'\\n',1)[0].decode())\ndef unique(pairs):\n d={}\n for k,v in pairs:\n  if k in d:raise ValueError('duplicate')\n  d[k]=v\n return d\ndef obj(text):\n try:\n  v=json.loads(text,object_pairs_hook=unique,parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))\n  return v if isinstance(v,dict) else None\n except (TypeError,ValueError):return None\ndef classify(p):\n # Match the existing decision_data.explicit_decision protocol. A free\n # response, tool trace or unknown teacher confidence is not a label.\n m=p.get('messages')\n if not isinstance(m,list) or len(m)!=2:return 'generation'\n if any(set(x)!={'role','content'} or x['role']!=role for x,role in zip(m,('user','assistant'))):return 'generation'\n q,a=(obj(x['content']) for x in m)\n if q is None or set(q)!={'kind','state','question','options'}:return 'generation'\n k,s,t,o=(q[x] for x in ('kind','state','question','options'))\n if (k not in ('noul','choice','score') or not isinstance(s,(str,dict,list)) or not isinstance(t,str) or not t.strip() or not isinstance(o,list) or not all(isinstance(x,str) and x.strip() for x in o) or len(set(o))!=len(o) or (k=='noul' and o!=['false','true']) or (k=='choice' and not 2<=len(o)<=16) or (k=='score' and (not 2<=len(o)<=6 or o!=list('012345'[:len(o)])))):return 'invalid_typed'\n if a is None:return 'generation'\n if set(a)=={'answer'}:\n  v=a['answer']\n  if k=='noul' and type(v) is bool:v='true' if v else 'false'\n  if k=='score' and type(v) is int:v=str(v)\n  return 'explicit_hard' if isinstance(v,str) and v in o else 'invalid_typed'\n if set(a)=={'target'}:\n  v=a['target']\n  if not isinstance(v,list) or len(v)!=len(o) or not all(type(x) in (int,float) and math.isfinite(x) and 0<=x<=1 for x in v):return 'invalid_typed'\n  tol=max(1e-5,len(v)*.00005+1e-12) if all(x==round(x,4) for x in v) else 1e-5\n  return 'explicit_distribution' if abs(math.fsum(v)-1)<=tol else 'invalid_typed'\n return 'generation'\nfrom collections import Counter\nout=[]\nfor spec in cfg['sources']:\n p=native_source_path(root,'DeepSeek-teacher/train/'+spec['repo']+'/'+spec['revision']+'/'+spec['file'])\n ident=source_identity(p.stat())\n with p.open('rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()==spec['file_sha256']\n count=Counter()\n if spec['file'].endswith('.csv'):\n  csv.field_size_limit(max(csv.field_size_limit(),16*1024*1024))\n  with p.open('r',encoding='utf-8-sig',newline='') as f:\n   for row in csv.DictReader(f):count[classify(native_teacher_payload(spec['repo'],row))]+=1\n else:\n  op=gzip.open if spec['file'].endswith('.gz') else open\n  with op(p,'rb') as f:\n   for line in f:count[classify(native_teacher_payload(spec['repo'],json.loads(line)))]+=1\n assert sum(count.values())==spec['row_count'] and source_identity(p.stat())==ident\n out.append({'repo':spec['repo'],'rows':sum(count.values()),'classes':dict(count),'original_sha256_verified':True})\nprint(json.dumps({'status':'JEV_TYPED_ORIGINAL_COMPATIBILITY_AUDIT','sources':out,'originals_unchanged':True,'teacher_labels_invented':False},ensure_ascii=False),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
