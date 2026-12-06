@@ -1,0 +1,35 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7454399433",
+    "implementation_context": "not_applicable"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "repo_sha": "7b9be65b6de5d79c71b86ef0726505718586596d",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst crypto=require('node:crypto');\n(async()=>{const o='http://127.0.0.1:'+process.env.DEBUG_AI_PORT;const r=await fetch(o+'/v1/codegen-benchmark/status/run_mxbkwzzg_2b6137cfb4',{signal:AbortSignal.timeout(5000)});if(!r.ok)throw Error('HTTP_'+r.status);const v=await r.json(),ops=v.candidate?.operations||[];if(v.state==='DONE'&&(ops.length!==1||ops[0].type!=='create'||ops[0].path!=='.debugai_codegen_benchmark/h08.py'))throw Error('CANDIDATE_SCOPE_MISMATCH');console.log(JSON.stringify({run_id:v.run_id,state:v.state,error:v.error,duration_ms:v.duration_ms,candidate_id:v.candidate?.id,diff_hash:v.candidate?.diff_hash,source_sha256:ops[0]?crypto.createHash('sha256').update(ops[0].content).digest('hex'):null,source:ops[0]?.content,verification:v.candidate_verification,telemetry:v.patch_engineer_runtime}));})().catch(e=>{console.error(e.message);process.exitCode=1})\nJS\n",
+    "parallel_resources": [
+      "data:dq-coder-patch-engineer"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
