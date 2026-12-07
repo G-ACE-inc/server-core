@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport hashlib,json,pathlib,sqlite3,urllib.request,subprocess\nfrom tumblrkit.telegram_bridge_client import telegram_owner_from_env\nroot=pathlib.Path.cwd()\ndb=root/'dist/data/drafts.sqlite3'\nwith sqlite3.connect(db.as_uri()+'?mode=ro',uri=True) as conn:\n    text=conn.execute('SELECT text FROM operation_drafts WHERE id=?',('e66892381b6b4ff9907b4d3fe46cf4d2',)).fetchone()[0]\n    assert hashlib.sha256(text.encode()).hexdigest()=='9948bb5fff1bc5515f3fe42b2eb002f46c22b5be6dc59a07fccfdfb2b9d07cb7'\n    assert text.count('※応募リンクは公開前に確定します。')==1\n    print('APPROVED_SOURCE=PASS')\n    print('CONTEST_COUNT='+str(conn.execute('SELECT count(*) FROM campaign_contests').fetchone()[0]))\ntoken=(pathlib.Path.home()/'.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token').read_text().strip()\nfor path in ['/healthz','/oauth/status','/campaigns']:\n    req=urllib.request.Request('http://127.0.0.1:8081'+path,headers={'Authorization':'Bearer '+token})\n    with urllib.request.urlopen(req,timeout=5) as response:\n        data=json.load(response)\n    if path=='/healthz':\n        assert data['commit']=='8addaeb4eb6bba1daf3d0e833bc7a4aa6b4abb67'\n    elif path=='/oauth/status':\n        print('OAUTH_CONNECTED='+str(data.get('connected') is True))\n    else:\n        assert isinstance(data['campaigns'],list)\n        print('CAMPAIGN_OWNER_ROUTE=PASS')\nsql=\"SELECT count(*),count(DISTINCT owner_user_id) FROM targets WHERE target_type='entry_group' AND chat_id IN (-1003847210571,-1002373696859,-1003770334893)\"\np=subprocess.run(['docker','exec','deploy-postgres-1','sh','-c','psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Atc \"$1\"','sh',sql],capture_output=True,text=True,timeout=8,check=True)\nprint('ADOPTED_TARGETS_AND_OWNER_COUNT='+p.stdout.strip())\nbridge=telegram_owner_from_env()\nassert bridge is not None\nprint('GATE_EXISTING_BRIDGE_CONFIGURED=PASS')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
