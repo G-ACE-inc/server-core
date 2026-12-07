@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7496714712",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nsource=\"$base/candidate-correction-059ca23-20261208/source\"\nold=\"$base/development-support-447b6fa-20261207/run.cjs\"\nstage=\"$base/development-support-059ca23-20261208\"\nhead=059ca233f544acac194aaaaf7bb4bb77be7c78f6\nname=independent-chat-20261128-debug-ai-1\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$stage\" in \"$workspace\"/*) ;; *) exit 1;; esac\nmkdir -p \"$stage\"\n[ \"$(realpath -e \"$stage\")\" = \"$stage\" ]\npython3 -B - \"$old\" \"$stage/run.cjs\" <<'PY'\nfrom pathlib import Path\nimport sys\nold,new=map(Path,sys.argv[1:]); s=old.read_text()\ndef replace(a,b):\n global s\n assert s.count(a)==1,a\n s=s.replace(a,b)\nreplace('447b6fa7549fcd0fe19f00e3eee6a90a25967124','059ca233f544acac194aaaaf7bb4bb77be7c78f6')\nreplace('dec07007-2026-4000-8000-00000000c080','dec08008-2026-4000-8000-00000000d704')\nreplace('dec07007-2026-4000-8000-00000000c081','dec08008-2026-4000-8000-00000000d705')\nlines=s.splitlines(keepends=True)\nidx=[i for i,x in enumerate(lines) if x.strip().startswith('const request=role===')];assert len(idx)==1\nlines[idx[0]]='  const request=role===\"code_scout\"?\"Trace the latest direct R6 candidate and functional refix flow in server/workflow.js, server/personal-development-api.js, server/control/work-graph-execution.js, server/control/sandbox-patch-candidate.js and server/control/sandbox-verification.js. Identify actual candidate scope, preflight feedback, independent verification, and any missing effect-unknown reconciliation or path to premature terminal state. Return exact symbols and source quotations; distinguish facts from unknowns; no mutations.\":\"Independently review the latest R6 same-failed-delta correction in workflow.js, work-graph-execution.js, sandbox-patch-candidate.js and sandbox-candidate-verification.test.cjs. Does it reject duplicate failed changes before persistence, preserve original requirements and tests, resume with real failure evidence, and avoid retrying unknown effects? Assess the actual code and tests; distinguish unexecuted tests and any uncovered path. Cite source evidence. No mutations.\";\\n'\ns=''.join(lines)\nif new.exists():assert new.read_text()==s\nelse:\n with new.open('x') as f:f.write(s)\nPY\ncs=\"/workspace/${source#\"$workspace\"/}\"\ncr=\"/workspace/${stage#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/run.cjs\"\nfor role in local_reviewer code_scout; do\n run=\"$stage/$role\"\n if test -e \"$run/started\" || test -e \"$run/result.json.tmp\" || test -e \"$run/result.json\" || test -e \"$run/exit\"; then printf 'EXISTING_DO_NOT_RESTART %s\\n' \"$role\"; continue; fi\n mkdir -p \"$run/target\"\n if test \"$role\" = code_scout; then\n  git -C \"$source\" archive \"$head\" server/workflow.js server/personal-development-api.js server/control/work-graph-execution.js server/control/sandbox-patch-candidate.js server/control/sandbox-verification.js | tar -x -C \"$run/target\"\n else\n  git -C \"$source\" archive \"$head\" server/workflow.js server/control/work-graph-execution.js server/control/sandbox-patch-candidate.js server/tests/sandbox-candidate-verification.test.cjs | tar -x -C \"$run/target\"\n fi\n runcr=\"/workspace/${run#\"$workspace\"/}\"\n docker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$runcr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");new RepoPolicy().assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);console.log(\"REPO_POLICY_PASS\");'\n (set -C; printf '%s\\n' \"$runcr\" > \"$run/started\") || continue\n if docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$runcr\" \"$name\" sh -c 'node \"$1\" \"$2\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"' sh \"$cr/run.cjs\" \"$role\"; then printf 'REAL_DEVELOPMENT_SUPPORT_STARTED %s\\n' \"$role\"; else printf 'START_UNCERTAIN_NO_RETRY %s\\n' \"$role\"; fi\ndone\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
