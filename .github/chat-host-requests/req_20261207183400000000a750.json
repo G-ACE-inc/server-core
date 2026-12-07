@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/f129de65deb4a4ab864486bde16cad2baf93d141",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P)\nsource_dir=\"$root/artifacts/benchmark-runs/r2-direct-api-f129de6-20261207/source\"\nname=independent-chat-20261128-debug-ai-1\ntest \"$(git -C \"$source_dir\" rev-parse HEAD)\" = f129de65deb4a4ab864486bde16cad2baf93d141\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\nrun_dir=\"$root/artifacts/benchmark-runs/r7-review-r2-f129de6-20261207\"\ncase \"$run_dir\" in \"$workspace\"/*) ;; *) exit 1;; esac\ndocker exec \"$name\" node -e 'if(require(\"/app/server/command-module/teaching-coordinator.js\").hasActiveUserWork({runtimeRoot:\"/app/runtime\"}))process.exit(4)'\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request\nheaders={\"Authorization\":\"Bearer \"+os.environ[\"AI_CORE_API_KEY\"]}\nwith urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:18184/internal/resources/status\",headers=headers),timeout=5) as r:\n    data=json.load(r)\nassert not any(data[\"active\"].values()) and data[\"queued\"]==0 and data[\"admission_inflight\"]==0 and not data[\"transitioning\"]\nPY\nmkdir \"$run_dir\"\ngit -C \"$source_dir\" diff 352303a9d2765455d2bde08a14c639ed678ef6a0 f129de65deb4a4ab864486bde16cad2baf93d141 -- server/control/tool-loop.js server/workflow.js server/tests/read-only-tool-loop.test.cjs > \"$run_dir/candidate.diff\"\ncat > \"$run_dir/review.cjs\" <<'JS'\n\"use strict\";\nconst fs=require(\"node:fs\"),path=require(\"node:path\");\nconst load=p=>require(path.resolve(process.cwd(),p));\nconst {createPersonalReviewerBenchmarkAdapter}=load(\"server/control/local-reviewer-benchmark.js\");\nconst {runRoleWithReadOnlyTools}=load(\"server/control/tool-loop.js\");\nconst {registerEvidenceList,evidenceIds}=load(\"server/control/evidence-registry.js\");\nasync function main(){\n const root=process.env.DEBUG_AI_BENCHMARK_RUN_DIR;\n const evidence=registerEvidenceList(\"LOCAL_RUNTIME\",[\n {kind:\"actual_candidate_diff\",value:{head:\"f129de65deb4a4ab864486bde16cad2baf93d141\",diff:fs.readFileSync(path.join(root,\"candidate.diff\"),\"utf8\")}},\n {kind:\"observed_original_trial\",value:{receipt:\"https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7477306844\",source_read:false,source_scope:false,expected_contract:true,observed_source:true,no_mutation:true}},\n {kind:\"observed_regression_receipts\",value:{ci:\"5/5 PASS\",verify:\"https://github.com/seigo-gace/debug-ai/actions/runs/47789296936\",isolated_unit_exit:0,receipt:\"https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7477708229\",new_real_model_trial:\"NOT_YET_VERIFIED\"}}\n ]);\n const result=await runRoleWithReadOnlyTools({aiCore:createPersonalReviewerBenchmarkAdapter(),role:\"local_reviewer\",system:\"Review this actual development candidate independently. Identify specific remaining defects, regression risks and unsupported claims. Cite registered evidence. Do not infer successful model execution from CI, do not apply changes. Return canonical review JSON.\",user:JSON.stringify({requirement:\"R2 must actually read relevant source, identify exact symbols and dependency impact, preserve original source, distinguish unrelated paths and quote the observed mismatch verbatim; maintain existing continuation and permissions. Review only this candidate; report actual gaps.\",verification_evidence:evidence}),baseEvidenceIds:evidenceIds(evidence),strictEvidenceRefs:true});\n console.log(JSON.stringify({task:\"actual R2 repair review\",candidate_head:\"f129de65deb4a4ab864486bde16cad2baf93d141\",result:result.validated_output,telemetry:result.tool_loop?.telemetry,evidence_ids:evidenceIds(evidence)},null,2));\n}\nmain().catch(e=>{console.error(String(e.code||e.message));process.exitCode=1;});\nJS\ncontainer_source=\"/workspace/${source_dir#\"$workspace\"/}\"\ncontainer_run=\"/workspace/${run_dir#\"$workspace\"/}\"\ndocker exec -d -w \"$container_source\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$container_run\" \"$name\" sh -c 'node \"$DEBUG_AI_BENCHMARK_RUN_DIR/review.cjs\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"'\nprintf 'R7_ACTUAL_REVIEW_START %s\\n' \"$run_dir\"\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-request",
+      "service:ai-core-gate"
+    ]
+  }
+}
