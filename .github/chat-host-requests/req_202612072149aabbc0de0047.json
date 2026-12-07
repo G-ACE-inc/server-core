@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/4142a185b130014048332ab33cb56c7df8018695",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\ntarget=4142a185b130014048332ab33cb56c7df8018695\nprev=6bc4c7d606b1280ba48bba09ed4fde8d929e514b\ngit cat-file -e \"$target^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$target\"\ngit merge-base --is-ancestor \"$prev\" \"$target\"\nd=$(mktemp -d)\ntrap 'rm -rf \"$d\"' EXIT\ngit archive \"$target\" | tar -x -C \"$d\"\nchmod 755 \"$d\"\ndocker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/verify:/verify/tests -v \"$d:/verify:ro\" -w /verify --entrypoint python3 ai-core-model-gate:transition-1714697 -B -m unittest test_model_gate test_public_distilled_policy\n",
+    "parallel_resources": [
+      "repo:seigo-gace/ai-core",
+      "service:ai-core-personal-observe"
+    ]
+  }
+}
