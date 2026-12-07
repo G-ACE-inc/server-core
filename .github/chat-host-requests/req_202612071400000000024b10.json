@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 - <<'PY'\nimport json,pathlib,subprocess,time\ndef run(*a):\n return subprocess.check_output(a,text=True,stderr=subprocess.PIPE).strip()\nc=\"deploy-gaybbs-1\"\nd=json.loads(run(\"docker\",\"inspect\",c))[0]\nassert d[\"State\"][\"Running\"]\nassert \"PROFILE_PR_STORAGE_DIR=/app/profile-pr\" in d[\"Config\"][\"Env\"]\nroot=str(pathlib.Path.home()/\".local/share/tgtumbler/profile-pr\")\nassert any(m[\"Destination\"]==\"/app/profile-pr\" and m[\"Source\"]==root and m[\"RW\"] for m in d[\"Mounts\"])\nassert run(\"docker\",\"exec\",c,\"sha256sum\",\"/app/gaybbs.mjs\").split()[0]==\"eaef394cf30891fdc900fb4a9adbd28e53c6959164ca6949c2904cefa8949c72\"\np=pathlib.Path(\"deploy/gserver-compose.yaml\")\nbefore=(p.parent/\"state\"/\"profile-pr-report24-backup-final\"/\"gserver-compose.yaml\").read_text()\nnow=p.read_text()\nassert now.replace(\"      PROFILE_PR_STORAGE_DIR: /app/profile-pr\\n\",\"\").replace(\"    volumes:\\n      - ${HOME}/.local/share/tgtumbler/profile-pr:/app/profile-pr\\n\",\"\")==before or now.replace(\"      PROFILE_PR_STORAGE_DIR: /app/profile-pr\\n\",\"\").replace(\"      - ${HOME}/.local/share/tgtumbler/profile-pr:/app/profile-pr\\n\",\"\")==before\nprint(\"PERSISTED_COMPOSE_AND_STORAGE_MOUNT_PASS\",flush=True)\nfor _ in range(16):\n logs=subprocess.run([\"docker\",\"logs\",\"--tail\",\"500\",c],capture_output=True,text=True,check=True)\n t=logs.stdout+logs.stderr\n if \"GAYBBS_POLLING_READY\" in t: break\n time.sleep(1)\nprint(\"BOT_READY=\"+str(\"GAYBBS_BOT_READY\" in t),flush=True)\nprint(\"POLLING_READY=\"+str(\"GAYBBS_POLLING_READY\" in t),flush=True)\nprint(\"POLLING_FAILURE_COUNT=\"+str(t.count(\"GAYBBS_POLLING_FAILURE\")),flush=True)\nprint(\"STARTUP_FAILED=\"+str(\"GAYBBS_STARTUP_FAILED\" in t),flush=True)\nprint(\"RESTART_COUNT=\"+str(d[\"RestartCount\"]),flush=True)\nassert \"GAYBBS_BOT_READY\" in t and \"GAYBBS_POLLING_READY\" in t and \"GAYBBS_STARTUP_FAILED\" not in t\nprint(\"PROFILE_PR_REPORT24_LIVE_POLLING_PASS\",flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
