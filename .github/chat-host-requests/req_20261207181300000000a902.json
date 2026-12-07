@@ -1,0 +1,40 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/blob/chat/gserver-generic-app-runtime-20261030/docs/architecture/RUNTIME_S2.md"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/G-ACEserver"
+    },
+    "command": "set -eu\ncd /home/gace/server-core\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261207180600000000a901 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\nprintf '\\nWINDOWS_BOOT_TASKS\\n'\nif command -v powershell.exe >/dev/null; then\n  timeout 25 powershell.exe -NoLogo -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; Get-ScheduledTask | Where-Object { $_.TaskName -match \"(?i)gserver|gace|wsl|cloudflared\" -or @($_.Actions | Where-Object { ([string]$_.Execute + \" \" + [string]$_.Arguments) -match \"(?i)wsl(\\.exe)?|gserver|cloudflared\" }).Count -gt 0 } | ForEach-Object { $t=$_; $i=Get-ScheduledTaskInfo -TaskName $t.TaskName -TaskPath $t.TaskPath; [pscustomobject]@{Name=$t.TaskName;Path=$t.TaskPath;State=[string]$t.State;Enabled=$t.Settings.Enabled;LogonType=[string]$t.Principal.LogonType;RunLevel=[string]$t.Principal.RunLevel;Triggers=@($t.Triggers | ForEach-Object {$_.CimClass.CimClassName});RestartCount=$t.Settings.RestartCount;RestartInterval=$t.Settings.RestartInterval;ExecutionTimeLimit=$t.Settings.ExecutionTimeLimit;StartWhenAvailable=$t.Settings.StartWhenAvailable;MultipleInstances=[string]$t.Settings.MultipleInstances;LastRunTime=$i.LastRunTime;LastResult=$i.LastTaskResult;Executables=@($t.Actions | ForEach-Object {[IO.Path]::GetFileName($_.Execute)})} } | ConvertTo-Json -Depth 4 -Compress' || echo WINDOWS_TASK_AUDIT_FAILED\nelse echo WINDOWS_INTEROP_UNAVAILABLE; fi\nprintf '\\nCONTAINER_RESTART_POLICIES\\n'\nids=$(timeout 8 docker ps -aq || true)\nif [ -n \"$ids\" ]; then timeout 12 docker inspect --format '{{.Name}} {{.HostConfig.RestartPolicy.Name}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' $ids || true; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
