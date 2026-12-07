@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/e521ce1343af9928c4cc5ce285a9b8834f08bda1",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P)\nbase=\"$root/artifacts/benchmark-runs\"\nprior=\"$base/r2-direct-api-f129de6-20261207\"\nrun_dir=\"$base/r2-direct-api-e521ce1-20261207\"\nsource_dir=\"$run_dir/source\"\nhead=e521ce1343af9928c4cc5ce285a9b8834f08bda1\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run_dir\" in \"$workspace\"/*) ;; *) exit 1;; esac\ntest -f \"$prior/run.cjs\"\ntest \"$(docker inspect --format '{{.Config.Image}}' \"$name\")\" = dq-orchestrator-qual:personal-cde24f2\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet cde24f27a1a1432ae22360a328b8f85c035f1c21 \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif test -e \"$run_dir\"; then printf 'EXISTING_STAGE_DO_NOT_OVERWRITE\\n'; exit 0; fi\nmkdir \"$run_dir\"\ngit worktree add --detach \"$source_dir\" \"$head\" >/dev/null\ntest \"$(git -C \"$source_dir\" rev-parse HEAD)\" = \"$head\"\npython3 -B - \"$prior/run.cjs\" \"$run_dir/run.cjs\" <<'PY'\nimport pathlib,sys\np=pathlib.Path(sys.argv[1]); dest=pathlib.Path(sys.argv[2]); s=p.read_text()\nold='request:\"Inspect actual source using source.read.'\nnew='request:JSON.stringify({task:\"Inspect actual source using source.read.'\nsuffix='or apply.\"};'\nreplacement='or apply.\",contract:c.contract})};'\nassert s.count(old)==1 and s.count(suffix)==1 and s.count('dec07007-2026-4000-8000-00000000a744')==1\ns=s.replace(old,new).replace(suffix,replacement).replace('dec07007-2026-4000-8000-00000000a744','dec07007-2026-4000-8000-00000000c004')\nwith dest.open('x') as f: f.write(s)\nPY\ncontainer_source=\"/workspace/${source_dir#\"$workspace\"/}\"\ncontainer_run=\"/workspace/${run_dir#\"$workspace\"/}\"\ndocker exec -w \"$container_source\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'\ndocker exec -w \"$container_source\" \"$name\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");const p=JSON.parse(fs.readFileSync(\"build/native/debugai-durable-lock.provenance.json\",\"utf8\"));const hash=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");assert.equal(p.node,process.version);assert.equal(p.platform,process.platform);assert.equal(p.arch,process.arch);for(const f of [\"orchestrator/contracts.js\",\"scripts/build-durable-native.cjs\",\"server/native/durable-lock.c\"])assert.equal(hash(f),p.source_sha256[f]);assert.equal(hash(\"build/native/debugai-durable-lock.node\"),p.output.sha256);'\ndocker exec -w \"$container_source\" \"$name\" node --check \"$container_run/run.cjs\"\nprintf 'R2_LATEST_DIRECT_API_STAGE_READY %s %s\\n' \"$head\" \"$run_dir\"\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
