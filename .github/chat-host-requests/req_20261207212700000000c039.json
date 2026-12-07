@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7481961738",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261207212100000000c038 --writer-ledger || printf 'PRIOR_OUTPUT_PUBLICATION_FAILED\\n'\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nrun=\"$(pwd -P)/artifacts/benchmark-runs/r6-review-2896c70-20261207\"\nfor f in started exit result.json stderr.log r2-started r2-exit r2-result.json r2-stderr.log; do\n if test -f \"$run/$f\"; then printf 'FILE=%s\\n' \"$f\"; sha256sum \"$run/$f\"; cat \"$run/$f\"; printf '\\n'; else printf 'MISSING=%s\\n' \"$f\"; fi\ndone\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "service:ai-core-model-gate"
+    ]
+  }
+}
