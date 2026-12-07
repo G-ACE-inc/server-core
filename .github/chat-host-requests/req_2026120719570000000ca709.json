@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport subprocess,json,sqlite3\nfrom pathlib import Path\nsql=\"\"\"BEGIN READ ONLY;\nSELECT board_key,topic_id,message_thread_id,title,enabled,(verified_at IS NOT NULL AND verified_by IS NOT NULL) FROM posting_topics WHERE purpose='announcement' ORDER BY board_key,topic_id;\nCOMMIT;\"\"\"\np=subprocess.run([\"docker\",\"exec\",\"-i\",\"deploy-postgres-1\",\"sh\",\"-c\",'exec psql -X -q -U \"$POSTGRES_USER\" -d gaybbs -At -F \"|\" -v ON_ERROR_STOP=1 -f -'],input=sql,text=True,capture_output=True,timeout=15)\nprint(\"ANNOUNCEMENT_REGISTRY_STATUS=\"+str(p.returncode))\nif p.returncode:raise SystemExit(1)\nprint(p.stdout)\ndbpath=Path.cwd()/\"dist/data/drafts.sqlite3\"\nwith sqlite3.connect(dbpath.as_uri()+\"?mode=ro\",uri=True,timeout=3) as db:\n    print(\"ORIGINAL_DRAFT=\"+json.dumps(db.execute(\"SELECT id,updated,meta FROM operation_drafts WHERE id=?\",(\"e66892381b6b4ff9907b4d3fe46cf4d2\",)).fetchone(),ensure_ascii=False))\n    print(\"ERRONEOUS_POST_STATE=\"+json.dumps(db.execute(\"SELECT p.state,COALESCE((SELECT state FROM tumblr_post_mutations m WHERE m.source_draft_id=p.draft_id AND m.action='delete' ORDER BY m.rowid DESC LIMIT 1),'not_requested') FROM tumblr_publish_receipts p WHERE p.post_id=?\",(\"835332519032422400\",)).fetchall()))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
