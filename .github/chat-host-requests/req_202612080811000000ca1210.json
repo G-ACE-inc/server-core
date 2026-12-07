@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\nhead=bf3629248aa0777042ea5d9e6e1223a6898806e7\nmerge=27a78b80a8357037e454f5d2ab6b383ed8ac15b2\ntest \"$(gh run view 47941336807 -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$head completed success\"\ntest \"$(gh api repos/$repo/commits/$merge --jq '.commit.tree.sha')\" = \"$(gh api repos/$repo/commits/$head --jq '.commit.tree.sha')\"\npython3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --source-branch main --target-sha \"$merge\"\npython3 -B - <<'PY'\nimport json,pathlib,sqlite3,urllib.request,urllib.parse\nexpected='27a78b80a8357037e454f5d2ab6b383ed8ac15b2'\np=pathlib.Path('dist/data/drafts.sqlite3').resolve()\nwith sqlite3.connect(p.as_uri()+'?mode=ro',uri=True) as db:\n campaign='newyear-2027-aroma'\n link=db.execute(\"SELECT link_id FROM campaign_links WHERE campaign_id=? AND source_post_id='campaign-tumblr-entry'\",(campaign,)).fetchone()[0]\n assert db.execute('SELECT state FROM campaign_contests WHERE campaign_id=?',(campaign,)).fetchone()==('open',)\n assert db.execute('SELECT target_post_id FROM campaign_reblog_terms WHERE campaign_id=?',(campaign,)).fetchone()==('835339937968717824',)\n assert db.execute('PRAGMA foreign_key_check').fetchone() is None\nwith urllib.request.urlopen('http://127.0.0.1:8081/healthz',timeout=6) as r:assert json.load(r)['commit']==expected\nwith urllib.request.urlopen('http://127.0.0.1:8081/participate?'+urllib.parse.urlencode({'link':link}),timeout=6) as r:page=r.read().decode()\nassert '<button>Tumblrにログインして応募する</button>' in page\nassert 'Tumblrにログインして、フォロー・リブログを自動確認します。' in page\nassert all(s not in page for s in ('URL入力','投稿URLの入力','本人認証','本人承認','再認証','name=\"reblog\"'))\nprint('CAMPAIGN_LOGIN_COPY_RELEASE=PASS ENTRY_PAGE=PASS ORIGINAL=PASS FK=PASS')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
