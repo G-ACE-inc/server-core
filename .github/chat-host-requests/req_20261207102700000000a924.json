@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7468809769"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail\ncd \"$HOME/.local/state/contabo-training-archive\"\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nscript=$(cat <<'PS'\n$ErrorActionPreference='Stop'\n$root='F:\\AI-Core-training-archive\\runs'\n$names=@('qwen35-teacher-sft-v1-pre-interactive-20261128','qwen35-teacher-sft-v1-interactive-20261128','qwen35-pilot-v03-20261129-01','qwen35-pilot-v03-20261129-01-direct','qwen35-teacher-sft-v1.partial','qwen35-teacher-sft-v1-interactive-20261128.partial')\nforeach($n in $names){$p=Join-Path $root ($n+'.tar'); if(Test-Path -LiteralPath $p){$f=Get-Item -LiteralPath $p; if($f.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'REPARSE'}; Write-Output ($n+' '+$f.Length+' '+(Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash.ToLowerInvariant())}}\nPS\n)\nactual=$(\"$ps\" -NoProfile -NonInteractive -Command \"$script\" | tr -d '\\r')\nprintf '%s\\n' \"$actual\" | while read -r n bytes h; do\n if [[ \"$h\" =~ ^[a-f0-9]{64}$ ]] && awk -v n=\"$n\" -v b=\"$bytes\" -v h=\"$h\" '$2==\"VERIFIED\" && $3==n && $4==b && $5==h {ok=1} END {exit !ok}' job-legacy.log; then printf 'F_VERIFIED %s %s\\n' \"$n\" \"$bytes\"; else printf 'F_MISMATCH %s\\n' \"$n\"; fi\ndone\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nfrom pathlib import Path\np=Path('/home/admin1/projects/ai-core/.ai-core/runs')\nfor n in ('qwen35-teacher-sft-v1-pre-interactive-20261128','qwen35-teacher-sft-v1-interactive-20261128','qwen35-pilot-v03-20261129-01','qwen35-pilot-v03-20261129-01-direct','qwen35-teacher-sft-v1.partial','qwen35-teacher-sft-v1-interactive-20261128.partial'):\n print('SOURCE',n,'PRESENT' if (p/n).exists() else 'ABSENT')\nPY\n\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'df -B1 /'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
