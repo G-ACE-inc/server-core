@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntest \"$(docker inspect -f '{{.State.Running}}' deploy-gaybbs-1)\" = true\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$(sha256sum deploy/state/gaybbs-fix-fcd2823/gaybbs.mjs | cut -d' ' -f1)\"\ndocker logs --tail 500 deploy-gaybbs-1 2>&1 | grep -F 'GAYBBS_PRODUCTION_CONFIG_READBACK=PASS' >/dev/null\ndocker logs --tail 500 deploy-gaybbs-1 2>&1 | grep -F 'GAYBBS_MTPROTO_AUTH_READY=YES' >/dev/null\npython3 - <<'PY'\nimport asyncio,subprocess,sys,json,os,stat\nsys.path.insert(0,'scripts')\nfrom userbot_test_client import invoke\nfrom userbot_session import SESSION_BASE\ndef run(*a): return subprocess.check_output(a,text=True,stderr=subprocess.PIPE).strip()\ndef health():\n s=SESSION_BASE.with_suffix('.session'); st=s.stat()\n assert s.is_file() and not s.is_symlink() and stat.S_IMODE(st.st_mode)==0o600\n assert run('systemctl','--user','is-active','gace-userbot-verify.service')=='active'\n assert run('systemctl','--user','is-enabled','gace-userbot-verify.service')=='enabled'\n assert run('loginctl','show-user',str(os.getuid()),'-p','Linger','--value')=='yes'\n return (run('systemctl','--user','show','-p','MainPID','--value','gace-userbot-verify.service'),st.st_ino)\nasync def main():\n pre=health()\n h=await invoke('health'); assert h.get('status')=='PASS' and h.get('authorized') and h.get('connected')\n r=await invoke('link_rich_flow_smoke')\n fields=['status','stage','error','rich_add','rich_delete','rich_field_select','rich_text_change','registered_code_created','registered_edit_reopened','registered_code_preserved','real_url_button_visible','no_public_post']\n print('LINK_RICH_FLOW='+json.dumps({k:r.get(k) for k in fields if k in r}))\n h=await invoke('health'); assert h.get('status')=='PASS' and h.get('authorized') and h.get('connected') and pre==health()\n print('USERBOT_SESSION_PRESERVED=PASS')\nasyncio.run(main())\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
