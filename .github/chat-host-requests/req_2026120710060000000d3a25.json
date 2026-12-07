@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7468336730",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s,urllib.request,urllib.error,concurrent.futures\nN='independent-chat-20261128-debug-ai-1';base='http://127.0.0.1:18787'\nbody={'request_id':'dec07001-2026-4000-8000-00000000b101','repo':'/workspace/debug-ai','request':'読み取り専用の実Repo調査。server/personal-development-api.js が存在するか確認し、存在する場合は start と lookup の受付・重複防止の実装箇所、存在しない場合は実際の現在の開発受付経路を、ファイル名・関数名と根拠付きで説明する。変更・patch適用・外部教師・学習は一切行わない。実際のソースと根拠を確認して回答する。計画だけで終わらないこと。'}\ndef get(url,body=None,key=None):\n headers={'Content-Type':'application/json'}\n if key:headers['Authorization']='Bearer '+key\n r=urllib.request.Request(url,data=None if body is None else json.dumps(body,ensure_ascii=False).encode(),headers=headers)\n try:\n  with urllib.request.urlopen(r,timeout=8) as f:return f.status,json.load(f)\n except urllib.error.HTTPError as e:return e.code,json.load(e)\na,x=get(base+'/v1/develop/lookup',body);print(json.dumps({'lookup_http':a,'receipt':x},ensure_ascii=False),flush=True)\nassert a==200 and x['request_id']==body['request_id']\nif x.get('run_id'):\n for kind in ['status','inspect']:\n  a,y=get(base+'/v1/'+kind+'/'+urllib.parse.quote(x['run_id'],safe=''));print(json.dumps({kind+'_http':a,kind:y},ensure_ascii=False),flush=True)\nc=json.loads(s.check_output(['docker','inspect',N],text=True,timeout=5))[0]\nenv=dict(v.split('=',1) for v in c['Config']['Env'] if '=' in v);key=env['AI_CORE_API_KEY']\nports=[18187,18188,18189,18190]\npaths=[(p,'/v1/models') for p in ports]+[(18187,p) for p in ['/internal/handoff/status','/internal/metrics/status','/internal/resources/status']]\ndef query(pair):\n p,route=pair;a,z=get('http://127.0.0.1:'+str(p)+route,key=key);return {'port':p,'path':route,'http':a,'body':z}\nwith concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:\n for item in ex.map(query,paths):print(json.dumps(item,ensure_ascii=False),flush=True)\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe",
+      "service:ai-core-gate"
+    ]
+  }
+}
