@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7482503219"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ndf -B1 /\ndocker inspect --format '{{.State.Status}}' ai-core-training-owner\ndocker exec ai-core-model-gate python3 -B -c 'import os,stat; r=\"/home/admin1/projects/ai-core/.ai-core/runs\"; es=list(os.scandir(r)); ds=[e.name for e in es if e.is_dir(follow_symlinks=False)]; print(\"TRAINING_DIRECTORIES\",len(ds),ds); print(\"REMAINING_FILES\",[(e.name,e.stat(follow_symlinks=False).st_size) for e in es if e.is_file(follow_symlinks=False)]); assert not ds'\ndocker ps --format '{{.Names}} {{.Status}}' | grep -E '^ai-(core-model-gate|deepseek4b|qwen38|mimo9b) '\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
