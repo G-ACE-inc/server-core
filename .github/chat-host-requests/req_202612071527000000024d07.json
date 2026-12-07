@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nroot=\"$(pwd -P)\"\nstage=deploy/state/gaybbs-fix-2c0e7e5\ncfg=\"$root/deploy/gserver-compose.yaml\"\nlocaltag=gace-tgtumbler-gaybbs:local\ncandidate=gace-tgtumbler-gaybbs:fix-2c0e7e5\nrollback=gace-tgtumbler-gaybbs:rollback-fix-2c0e7e5\nold_image=\"$(docker inspect -f '{{.Image}}' deploy-gaybbs-1)\"\ntest \"$(docker image inspect -f '{{.Id}}' \"$localtag\")\" = \"$old_image\"\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = eaef394cf30891fdc900fb4a9adbd28e53c6959164ca6949c2904cefa8949c72\ntest \"$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project.config_files\"}}' deploy-gaybbs-1)\" = \"$cfg\"\nnew_sha=\"$(sha256sum \"$stage/gaybbs.mjs\" | cut -d' ' -f1)\"\ntest \"$(docker run --rm --network none --entrypoint sha256sum \"$candidate\" /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$new_sha\"\nnew_image=\"$(docker image inspect -f '{{.Id}}' \"$candidate\")\"\npg_before=\"$(docker inspect -f '{{.Id}}' deploy-postgres-1)\"\nub_before=\"$(systemctl --user show -p MainPID --value gace-userbot-verify.service)\"\ntest ! -e \"$stage/compose-before.yaml\"\ncp -p \"$cfg\" \"$stage/compose-before.yaml\"\ndocker tag \"$old_image\" \"$rollback\"\nchanged=0\nswapped=0\nok=0\ncleanup(){\n rc=$?\n trap - EXIT\n if test \"$ok\" != 1; then\n  if test \"$changed\" = 1; then cp -p \"$stage/compose-before.yaml\" \"$cfg\"; fi\n  if test \"$swapped\" = 1; then\n   docker tag \"$rollback\" \"$localtag\"\n   docker compose -p deploy -f \"$cfg\" up -d --no-deps --no-build --force-recreate gaybbs\n  fi\n  echo GAYBBS_FIX_ROLLBACK\n fi\n exit \"$rc\"\n}\ntrap cleanup EXIT\nchanged=1\npython3 - \"$cfg\" <<'PY'\nimport sys,pathlib,json,subprocess,re,os,tempfile\np=pathlib.Path(sys.argv[1])\ncmd=['docker','compose','-p','deploy','-f',str(p),'config','--format','json']\ndef config(): return json.loads(subprocess.check_output(cmd,stderr=subprocess.PIPE,text=True))\nbefore=config(); s=p.read_text(); flags=['GAYBBS_ROOM_EVENT_WORKER_ENABLED','GAYBBS_ROOM_STATUS_EDIT_ENABLED']\nfor flag in flags:\n pattern=r'(?m)^(      '+flag+r':)[^\\r\\n]*$'\n if len(re.findall(pattern,s))==1: s=re.sub(pattern,r'\\1 enabled',s)\n elif flag not in s:\n  anchor='      GAYBBS_NOTIFICATION_DELIVERY_ENABLED: enabled\\n'\n  if s.count(anchor)!=1: raise RuntimeError('COMPOSE_ANCHOR_MISMATCH')\n  s=s.replace(anchor,anchor+'      '+flag+': enabled\\n',1)\n else: raise RuntimeError('COMPOSE_FLAG_AMBIGUOUS')\nfd,tmp=tempfile.mkstemp(prefix='.gaybbs-compose-',dir=p.parent)\nwith os.fdopen(fd,'w') as f: f.write(s)\nos.chmod(tmp,p.stat().st_mode & 0o777);os.replace(tmp,p)\nafter=config()\nfor flag in flags:\n if after['services']['gaybbs']['environment'].pop(flag,None)!='enabled': raise RuntimeError('ROOM_FLAG_NOT_ENABLED')\n before['services']['gaybbs']['environment'].pop(flag,None)\nif before!=after: raise RuntimeError('UNRELATED_COMPOSE_CHANGE')\nprint('ROOM_ONLY_CONFIG_DIFF=PASS')\nPY\ndocker tag \"$candidate\" \"$localtag\"\nswapped=1\ndocker compose -p deploy -f \"$cfg\" up -d --no-deps --no-build --force-recreate gaybbs\nready=0\nfor i in $(seq 1 12); do\n if docker logs --tail 300 deploy-gaybbs-1 2>&1 | grep -F 'GAYBBS_POLLING_READY' >/dev/null; then ready=1; break; fi\n sleep 2\ndone\ntest \"$ready\" = 1\ntest \"$(docker inspect -f '{{.State.Running}}' deploy-gaybbs-1)\" = true\ntest \"$(docker inspect -f '{{.Image}}' deploy-gaybbs-1)\" = \"$new_image\"\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$new_sha\"\ntest \"$(docker exec deploy-gaybbs-1 printenv GAYBBS_ROOM_EVENT_WORKER_ENABLED)\" = enabled\ntest \"$(docker exec deploy-gaybbs-1 printenv GAYBBS_ROOM_STATUS_EDIT_ENABLED)\" = enabled\ntest \"$(docker exec deploy-gaybbs-1 printenv PROFILE_PR_STORAGE_DIR)\" = /app/profile-pr\ntest \"$(docker inspect -f '{{.Id}}' deploy-postgres-1)\" = \"$pg_before\"\ntest \"$(systemctl --user show -p MainPID --value gace-userbot-verify.service)\" = \"$ub_before\"\nok=1\nprintf 'GAYBBS_FIX_RELEASE=PASS\\nROOM_WORKERS=2/2\\nBUNDLE_SHA256=%s\\n' \"$new_sha\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
