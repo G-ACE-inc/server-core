@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/blob/76c135396e90a497d82ff1b233bf41d0bb99b136/scripts/real-debug-suite.cjs",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ndocker exec -i -w /app independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require(\"node:fs\"),path=require(\"node:path\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");\nconst {payload,writeNew,select}=require(\"./scripts/real-debug-suite.cjs\");\nconst {RepoPolicy}=require(\"./server/repo-policy.js\");\nconst policy=new RepoPolicy(),root=policy.assertRepo(\"/workspace/debug-ai\");\nfunction safeDir(parent,name){\n const p=path.join(parent,name);\n try{fs.mkdirSync(p,{mode:0o700});}catch(e){if(e.code!==\"EEXIST\")throw e;}\n assert.equal(fs.realpathSync(p),p);\n assert.ok(fs.lstatSync(p).isDirectory()&&!fs.lstatSync(p).isSymbolicLink());\n return p;\n}\nconst base=safeDir(safeDir(root,\".verification\"),\"real-debug\");\nconst fixture=path.join(base,\"personal-e03-20261207-l4-01\"),c=select(\"L4-01\"),files=payload(c);\nassert.ok(!fs.existsSync(fixture),\"FIXTURE_ALREADY_EXISTS\");\nwriteNew(fixture,files);assert.equal(policy.assertRepo(fixture),fixture);\nconst manifest=Object.entries(files).map(([rel,body])=>{const b=fs.readFileSync(path.join(fixture,rel));assert.equal(b.toString(\"utf8\"),body);return {path:rel,sha256:crypto.createHash(\"sha256\").update(b).digest(\"hex\")};});\nconsole.log(JSON.stringify({status:\"PUBLIC_FIXTURE_READY\",case_id:c.id,repo:fixture,files:manifest,holdout_materialized:false}));\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-fixture"
+    ]
+  }
+}
