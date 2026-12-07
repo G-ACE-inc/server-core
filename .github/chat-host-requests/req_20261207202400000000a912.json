@@ -1,0 +1,40 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/pull/37"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/G-ACEserver"
+    },
+    "command": "set -eu\ncd /home/gace/Project/Gserver/repository\npython3 -IB - <<'PY'\nimport io, pathlib, subprocess, tarfile, tempfile\nroot=pathlib.Path.cwd()\nsource='5d8c5fe6f4914485423e44d33f96869602f542ea'\ndef git(*args):\n    return subprocess.check_output(['git',*args],stderr=subprocess.DEVNULL,timeout=30)\npaths=('scripts/gserverctl.py','scripts/f01_reboot_acceptance.py','scripts/windows_f01_boot_readonly.ps1','deploy/gserver-terminal-host.service','tests/test_runtime.py','tests/test_f01_reboot_acceptance.py','tests/test_windows_f01_boot_contract.py','tests/test_gserver_terminal_deploy.py','scripts/install_gserver_engine_recovery.py','tests/test_gserver_engine_recovery.py','scripts/windows_f01_boot_keepalive.ps1','tests/test_windows_f01_boot_keepalive.py')\nwith tempfile.TemporaryDirectory(prefix='gserver-boot-regression-') as tmp:\n    isolated=pathlib.Path(tmp)\n    with tarfile.open(fileobj=io.BytesIO(git('archive','--format=tar','HEAD'))) as archive:\n        archive.extractall(isolated,filter='data')\n    diff=git('diff','--binary','HEAD','--','app','scripts','tests','deploy','Dockerfile')\n    if diff:\n        subprocess.run(['git','apply','--binary','--no-index'],cwd=isolated,input=diff,check=True,capture_output=True,timeout=20)\n    for phase in ('BEFORE','AFTER'):\n        if phase=='AFTER':\n            for path in paths:\n                p=isolated/path\n                p.write_bytes(git('show',source+':'+path))\n        result=subprocess.run(['python3','-B','-m','unittest','discover','-s','tests','-p','test_runtime.py','-q'],cwd=isolated,capture_output=True,text=True,timeout=60)\n        print('PHASE='+phase+';EXIT='+str(result.returncode))\n        print(result.stdout[-6000:])\n        print(result.stderr[-14000:])\nprint('LIVE_WORKTREE_MUTATION=NONE')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
