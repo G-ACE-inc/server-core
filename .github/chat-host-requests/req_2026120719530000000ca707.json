@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport sqlite3,json,hashlib,subprocess\nfrom pathlib import Path\nfrom tumblrkit.assistant import redact\np=Path.cwd()/\"dist/data/drafts.sqlite3\"\nwith sqlite3.connect(p.as_uri()+\"?mode=ro\",uri=True,timeout=3) as db:\n    rows=db.execute(\"SELECT id,text,updated FROM operation_drafts WHERE text LIKE ? AND text LIKE ? ORDER BY updated DESC LIMIT 10\",(\"%2027年%\",\"%イエローミニアロマキット%\")).fetchall()\n    print(\"CAMPAIGN_DRAFT_MATCH_COUNT=\"+str(len(rows)))\n    for ident,body,updated in rows:\n        print(json.dumps({\"id\":ident,\"updated\":updated,\"text\":redact(body),\"sha256\":hashlib.sha256(body.encode()).hexdigest()},ensure_ascii=False))\n    print(\"CAMPAIGN_COUNT=\"+str(db.execute(\"SELECT COUNT(*) FROM campaign_contests\").fetchone()[0]))\nsql=\"SELECT board_key,topic_id,message_thread_id FROM posting_topics WHERE purpose='announcement' AND board_key IN ('area_bbs','video_chat','gay_board') AND message_thread_id IN (0,1) AND title LIKE '%運営からのお知らせ%' AND enabled AND verified_at IS NOT NULL AND verified_by IS NOT NULL ORDER BY board_key,topic_id;\"\np=subprocess.run([\"docker\",\"exec\",\"-i\",\"deploy-postgres-1\",\"sh\",\"-c\",'exec psql -X -q -U \"$POSTGRES_USER\" -d gaybbs -At -F \"|\" -v ON_ERROR_STOP=1 -f -'],input=\"BEGIN READ ONLY;\\n\"+sql+\"\\nCOMMIT;\",text=True,capture_output=True,timeout=10)\nprint(\"TOPICS_STATUS=\"+str(p.returncode))\nif p.returncode==0:print(p.stdout)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
