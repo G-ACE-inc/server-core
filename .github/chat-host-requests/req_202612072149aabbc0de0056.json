@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7483029278",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nold=\"$base/r6-review-2896c70-20261207\"\nrun=\"$base/r7-binding-bf18474-20261207\"\nhead=bf184740a7e7ad1097cd3234a927e51bc7a2dd87\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ntest \"$(git -C \"$run/source\" rev-parse HEAD)\" = \"$head\"\ntest \"$(sha256sum \"$old/result.json\" | cut -d' ' -f1)\" = 058c532fc76a7a5dabf882906f20114040424ff4e3a5f28d6e2eb6d3c0b3c1d8\nif test -e \"$run/started\" || test -e \"$run/result.json.tmp\" || test -e \"$run/result.json\" || test -e \"$run/exit\"; then printf 'R7_NEW_RUN_EXISTS_DO_NOT_RESTART\\n'; exit 0; fi\npython3 -B - \"$old/run.cjs\" \"$run/run.cjs\" <<'PY'\nfrom pathlib import Path\nimport sys\ns=Path(sys.argv[1]).read_text()\nold='dec07007-2026-4000-8000-00000000c035';new='dec07007-2026-4000-8000-00000000c056'\nassert s.count(old)==1\ns=s.replace(old,new)\np=Path(sys.argv[2])\nif p.exists():assert not p.is_symlink() and p.read_text()==s\nelse:\n with p.open('x') as f:f.write(s)\nPY\ncr=\"/workspace/${run#\"$workspace\"/}\"\ncs=\"$cr/source\"\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/run.cjs\"\ndocker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");new RepoPolicy().assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);console.log(\"REPO_POLICY_PASS\");'\n(set -C; printf '%s\\n' \"$cr\" > \"$run/started\") || exit 0\nif docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$DEBUG_AI_BENCHMARK_RUN_DIR/run.cjs\" r7 >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"'; then printf 'R7_TARGETED_BINDING_CORRECTION_RUN_STARTED\\n'; else printf 'START_UNCERTAIN_NO_RETRY\\n'; fi\ndocker top \"$name\" -eo pid,etimes,comm\n",
+    "parallel_resources": [
+      "repo:seigo-gace/debug-ai",
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
