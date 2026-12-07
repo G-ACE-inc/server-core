@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ndeploy/.userbot-venv/bin/python -B - <<'PY'\nimport asyncio,sys\nsys.path.insert(0,'scripts')\nfrom userbot_test_client import invoke\ntargets=(('area_bbs',-1003847210571,1752),('video_chat',-1002373696859,4773),('gay_board',-1003770334893,1201))\nasync def run():\n    results=await asyncio.gather(*(invoke('room_public_readback',chat_id=chat,message_id=mid) for _,chat,mid in targets))\n    for (board,_,mid),result in zip(targets,results):\n        assert result.get('status')=='PASS' and result.get('is_owned_bot_message') is True,board\n        print('ACTUAL_GROUP_MESSAGE_VISIBLE=PASS '+board+' '+str(mid),flush=True)\nasyncio.run(run())\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
