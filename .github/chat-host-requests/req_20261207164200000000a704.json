@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7474045988",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,urllib.request,pathlib,subprocess\nbase='http://127.0.0.1:18787'; rid='run_mxcwdtmi_659e522090'\nwith urllib.request.urlopen(base+'/v1/inspect/'+rid,timeout=8) as r:\n out=json.load(r); assert out['run']['run_id']==rid\n print(json.dumps(out,ensure_ascii=False))\ncg=subprocess.check_output(['systemctl','show','ai-core.slice','-p','ControlGroup','--value'],text=True,timeout=5).strip()\np=pathlib.Path('/sys/fs/cgroup')/cg.lstrip('/')\nkeys=['memory.current','memory.peak','memory.high','memory.max','memory.swap.current','memory.events','cpu.max','cpu.stat','memory.pressure','cpu.pressure']\nprint(json.dumps({'parent_cgroup':cg,'metrics':{k:(p/k).read_text().strip() for k in keys}}))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
