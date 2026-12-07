@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7471354171"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\numask 077\ncd \"$HOME/.local/state/contabo-training-archive\"\nset -C\ncat >reclaim-training.py <<'PY'\nimport sys, os, re, json, shlex, subprocess as sp, fcntl, time, pathlib, hashlib\nR='/home/admin1/projects/ai-core/.ai-core/runs'\nF=r'F:\\AI-Core-training-archive\\runs'\nSSH=['/mnt/c/Windows/System32/OpenSSH/ssh.exe','-o','BatchMode=yes','-o','ConnectTimeout=8','-o','StrictHostKeyChecking=yes','contabo']\nPS=['/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe','-NoProfile','-NonInteractive','-Command']\nNAME=re.compile(r'qwen35-formal-(?:decision-[0-9a-f]{40}|dq-local-initial-20261130-v1)(?:\\.optimizer)?\\Z')\nHEX=re.compile(r'[0-9a-f]{64}\\Z')\nHOST=r'''\nimport sys, os, json, subprocess as s, shlex\nR='/home/admin1/projects/ai-core/.ai-core/runs'\ndef docker(*a,**kw):return s.check_output(['sg','docker','-c',shlex.join(['docker',*a])],text=True,timeout=20,**kw)\nowner=json.loads(docker('inspect','ai-core-training-owner'))[0]\nassert owner['State']['Status']=='exited' and owner['Config']['User']=='0:0'\nassert any(m['Source']==R and m['Destination']==R and m['RW'] for m in owner['Mounts'])\nassert owner['Image'].startswith('sha256:')\nids=docker('ps','-q').split()\ncs=json.loads(docker('inspect',*ids)) if ids else []\nassert all(c['Name']!='/ai-core-training-owner' for c in cs)\nassert {'/ai-core-model-gate','/ai-deepseek4b','/ai-qwen38','/ai-mimo9b'} <= {c['Name'] for c in cs}\nassert not {'/ai-qwen35','/ai-coder'} & {c['Name'] for c in cs}\nfor c in cs:\n for m in c.get('Mounts',[]):\n  p=m.get('Source','').rstrip('/')\n  if p and (R==p or R.startswith(p+'/') or p.startswith(R+'/')):\n   assert not m['RW'], 'LIVE_RW_MOUNT '+c['Name']\n   assert not p.startswith(R+'/'), 'LIVE_RUN_MOUNT '+c['Name']\nif sys.argv[1]=='inventory':\n print(docker('exec','ai-core-model-gate','find',R,'-mindepth','1','-maxdepth','1','-type','d','-printf','%f\\\\n'),end='')\nelse:\n n,h=sys.argv[1:3]\n for c in cs:\n  assert n not in json.dumps([c.get('Path'),c.get('Args'),c.get('Config',{}).get('Cmd')])\n code=sys.stdin.read()\n a=['docker','run','--rm','--pull','never','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges:true','--user','0:0','--group-add','1000','--mount','type=bind,src='+R+',dst='+R,'--entrypoint','python3',owner['Image'],'-B','-c',code,n,h]\n p=s.run(['sg','docker','-c',shlex.join(a)],timeout=90)\n sys.exit(p.returncode)\n'''\nDELETE=r'''\nimport sys, os, re, stat, pathlib, subprocess as s, hashlib, shutil\nr=pathlib.Path('/home/admin1/projects/ai-core/.ai-core/runs');n,h=sys.argv[1:]\nassert re.fullmatch(r'qwen35-formal-(?:decision-[0-9a-f]{40}|dq-local-initial-20261130-v1)(?:\\.optimizer)?',n) and re.fullmatch('[0-9a-f]{64}',h)\np=r/n\nassert r.resolve()==r and p.resolve()==p and not p.is_symlink()\nif not p.exists():print('ALREADY_ABSENT',n);sys.exit(0)\nassert p.is_dir() and p.stat().st_uid==0\nsize=0\nfor b,ds,fs in os.walk(p,followlinks=False,onerror=lambda e: (_ for _ in ()).throw(e)):\n for x in [b]+[os.path.join(b,k) for k in ds+fs]:\n  t=os.lstat(x);assert t.st_uid==0 and (stat.S_ISDIR(t.st_mode) or (stat.S_ISREG(t.st_mode) and t.st_nlink==1))\n  if stat.S_ISREG(t.st_mode):size+=t.st_blocks*512\nproc=s.Popen(['tar','--sort=name','-C',str(r),'-cf','-','--',n],stdout=s.PIPE)\nd=hashlib.file_digest(proc.stdout,'sha256').hexdigest();assert proc.wait()==0 and d==h,'SOURCE_HASH_MISMATCH'\nbefore=shutil.disk_usage(r).free\nshutil.rmtree(p)\nassert not p.exists()\nprint('RECLAIMED',n,size,before,shutil.disk_usage(r).free,flush=True)\n'''\ndef log(*a):print(*a,flush=True)\ndef remote(n,h='',code=''):\n return sp.check_output(SSH+[shlex.join(['python3','-B','-c',HOST,n,h])],input=code,text=True,timeout=115).strip()\ndef fhash(n):\n p=F+'\\\\'+n+'.tar'\n code=f\"$ErrorActionPreference='Stop';$f=Get-Item -LiteralPath '{p}';if($f.Attributes -band [IO.FileAttributes]::ReparsePoint){{throw 'REPARSE'}};Write-Output ($f.Length.ToString()+' '+(Get-FileHash -Algorithm SHA256 -LiteralPath $f.FullName).Hash.ToLowerInvariant())\"\n b,h=sp.check_output(PS+[code],text=True,timeout=90).split();return int(b),h\ndef plan(lines,present):\n a={}\n for l in lines:\n  x=l.split()\n  if len(x)==5 and x[1] in ('VERIFIED','EXISTING') and NAME.fullmatch(x[2]) and x[3].isdigit() and HEX.fullmatch(x[4]):\n   v=(int(x[3]),x[4]); assert x[2] not in a or a[x[2]]==v, 'CONFLICTING_LOG_HASH';a[x[2]]=v\n return sorted(((n,*v) for n,v in a.items() if n in present),key=lambda x:(not x[0].endswith('.optimizer'),-x[1],x[0]))\ndef main():\n limit=int(sys.argv[1]); assert limit>=0\n lock=open('reclaim.lock','a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)\n present=set(remote('inventory').splitlines()); rows=plan(pathlib.Path('job-v2.log').read_text().splitlines(),present)\n log('PLAN',len(rows),'ARCHIVE_BYTES',sum(x[1] for x in rows),'LIMIT',limit)\n ok=errors=total=0\n for n,b,h in rows[:limit or None]:\n  try:\n   assert fhash(n)==(b,h),'F_HASH_MISMATCH'\n   result=remote(n,h,DELETE);log(result)\n   x=result.split();assert x[0]=='RECLAIMED' and x[1]==n\n   total+=int(x[2]);ok+=1\n  except Exception as e:errors+=1;log('BLOCKED',n,type(e).__name__,str(e)[:180])\n log('END',ok,errors,total)\n if not ok or errors:sys.exit(1)\nif __name__=='__main__':main()\nPY\nprintf '%s  %s\\n' 7b6d0ae36ece110625ab8f3c428cbdff490b2f0a1aaf43dbc3db392a081f69f9 reclaim-training.py | sha256sum -c\npython3 -B -c \"from pathlib import Path; compile(Path('reclaim-training.py').read_bytes(),'reclaim-training.py','exec')\"\npython3 -B -u reclaim-training.py 1\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
