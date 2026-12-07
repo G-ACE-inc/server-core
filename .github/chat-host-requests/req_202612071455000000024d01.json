@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 - <<'PY'\nimport json,subprocess\n\ndef run(*args):\n return subprocess.check_output(args,text=True,stderr=subprocess.PIPE).strip()\nc='deploy-gaybbs-1'\nd=json.loads(run('docker','inspect',c))[0]\ne=dict(v.split('=',1) for v in d['Config']['Env'] if '=' in v)\nflags=['GAYBBS_PUBLIC_MENU_RELEASE','GAYBBS_TOPIC_BOARD_RELEASE','GAYBBS_NOTIFICATION_DELIVERY_ENABLED','GAYBBS_ROOM_EVENT_WORKER_ENABLED','GAYBBS_ROOM_STATUS_EDIT_ENABLED','GAYBBS_ROOM_TERMINAL_PURGE_ENABLED','GAYBBS_ANNOUNCEMENT_ARCHIVE_ENABLED','GAYBBS_DISPOSABLE_CLEANUP_ENABLED']\nprint('RUNTIME='+json.dumps({'running':d['State']['Running'],'restart_count':d['RestartCount'],'bundle':run('docker','exec',c,'sha256sum','/app/gaybbs.mjs').split()[0],'flags':{k:e.get(k)=='enabled' for k in flags},'mtproto_config':bool(e.get('GAYBBS_MTPROTO_CONFIG_FILE')),'mtproto_storage':bool(e.get('GAYBBS_MTPROTO_STORAGE_DIR')),'profile_storage':e.get('PROFILE_PR_STORAGE_DIR')=='/app/profile-pr','profile_rw_mount':any(m['Destination']=='/app/profile-pr' and m['RW'] for m in d['Mounts'])}))\nlogs=subprocess.run(['docker','logs','--tail','2000',c],capture_output=True,text=True,check=True)\nt=logs.stdout+logs.stderr\nprint('LOG_COUNTS='+json.dumps({k:t.count(k) for k in ['GAYBBS_BOT_READY','GAYBBS_POLLING_READY','GAYBBS_STARTUP_FAILED','GAYBBS_ERROR','GAYBBS_WORKER_CHECK_FAILED','GAYBBS_WORKER_STALLED','GAYBBS_POLLING_STALLED','TUMBLR_BRIDGE_START_FAILED']}))\ndef sql(q):\n return run('docker','exec','deploy-postgres-1','psql','-X','-U','gace','-d','gaybbs','-At','-v','ON_ERROR_STOP=1','-c','BEGIN READ ONLY; '+q+'; COMMIT;')\nprint('GATES='+sql(\"SELECT coalesce(json_agg(json_build_object('feature',feature,'enabled',enabled,'evidence_ready',length(source_commit)=40 AND length(trim(ci_evidence))>0 AND length(trim(gserver_runtime_evidence))>0 AND length(trim(COALESCE(telegram_dm_e2e_evidence,telegram_e2e_evidence)))>0 AND approved_by IS NOT NULL)), '[]'::json) FROM gaybbs_feature_release_gates\"))\nfor table,col in [('room_source_events','state'),('room_status_message_edits','state'),('profile_publications','status'),('posting_deliveries','status'),('announcement_posts','status')]:\n try:\n  print('STATE_COUNTS_'+table+'='+sql('SELECT coalesce(json_object_agg(s,n),\\'{}\\'::json) FROM (SELECT '+col+'::text AS s,count(*) AS n FROM '+table+' GROUP BY '+col+') q'))\n except subprocess.CalledProcessError:\n  print('STATE_COUNTS_'+table+'=UNAVAILABLE')\nprint('READONLY_AUDIT_COMPLETE')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
