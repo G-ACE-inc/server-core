@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/82a778a20dd3bfb583ebf94492f907d48985c639",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncore=$(pwd -P)\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nr2=\"$base/r2-direct-api-82a778a-20261207\"\nprior=\"$base/r7-direct-review-r2-4d936a6-20261207\"\nreview=\"$base/r7-direct-review-r2-82a778a-20261207\"\nhead=82a778a20dd3bfb583ebf94492f907d48985c639\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$review\" in \"$workspace\"/*) ;; *) exit 1;; esac\ntest \"$(git -C \"$r2/source\" rev-parse HEAD)\" = \"$head\"\ngit -C \"$r2/source\" diff --quiet HEAD --\ntest -f \"$prior/review.cjs\"\nif ! test -e \"$review\"; then\n mkdir \"$review\"\n git -C \"$r2/source\" diff 4d936a6fda7eb1d8496948d1cd9ed58d0bdccde4 \"$head\" -- server/control/invocation-compiler.js server/control/tool-loop.js server/adapters/command-model-gate.js server/tests/read-only-tool-loop.test.cjs > \"$review/candidate.diff\"\n python3 -B - \"$core\" \"$prior/review.cjs\" \"$review\" <<'PY'\nimport pathlib,sys,json,hashlib\nsys.path.insert(0,sys.argv[1])\nfrom scripts.servercore_host_output_private_artifact_publish import DEFAULT_WRITER,load_record\nrecord=load_record('req_20261207202800000000c023',DEFAULT_WRITER)\nraw=record['stdout']; assert hashlib.sha256(raw.encode()).hexdigest()=='df7bcac9371138b81369d1e1f73c9ae0c9b59be8e19821c1f077721c68ca7a05'\nassert 'tests 53' in raw and 'pass 53' in raw and 'fail 0' in raw and 'R2_LATEST_DIRECT_API_STARTED' in raw\nroot=pathlib.Path(sys.argv[3]); s=pathlib.Path(sys.argv[2]).read_text()\nold='4d936a6fda7eb1d8496948d1cd9ed58d0bdccde4'; new='82a778a20dd3bfb583ebf94492f907d48985c639'\nassert s.count(old)==2 and s.count('dec07007-2026-4000-8000-00000000c015')==1\ns=s.replace(old,new).replace('dec07007-2026-4000-8000-00000000c015','dec07007-2026-4000-8000-00000000c025')\nrepls=[('path.join(root,\"source\")','path.join(root,\"../r2-direct-api-82a778a-20261207/source\")'),('diff.includes(\"scoutQuoteSynthesisOnly\")','diff.includes(\"SCOUT_ACQUIRE_ENVELOPE\")'),('sandboxVerification:createSandboxVerificationLane()','sandboxVerification:{collect:async target=>{assert.equal(target,repo);return {status:\"NOT_CONFIGURED\",reason:\"HISTORICAL_TARGETED_CHECKS_ONLY\",checks:JSON.parse(fs.readFileSync(path.join(root,\"checks.json\"),\"utf8\"))};}}'),('Use actual configured Sandbox results and inspect relevant candidate source as necessary.','Use the actual historical targeted host test receipt, not a new or full Sandbox test. Review mandatory source acquisition and final synthesis in the exact diff, including adapter forwarding and evidence binding. Inspect only necessary candidate source. Do not infer live Scout success from unit tests.')]\nfor a,b in repls:\n assert s.count(a)==1,a\n s=s.replace(a,b)\nwith (root/'review.cjs').open('x') as f:f.write(s)\ncheck={'kind':'historical_host_targeted_check','name':'c023 targeted regression','check_type':'UNIT','status':'PASS','configured':True,'executed':True,'code':0,'exit_code':0,'timed_out':False,'source_revision':new,'request_id':'req_20261207202800000000c023','source_ref':'https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7480582291','historical':True,'test_count':53,'pass_count':53,'fail_count':0,'command':'node --test server/tests/read-only-tool-loop.test.cjs server/tests/command-model-gate.test.cjs','stdout':raw,'stderr':'','snapshot_completeness':'NOT_VERIFIED'}\nwith (root/'checks.json').open('x') as f:json.dump([check],f)\nPY\nfi\ncr=\"/workspace/${review#\"$workspace\"/}\"\ncs=\"/workspace/${r2#\"$workspace\"/}/source\"\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/review.cjs\"\nprintf 'R7_TARGETED_REVIEW_STAGE_READY %s\\n' \"$head\"\nif test -f \"$r2/exit\" && test -f \"$r2/result.json\"; then printf 'R2_EXIT='; cat \"$r2/exit\"; sha256sum \"$r2/result.json\"; cat \"$r2/result.json\"; else printf 'R2_RESULT_PENDING\\n'; fi\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
