@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nimport asyncio,sys,json\nsys.path.insert(0,'scripts')\nfrom userbot_topic_audit_client import inspect\nasync def check(chat):\n    try:\n        r=await asyncio.wait_for(inspect(chat,-1),15)\n        rows=[{'topic_id':x.get('topic_id'),'title':x.get('title')} for x in r['rows'] if x.get('topic_id')==1]\n        return {'chat_id':chat,'general':rows,'state':'PASS' if len(rows)==1 else 'NOT_VERIFIED'}\n    except Exception as e:\n        return {'chat_id':chat,'state':type(e).__name__}\nasync def main():\n    rows=await asyncio.gather(*(check(c) for c in (-1003847210571,-1002373696859,-1003770334893)))\n    for r in rows: print(json.dumps(r,ensure_ascii=False))\n    if not all(r['state']=='PASS' for r in rows):raise SystemExit(1)\nasyncio.run(main())\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
