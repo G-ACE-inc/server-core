@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 - <<'PY'\nimport pathlib,subprocess,json\np=pathlib.Path('deploy/secrets/bug_report_userbot_account.txt')\nassert p.is_file() and not p.is_symlink()\nowner=p.read_text().strip()\nassert owner.isascii() and owner.isdecimal() and 0<int(owner)<2**53\nq=\"\"\"SELECT jsonb_build_object('profile_exists',EXISTS(SELECT 1 FROM profiles WHERE owner_user_id=\"\"\"+owner+\"\"\"),'published_test_profile_count',(SELECT count(*) FROM profile_publications WHERE owner_user_id=\"\"\"+owner+\"\"\" AND status='published'),'private_draft_exists',EXISTS(SELECT 1 FROM profile_drafts WHERE owner_user_id=\"\"\"+owner+\"\"\"))\"\"\"\nr=subprocess.run(['docker','exec','deploy-postgres-1','psql','-X','-U','gace','-d','gaybbs','-Atq','-v','ON_ERROR_STOP=1','-c','BEGIN READ ONLY; '+q+'; COMMIT;'],capture_output=True,text=True)\nassert r.returncode==0\nprint('IDENTITY_TEST_OWNER_AVAILABLE='+r.stdout.strip())\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
