@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "446edf1692040dd20b76f37ca581b5f919e0a2f5",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nprintf 'SOURCE_HEAD='; git rev-parse HEAD\ngit status --short -- deploy/gserver-compose.yaml\nprintf 'COMPOSE_STORAGE_SETTING='; if grep -q 'PROFILE_PR_STORAGE_DIR: /app/profile-pr' deploy/gserver-compose.yaml; then echo PRESENT; else echo MISSING; fi\nprintf 'COMPOSE_STORAGE_MOUNT='; if grep -q ':/app/profile-pr' deploy/gserver-compose.yaml; then echo PRESENT; else echo MISSING; fi\ndocker inspect -f 'RUNNING={{.State.Running}} IMAGE={{.Config.Image}}' deploy-gaybbs-1\ndocker inspect -f '{{range .Mounts}}{{if eq .Destination \"/app/profile-pr\"}}PROFILE_MOUNT_TYPE={{.Type}} RW={{.RW}}{{end}}{{end}}' deploy-gaybbs-1\ndocker exec deploy-gaybbs-1 node -e 'const fs=require(\"node:fs\");const p=process.env.PROFILE_PR_STORAGE_DIR;console.log(\"PR_ENV=\"+(!p?\"MISSING\":p===\"/app/profile-pr\"?\"EXPECTED\":p.startsWith(\"/\")?\"OTHER_ABSOLUTE\":\"INVALID\"));try{fs.accessSync(\"/app/profile-pr\",fs.constants.R_OK|fs.constants.W_OK);console.log(\"PR_DIR=READ_WRITE\")}catch(e){console.log(\"PR_DIR=\"+e.code)}'\nprintf 'BUNDLE_SHA='; docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
