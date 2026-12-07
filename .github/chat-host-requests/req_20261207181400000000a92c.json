@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7477259206"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\numask 077\ncd \"$HOME/.local/state/contabo-training-archive\"\nset -C\ncat >reclaim-patch-v2.py <<'PY'\nfrom pathlib import Path\nimport hashlib\nraw=Path('reclaim-training.py').read_bytes()\nassert hashlib.sha256(raw).hexdigest()=='7b6d0ae36ece110625ab8f3c428cbdff490b2f0a1aaf43dbc3db392a081f69f9'\ns=raw.decode()\ndef replace(a,b,count=1):\n global s\n assert s.count(a)==count,(a,s.count(a));s=s.replace(a,b)\nreplace(r'(?:decision-[0-9a-f]{40}|dq-local-initial-20261130-v1)(?:\\.optimizer)?',r'(?:decision-[0-9a-f]{40}|dq-local-(?:initial-20261130-v1|replay-(?:20261130-v2|20261201-v[34])))(?:\\.(?:optimizer|partial))?',2)\nreplace(\"for c in cs:\\n for m in c.get('Mounts',[]):\", \"ancestor_mounts=[]\\nfor c in cs:\\n for m in c.get('Mounts',[]):\")\nreplace(\"   assert not m['RW'], 'LIVE_RW_MOUNT '+c['Name']\\n   assert not p.startswith(R+'/'), 'LIVE_RUN_MOUNT '+c['Name']\", \"\"\"   assert not p.startswith(R+'/'), 'LIVE_RUN_MOUNT '+c['Name']\n   if m['RW']:\n    assert p!=R and c['Name']=='/independent-chat-20261128-debug-ai-1', 'LIVE_DIRECT_OR_UNKNOWN_RW_MOUNT '+c['Name']\n    ancestor_mounts.append((c['Name'].lstrip('/'),m['Destination'].rstrip('/')+R[len(p):]))\"\"\")\nreplace(\" code=sys.stdin.read()\", \"\"\" for container,target in ancestor_mounts:\n  target=target+'/'+n\n  scan=\\\"\\\"\\\"set -eu; p=$1; for f in /proc/[0-9]*/cwd /proc/[0-9]*/exe /proc/[0-9]*/fd/*; do v=$(readlink \\\\\\\"$f\\\\\\\" 2>/dev/null) || continue; case \\\\\\\"$v\\\\\\\" in \\\\\\\"$p\\\\\\\"|\\\\\\\"$p\\\\\\\"/*) echo LIVE_REFERENCE; exit 1;; esac; done; for f in /proc/[0-9]*/maps; do if grep -Fq -- \\\\\\\"$p/\\\\\\\" \\\\\\\"$f\\\\\\\" 2>/dev/null; then echo LIVE_MAPPING; exit 1; fi; done; echo NO_LIVE_REFERENCE\\\"\\\"\\\"\n  assert docker('exec',container,'sh','-c',scan,'scan',target).strip()=='NO_LIVE_REFERENCE'\n code=sys.stdin.read()\"\"\")\ncompile(s,'reclaim-v2.py','exec')\nns={'__name__':'test'};exec(compile(s,'reclaim-v2.py','exec'),ns)\ncompile(ns['HOST'],'host','exec');compile(ns['DELETE'],'delete','exec')\nassert ns['NAME'].fullmatch('qwen35-formal-dq-local-replay-20261201-v3.partial')\nassert not ns['NAME'].fullmatch('qwen35-formal-dq-local-replay-20261201-v3/../model')\nwith Path('reclaim-v2.py').open('x') as f:f.write(s)\nprint('RECLAIM_V2_SHA256',hashlib.sha256(s.encode()).hexdigest())\nPY\nprintf '%s  %s\\n' ccb7dbf3d1cf8b9617b629b695fa10fad34a86f3bfe8ce892b80c223785e032b reclaim-patch-v2.py | sha256sum -c\npython3 -B reclaim-patch-v2.py\nprintf '%s  %s\\n' 82c13ea422ab93c77c960ab1aefbf887e97966bce1da8a49f54485e462bbea4a reclaim-v2.py | sha256sum -c\npython3 -B -u reclaim-v2.py 1\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
