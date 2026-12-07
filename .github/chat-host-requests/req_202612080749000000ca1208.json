@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json, pathlib, sqlite3, time\nfrom contextlib import closing\nfrom tumblrkit.account_runtime import OwnerOAuth\nfrom tumblrkit.tumblr_read import TumblrReadAdapter\nfrom tumblrkit.publisher_runtime import PublisherAdapter\nfrom tumblrkit.drafts import DraftStore\nfrom tumblrkit.campaign_channels import terms\nfrom tumblrkit.post_scheduler import ScheduledPublisher\npath=pathlib.Path('dist/data/drafts.sqlite3').resolve()\nwith closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as db:\n allocation=terms(db,'newyear-2027-aroma')\n assert allocation and allocation['reblog_post_id']=='835339937968717824'\n blog=allocation['owner_blog']\nfolder=pathlib.Path.home()/'.config/tgtumbler/tumblr-oauth'\nowner=OwnerOAuth(folder,blog)\nreader=TumblrReadAdapter(blog,owner.store.access,token_provider=owner.refresh_if_needed)\ndrafts=DraftStore(path)\npublisher=PublisherAdapter(blog,drafts,owner.publish_access_token,read_transport=reader.transport,budget=reader.transport.budget)\nident='6a5f286f608740d178a4fd89c1bb9ca8'\nsid='15e9f35a6e74459f92737f82ff19a110'\ndigest='9fce3789373cf755f4806d1e32cc77693356761d2e00a1159a02f74d19ec98da'\nurl='https://t.me/GayBBS_bot?start=gate_ee538b32b74f'\npreview=drafts.preview(ident)\nassert preview['publish_digest']==digest and url in preview['text']\nscheduler=ScheduledPublisher(drafts,publisher)\nitem=next(x for x in scheduler.list() if x['schedule_id']==sid)\nassert item['draft_id']==ident and item['expected_digest']==digest\nif item['state']=='verified':\n result={'verified':True,'provider_post_id':item['provider_post_id']}\nelse:\n assert item['state']=='pending' and int(time.time())<item['publish_at']\n budget=reader.transport.budget\n assert budget.MAX_DAILY_CALLS==30\n budget.MAX_DAILY_CALLS=32\n result=publisher.perform('tumblr.publish_draft',ident,{'expected_digest':digest})\n assert result['verified'] is True\n assert scheduler.cancel(sid)\n assert next(x for x in scheduler.list() if x['schedule_id']==sid)['state']=='cancelled'\nassert result['verified'] is True\nwith closing(drafts._connect()) as db:\n assert db.execute('SELECT state,post_id FROM tumblr_publish_receipts WHERE draft_id=?',(ident,)).fetchone()==('verified',result['provider_post_id'])\nprint(json.dumps({'verified':True,'post_url':'https://'+blog+'.tumblr.com/post/'+result['provider_post_id'],'post_id':result['provider_post_id'],'gate_url':url,'schedule_state':next(x for x in scheduler.list() if x['schedule_id']==sid)['state']},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
