@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json,hashlib,pathlib,sqlite3,urllib.request\nident='e66892381b6b4ff9907b4d3fe46cf4d2'\npath=pathlib.Path.cwd()/'dist/data/drafts.sqlite3'\nwith sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as db:\n    row=db.execute('SELECT text FROM operation_drafts WHERE id=?',(ident,)).fetchone()\nassert row and hashlib.sha256(row[0].encode()).hexdigest()=='2bf5ae882afb01045739ecaaeab9a5ef14a14843f9080a6e10cc419020299616'\nold=row[0]\nassert old.count('・当ブログを新規フォロー')==1\nnew=old.replace('・当ブログを新規フォロー','・当ブログをフォロー（既存フォロワーの方はそのままで応募できます）',1)\np=pathlib.Path.home()/'.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token'\nassert p.is_file() and p.stat().st_mode & 0o077 == 0\nkey=p.read_text().strip()\nurl='http://127.0.0.1:8081/drafts/'+ident\nheaders={'Authorization':'Bearer '+key,'Content-Type':'application/json'}\ndef call(method,url,data=None):\n    r=urllib.request.Request(url,data=None if data is None else json.dumps(data,ensure_ascii=False).encode(),headers=headers,method=method)\n    with urllib.request.urlopen(r,timeout=8) as f:return json.load(f)\nbefore=call('GET',url+'/preview')\nassert before.get('text')==old and before.get('publish_state')=='local'\ncall('PUT',url,{'text':new,'expected_text':old})\nafter=call('GET',url+'/preview')\nassert after.get('text')==new and after.get('publish_state')=='local'\nprint('ORIGINAL_DRAFT_CORRECTION=PASS')\nprint('NEW_DRAFT_SHA256='+hashlib.sha256(new.encode()).hexdigest())\nprint('PUBLICATION=ZERO')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
