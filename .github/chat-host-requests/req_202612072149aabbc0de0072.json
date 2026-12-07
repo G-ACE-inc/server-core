@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7482937466",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,pathlib,hashlib\nb=pathlib.Path('/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs')\nfor name,stage,res,ex in [('R6-retry','r6-debug-retry-bf18474-20261207','result.json','exit'),('R6-generate','r6-capability-2896c70-20261207/generate','result.json','exit'),('R2','r6-review-2896c70-20261207','r2-result.json','r2-exit'),('R7','r7-binding-bf18474-20261207','result.json','exit')]:\n p=b/stage\n print('STAGE',name,'exit',(p/ex).read_text().strip() if (p/ex).exists() else 'PENDING')\n if (p/res).exists():\n  raw=(p/res).read_bytes();j=json.loads(raw);print('SHA',hashlib.sha256(raw).hexdigest());print(json.dumps({k:v for k,v in j.items() if k!='receipt'},ensure_ascii=False));r=j.get('receipt',{});s=r.get('run_status',{});print('RECEIPT',json.dumps({'state':r.get('state'),'run_id':r.get('run_id'),'role_invocations':s.get('durable',{}).get('role_invocations'),'development_graph':s.get('development_graph'),'read_only_research':s.get('read_only_research')},ensure_ascii=False))\n else:\n  for e in sorted(p.glob('**/*-ai_invocation.json'),key=lambda x:x.stat().st_mtime)[-1:]:print('LATEST',e.read_text())\nb=pathlib.Path('/home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203/artifacts/benchmark-runs')\nfor name in ('shared-gate-4142a18-20261207','shared-gate-4142a18-20261207-quality-v2'):\n p=b/name\n print('QUALIFICATION',name,[(f.name,f.stat().st_size) for f in p.iterdir()] if p.exists() else 'ABSENT')\n for n in ('exit','stderr.log','result.jsonl','result.jsonl.tmp'):\n  f=p/n\n  if f.exists():print(n,f.read_text())\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-personal-observe",
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
