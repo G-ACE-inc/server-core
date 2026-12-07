@@ -1,0 +1,40 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "host_runtime",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/pull/37"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/G-ACEserver"
+    },
+    "command": "set -eu\ncd /home/gace/Project/Gserver/repository\npython3 -IB - <<'PY'\nimport hashlib, json, os, pathlib, stat, subprocess, tempfile\nroot=pathlib.Path.cwd().resolve()\nbase='422bca2963b80ac2d051263fa4c35d35d25b0965'\nsource='5d8c5fe6f4914485423e44d33f96869602f542ea'\npaths={\n'scripts/gserverctl.py':('001a7ac88194eb4596afa1cf02a15610f7f5e6e1','fd6e5ccf3ec0a533efcf57e7ed85442cc7489e1d',0o755),\n'scripts/f01_reboot_acceptance.py':('3eedab0f74a532fa81587a263c1aa5e61b41920d','bb2d602070ebf7056047af46f17f2ab50a56aa9e',0o755),\n'scripts/windows_f01_boot_readonly.ps1':('df066475e18e1ab4e9308aa69d46242011bdf5fb','b737cb173f8e8719bd3bef95579a86e32f89ae81',0o644),\n'deploy/gserver-terminal-host.service':('6b41b4529394c90054f9f5e87ef28c4fdf6fddd1','efc4b40413d2d96972ef1b5be25daa33dc3ca6b0',0o644),\n 'tests/test_runtime.py':('fcbaa155ac9f2b74201cd5cb69b53cb64ffc9775','1673aee3b155eab1c15c7616635a61c675f229c7',0o644),\n 'tests/test_f01_reboot_acceptance.py':('5d3f0f429dd52b5c8382e1d0ffb9d94be2c493ce','2ea5992c6a25ce7ec37f2aa3c0d9cdc2b17f8aad',0o644),\n 'tests/test_windows_f01_boot_contract.py':('8690627b5fb0db663fd49d69c083707fe0928d0b','9c3b2432c0c81eac294b9515f92ebd9c5d6d38b8',0o644),\n 'tests/test_gserver_terminal_deploy.py':('eecf5cb7bb81496eca5133efdc96bedbd591cff3','645820e73e8731477e5c839ae5fc0479aa4c0912',0o644),\n 'scripts/install_gserver_engine_recovery.py':(None,'7d788374d06e217dc093a43079e2dabf4e2f7f57',0o755),\n 'tests/test_gserver_engine_recovery.py':(None,'ddede385756eb00b6822c13aa2a797a1dd91f66f',0o644),\n 'scripts/windows_f01_boot_keepalive.ps1':(None,'2ad1ba6d40235eb8c7b69eb6f8abd40c08b6d1f4',0o644),\n 'tests/test_windows_f01_boot_keepalive.py':(None,'fa02128100e80b85691c403910e3ecec2678e9a0',0o644)}\ndef git(*args):\n    return subprocess.check_output(['git',*args],stderr=subprocess.DEVNULL,timeout=40)\ndef blob(data):\n    return hashlib.sha1(('blob '+str(len(data))+'\\0').encode()+data).hexdigest()\ndef atomic(path,data,mode):\n    fd,tmp=tempfile.mkstemp(prefix='.gserver-recovery-',dir=path.parent)\n    try:\n        with os.fdopen(fd,'wb') as f:\n            os.fchmod(f.fileno(),mode); f.write(data); f.flush(); os.fsync(f.fileno())\n        os.replace(tmp,path)\n    finally:\n        if os.path.exists(tmp): os.unlink(tmp)\nassert git('rev-parse','HEAD').decode().strip()==base,'LIVE_HEAD_CHANGED'\nexcluded=[':(exclude)'+p for p in paths]\ndef other_status():\n    return git('status','--porcelain','--untracked-files=all','--','.',*excluded)\nbefore=other_status()\noriginal={}; proposed={}\nfor name,(old,new,mode) in paths.items():\n    p=root/name\n    assert p.parent.resolve()==p.parent and p.parent.stat().st_uid==os.getuid() and not p.is_symlink(),'UNSAFE_PATH'\n    if old is None:\n        assert not p.exists(),'NEW_FILE_COLLISION'\n        original[name]=None\n    else:\n        assert p.is_file() and p.stat().st_uid==os.getuid() and blob(p.read_bytes())==old,'SOURCE_BLOB_CHANGED'\n        assert not git('status','--porcelain','--',name),'TARGET_DIRTY'\n        original[name]=(p.read_bytes(),stat.S_IMODE(p.stat().st_mode))\ngit('fetch','--no-tags','origin',source)\nassert git('rev-parse','FETCH_HEAD').decode().strip()==source,'FETCH_SHA_MISMATCH'\nfor name,(_,new,mode) in paths.items():\n    data=git('show',source+':'+name)\n    assert blob(data)==new,'CANDIDATE_BLOB_MISMATCH'\n    if name.endswith('.py'): compile(data,name,'exec')\n    proposed[name]=data\nstate=pathlib.Path.home()/'.local/state/gserver/verification'\nassert state.is_dir() and not state.is_symlink() and state.stat().st_uid==os.getuid(),'BACKUP_DIRECTORY_UNSAFE'\nbackup=pathlib.Path(tempfile.mkdtemp(prefix='boot-source-5d8c5fe-',dir=state))\nfor name,entry in original.items():\n    if entry is not None:\n        b=backup/name;b.parent.mkdir(parents=True,exist_ok=True);atomic(b,entry[0],0o600)\natomic(backup/'manifest.json',json.dumps({'base':base,'source':source,'paths':paths},sort_keys=True).encode(),0o600)\nchanged=[]\ntry:\n    for name,(_,new,mode) in paths.items():\n        p=root/name\n        entry=original[name]\n        if entry is None: assert not p.exists() and not p.is_symlink(),'TARGET_CHANGED'\n        else: assert not p.is_symlink() and p.read_bytes()==entry[0],'TARGET_CHANGED'\n        atomic(p,proposed[name],mode);changed.append(name)\n    for name,(_,new,mode) in paths.items():\n        p=root/name\n        assert blob(p.read_bytes())==new and stat.S_IMODE(p.stat().st_mode)==mode,'READBACK_MISMATCH'\n    for pattern in ('test_runtime.py','test_f01_reboot_acceptance.py','test_windows_f01_boot_contract.py','test_gserver_terminal_deploy.py','test_gserver_engine_recovery.py','test_windows_f01_boot_keepalive.py'):\n        proc=subprocess.run(['python3','-B','-m','unittest','discover','-s','tests','-p',pattern,'-q'],capture_output=True,text=True,timeout=60)\n        if proc.returncode: raise RuntimeError('HOST_REGRESSION_FAILED:'+pattern)\n        print('HOST_REGRESSION_PASS='+pattern)\n    subprocess.run(['python3','-B','-c','import sys;sys.path.insert(0,\"scripts\");import gserverctl;gserverctl.prepare_storage(create=False)'],check=True,timeout=15)\n    print('REAL_G_DRIVE_SOURCE_AND_SUBTREE=PASS')\n    assert other_status()==before,'UNRELATED_WORKTREE_CHANGED'\n    print('SCOPED_SOURCE_REFLECTION=PASS;FILES='+str(len(changed))+';HEAD_UNCHANGED=YES;SERVICES_RESTARTED=NO;UNRELATED_CHANGES_PRESERVED=YES')\n    print('SOURCE='+source)\nexcept BaseException:\n    for name in reversed(changed):\n        p=root/name\n        if p.is_symlink() or not p.is_file() or p.read_bytes()!=proposed[name]:\n            print('ROLLBACK_CONFLICT='+name);continue\n        entry=original[name]\n        if entry is None: p.unlink()\n        else: atomic(p,entry[0],entry[1])\n    raise\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
