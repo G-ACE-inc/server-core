@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/cde24f27a1a1432ae22360a328b8f85c035f1c21",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nprev=5d899e8fcd3379c80fa1efb8c6bf4e310a0a019b\ntarget=cde24f27a1a1432ae22360a328b8f85c035f1c21\ngit cat-file -e \"$target^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$target\"\ngit merge-base --is-ancestor \"$prev\" \"$target\"\ntest -z \"$(git diff --name-only --diff-filter=DR \"$prev\" \"$target\")\"\ntest \"$(docker image inspect dq-orchestrator-qual:personal-5d899e8 --format '{{index .Config.Labels \"org.gace.debug-ai.head\"}}')\" = \"$prev\"\nd=$(mktemp -d)\ntrap 'rm -rf \"$d\"' EXIT\ngit diff --name-only \"$prev\" \"$target\" | while IFS= read -r f; do\n case \"$f\" in server/*|bin/*|mcp/*|docs/*|scripts/*) ;; *) exit 1;; esac\n mkdir -p \"$d/overlay/$(dirname \"$f\")\"\n git show \"$target:$f\" > \"$d/overlay/$f\"\ndone\nprintf 'FROM dq-orchestrator-qual:personal-5d899e8\\nCOPY --chown=1000:1000 overlay/ /app/\\nLABEL org.gace.debug-ai.head=\"%s\"\\n' \"$target\" > \"$d/Dockerfile\"\nDOCKER_BUILDKIT=0 timeout 18 docker build --network=none --pull=false -t dq-orchestrator-qual:personal-cde24f2 \"$d\" >/dev/null\ntest \"$(docker image inspect dq-orchestrator-qual:personal-cde24f2 --format '{{index .Config.Labels \"org.gace.debug-ai.head\"}}')\" = \"$target\"\ndocker run --rm --network none --entrypoint node dq-orchestrator-qual:personal-cde24f2 --test /app/server/tests/read-only-tool-loop.test.cjs /app/server/tests/prompt-cache-runtime.test.cjs /app/server/tests/command-model-gate.test.cjs /app/server/tests/context-compression.test.cjs /app/server/tests/personal-development-profile.test.cjs /app/server/tests/durable-run-archive.test.cjs /app/server/tests/personal-work-graph.test.cjs /app/server/tests/initial-stack-source-evidence.test.cjs /app/server/tests/personal-development-api.test.cjs\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
