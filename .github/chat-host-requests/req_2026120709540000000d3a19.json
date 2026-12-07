@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7468264482",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ndocker exec -i -w /app -e DEBUGAI_URL=http://127.0.0.1:18787 independent-chat-20261128-debug-ai-1 node --input-type=module - <<'JS'\nimport assert from 'node:assert/strict';\nimport { Client } from '@modelcontextprotocol/client';\nimport { StdioClientTransport } from '@modelcontextprotocol/client/stdio';\nimport { EXPOSED_TOOLS } from './mcp/server.mjs';\nconst client=new Client({name:'personal-live-qualification',version:'1.0.0'});\nconst transport=new StdioClientTransport({command:process.execPath,args:['bin/debugai-mcp.mjs'],cwd:'/app',env:Object.fromEntries(Object.entries(process.env).filter(([,v])=>typeof v==='string'))});\ntry {\n await client.connect(transport);\n const list=await client.listTools(),names=list.tools.map(t=>t.name).sort();\n assert.equal(names.length,14);assert.deepEqual(names,[...EXPOSED_TOOLS].sort());\n const health=await client.callTool({name:'debugai_health',arguments:{}});\n assert.notEqual(health.isError,true);assert.equal(JSON.parse(health.content[0].text).result.ok,true);\n const lookup=await client.callTool({name:'debugai_develop',arguments:{operation:'lookup',request_id:'dec07001-2026-4000-8000-00000000b101',repo:'/workspace/debug-ai',request:'読み取り専用の実Repo調査。server/personal-development-api.js が存在するか確認し、存在する場合は start と lookup の受付・重複防止の実装箇所、存在しない場合は実際の現在の開発受付経路を、ファイル名・関数名と根拠付きで説明する。変更・patch適用・外部教師・学習は一切行わない。実際のソースと根拠を確認して回答する。計画だけで終わらないこと。'}});\n assert.notEqual(lookup.isError,true);const payload=JSON.parse(lookup.content[0].text);assert.equal(payload.result.request_id,'dec07001-2026-4000-8000-00000000b101');\n console.log(JSON.stringify({tools:names,health:JSON.parse(health.content[0].text),lookup:payload}));\n} finally {await client.close();}\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
