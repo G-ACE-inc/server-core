@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7481098357",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261207204900000000c031 --writer-ledger\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nr2=\"$base/r6-support-82a778a-20261207\"\nreview=\"$base/r6-review-0c09727-20261207\"\nhead=0c09727574d0ddeb2d797cc13d15de53aab7ed7d\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$review\" in \"$workspace\"/*) ;; *) exit 1;; esac\ntest \"$(git -C \"$review/source\" rev-parse HEAD)\" = \"$head\"\ntest -f \"$review/run.cjs\"\nif ! test -f \"$r2/r2-exit\" || ! test -f \"$r2/r2-result.json\"; then printf 'R6_R2_RESULT_PENDING\\n'; test ! -f \"$r2/r2-stderr.log\" || wc -c \"$r2/r2-stderr.log\"; exit 0; fi\nprintf 'R6_R2_EXIT='; cat \"$r2/r2-exit\"; sha256sum \"$r2/r2-result.json\"; cat \"$r2/r2-result.json\"\nif test -e \"$review/started\" || test -e \"$review/result.json.tmp\" || test -e \"$review/result.json\" || test -e \"$review/exit\"; then printf 'R7_EXISTING_DO_NOT_RESTART\\n'; exit 0; fi\ncr=\"/workspace/${review#\"$workspace\"/}\"\ncs=\"/workspace/${review#\"$workspace\"/}/source\"\ndocker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");new RepoPolicy().assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);console.log(\"INHERITED_REPO_POLICY_PASS\");'\ndocker exec \"$name\" node -e 'if(require(\"/app/server/command-module/teaching-coordinator.js\").hasActiveUserWork({runtimeRoot:\"/app/runtime\"}))process.exit(4)'\ngate_state=$(docker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request\nheaders={\"Authorization\":\"Bearer \"+os.environ[\"AI_CORE_API_KEY\"]}\nwith urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:18184/internal/resources/status\",headers=headers),timeout=5) as r:\n    data=json.load(r)\nprint(json.dumps({k:data[k] for k in (\"active\",\"queued\",\"admission_inflight\",\"transitioning\")},sort_keys=True))\nprint(\"GATE_IDLE\" if not any(data[\"active\"].values()) and data[\"queued\"]==0 and data[\"admission_inflight\"]==0 and not data[\"transitioning\"] else \"GATE_BUSY\")\nPY\n)\nprintf '%s\\n' \"$gate_state\"\nif test \"$(printf '%s\\n' \"$gate_state\" | tail -n 1)\" != GATE_IDLE; then printf 'MODEL_GATE_BUSY_NO_START\\n'; exit 0; fi\n(set -C; printf '%s\\n' \"$cr\" > \"$review/started\") || exit 0\nif docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$DEBUG_AI_BENCHMARK_RUN_DIR/run.cjs\" r7 >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"'; then printf 'R6_R7_DIRECT_API_STARTED\\n'; else printf 'START_UNCERTAIN_NO_RETRY\\n'; fi\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "service:ai-core-model-gate"
+    ]
+  }
+}
