@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\nhead=dff88e7000616ca5c34327e0cd1a67fe0dde7da7\nmerge=a4b4118299b4625f94999963260ee159c2e3c341\ntest \"$(gh run view 47928023310 -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$head completed success\"\ntest \"$(gh api repos/$repo/commits/$merge --jq '.commit.tree.sha')\" = \"$(gh api repos/$repo/commits/$head --jq '.commit.tree.sha')\"\npython3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --source-branch main --target-sha \"$merge\"\npython3 -B - <<'PY'\nimport json,pathlib,sqlite3,urllib.request,urllib.parse,hashlib\nexpected='a4b4118299b4625f94999963260ee159c2e3c341'\np=pathlib.Path('dist/data/drafts.sqlite3').resolve()\nwith sqlite3.connect(p.as_uri()+'?mode=ro',uri=True) as db:\n link=db.execute(\"SELECT link_id FROM campaign_links WHERE campaign_id=? AND source_post_id='campaign-tumblr-entry'\",('newyear-2027-aroma',)).fetchone()[0]\n assert db.execute('SELECT state FROM campaign_contests WHERE campaign_id=?',('newyear-2027-aroma',)).fetchone()==('open',)\n assert db.execute('PRAGMA foreign_key_check').fetchone() is None\n draft=hashlib.sha256(b'newyear-2027-aroma-auto-reblog-followup-v1').hexdigest()[:32]\n assert db.execute(\"SELECT state,post_id FROM tumblr_publish_receipts WHERE draft_id=?\",(draft,)).fetchone()==('verified','835379739759869952')\nwith urllib.request.urlopen('http://127.0.0.1:8081/healthz',timeout=6) as r:assert json.load(r)['commit']==expected\nwith urllib.request.urlopen('http://127.0.0.1:8081/participate?'+urllib.parse.urlencode({'link':link}),timeout=6) as r:page=r.read().decode()\nassert 'name=\"reblog\"' not in page and 'フォロー・リブログの状態を自動確認' in page\nprint('CAMPAIGN_PARTICIPANT_BUDGET_RELEASE=PASS ENTRY_PAGE=PASS FOLLOWUP_RECEIPT=PASS FK=PASS')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
