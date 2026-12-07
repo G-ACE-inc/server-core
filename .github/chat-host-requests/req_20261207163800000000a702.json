@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7474000416",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,urllib.request,urllib.parse\nbase='http://127.0.0.1:18787'\nbody={'request_id':'dec07007-2026-4000-8000-00000000a701','repo':'/workspace/debug-ai/.verification/real-debug/personal-e03-20261207-l4-01','request':'Local Reviewer only: perform read-only verification of the current candidate against its original contract and actual configured tests. Report actual test result and independent review with evidence. Do not diagnose, plan changes, generate a patch, modify tests, apply, deploy or use an external teacher. Use only local_reviewer and the existing read-only verification workflow.'}\nreq=urllib.request.Request(base+'/v1/develop/lookup',data=json.dumps(body).encode(),headers={'Content-Type':'application/json'},method='POST')\nwith urllib.request.urlopen(req,timeout=8) as r:\n out=json.load(r)\n assert r.status==200 and out['request_id']==body['request_id']\n print(json.dumps(out,ensure_ascii=False))\n if out.get('run_id'):\n  with urllib.request.urlopen(base+'/v1/inspect/'+urllib.parse.quote(out['run_id'],safe=''),timeout=8) as s: print(json.dumps(json.load(s),ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
