@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/e521ce1343af9928c4cc5ce285a9b8834f08bda1",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nr2=\"$(pwd -P)/artifacts/benchmark-runs/r2-direct-api-e521ce1-20261207\"\nr7=\"$(pwd -P)/artifacts/benchmark-runs/r7-direct-review-r2-4d936a6-20261207\"\npython3 -B - \"$r2\" \"$r7\" <<'PY'\nimport json,pathlib,sys\nfor label,folder in zip((\"R2\",\"R7\"),sys.argv[1:]):\n p=pathlib.Path(folder)\n print(label,\"files\",sorted(x.name for x in p.iterdir()))\n for x in p.rglob(\"*.json\"):\n  if x.name not in (\"result.json\",\"result.json.tmp\") and \"tool_invocation\" not in x.name and \"ai_invocation\" not in x.name: continue\n  try: d=json.loads(x.read_text())\n  except (ValueError,OSError): continue\n  if not isinstance(d,dict): continue\n  if \"invocation\" in x.name:\n   print(label,\"invocation\",json.dumps({k:v for k,v in d.items() if k in (\"role\",\"tool\",\"phase\",\"invocation_id\",\"status\",\"event\",\"type\",\"run_id\")},sort_keys=True))\n if (p/\"exit\").is_file(): print(label,\"exit\",(p/\"exit\").read_text().strip())\n if label==\"R7\" and (p/\"result.json\").is_file():\n  print(\"R7_RESULT\", (p/\"result.json\").read_text())\nPY\n",
+    "parallel_resources": [
+      "data:personal-dev-r2-observations"
+    ]
+  }
+}
