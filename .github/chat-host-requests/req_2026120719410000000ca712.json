@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ncid=deploy-gaybbs-1\ntest \"$(docker inspect -f '{{.State.Running}}' \"$cid\")\" = true\nprintf 'CURRENT_BUNDLE='\ndocker exec \"$cid\" sha256sum /app/gaybbs.mjs | cut -d' ' -f1\nprintf 'CURRENT_IMAGE='\ndocker inspect -f '{{.Image}}' \"$cid\"\nprintf 'CANDIDATE_IMAGE='\ndocker image inspect -f '{{.Id}}' gace-tgtumbler-gaybbs:general-e0391c9\nprintf 'CURRENT_MARKERS\\n'\ndocker logs --tail 1000 \"$cid\" 2>&1 | grep -E '^GAYBBS_(POLLING_READY|PRODUCTION_CONFIG_READBACK|MTPROTO_AUTH_READY|STARTUP_FAILED|PRODUCTION_CONFIG_DRIFT)' | cut -c1-180 || true\nprintf 'CURRENT_RESTARTS='\ndocker inspect -f '{{.RestartCount}}' \"$cid\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
