@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\npython3 - <<'PY'\nimport subprocess\nqueries={\n'PROFILE_REVISION_DRIFT':\"SELECT count(*) AS publications,count(DISTINCT p.owner_user_id) AS owners FROM profiles p JOIN profile_publications u USING(owner_user_id) WHERE u.status='published' AND p.status='published' AND p.revision<>u.synced_revision\",\n'PROFILE_SNAPSHOT_MISSING':\"SELECT count(*) FROM profile_publications WHERE status='published' AND public_snapshot IS NULL\",\n'PROFILE_SEARCH_FIELD_DRIFT':\"SELECT count(*) FROM profiles p JOIN profile_publications u USING(owner_user_id) WHERE u.status='published' AND u.public_snapshot IS NOT NULL AND (p.nickname IS DISTINCT FROM u.public_snapshot->>'nickname' OR p.age::text IS DISTINCT FROM u.public_snapshot->>'age' OR p.position IS DISTINCT FROM u.public_snapshot->>'position' OR p.region IS DISTINCT FROM u.public_snapshot->>'region' OR p.area IS DISTINCT FROM u.public_snapshot->>'area' OR p.hair IS DISTINCT FROM u.public_snapshot->>'hair' OR p.body IS DISTINCT FROM u.public_snapshot->>'body')\",\n'ARCHIVE_ELIGIBLE':\"SELECT count(*) FROM posting_deliveries d JOIN posting_topics t ON t.topic_id=d.posting_topic_id JOIN announcement_posts a ON a.announcement_id::text=d.source_id WHERE d.source_type='announcement' AND d.status='sent' AND d.telegram_message_id IS NOT NULL AND t.enabled=TRUE AND a.room_id IS NULL AND a.expiry_action='close' AND a.kind<>'recruitment' AND (a.status IN ('closed','cancelled','finished') OR a.expires_at<=NOW())\",\n'ROOM_UNCONFIRMED':\"SELECT e.kind,q.state,count(*) FROM room_status_message_edits q JOIN room_source_events e ON e.event_id=q.room_event_id WHERE q.state NOT IN ('confirmed','skipped') GROUP BY e.kind,q.state\",\n'NOTIFICATION_STATES':\"SELECT state,count(*) FROM announcement_notifications GROUP BY state\",\n'BUG_REPORT_STATES':\"SELECT state,count(*) FROM gaybbs_bug_reports GROUP BY state\",\n'BUG_REPORT_USERBOT_STATES':\"SELECT state,count(*) FROM gaybbs_bug_report_userbot_delivery GROUP BY state\"}\nfor label,q in queries.items():\n p=subprocess.run(['docker','exec','deploy-postgres-1','psql','-X','-U','gace','-d','gaybbs','-Atq','-v','ON_ERROR_STOP=1','-c','BEGIN READ ONLY; '+q+'; COMMIT;'],capture_output=True,text=True)\n print(label+'='+ (p.stdout.strip().replace('\\n',';') or 'EMPTY') if p.returncode==0 else label+'=UNAVAILABLE')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
