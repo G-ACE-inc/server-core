@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7483239797",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess,pathlib\nroot=pathlib.Path('/sys/fs/cgroup')\nfor m in ('deepseek4b','qwen38','mimo9b','dasd4b'):\n p=int(subprocess.check_output(['docker','inspect','-f','{{.State.Pid}}','ai-'+m],text=True))\n if not p: print(json.dumps({'model':m,'running':False}));continue\n rel=pathlib.Path(f'/proc/{p}/cgroup').read_text().split('0::',1)[1].strip()\n path=root/rel.lstrip('/')\n print(json.dumps({'model':m,'pid':p,'cgroup':rel,**{k:(path/k).read_text().strip() for k in ('cpu.max','cpuset.cpus.effective','memory.max','memory.current') if (path/k).exists()}}))\nPY\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nqual=/home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203/artifacts/benchmark-runs/shared-gate-4142a18-20261207\nfor d in \"$base/r6-review-2896c70-20261207\" \"$base/r7-binding-bf18474-20261207\" \"$base/r6-capability-2896c70-20261207/generate\" \"$base/r6-capability-2896c70-20261207/debug\"; do\n printf '\\nSTAGE %s\\n' \"$d\"\n ls -l \"$d\"\n for rt in \"$d/runtime\" \"$d/r2-runtime\" \"$d/r7-runtime\"; do\n  if test -d \"$rt\"; then find \"$rt\" -type f -printf '%T@ %s %p\\n' | sort -nr | head -15; fi\n done\ndone\nfor f in \"$qual\"/result.jsonl \"$qual\"/result.jsonl.tmp \"$qual\"/exit; do\n if test -f \"$f\"; then printf '\\nFILE %s\\n' \"$f\"; cat \"$f\"; fi\ndone\n",
+    "parallel_resources": [
+      "service:ai-core-personal-observe",
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
