@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7483286970",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,pathlib,hashlib\nb=pathlib.Path('/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs')\nfor name,stage,rt,res,ex in [('R6-debug','r6-capability-2896c70-20261207/debug','runtime','result.json','exit'),('R6-generate','r6-capability-2896c70-20261207/generate','runtime','result.json','exit'),('R2','r6-review-2896c70-20261207','r2-runtime','r2-result.json','r2-exit'),('R7','r7-binding-bf18474-20261207','r7-runtime','result.json','exit')]:\n p=b/stage\n print('STAGE',name,'exit',(p/ex).read_text().strip() if (p/ex).exists() else 'PENDING')\n if (p/res).exists():\n  raw=(p/res).read_bytes();print('RESULT_SHA256',hashlib.sha256(raw).hexdigest(),'BYTES',len(raw))\n  print(raw.decode())\n else:\n  events=sorted((p/rt).glob('run_*/*-ai_invocation.json'),key=lambda x:x.stat().st_mtime)\n  for e in events[-1:]: print('LATEST_INVOCATION',e.read_text())\n  for e in sorted((p/rt).glob('run_*/*-candidate_verification.json'))[-2:]: print('CANDIDATE_VERIFICATION',e.read_text())\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
