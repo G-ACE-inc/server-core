@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ndeploy/.userbot-venv/bin/python - <<'PY'\nimport inspect\nfrom telethon.tl import types\nfor name in dir(types):\n if \"Button\" in name and (\"Copy\" in name or \"Callback\" in name or \"Url\" in name):\n  print(name,inspect.signature(getattr(types,name)))\nprint(\"BUTTON_SCHEMA\",inspect.getsource(types.KeyboardButton.__init__))\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
