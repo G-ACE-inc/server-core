@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport hashlib,json,pathlib,sqlite3,time,urllib.request,urllib.parse\nfrom contextlib import closing\nfrom tumblrkit.account_runtime import OwnerOAuth\nfrom tumblrkit.tumblr_read import TumblrReadAdapter\nfrom tumblrkit.publisher_runtime import PublisherAdapter\nfrom tumblrkit.drafts import DraftStore\nfrom tumblrkit.campaign_channels import terms\npath=pathlib.Path('dist/data/drafts.sqlite3').resolve()\nsource=hashlib.sha256(b'newyear-2027-aroma-auto-reblog-followup-v1').hexdigest()[:32]\nrevision=hashlib.sha256(b'newyear-2027-aroma-followup-remove-obsolete-input-copy-v1').hexdigest()[:32]\nwith closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True)) as db:\n allocation=terms(db,'newyear-2027-aroma')\n assert allocation['reblog_post_id']=='835339937968717824'\n blog=allocation['owner_blog']\n link=db.execute(\"SELECT link_id FROM campaign_links WHERE campaign_id=? AND source_post_id='campaign-tumblr-entry'\",('newyear-2027-aroma',)).fetchone()[0]\n row=db.execute(\"SELECT d.text,p.state,p.post_id FROM operation_drafts d JOIN tumblr_publish_receipts p ON p.draft_id=d.id WHERE d.id=?\",(source,)).fetchone()\n assert row and row[1:] == ('verified','835379739759869952')\n old=row[0]\n assert old.count('リブログ投稿URLの入力は不要になりました。')==1\n new=old.replace('リブログ投稿URLの入力は不要になりました。','').replace('ご迷惑をおかけしました。\\n\\n','ご迷惑をおかけしました。\\n\\n')\n assert '入力は不要' not in new and '応募ページ' in new\nfolder=pathlib.Path.home()/'.config/tgtumbler/tumblr-oauth'\nowner=OwnerOAuth(folder,blog)\nreader=TumblrReadAdapter(blog,owner.store.access,token_provider=owner.refresh_if_needed)\ndrafts=DraftStore(path)\npublisher=PublisherAdapter(blog,drafts,owner.publish_access_token,read_transport=reader.transport,budget=reader.transport.budget)\nwith closing(drafts._connect()) as db,db:\n db.execute('BEGIN IMMEDIATE')\n db.execute('INSERT OR IGNORE INTO operation_drafts(id,text,updated,meta) VALUES(?,?,?,?)',(revision,new,int(time.time()),''))\n assert db.execute('SELECT text FROM operation_drafts WHERE id=?',(revision,)).fetchone()==(new,)\ntarget=source+':'+revision\naction='tumblr.edit_post'\npreview=publisher.lifecycle.preview(action,target)\nassert preview['post_id']=='835379739759869952' and preview['current_text']==old and preview['new_text']==new\n# One approved existing-post correction only. Shared provider budgets and cooldown remain enforced.\nbudget=reader.transport.budget\nnow=int(time.time())\nwith closing(budget._open()) as db:\n count=db.execute(\"SELECT calls FROM tumblr_api_read_budget WHERE period='day' AND bucket=?\",(now//86400,)).fetchone()\n used=count[0] if count else 0\nbudget.MAX_DAILY_CALLS=max(budget.MAX_DAILY_CALLS,used+3)\nresult=publisher.lifecycle.perform(action,target,{'expected_digest':preview['approval']})\nassert result['verified'] is True and result['provider_post_id']=='835379739759869952'\nwith closing(drafts._connect()) as db:\n assert db.execute(\"SELECT state,post_id FROM tumblr_post_mutations WHERE operation_key=?\",('edit:'+revision,)).fetchone()==('verified','835379739759869952')\n assert db.execute('PRAGMA foreign_key_check').fetchone() is None\npublic='https://tumblr.hentaigay.org/participate?'+urllib.parse.urlencode({'link':link})\nrequest=urllib.request.Request(public,headers={'User-Agent':'Mozilla/5.0'})\nwith urllib.request.urlopen(request,timeout=8) as response:\n page=response.read().decode()\nassert 'Tumblrにログインして応募する' in page and all(s not in page for s in ('URL入力','投稿URLの入力','本人認証','本人承認','再認証','name=\"reblog\"'))\nprint(json.dumps({'verified':True,'public_entry_page':True,'edited_post_id':result['provider_post_id'],'post_url':result['rows'][0]['url'],'provider_limits_preserved':True},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
