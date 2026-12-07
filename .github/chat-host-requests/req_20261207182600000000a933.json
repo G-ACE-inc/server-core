@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7477527820"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\numask 077\ncd \"$HOME/.local/state/contabo-training-archive\"\nset -C\ncat >retry-training-archive-patch.py <<'PY'\nfrom pathlib import Path\nimport hashlib\ns=Path('job-v2.py').read_text()\ndef replace(a,b):\n global s\n assert s.count(a)==1,(a,s.count(a))\n s=s.replace(a,b)\na=s.index('rows=remote(');b=s.index(\"log('PLAN'\",a)\ns=s[:a]+'''names=['qwen35-formal-decision-46a8f0311ce84a19738ffcb84edae966ce377afe.optimizer','qwen35-formal-dq-local-replay-20261201-v3.partial']\nassert remote('sg docker -c '+shlex.quote('docker inspect --format {{.State.Status}} ai-core-training-owner'))=='exited'\nitems=list(enumerate(names))\n'''+s[b:]\nreplace(\"part=dst+'.part'\",\"part=dst+'.retry.part'\")\nreplace('ok=0;fail=0','ok=0;fail=0;verified=[]')\nreplace(\"log('EXISTING',name,*done);ok+=1;continue\",\"log('EXISTING',name,*done);verified.append((name,*done));ok+=1;continue\")\nreplace(\"log('VERIFIED',name,*z);ok+=1\",\"log('VERIFIED',name,*z);verified.append((name,*z));ok+=1\")\ns+='''\n# Wait for the existing reclamation worker to release its lock, then retire only these two verified archives.\nimport runpy\nif verified:\n log('WAIT_RECLAIM_LOCK')\n with open('reclaim.lock','a') as reclamation_lock:\n  fcntl.flock(reclamation_lock,fcntl.LOCK_EX)\n  ns=runpy.run_path('reclaim-v3.py',run_name='archive_reclaim')\n  for n,b,h in verified:\n   try:\n    assert ns['fhash'](n)==(b,h),'F_HASH_MISMATCH'\n    log('RETRY_RETIRE',ns['remote'](n,h,ns['DELETE']))\n   except Exception as e:\n    fail+=1;log('RETRY_RETIRE_BLOCKED',n,type(e).__name__,str(e)[:180])\nlog('RETRY_END',ok,fail)\nif fail:raise SystemExit(1)\n'''\ncompile(s,'job-retry-final.py','exec')\nwith Path('job-retry-final.py').open('x') as f:f.write(s)\nprint('RETRY_SCRIPT_SHA256',hashlib.sha256(s.encode()).hexdigest())\nPY\nprintf '%s  %s\\n' adf0b1f19aa2b4e84d116b098424d7851e91165245ef01222f4209b9e25452ac retry-training-archive-patch.py | sha256sum -c\npython3 -B retry-training-archive-patch.py\nnohup setsid python3 -B -u job-retry-final.py </dev/null >job-retry-final.log 2>&1 &\npid=$!\nprintf '%s\\n' \"$pid\" >job-retry-final.pid\nsleep 3\nkill -0 \"$pid\"\ntail -5 job-retry-final.log\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
