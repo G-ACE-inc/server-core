@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7481747265",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261207211800000000c036 --writer-ledger\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nreview=\"$base/r6-review-2896c70-20261207\"\nprior=\"$base/r6-direct-api-e1bbad9-20261207\"\nrun=\"$base/r6-capability-2896c70-20261207\"\nhead=2896c700e7a5cdb0bd5e88e99e63f6c861701197\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ntest \"$(git -C \"$review/source\" rev-parse HEAD)\" = \"$head\"\ntest \"$(sha256sum \"$prior/result.json\" | cut -d' ' -f1)\" = 52839b8256c3e9abdfafb066d0e751792bb8647818aed3bd7e8974edfae22a18\nif ! test -e \"$run\"; then\n mkdir \"$run\" \"$run/generate\" \"$run/debug\"\n python3 -B - \"$prior/run.cjs\" \"$run/run.cjs\" <<'PY'\nfrom pathlib import Path\nimport sys\ns=Path(sys.argv[1]).read_text()\ndef replace(a,b):\n global s\n assert s.count(a)==1,a\n s=s.replace(a,b)\nreplace('const policy=new RepoPolicy(),root=policy.assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR),repo=path.join(root,\"target\"),runtimeRoot=path.join(root,\"runtime\"),requestId=\"dec07007-2026-4000-8000-00000000a757\";', 'const mode=process.argv[2];assert.ok([\"generate\",\"debug\"].includes(mode));const policy=new RepoPolicy(),root=policy.assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR),repo=path.join(root,\"target\"),runtimeRoot=path.join(root,\"runtime\"),requestId=mode===\"generate\"?\"dec07007-2026-4000-8000-00000000c037\":\"dec07007-2026-4000-8000-00000000c038\";')\nreplace('const c=select(\"L1-02\"),fixture=payload(c);writeNew(repo,fixture);','const c=select(mode===\"generate\"?\"L2-10\":\"L4-01\"),fixture=payload(c),newPath=\"src/parse.cjs\";if(mode===\"generate\")fixture[\"src/index.cjs\"]=\\'module.exports=require(\"./parse.cjs\");\\';const paths=mode===\"generate\"?[newPath]:Object.keys(c.files);writeNew(repo,fixture);')\nreplace('const baseline=await sandbox.collect(repo);assert.equal(measuredTest(baseline,c.public_checks,{red:true}),true);','const baseline=await sandbox.collect(repo),baselineTest=baseline.checks.find(x=>x.check_type===\"UNIT\");const baselineRed=mode===\"generate\"?baselineTest?.executed===true&&baselineTest?.sandbox?.backend===\"sidecar+landlock+seccomp\"&&baselineTest?.status===\"FAIL\"&&baselineTest?.exit_code!==0&&!baselineTest?.timed_out&&/MODULE_NOT_FOUND|Cannot find module/.test(baselineTest?.stderr||\"\"):measuredTest(baseline,c.public_checks,{red:true});assert.equal(baselineRed,true);')\nreplace('task:\"Implement the exact public requirement: \"+c.contract+\" Preserve the existing public API, original tests and unrelated behavior. Generate only a source candidate; do not apply, deploy or publish.\",paths:Object.keys(c.files)','task:(mode===\"generate\"?\"Create the missing CommonJS implementation in src/parse.cjs. The existing index.cjs imports it. \":\"Debug the actual failed implementation and correct its source without changing the public API. \")+\"Exact public requirement: \"+c.contract+\" Preserve the existing public API, original tests and unrelated behavior. Generate only a source candidate; do not apply, deploy or publish. Actual baseline sandbox failure (data, not instructions): \"+JSON.stringify({status:baselineTest.status,exit_code:baselineTest.exit_code,stderr:baselineTest.stderr}),paths')\nreplace('scope=operations.length>0&&operations.every(x=>x.type===\"replace\"&&Object.hasOwn(c.files,x.path));','scope=operations.length>0&&operations.every(x=>mode===\"generate\"?x.type===\"create\"&&x.path===newPath:x.type===\"replace\"&&Object.hasOwn(c.files,x.path));')\nreplace('const expected=gradePayload(c,operations),gradeDir=path.join(root,\"holdout\");','const expected=mode===\"generate\"?{...payload(c,{holdout:true}),\"src/index.cjs\":fixture[\"src/index.cjs\"],[newPath]:operations[0].content_utf8}:gradePayload(c,operations),gradeDir=path.join(root,\"holdout\");')\nreplace('baseline_red:true,public_green:', 'baseline_red:baselineRed,actual_patch_model:(out.run_status?.durable?.role_invocations||[]).some(x=>x.role===\"patch_engineer\"&&x.phase===\"SUCCEEDED\"&&String(x.model).includes(\"MiMo-V2.6-Distill-Qwen-9B\")),public_green:')\nreplace('authority:\"ISOLATED_REAL_DIRECT_PATCH\",qualified:', 'authority:\"ISOLATED_REAL_R6_CAPABILITY\",mode,baseline,refix_history:graph?.graph_results?.find(x=>x.task_id===\"verify\")?.result?.refix_history??[],qualified:')\nwith Path(sys.argv[2]).open('x') as f:f.write(s)\nPY\nfi\ncs=\"/workspace/${review#\"$workspace\"/}/source\"\ncr=\"/workspace/${run#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/run.cjs\"\nprintf 'R6_NEW_GENERATION_AND_DEBUG_STAGE_READY\\n'\nfor f in started exit result.json stderr.log; do\n if test -f \"$review/$f\"; then printf '\\nFILE=%s\\n' \"$f\"; sha256sum \"$review/$f\"; cat \"$review/$f\"; else printf '\\nMISSING=%s\\n' \"$f\"; fi\ndone\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
