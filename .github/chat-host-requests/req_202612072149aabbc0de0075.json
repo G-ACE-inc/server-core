@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7483721552",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nold=\"$base/r6-capability-2896c70-20261207\"\nsource=\"$base/queue-fix-f16a003-20261207/source\"\nstage=\"$base/r6-generation-refix-f16a003-20261207\"\nname=independent-chat-20261128-debug-ai-1\nhead=f16a003bbc4727a6cc3cd6aeee02b4fce85d4fe0\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$stage\" in \"$workspace\"/*) ;; *) exit 1;; esac\nif test -e \"$stage/started\" || test -e \"$stage/result.json.tmp\" || test -e \"$stage/result.json\" || test -e \"$stage/exit\"; then printf 'EXISTING_DO_NOT_RESTART\\n'; exit 0; fi\nmkdir -p \"$stage\"\npython3 -B - \"$old\" \"$stage\" <<'PY'\nimport json,hashlib,sys,pathlib\nold,stage=map(pathlib.Path,sys.argv[1:])\nraw=(old/'generate/result.json').read_bytes()\nassert hashlib.sha256(raw).hexdigest()=='3b7d6a915919655c775874526a82f3089e5753e38015c1be7145dd57249ea364'\nj=json.loads(raw)\nassert j['checks']['actual_patch_model'] and j['checks']['public_green'] and not j['checks']['holdout_green']\nassert j['operations'][0]['path']=='src/parse.cjs' and j['operations'][0]['type']=='create'\nassert \"'+42' !== 42\" in j['holdout']['checks'][0]['stderr']\ns=(old/'run.cjs').read_text()\ndef rep(a,b):\n global s\n assert s.count(a)==1,a\n s=s.replace(a,b)\nrep('dec07007-2026-4000-8000-00000000c037','dec07007-2026-4000-8000-00000000c075')\nrep('const c=select(mode===\"generate\"?\"L2-10\":\"L4-01\"),fixture=payload(c),newPath=\"src/parse.cjs\";if(mode===\"generate\")fixture[\"src/index.cjs\"]=\\'module.exports=require(\"./parse.cjs\");\\';const paths=mode===\"generate\"?[newPath]:Object.keys(c.files);','const c=select(\"L2-10\"),newPath=\"src/parse.cjs\",failed=JSON.parse(fs.readFileSync(path.join(root,\"prior.json\"),\"utf8\")),publicCase={...c,public_checks:[...c.public_checks,\"assert.equal(api(\\' +42 \\'),42)\"]},fixture=payload(publicCase);fixture[\"src/index.cjs\"]=\\'module.exports=require(\"./parse.cjs\");\\';fixture[newPath]=failed.operations[0].content_utf8;const paths=[newPath];')\nrep('const baselineRed=mode===\"generate\"?baselineTest?.executed===true&&baselineTest?.sandbox?.backend===\"sidecar+landlock+seccomp\"&&baselineTest?.status===\"FAIL\"&&baselineTest?.exit_code!==0&&!baselineTest?.timed_out&&/MODULE_NOT_FOUND|Cannot find module/.test(baselineTest?.stderr||\"\"):measuredTest(baseline,c.public_checks,{red:true});','const baselineRed=measuredTest(baseline,publicCase.public_checks,{red:true})&&baselineTest.stderr.includes(\"\\'+42\\' !== 42\");')\nrep('(mode===\"generate\"?\"Create the missing CommonJS implementation in src/parse.cjs. The existing index.cjs imports it. \":\"Debug the actual failed implementation and correct its source without changing the public API. \")','\"Correct the previous model-generated implementation in src/parse.cjs using the actual failing regression. Preserve all requirements. \"')\nrep('scope=operations.length>0&&operations.every(x=>mode===\"generate\"?x.type===\"create\"&&x.path===newPath:x.type===\"replace\"&&Object.hasOwn(c.files,x.path));','scope=operations.length>0&&operations.every(x=>x.type===\"replace\"&&x.path===newPath);')\nrep('public_green:measuredTest(verification,c.public_checks)','public_green:measuredTest(verification,publicCase.public_checks)')\np=stage/'run.cjs'\nif p.exists():assert p.read_text()==s\nelse:\n with p.open('x') as f:f.write(s)\np=stage/'prior.json'\n# Only disclose the generated source and actual observed failure, not the holdout corpus.\nv=json.dumps({'operations':j['operations'],'failed_assertion':\"' +42 ' must return number 42\"})\nif p.exists():assert p.read_text()==v\nelse:\n with p.open('x') as f:f.write(v)\nprint('PRIOR_CANDIDATE_AND_FAILURE_VERIFIED')\nPY\ncr=\"/workspace/${stage#\"$workspace\"/}\"\ncs=\"/workspace/${source#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/run.cjs\"\ndocker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");new RepoPolicy().assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);console.log(\"REPO_POLICY_PASS\");'\n(set -C; printf '%s\\n' \"$cr\" > \"$stage/started\") || exit 0\nif docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$DEBUG_AI_BENCHMARK_RUN_DIR/run.cjs\" generate >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"'; then printf 'R6_ACTUAL_FAILED_CANDIDATE_REFIX_STARTED\\n'; else printf 'START_UNCERTAIN_NO_RETRY\\n'; fi\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
