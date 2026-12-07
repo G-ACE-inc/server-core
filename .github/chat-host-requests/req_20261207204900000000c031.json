@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/0c09727574d0ddeb2d797cc13d15de53aab7ed7d",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nprior=\"$base/r6-support-82a778a-20261207\"\nrun=\"$base/r6-review-0c09727-20261207\"\nsource=\"$run/source\"\nhead=0c09727574d0ddeb2d797cc13d15de53aab7ed7d\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ntest -f \"$prior/run.cjs\"\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet cde24f27a1a1432ae22360a328b8f85c035f1c21 \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$run\"; then\n mkdir \"$run\"\n git worktree add --detach \"$source\" \"$head\" >/dev/null\n cp \"$prior/run.cjs\" \"$run/run.cjs\"\nfi\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\ncmp \"$prior/run.cjs\" \"$run/run.cjs\"\ncs=\"/workspace/${source#\"$workspace\"/}\"\ncr=\"/workspace/${run#\"$workspace\"/}\"\nif ! test -f \"$source/build/native/debugai-durable-lock.node\" || ! test -f \"$source/build/native/debugai-durable-lock.provenance.json\"; then\n docker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'\nfi\ndocker exec -w \"$cs\" \"$name\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");const p=JSON.parse(fs.readFileSync(\"build/native/debugai-durable-lock.provenance.json\",\"utf8\"));const hash=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");assert.equal(p.node,process.version);assert.equal(p.platform,process.platform);assert.equal(p.arch,process.arch);for(const f of [\"orchestrator/contracts.js\",\"scripts/build-durable-native.cjs\",\"server/native/durable-lock.c\"])assert.equal(hash(f),p.source_sha256[f]);assert.equal(hash(\"build/native/debugai-durable-lock.node\"),p.output.sha256);'\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/run.cjs\"\ndocker exec -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_REPO_ALLOWLIST=repo \"$name\" node --test server/tests/command-model-gate.test.cjs server/tests/read-only-tool-loop.test.cjs\nprintf 'R6_REVIEW_CONTEXT_FIX_STAGE_READY %s\\n' \"$head\"\nif test -f \"$prior/r2-exit\" && test -f \"$prior/r2-result.json\"; then printf 'R6_R2_EXIT='; cat \"$prior/r2-exit\"; sha256sum \"$prior/r2-result.json\"; cat \"$prior/r2-result.json\"; else printf 'R6_R2_RESULT_PENDING\\n'; fi\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
