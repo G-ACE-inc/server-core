@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nroot=\"$(pwd -P)\"\nbase=\"$root/deploy/gserver-compose.yaml\"\noverlay=\"$HOME/.config/tgtumbler/gaybbs-mtproto.compose.yaml\"\nstage=deploy/state/gaybbs-campaign-3c0ea96\ncid=deploy-gaybbs-1\nlocaltag=gace-tgtumbler-gaybbs:local\ncandidate=gace-tgtumbler-gaybbs:campaign-3c0ea96\nrollback=gace-tgtumbler-gaybbs:rollback-campaign-3c0ea96\ncheck(){ if ! test \"$1\" = \"$2\"; then echo \"$3\" >&2; exit 1; fi; }\ncheck \"$(docker inspect -f '{{.State.Running}}' \"$cid\")\" true BOT_NOT_RUNNING\ncheck \"$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project.config_files\"}}' \"$cid\")\" \"$base,$overlay\" COMPOSE_CONFIG_MISMATCH\nold_image=\"$(docker inspect -f '{{.Image}}' \"$cid\")\"\ncheck \"$(docker image inspect -f '{{.Id}}' \"$localtag\")\" \"$old_image\" LIVE_IMAGE_TAG_MISMATCH\nold_sha=\"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\"\nnew_sha=\"$(sha256sum \"$stage/gaybbs.mjs\" | cut -d' ' -f1)\"\nif test \"$old_sha\" = \"$new_sha\"; then echo CAMPAIGN_LATEST_ALREADY_LIVE; exit 0; fi\nallowed=0\nfor v in 0d40fb7 7fc1c53; do\n f=\"deploy/state/gaybbs-campaign-$v/gaybbs.mjs\"\n if test -f \"$f\" && test \"$old_sha\" = \"$(sha256sum \"$f\" | cut -d' ' -f1)\"; then allowed=1; fi\ndone\ncheck \"$allowed\" 1 LIVE_BASELINE_UNKNOWN\ndocker run --rm --network none --entrypoint node \"$candidate\" --check /app/gaybbs.mjs\ncheck \"$(docker run --rm --network none --entrypoint sha256sum \"$candidate\" /app/gaybbs.mjs | cut -d' ' -f1)\" \"$new_sha\" CANDIDATE_HASH_MISMATCH\nnew_image=\"$(docker image inspect -f '{{.Id}}' \"$candidate\")\"\npg_before=\"$(docker inspect -f '{{.Id}}' deploy-postgres-1)\"\nub_before=\"$(systemctl --user show -p MainPID --value gace-userbot-verify.service)\"\nconfig_sha=\"$(sha256sum \"$base\" \"$overlay\")\"\ndocker tag \"$old_image\" \"$rollback\"\nwork=\"$(mktemp -d)\"\nchanged=0\ncleanup(){\n rc=$?\n trap - EXIT\n if test \"$changed\" = 1; then\n  docker logs --tail 500 \"$cid\" 2>&1 | grep -E '^GAYBBS_(POLLING_READY|PRODUCTION_CONFIG_READBACK|MTPROTO_AUTH_READY|STARTUP_FAILED|PRODUCTION_CONFIG_DRIFT)' | cut -c1-180 || true\n  docker tag \"$rollback\" \"$localtag\"\n  docker compose -p deploy -f \"$base\" -f \"$overlay\" up -d --no-deps --no-build --force-recreate gaybbs\n  echo GAYBBS_CAMPAIGN_ROLLBACK\n fi\n rm -rf \"$work\"\n exit \"$rc\"\n}\ntrap cleanup EXIT\nchanged=1\ndocker tag \"$candidate\" \"$localtag\"\ndocker compose -p deploy -f \"$base\" -f \"$overlay\" up -d --no-deps --no-build --force-recreate gaybbs\nready=0\nfor i in $(seq 1 12); do\n docker logs --tail 500 \"$cid\" > \"$work/startup.log\" 2>&1 || true\n if test \"$(docker inspect -f '{{.State.Running}}' \"$cid\")\" = true && grep -F 'GAYBBS_POLLING_READY' \"$work/startup.log\" >/dev/null; then ready=1; break; fi\n if grep -F 'GAYBBS_STARTUP_FAILED' \"$work/startup.log\" >/dev/null && test \"$(docker inspect -f '{{.RestartCount}}' \"$cid\")\" -ge 2; then break; fi\n sleep 2\ndone\ncheck \"$ready\" 1 BOT_STARTUP_NOT_READY\ngrep -F 'GAYBBS_PRODUCTION_CONFIG_READBACK=PASS' \"$work/startup.log\" >/dev/null || { echo PRODUCTION_CONFIG_UNVERIFIED >&2; exit 76; }\ngrep -F 'GAYBBS_MTPROTO_AUTH_READY=YES' \"$work/startup.log\" >/dev/null || { echo MTPROTO_NOT_READY >&2; exit 1; }\ncheck \"$(docker inspect -f '{{.Image}}' \"$cid\")\" \"$new_image\" LIVE_IMAGE_MISMATCH\ncheck \"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" \"$new_sha\" LIVE_BUNDLE_MISMATCH\ncheck \"$(sha256sum \"$base\" \"$overlay\")\" \"$config_sha\" CONFIG_CHANGED\ncheck \"$(docker inspect -f '{{.Id}}' deploy-postgres-1)\" \"$pg_before\" POSTGRES_CHANGED\ncheck \"$(systemctl --user show -p MainPID --value gace-userbot-verify.service)\" \"$ub_before\" USERBOT_CHANGED\nchanged=0\nprintf 'GAYBBS_CAMPAIGN_RELEASE=PASS\\nBUNDLE_SHA256=%s\\n' \"$new_sha\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
