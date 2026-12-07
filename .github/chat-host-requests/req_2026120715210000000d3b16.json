@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7472496322",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,urllib.request,urllib.error,concurrent.futures\nbase='http://127.0.0.1:18787'\nbodies=[{'request_id':'dec07007-2026-4000-8000-00000000b108','repo':'/workspace/debug-ai','request':'読み取り専用の実Repo調査。server/personal-development-api.js が存在するか確認し、存在する場合は start と lookup の受付・重複防止の実装箇所、存在しない場合は実際の現在の開発受付経路を、ファイル名・関数名と根拠付きで説明する。変更・patch適用・外部教師・学習は一切行わない。実際のソースと根拠を確認して回答する。計画だけで終わらないこと。'},{'request_id':'dec07007-2026-4000-8000-00000000e304','repo':'/workspace/debug-ai/.verification/real-debug/personal-e03-20261207-l4-01','request':'Investigate the reproducible defect in this isolated program. Expected behavior: Apply ordered deltas atomically to a copy; reject any negative intermediate quantity; leave input unchanged. Read src/index.cjs, src/core.cjs and src/delta.cjs and run existing reproduction. Identify actual cause with source evidence, generate a minimal source-only correction and verify candidate against existing tests. Preserve the tests, package scripts and public contract. Do not apply, deploy or publish.'}]\ndef observe(body):\n req=urllib.request.Request(base+'/v1/develop/lookup',data=json.dumps(body,ensure_ascii=False).encode(),headers={'Content-Type':'application/json'},method='POST')\n try:\n  with urllib.request.urlopen(req,timeout=8) as r:\n   out={'request_id':body['request_id'],'http':r.status,'receipt':json.load(r)}\n  run_id=out['receipt'].get('run_id')\n  if run_id:\n   for kind in ('status','inspect'):\n    with urllib.request.urlopen(base+'/v1/'+kind+'/'+urllib.parse.quote(run_id,safe=''),timeout=6) as r:out[kind]=json.load(r)\n  return out\n except urllib.error.HTTPError as e:return {'request_id':body['request_id'],'http':e.code,'receipt':json.load(e)}\nwith concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:\n results=list(ex.map(observe,bodies))\nfor v in results:\n print(json.dumps(v,ensure_ascii=False),flush=True)\nassert all(v['http']==200 and v['receipt']['request_id']==v['request_id'] for v in results)\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
