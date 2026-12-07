@@ -1,0 +1,40 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/issues/9#issuecomment-7478079625"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/G-ACEserver"
+    },
+    "command": "set -eu\ncd /home/gace/server-core\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261207195800000000a907 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\ncd /home/gace/Project/Gserver/repository\nprintf '\\nSOURCE_REFLECTION_PREFLIGHT\\n'\ngit rev-parse HEAD\nfor p in scripts/gserverctl.py scripts/f01_reboot_acceptance.py scripts/gserver_recovery_check.py scripts/windows_f01_boot_readonly.ps1 deploy/gserver-terminal-host.service tests/test_runtime.py tests/test_f01_reboot_acceptance.py tests/test_windows_f01_boot_contract.py tests/test_gserver_terminal_deploy.py; do\n if [ -f \"$p\" ]; then printf '%s ' \"$p\"; git hash-object \"$p\"; git status --porcelain -- \"$p\"; else echo \"MISSING $p\"; fi\ndone\nprintf '\\nAPP_PROBE_SOURCE_MAPPING\\n'\nfor p in /home/gace/Project/Gserver/projects/TGtumbler/GateApp-Bot /home/gace/.local/share/gace-create-videobot/native-sticker-c8c50d420c0b9b5d447a1fc87ef3d9e1ec7aceed /home/gace/legacy-group-guard-deploy; do\n if [ -d \"$p\" ]; then\n  printf 'OWNER_ROOT %s\\n' \"$(basename \"$p\")\"\n  git -C \"$p\" rev-parse HEAD 2>/dev/null || true\n  git -C \"$p\" ls-files 2>/dev/null | grep -Ei '(health|readiness|heartbeat|watchdog|poll|compose|bot\\.py|/index\\.ts|/main\\.py)' | head -35 || true\n fi\ndone\nprintf '\\nCONTAINER_HEALTH_CONFIG_METADATA\\n'\nids=$(timeout 8 docker ps -q)\nif [ -n \"$ids\" ]; then timeout 12 docker inspect --format '{{.Name}}|{{.Config.Image}}|{{if .Config.Healthcheck}}configured{{else}}none{{end}}|{{.State.Status}}|{{.RestartCount}}' $ids; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
