@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7475765785",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nrun_dir=\"$PWD/artifacts/benchmark-runs/r7-corpus-ddc864e-20261207\"\ntest \"$(git -C \"$run_dir/source\" rev-parse HEAD)\" = ddc864e5009101559b2c8d4435f031cd8a2421ba\nif ! test -f \"$run_dir/exit\"; then exit 75; fi\npython3 -B - \"$run_dir\" <<'PY'\nimport json,pathlib,sys\nroot=pathlib.Path(sys.argv[1]); value=json.loads((root/'result.json').read_text())\nprint(json.dumps({'exit_code':int((root/'exit').read_text()),'result':value},ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
