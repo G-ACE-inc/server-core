@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7496940688",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\nbase=Path('/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs')\nfor role,relative in [('R2','development-support-059ca23-20261208/code_scout'),('R6-E02','r6-e02-059ca23-20261208'),('R6-E03','r6-e03-1864674-20261208')]:\n p=base/relative\n if not (p/'started').is_file():print(json.dumps({'role':role,'state':'START_NOT_OBSERVED'}));continue\n if not (p/'exit').is_file() or not (p/'result.json').is_file():print(json.dumps({'role':role,'state':'RESULT_NOT_READY'}));continue\n b=(p/'result.json').read_bytes();j=json.loads(b);r=j.get('receipt',{});s=r.get('run_status',{})\n print(json.dumps({'role':role,'exit':int((p/'exit').read_text().strip()),'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest(),'error_code':j.get('error_code'),'state':r.get('state'),'run_id':r.get('run_id'),'checks':j.get('checks'),'operations':j.get('operations'),'holdout':j.get('holdout'),'read_only_research':s.get('read_only_research'),'read_only_verification':s.get('read_only_verification'),'development_graph':s.get('development_graph'),'role_invocations':s.get('role_invocations')},ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
