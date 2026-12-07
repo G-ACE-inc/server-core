@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntest \"$(docker inspect -f '{{.State.Running}}' deploy-gaybbs-1)\" = true\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$(sha256sum deploy/state/gaybbs-fix-1d6197f/gaybbs.mjs | cut -d' ' -f1)\"\nprintf 'RECRUIT_SYNC_BUNDLE_READBACK=PASS\\n'\nprintf 'RICH_SMOKE_LOCAL_BLOB=%s\\n' \"$(git hash-object scripts/userbot_link_rich_flow_smoke.py)\"\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\ntest \"$(systemctl --user is-enabled gace-userbot-verify.service)\" = enabled\npython3 - <<'PY'\nimport pathlib,subprocess,json\np=pathlib.Path('deploy/secrets/bug_report_userbot_account.txt')\nassert p.is_file() and not p.is_symlink()\nowner=p.read_text().strip()\nassert owner.isascii() and owner.isdecimal() and 0<int(owner)<2**53\nq=\"\"\"SELECT jsonb_build_object('step',step,'registered',COALESCE(data->>'shareCode','')<>'','text_empty',COALESCE(data->>'text','')='','test_marked',COALESCE(data->>'text','') IN ('Rich編集の安全テスト','個別編集済みの安全テスト'),'button_count',CASE WHEN jsonb_typeof(data->'buttons')='array' THEN jsonb_array_length(data->'buttons') ELSE -1 END,'media_present',COALESCE(data->'media','null'::jsonb)<>'null'::jsonb) FROM public_post_drafts WHERE module='link' AND owner_user_id=\"\"\"+owner\nr=subprocess.run(['docker','exec','deploy-postgres-1','psql','-X','-U','gace','-d','gaybbs','-Atq','-v','ON_ERROR_STOP=1','-c','BEGIN READ ONLY; '+q+'; COMMIT;'],capture_output=True,text=True)\nassert r.returncode==0\nprint('RICH_TEST_DRAFT_STATE='+ (r.stdout.strip() or 'ABSENT'))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
