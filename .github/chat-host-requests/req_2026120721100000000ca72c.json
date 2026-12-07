@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport hashlib,json,pathlib,sqlite3,subprocess\nfrom tumblrkit.telegram_bridge_client import telegram_owner_from_env\ncampaign='newyear-2027-aroma';source='e66892381b6b4ff9907b4d3fe46cf4d2'\nold=hashlib.sha256(f'campaign-original-v1:{campaign}:{source}:telegram'.encode()).hexdigest()[:32]\nnew=hashlib.sha256(f'campaign-original-v2:{campaign}:{source}:telegram'.encode()).hexdigest()[:32]\nroot=pathlib.Path.cwd()\nwith sqlite3.connect((root/'dist/data/drafts.sqlite3').as_uri()+'?mode=ro',uri=True) as db:\n    body,raw=db.execute('SELECT text,meta FROM operation_drafts WHERE id=?',(new,)).fetchone()\n    buttons=json.loads(raw)['buttons']\ndef escaped(s):return s.replace('&','&amp;').replace('<','&lt;').replace('>','&gt;').replace('\"','&quot;')\nsql=\"SELECT COALESCE(json_agg(row_to_json(t)),'[]') FROM (SELECT p.topic_id::text,p.board_key,p.chat_id::text,d.operation_key,d.telegram_message_id::text,d.rendered_text,d.inline_buttons FROM posting_topics p JOIN posting_deliveries d ON d.posting_topic_id=p.topic_id WHERE p.purpose='announcement' AND p.message_thread_id=1 AND d.status='sent' AND d.operation_key LIKE 'announcement:campaign_%') t\"\np=subprocess.run(['docker','exec','deploy-postgres-1','sh','-c','psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -Atc \"$1\"','sh',sql],capture_output=True,text=True,timeout=8,check=True)\nrows=json.loads(p.stdout)\nids={'area_bbs':'1752','video_chat':'4773','gay_board':'1201'}\nselected=[]\nfor x in rows:\n    op='campaign_'+hashlib.sha256((campaign+':'+old+':'+x['topic_id']).encode()).hexdigest()\n    if x['operation_key']!='announcement:'+op+':1:'+x['topic_id'] or ids.get(x['board_key'])!=x['telegram_message_id']:continue\n    match=x['rendered_text']==escaped(body) and x['inline_buttons']==buttons\n    print('CAMPAIGN_EDIT_STATUS='+x['board_key']+':'+('VERIFIED' if match else 'OLD_OR_UNCONFIRMED'),flush=True)\n    selected.append((x['board_key'],match))\nassert len(selected)==3 and len({b for b,_ in selected})==3\nprint('CORRECTED_COUNT='+str(sum(ok for _,ok in selected)),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
