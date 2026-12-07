@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7482937466",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nreview=\"$base/r6-review-2896c70-20261207\"\nstage=\"$base/r6-capability-2896c70-20261207\"\nhead=2896c700e7a5cdb0bd5e88e99e63f6c861701197\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\ntest \"$(git -C \"$review/source\" rev-parse HEAD)\" = \"$head\"\ntest -f \"$stage/run.cjs\"; test -f \"$review/run.cjs\"\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request\nh={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']}\nwith urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18184/internal/resources/status',headers=h),timeout=5) as r:d=json.load(r)\nassert d['parent_cpu_shared'] is True and d['max_active']==4 and not d['exclusive_inference_models'] and d['cpu_max']=='600000 100000'\nprint(json.dumps({k:d[k] for k in ['active','queued','max_active','cpu_max']}))\nPY\ncs=\"/workspace/${review#\"$workspace\"/}/source\"\nfor mode in generate debug r2; do\n if test \"$mode\" = r2; then run=\"$review\"; prefix=r2-; script=\"/workspace/${review#\"$workspace\"/}/run.cjs\"; else run=\"$stage/$mode\"; prefix=; script=\"/workspace/${stage#\"$workspace\"/}/run.cjs\"; fi\n if test -e \"$run/${prefix}started\" || test -e \"$run/${prefix}result.json.tmp\" || test -e \"$run/${prefix}result.json\" || test -e \"$run/${prefix}exit\"; then printf 'EXISTING_DO_NOT_RESTART %s\\n' \"$mode\"; continue; fi\n cr=\"/workspace/${run#\"$workspace\"/}\"\n docker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");new RepoPolicy().assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);console.log(\"REPO_POLICY_PASS\");'\n (set -C; printf '%s\\n' \"$cr\" > \"$run/${prefix}started\") || continue\n if docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$1\" \"$2\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/$3result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/$3stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/$3result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/$3result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/$3exit\"' sh \"$script\" \"$mode\" \"$prefix\"; then printf 'DIRECT_API_STARTED %s\\n' \"$mode\"; else printf 'START_UNCERTAIN_NO_RETRY %s\\n' \"$mode\"; fi\ndone\ndocker top \"$name\" -eo pid,etimes,comm\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "service:ai-core-model-gate"
+    ]
+  }
+}
