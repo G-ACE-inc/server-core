@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport pathlib,sqlite3,json,urllib.parse\nfrom tumblrkit.account_runtime import OwnerOAuth\nfrom tumblrkit.tumblr_read import TumblrReadAdapter\nfrom tumblrkit.campaign_channels import terms,_response\np=pathlib.Path('dist/data/drafts.sqlite3').resolve();campaign='newyear-2027-aroma'\nwith sqlite3.connect(p.as_uri()+'?mode=ro',uri=True) as db:\n a=terms(db,campaign)\n starts=db.execute('SELECT starts_at FROM campaign_entry_modes WHERE campaign_id=?',(campaign,)).fetchone()[0]\n stats={'entries':dict(db.execute(\"SELECT channel,COUNT(*) FROM campaign_channel_evidence WHERE campaign_id=? GROUP BY channel\",(campaign,)))}\nowner=OwnerOAuth(pathlib.Path.home()/'.config/tgtumbler/tumblr-oauth',a['owner_blog'])\nreader=TumblrReadAdapter(a['owner_blog'],owner.store.access,token_provider=owner.refresh_if_needed)\ntry:\n reader.transport.budget.reserve(4)\n bearer=owner.refresh_if_needed();base='/v2/blog/'+a['owner_blog']+'.tumblr.com'\n def get(path,params):return _response(reader.transport.get(path+'?'+urllib.parse.urlencode(params),bearer))\n notes=get(base+'/notes',{'id':a['reblog_post_id'],'mode':'reblogs_with_tags'})\n seen={n['blog_uuid']:n for n in notes['notes'] if n.get('type')=='reblog' and n.get('blog_uuid') and type(n.get('timestamp')) is int and n['timestamp']>=starts}\n stats.update(rebloggers=len(seen),more=bool(notes.get('_links',{}).get('next')))\n if seen:\n  last=list(seen.values())[-1]\n  stats['last_follows']=get(base+'/followed_by',{'query':last['blog_name']}).get('followed_by')\n  data=get('/v2/blog/'+last['blog_uuid']+'/posts',{'id':last['post_id'],'npf':'true'})\n  posts=data.get('posts',[])\n  stats['published_reblog_readback']=len(posts)==1 and str(posts[0].get('id_string') or posts[0].get('id'))==str(last['post_id']) and posts[0].get('state','published')=='published'\n  stats['blog_uuid_matches']=data.get('blog',{}).get('uuid')==last['blog_uuid']\n conv=get(base+'/notes',{'id':a['reblog_post_id'],'mode':'conversation'})\n stats['provider_total_reblogs']=conv.get('total_reblogs')\nexcept (ValueError,KeyError,TypeError,OSError) as e:\n stats.update(error=str(e) if isinstance(e,ValueError) and str(e).startswith(('tumblr_','campaign_')) else type(e).__name__,retry_after=getattr(e,'retry_after_seconds',None))\nprint(json.dumps(stats,separators=(',',':')))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
