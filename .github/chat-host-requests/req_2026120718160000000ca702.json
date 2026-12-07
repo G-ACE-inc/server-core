@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport json, pathlib, urllib.request, urllib.error\np=pathlib.Path.home()/'.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token'\nassert p.is_file() and p.stat().st_mode & 0o077 == 0\nkey=p.read_text().strip()\nbase='http://127.0.0.1:8081'\nbody='【キャンペーン投稿テスト】\\nTGtumblerのキャンペーン投稿・連携機能の動作確認です。実際の応募受付・抽選・景品発送は行いません。'\ndef call(path, payload=None):\n    req=urllib.request.Request(base+path,data=None if payload is None else json.dumps(payload,ensure_ascii=False).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})\n    with urllib.request.urlopen(req,timeout=12) as f:return json.load(f)\ndef preview(action,target,message=''):\n    r=call('/assistant',{'selected_action':action,'selected_target':target,'message':message})\n    print('PREVIEW',action,r.get('state'),flush=True)\n    if r.get('state')!='confirmation_required' or r.get('action')!=action or not r.get('request_id') or body not in r.get('text','') or r.get('executed') is not False:raise ValueError('preview_mismatch')\n    return r['request_id']\ndef confirm(action,rid):\n    r=call('/assistant',{'request_id':rid,'confirm':True})\n    print('RESULT',action,json.dumps({k:r.get(k) for k in ('state','executed','action','view')},ensure_ascii=False),flush=True)\n    return r.get('state')=='completed' and r.get('executed') is True and r.get('action')==action\ntry:\n    health=call('/healthz')\n    print('HEALTH',json.dumps(health,ensure_ascii=False),flush=True)\n    campaigns=call('/campaigns').get('campaigns',[])\n    print('EXISTING_CAMPAIGNS',len(campaigns),flush=True)\n    t=preview('telegram.publish_announcement','GENERAL','CMなし\\n本文: '+body)\n    d=call('/drafts',{'text':body})\n    draft_id=d.get('id') or d.get('draft_id')\n    if not isinstance(draft_id,str) or d.get('text')!=body:raise ValueError('draft_mismatch')\n    u=preview('tumblr.publish_draft',draft_id)\n    a=confirm('tumblr.publish_draft',u)\n    b=confirm('telegram.publish_announcement',t)\n    print('POST_TEST='+('PASS' if a and b else 'PARTIAL_OR_FAIL'),flush=True)\n    raise SystemExit(0 if a and b else 1)\nexcept Exception as e:\n    print('POST_TEST_ERROR='+type(e).__name__,flush=True)\n    raise SystemExit(1)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
