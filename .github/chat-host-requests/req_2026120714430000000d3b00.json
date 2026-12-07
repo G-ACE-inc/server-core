@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/cde24f27a1a1432ae22360a328b8f85c035f1c21",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess,select,time,pathlib,os\np=pathlib.Path('/home/admin1/.cursor/mcp.json')\nservers=json.loads(p.read_text()).get('mcpServers',{}) if p.is_file() else {}\nentries=[]\nfor k,v in servers.items():\n if 'debug' not in k.lower() or 'ai' not in k.lower() or not isinstance(v,dict):continue\n a=v.get('args',[])\n entries.append({'uses_docker_exec':v.get('command','').endswith('docker') and 'exec' in a,'legacy_container':'debug-ai-debug-ai-1' in a,'personal_container':'independent-chat-20261128-debug-ai-1' in a,'mcp_entry':any(isinstance(x,str) and x.endswith('/debugai-mcp.mjs') for x in a)})\nbody={'operation':'lookup','request_id':'dec07007-2026-4000-8000-00000000b107','repo':'/workspace/debug-ai','request':'読み取り専用の実Repo調査。server/personal-development-api.js が存在するか確認し、存在する場合は start と lookup の受付・重複防止の実装箇所、存在しない場合は実際の現在の開発受付経路を、ファイル名・関数名と根拠付きで説明する。変更・patch適用・外部教師・学習は一切行わない。実際のソースと根拠を確認して回答する。計画だけで終わらないこと。'}\nN='independent-chat-20261128-debug-ai-1'\nassert subprocess.check_output(['docker','inspect',N,'--format','{{.Config.Image}}'],text=True,timeout=4).strip()=='dq-orchestrator-qual:personal-cde24f2'\nproc=subprocess.Popen(['docker','exec','-i','-e','DEBUGAI_URL=http://127.0.0.1:18787',N,'node','/app/bin/debugai-mcp.mjs'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,bufsize=0)\nbuf=b''\ndef send(msg):\n proc.stdin.write((json.dumps({'jsonrpc':'2.0',**msg},ensure_ascii=False)+'\\n').encode());proc.stdin.flush()\ndef rpc(i,method,params):\n global buf\n send({'id':i,'method':method,'params':params});end=time.monotonic()+8\n while time.monotonic()<end:\n  while b'\\n' in buf:\n   line,buf=buf.split(b'\\n',1);obj=json.loads(line)\n   if obj.get('id')==i:\n    assert 'error' not in obj,obj.get('error',{}).get('code');return obj['result']\n  ready,_,_=select.select([proc.stdout],[],[],max(0,end-time.monotonic()))\n  if not ready:break\n  chunk=os.read(proc.stdout.fileno(),65536)\n  if not chunk:break\n  buf+=chunk\n raise RuntimeError('MCP_RPC_TIMEOUT:'+method)\ntry:\n init=rpc(1,'initialize',{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'isolated-live-verifier','version':'1'}})\n send({'method':'notifications/initialized'})\n tools=rpc(2,'tools/list',{})['tools'];names={t['name'] for t in tools}\n assert 'debugai_develop' in names and not any('approve' in n or 'apply' in n for n in names)\n response=rpc(3,'tools/call',{'name':'debugai_develop','arguments':body})\n assert response.get('isError') is not True\n payload=json.loads(response['content'][0]['text']);r=payload['result']\n assert payload['exit_code']==0 and r['run_id']=='run_mxcqbfg4_5f98ae4001' and r['state']=='READ_ONLY_INSUFFICIENT_EVIDENCE' and r['execution_finished'] is True and r['complete'] is False\n print(json.dumps({'cursor_entries':entries,'mcp_protocol':init['protocolVersion'],'tools':len(names),'same_run':r['run_id'],'state':r['state'],'raw_state':r['run_status']['state'],'execution_finished':r['execution_finished'],'complete':r['complete'],'followup_required':r['followup_required']}),flush=True)\nfinally:\n proc.stdin.close()\n try:proc.wait(timeout=3)\n except subprocess.TimeoutExpired:proc.terminate();proc.wait(timeout=3)\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-mcp-read"
+    ]
+  }
+}
