@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 - <<'PY'\nimport asyncio,subprocess,sys,json,os,pathlib,stat\nsys.path.insert(0,'scripts')\nfrom userbot_test_client import invoke\nfrom userbot_session import SESSION_BASE\n\ndef run(*a): return subprocess.check_output(a,text=True,stderr=subprocess.PIPE).strip()\ndef health():\n s=SESSION_BASE.with_suffix('.session'); st=s.stat()\n assert s.is_file() and not s.is_symlink() and stat.S_IMODE(st.st_mode)==0o600\n assert run('systemctl','--user','is-active','gace-userbot-verify.service')=='active'\n assert run('systemctl','--user','is-enabled','gace-userbot-verify.service')=='enabled'\n assert run('loginctl','show-user',str(os.getuid()),'-p','Linger','--value')=='yes'\n return (run('systemctl','--user','show','-p','MainPID','--value','gace-userbot-verify.service'),st.st_ino)\nq=\"SELECT q.edit_id,e.kind,q.state,t.chat_id,d.telegram_message_id FROM room_status_message_edits q JOIN room_source_events e ON e.event_id=q.room_event_id JOIN posting_deliveries d ON d.delivery_id=q.delivery_id JOIN posting_topics t ON t.topic_id=d.posting_topic_id WHERE q.state NOT IN ('confirmed','skipped') ORDER BY q.edit_id\"\nrows=run('docker','exec','deploy-postgres-1','psql','-X','-U','gace','-d','gaybbs','-Atq','-v','ON_ERROR_STOP=1','-c','BEGIN READ ONLY; '+q+'; COMMIT;').splitlines()\nasync def main():\n pre=health(); h=await invoke('health'); assert h.get('status')=='PASS' and h.get('authorized') and h.get('connected')\n cache={}; out=[]\n for row in rows:\n  edit,kind,state,chat,msg=row.split('|'); key=(int(chat),int(msg))\n  if key not in cache: cache[key]=await invoke('room_public_readback',chat_id=key[0],message_id=key[1])\n  r=cache[key]; out.append({'edit_id':int(edit),'event':kind,'db_state':state,'read_status':r.get('status'),'marker':r.get('marker'),'has_join_button':r.get('has_join_button'),'owned':r.get('is_owned_bot_message')})\n h=await invoke('health'); assert h.get('status')=='PASS' and h.get('authorized') and h.get('connected') and pre==health()\n print('ROOM_PUBLIC_READBACK='+json.dumps(out));print('USERBOT_SESSION_PRESERVED=PASS')\nasyncio.run(main())\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
