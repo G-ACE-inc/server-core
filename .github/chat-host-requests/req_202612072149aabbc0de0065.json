@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7483309100",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\nprior=\"$(pwd -P)/artifacts/benchmark-runs/shared-gate-4142a18-20261207\"\nstage=\"$(pwd -P)/artifacts/benchmark-runs/shared-gate-4142a18-20261207-quality-v2\"\ntest \"$(docker inspect ai-core-model-gate --format '{{index .Config.Labels \"org.gace.core.head\"}}')\" = 4142a185b130014048332ab33cb56c7df8018695\nif test -e \"$stage/started\"; then printf 'QUALIFICATION_EXISTS_DO_NOT_RESTART\\n'; exit 0; fi\npython3 -B - \"$stage/qualify.py\" <<'PY'\nimport pathlib,sys\np=pathlib.Path(sys.argv[1])\ns=p.read_text().replace('range(1,9)','range(1,33)').replace('1 through 8','1 through 32').replace('8 numbers','32 numbers')\ns=s.replace(\"if all(not d['active'].get(m,0) and m not in d['transitioning'] for m in selected):return True\",\"if all(not d['active'].get(m,0) and m not in d['transitioning'] for m in selected) and not d['queued'] and not d['admission_inflight']:return True\")\ns=s.replace(\"ok=all(x.get('http')==200\",\"ok=max_count==len(selected) and all(x.get('http')==200\")\ncompile(s,str(p),'exec');tmp=p.with_suffix('.new');tmp.write_text(s);tmp.replace(p)\nPY\nsha256sum \"$stage/qualify.py\"\nif ! test -e \"$prior/exit\"; then printf 'DEPENDENCY_PRIOR_BENCHMARK_RUNNING_NO_DUPLICATE\\n'; exit 0; fi\n(set -C; date -u +%FT%TZ > \"$stage/started\")\nnohup setsid sh -c 'docker exec -i -w /app ai-core-model-gate python3 -u -B - < \"$1/qualify.py\" > \"$1/result.jsonl.tmp\" 2> \"$1/stderr.log\"; rc=$?; mv \"$1/result.jsonl.tmp\" \"$1/result.jsonl\"; printf \"%s\\n\" \"$rc\" > \"$1/exit\"' sh \"$stage\" </dev/null >/dev/null 2>&1 &\nprintf '%s\\n' \"$!\" > \"$stage/pid\"\nsleep .5\ntest -f \"$stage/result.jsonl.tmp\" || test -f \"$stage/exit\"\nprintf 'QUALITY_V2_ACTUAL_QUALIFICATION_STARTED\\n'\n",
+    "parallel_resources": [
+      "service:ai-core-personal-qualification"
+    ]
+  }
+}
