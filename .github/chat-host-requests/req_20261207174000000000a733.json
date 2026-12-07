@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7476426199",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nrun_dir=\"$root/artifacts/benchmark-runs/r7-corpus-1ae3e22-false-green-20261207\"\npython3 -B - \"$run_dir\" <<'PY'\nimport json,pathlib,subprocess,sys\nroot=pathlib.Path(sys.argv[1]); assert subprocess.check_output(['git','-C',str(root/'source'),'rev-parse','HEAD'],text=True).strip()=='1ae3e229e8dba9c466e85997e48e17960cea3557'\nif (root/'exit').is_file():\n    print(json.dumps({'benchmark_exit':int((root/'exit').read_text()),'result':json.loads((root/'result.json').read_text())},ensure_ascii=False))\nelse:\n    print(json.dumps({'benchmark_state':'RESULT_NOT_COMMITTED'}))\nPY\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request\nheaders={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']}\nwith urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18184/internal/resources/status',headers=headers),timeout=5) as r:\n    d=json.load(r)\nprint(json.dumps({k:d[k] for k in ('resident','active','queued','admission_inflight','transitioning','memory','memory_events','cpu_max','cpu_stat') if k in d},ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
