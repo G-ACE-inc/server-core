@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/e521ce1343af9928c4cc5ce285a9b8834f08bda1",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nold=\"$base/r2-contract-correction-37283ca-20261207\"\nrun_dir=\"$base/r2-contract-correction-37283ca-policy-retry-20261207\"\nsource_dir=\"$old/source\"\nname=independent-chat-20261128-debug-ai-1\ntest \"$(cat \"$old/exit\")\" = 1\nprintf '%s  %s\\n' 5a4ad556c6aa8a944ec7e36decccaa756b7d65b349672b611f73d046dad5d376 \"$old/result.json\" | sha256sum -c -\ntest \"$(git -C \"$source_dir\" rev-parse HEAD)\" = 37283ca23bdc3b50168666f0bffe389ccb470beb\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run_dir\" in \"$workspace\"/*) ;; *) exit 1;; esac\nif ! test -e \"$run_dir\"; then\n  mkdir \"$run_dir\"\n  cp \"$old/run.cjs\" \"$run_dir/run.cjs\"\nfi\ncontainer_source=\"/workspace/${source_dir#\"$workspace\"/}\"\ncr=\"/workspace/${run_dir#\"$workspace\"/}\"\ndocker exec -w \"$container_source\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const path=require(\"node:path\");const {RepoPolicy}=require(\"./server/repo-policy.js\");const p=new RepoPolicy();const root=p.assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);p.assertRepo(path.join(path.dirname(root),\"r2-direct-api-f129de6-20261207\",\"target\"));console.log(\"INHERITED_REPO_POLICY_PASS\");'\ndocker exec -w \"$container_source\" \"$name\" node --check \"$cr/run.cjs\"\nif test -f \"$run_dir/exit\" && test -f \"$run_dir/result.json\"; then\n  printf 'R2_EXIT='; cat \"$run_dir/exit\"; sha256sum \"$run_dir/result.json\"; cat \"$run_dir/result.json\"; exit 0\nfi\nif test -e \"$run_dir/started\" || test -e \"$run_dir/result.json.tmp\" || test -e \"$run_dir/result.json\"; then printf 'EXISTING_DO_NOT_RESTART\\n'; exit 0; fi\ndocker exec \"$name\" node -e 'if(require(\"/app/server/command-module/teaching-coordinator.js\").hasActiveUserWork({runtimeRoot:\"/app/runtime\"}))process.exit(4)'\nif ! docker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request\nheaders={\"Authorization\":\"Bearer \"+os.environ[\"AI_CORE_API_KEY\"]}\nwith urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:18184/internal/resources/status\",headers=headers),timeout=5) as r:\n    data=json.load(r)\nprint(json.dumps({k:data[k] for k in (\"active\",\"queued\",\"admission_inflight\",\"transitioning\")},sort_keys=True))\nassert not any(data[\"active\"].values()) and data[\"queued\"]==0 and data[\"admission_inflight\"]==0 and not data[\"transitioning\"]\nPY\nthen\n  printf 'MODEL_GATE_BUSY_OR_UNVERIFIED\\n'\n  exit 0\nfi\n(set -C; printf '%s\\n' \"$cr\" > \"$run_dir/started\") || exit 0\nif docker exec -d -w \"$container_source\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$DEBUG_AI_BENCHMARK_RUN_DIR/run.cjs\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"'; then printf 'R2_STARTED_INHERITED_POLICY\\n'; else printf 'START_UNCERTAIN_NO_RETRY\\n'; fi\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-request",
+      "service:ai-core-gate"
+    ]
+  }
+}
