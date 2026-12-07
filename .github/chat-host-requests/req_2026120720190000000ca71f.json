@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = 0ab5c3f8744089021367ded72aa5aeca427fcfc434bd270ab1009650c2ed1da5\npython3 -B - <<'PY'\nimport hashlib,json,pathlib,sqlite3,urllib.request,urllib.error,urllib.parse,re,html,subprocess\nfrom tumblrkit.telegram_bridge_client import telegram_owner_from_env\nfrom tumblrkit.bridge import Bridge,ActionRequest\nfrom concurrent.futures import ThreadPoolExecutor\nroot=pathlib.Path.cwd(); campaign='newyear-2027-aroma'; source='e66892381b6b4ff9907b4d3fe46cf4d2'\nids={d:hashlib.sha256(f'campaign-original-v1:{campaign}:{source}:{d}'.encode()).hexdigest()[:32] for d in ('tumblr','telegram')}\ntoken=(pathlib.Path.home()/'.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token').read_text().strip()\ndef app(path,data=None):\n    h={'Authorization':'Bearer '+token,'Content-Type':'application/json'}\n    req=urllib.request.Request('http://127.0.0.1:8081'+path,None if data is None else json.dumps(data,ensure_ascii=False).encode(),h)\n    with urllib.request.urlopen(req,timeout=16) as f:return json.load(f)\ndef preview(d):return app('/drafts/'+ids[d]+'/preview')\nassert app('/healthz')['commit']=='8addaeb4eb6bba1daf3d0e833bc7a4aa6b4abb67'\noriginal=app('/drafts/'+source+'/preview')['text'];assert hashlib.sha256(original.encode()).hexdigest()=='9948bb5fff1bc5515f3fe42b2eb002f46c22b5be6dc59a07fccfdfb2b9d07cb7'\nrows=app('/campaigns')['campaigns']; r=next(x for x in rows if x['campaign_id']==campaign)\nassert r['prize']=='イエローミニアロマキット' and r['winner_count']==6 and r['channel_counts']=={'tumblr':3,'telegram':3,'both':0} and r['channel_quantities']=={'tumblr':1,'telegram':1,'both':2} and r['result_mode']=='self_check' and r['claim_seconds']==1209600 and r['state']=='open'\ntum=preview('tumblr'); tg=preview('telegram');assert tum['text']==tg['text']\nwith sqlite3.connect((root/'dist/data/drafts.sqlite3').as_uri()+'?mode=ro',uri=True) as db:\n    public=db.execute(\"SELECT link_id FROM campaign_links WHERE campaign_id=? AND source_post_id='campaign-tumblr-entry'\",(campaign,)).fetchone()[0]\n    links=dict(db.execute(\"SELECT c.source_post_id,g.public_url FROM campaign_links c JOIN gate_entry_links g ON g.link_id=c.link_id WHERE c.campaign_id=?\",(campaign,)).fetchall())\n    meta=json.loads(db.execute('SELECT meta FROM operation_drafts WHERE id=?',(ids['telegram'],)).fetchone()[0])\nassert set(('campaign-entry','campaign-member'))<=set(links)\nurl='https://tumblr.hentaigay.org/participate?link='+public\nexpected=original.replace('※応募リンクは公開前に確定します。','Tumblr応募・本人認証：'+url+'\\nTelegram新規参加：'+links['campaign-entry'])\nassert tum['text']==expected and meta['campaign_id']==campaign and meta['source_draft_id']==source\nreq=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0 (compatible; campaign-owner-readback)'})\nwith urllib.request.urlopen(req,timeout=8) as f:\n    assert f.status==200 and 'イエローミニアロマキット' in f.read(200000).decode('utf-8')\nprint('PUBLIC_PARTICIPATION_PAGE=PASS',flush=True)\nif tum['publish_state']!='published':\n    proposed=app('/assistant',{'selected_action':'tumblr.publish_draft','selected_target':ids['tumblr']})\n    assert proposed['state']=='confirmation_required' and expected in proposed['text']\n    print('TUMBLR_APPROVED_PREVIEW=PASS request='+proposed['request_id'],flush=True)\n    result=app('/assistant',{'confirm':True,'request_id':proposed['request_id']})\n    if result.get('state')!='completed':\n        print('TUMBLR_RESULT='+str(result.get('text',''))[:300],flush=True)\n        raise SystemExit(1)\ntum=preview('tumblr');assert tum['publish_state']=='published' and tum['text']==expected\npost=tum['provider_post_id'];assert re.fullmatch(r'[1-9][0-9]{0,24}',post)\nr=next(x for x in app('/campaigns')['campaigns'] if x['campaign_id']==campaign)\nassert r['reblog_post_id']==post and r['tumblr_follow_policy']=='current'\npost_url='https://'+r['owner_blog']+'.tumblr.com/post/'+post\nwith urllib.request.urlopen(req,timeout=8) as f:\n    assert post_url in html.unescape(f.read(200000).decode('utf-8'))\nprint('TUMBLR_PUBLICATION_READBACK=PASS '+post_url,flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
