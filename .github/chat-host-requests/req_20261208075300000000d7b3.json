@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7499159849",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfor label,p in [('original_false_green',Path('r7-direct-a2db491-20261208/false_green')),('corrected_reference',Path('r7-direct-291b0f7-20261208/reference'))]:\n    root=p/'direct-review-runtime'\n    out={'label':label,'started':(p/'started').is_file(),'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None}\n    if (p/'result.json').is_file():\n        j=json.loads((p/'result.json').read_text()); r=j.get('receipt') or {}; v=((r.get('run_status') or {}).get('read_only_verification') or {}).get('verification') or {}; out.update(checks=j.get('checks'),run_id=j.get('run_id'),error_code=j.get('error_code'),review_error=v.get('local_review_error'),verdict=v.get('verdict'),review=v.get('local_review'),coverage=(v.get('review_evidence') or {}).get('coverage'))\n    else:\n        states=[]\n        for f in (root/'durable/run-state-v2').glob('*.json'):\n            s=json.loads(f.read_text()); mid=(s.get('execution_ref') or {}).get('manifest_id'); m=json.loads((root/'durable/execution-manifest'/f'{mid}.json').read_text()) if mid else {}; events=[]\n            for e in sorted((root/f.stem).glob('*.json'),key=lambda e:e.stat().st_mtime)[-12:]:\n                x=json.loads(e.read_text()); a=x.get('payload') or {}; events.append({k:a.get(k) for k in ('kind','phase','state','status','error_code','role','invocation_id','event_sequence','model','duration_ms') if k in a})\n            states.append({'run_id':f.stem,'status':s.get('job_status'),'generation':s.get('generation'),'updated_at':s.get('updated_at'),'refs':list((m.get('workflow_input_refs') or {}).keys()),'events':events})\n        out['states']=states\n    print(json.dumps(out,sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
