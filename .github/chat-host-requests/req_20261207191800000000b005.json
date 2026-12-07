@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/c06c586fcc6ac73eccaa5c7460cf94e3c937ed02",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P)\nsource_dir=\"$root/artifacts/benchmark-runs/r2-contract-correction-37283ca-20261207/source\"\nname=independent-chat-20261128-debug-ai-1\ntest \"$(git -C \"$source_dir\" rev-parse HEAD)\" = 37283ca23bdc3b50168666f0bffe389ccb470beb\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\nrun_dir=\"$root/artifacts/benchmark-runs/r7-review-r1-c06c586-20261207\"\ncase \"$run_dir\" in \"$workspace\"/*) ;; *) exit 1;; esac\nmkdir \"$run_dir\"\ngit -C \"$source_dir\" diff 08a82230ee0e3187fa3cbc95e57bab98338815f3 c06c586fcc6ac73eccaa5c7460cf94e3c937ed02 -- server/control/completion-gate.js server/workflow.js server/tests/completion-gate.test.cjs > \"$run_dir/candidate.diff\"\ncat > \"$run_dir/review.cjs\" <<'JS'\n\"use strict\";\nconst fs=require(\"node:fs\"),path=require(\"node:path\");\nconst load=p=>require(path.resolve(process.cwd(),p));\nconst {createPersonalReviewerBenchmarkAdapter}=load(\"server/control/local-reviewer-benchmark.js\");\nconst {runRoleWithReadOnlyTools}=load(\"server/control/tool-loop.js\");\nconst {registerEvidenceList,evidenceIds}=load(\"server/control/evidence-registry.js\");\nasync function main(){\n const root=process.env.DEBUG_AI_BENCHMARK_RUN_DIR;\n const evidence=registerEvidenceList(\"LOCAL_RUNTIME\",[\n {kind:\"actual_candidate_diff\",value:{head:\"c06c586fcc6ac73eccaa5c7460cf94e3c937ed02\",diff:fs.readFileSync(path.join(root,\"candidate.diff\"),\"utf8\")}},\n {kind:\"observed_regression_receipts\",value:{ci:\"5/5 PASS\",runs:[47797426660,47797426774,47797426725,47797427167,47797426797],commit:\"c06c586fcc6ac73eccaa5c7460cf94e3c937ed02\",real_planner_trial:\"NOT_YET_VERIFIED\"}}\n ]);\n const result=await runRoleWithReadOnlyTools({aiCore:createPersonalReviewerBenchmarkAdapter(),role:\"local_reviewer\",system:\"Independently review the actual development candidate. Identify defects, regression risks and unsupported claims. Cite registered evidence, distinguish observed CI from inference and missing actual planner execution, do not apply. Return canonical review JSON.\",user:JSON.stringify({requirement:\"Do not report CANDIDATE_TESTS_AND_REVIEW_OBSERVED if required research or dependency evidence is missing, even when candidate tests and local review pass. Preserve all existing completion and no-apply boundaries. Review this exact change only.\",verification_evidence:evidence}),baseEvidenceIds:evidenceIds(evidence),strictEvidenceRefs:true});\n console.log(JSON.stringify({task:\"actual R1 completion gate candidate review\",candidate_head:\"c06c586fcc6ac73eccaa5c7460cf94e3c937ed02\",result:result.validated_output,telemetry:result.tool_loop?.telemetry,evidence_ids:evidenceIds(evidence)},null,2));\n}\nmain().catch(e=>{console.log(JSON.stringify({error_code:String(e.code||e.message).split(\":\")[0],http_status:e.meta?.status??null,upstream_code:e.meta?.upstream_reported_code??null}));process.exitCode=1;});\nJS\ncontainer_source=\"/workspace/${source_dir#\"$workspace\"/}\"\ncontainer_run=\"/workspace/${run_dir#\"$workspace\"/}\"\ndocker exec -w \"$container_source\" \"$name\" node --check \"$container_run/review.cjs\"\nprintf 'R7_ACTUAL_R1_REVIEW_STAGE_READY %s\\n' \"$run_dir\"\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
