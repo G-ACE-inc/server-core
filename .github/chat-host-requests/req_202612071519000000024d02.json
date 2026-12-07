@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "446edf1692040dd20b76f37ca581b5f919e0a2f5",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 - <<'PY'\nimport json, subprocess, pathlib, os\n\ndef run(*args):\n return subprocess.check_output(args,text=True,stderr=subprocess.PIPE).strip()\nc='deploy-gaybbs-1'\nd=json.loads(run('docker','inspect',c))[0]\nlabels=d['Config']['Labels']\nwork=pathlib.Path(labels['com.docker.compose.project.working_dir'])\nfiles=[pathlib.Path(x) for x in labels['com.docker.compose.project.config_files'].split(',')]\nprint('COMPOSE_WORKDIR='+str(work))\nprint('COMPOSE_FILES='+json.dumps([str(x) for x in files]))\ncmd=['docker','compose','--project-directory',str(work),'-p',labels['com.docker.compose.project']]\nfor f in files: cmd.extend(['-f',str(f)])\nconfig=json.loads(run(*cmd,'config','--format','json'))['services']['gaybbs']\nflags=['GAYBBS_ROOM_EVENT_WORKER_ENABLED','GAYBBS_ROOM_STATUS_EDIT_ENABLED','GAYBBS_ROOM_TERMINAL_PURGE_ENABLED','GAYBBS_ANNOUNCEMENT_ARCHIVE_ENABLED','GAYBBS_DISPOSABLE_CLEANUP_ENABLED','GAYBBS_NOTIFICATION_DELIVERY_ENABLED']\ne=dict(x.split('=',1) for x in d['Config']['Env'] if '=' in x)\nce=config.get('environment',{})\nprint('CONFIG_FLAGS='+json.dumps({k:{'runtime':e.get(k)=='enabled','compose':ce.get(k)=='enabled'} for k in flags}))\nprint('OTHER_CONFIG_ENV_DIFF_KEYS='+json.dumps(sorted(k for k,v in ce.items() if k not in flags and str(v)!=e.get(k))))\nprint('PROFILE_MOUNT_CONFIG='+str(any(x.get('target')=='/app/profile-pr' and not x.get('read_only') for x in config.get('volumes',[]))))\nprint('MTPROTO_CONFIG_PRESENT='+str((pathlib.Path.home()/'.config/tgtumbler/gaybbs-mtproto.json').is_file()))\nprint('MTPROTO_STORAGE_PRESENT='+str((pathlib.Path.home()/'.local/share/tgtumbler/gaybbs-mtproto').is_dir()))\nprint('READONLY_COMPOSE_AUDIT=PASS')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
