@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/blob/1ae3e229e8dba9c466e85997e48e17960cea3557/server/control/local-reviewer-benchmark.js",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P)\nhead=1ae3e229e8dba9c466e85997e48e17960cea3557\nname=independent-chat-20261128-debug-ai-1\nrun_dir=\"$root/artifacts/benchmark-runs/r7-corpus-1ae3e22-false-green-20261207\"\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run_dir\" in \"$workspace\"/*) ;; *) exit 1;; esac\ntest \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true\ntest \"$(docker inspect --format '{{.Config.Image}}' \"$name\")\" = dq-orchestrator-qual:personal-cde24f2\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit cat-file -e \"$head:server/control/local-reviewer-benchmark.js\"\ndocker exec \"$name\" node -e 'if(require(\"/app/server/command-module/teaching-coordinator.js\").hasActiveUserWork({runtimeRoot:\"/app/runtime\"}))process.exit(4)'\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request\nheaders={\"Authorization\":\"Bearer \"+os.environ[\"AI_CORE_API_KEY\"]}\nwith urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:18184/internal/resources/status\",headers=headers),timeout=5) as r:\n    data=json.load(r)\nassert not any(data[\"active\"].values()) and data[\"queued\"]==0 and data[\"admission_inflight\"]==0 and not data[\"transitioning\"]\nPY\nmkdir -p \"$(dirname \"$run_dir\")\"\nmkdir \"$run_dir\"\nsource_dir=\"$run_dir/source\"\ngit worktree add --detach \"$source_dir\" \"$head\" >/dev/null\ntest \"$(git -C \"$source_dir\" rev-parse HEAD)\" = \"$head\"\ncontainer_source=\"/workspace/${source_dir#\"$workspace\"/}\"\ncontainer_run=\"/workspace/${run_dir#\"$workspace\"/}\"\ndocker exec -d -w \"$container_source\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$container_run\" \"$name\" sh -c 'node server/control/local-reviewer-benchmark.js L1-02 false_green >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/exit.tmp\"; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"'\nprintf 'BENCHMARK_START %s %s\\n' \"$head\" \"$run_dir\"\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-request",
+      "service:ai-core-gate"
+    ]
+  }
+}
