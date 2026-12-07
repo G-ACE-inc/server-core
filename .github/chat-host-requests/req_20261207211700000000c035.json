@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/2896c700e7a5cdb0bd5e88e99e63f6c861701197",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nprior=\"$base/r6-review-0c09727-20261207\"\nrun=\"$base/r6-review-2896c70-20261207\"\nsource=\"$run/source\"\nhead=2896c700e7a5cdb0bd5e88e99e63f6c861701197\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ntest -f \"$prior/run.cjs\"\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet cde24f27a1a1432ae22360a328b8f85c035f1c21 \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$run\"; then\n mkdir \"$run\"\n git worktree add --detach \"$source\" \"$head\" >/dev/null\n python3 -B - \"$prior/run.cjs\" \"$run/run.cjs\" <<'PY'\nfrom pathlib import Path\nimport sys\ns=Path(sys.argv[1]).read_text()\ndef replace(a,b):\n global s\n assert s.count(a)==1,a\n s=s.replace(a,b)\nreplace('{select,payload}=load(\"scripts/real-debug-suite.cjs\")','{select,payload,writeNew}=load(\"scripts/real-debug-suite.cjs\")')\nreplace(' const request=mode===\"r2\"?', ''' if(mode===\"r7\"){\n  const probe=path.join(root,\"public-probe\"),op=d.operations.find(x=>x.path===\"src/index.cjs\");assert.ok(op&&typeof op.content_utf8===\"string\");\n  const candidateSource=op.content_utf8,sourceSha=crypto.createHash(\"sha256\").update(candidateSource).digest(\"hex\");\n  assert.equal(crypto.createHash(\"sha256\").update(fs.readFileSync(path.join(holdout,\"src/index.cjs\"))).digest(\"hex\"),sourceSha);\n  const probeFixture={\"src/index.cjs\":candidateSource,\"package.json\":JSON.stringify({name:\"public-contract-probe\",version:\"1.0.0\",private:true,scripts:{test:\"node reproduce.cjs\"}}),\"README.md\":c.contract,\"reproduce.cjs\":'const assert=require(\"node:assert/strict\"),api=require(\"./src/index.cjs\");const input=[];const value=api(input);console.log(\"PUBLIC_BEHAVIOR:\"+JSON.stringify({input,type:typeof value,value:value===undefined?\"undefined\":Number.isNaN(value)?\"NaN\":value}));assert.equal(value,undefined);'};\n  writeNew(probe,probeFixture);policy.assertRepo(probe);\n  const observed=await load(\"server/control/sandbox-verification.js\").createSandboxVerificationLane().collect(probe);exactFixture(probe,probeFixture);\n  const check=observed.checks.find(x=>x.check_type===\"UNIT\");assert.ok(check?.executed&&check.sandbox?.backend===\"sidecar+landlock+seccomp\"&&!check.timed_out);\n  const line=check.stdout.split(/\\\\r?\\\\n/).find(x=>x.startsWith(\"PUBLIC_BEHAVIOR:\"));assert.ok(line);\n  checks.push({...check,qualification_scope:\"PUBLIC_CONTRACT_PROBE\",historical:false,source_sha256:sourceSha,observed_behavior:JSON.parse(line.slice(\"PUBLIC_BEHAVIOR:\".length))});\n }\n const request=mode===\"r2\"?''')\nreplace('Previous reviewer feedback is NOT evidence. No new tests or patch application. Exact candidate operations: \"+JSON.stringify(d.operations)+\". Actual prior reviewer feedback: \"+JSON.stringify(d.review)','Use the actual PUBLIC_CONTRACT_PROBE observation for the disputed behavior. Distinguish historical public and independent holdout results from this new public probe. Do not infer hidden test details from completion markers. No patch application. Exact candidate operations: \"+JSON.stringify(d.operations)')\nreplace('dec07007-2026-4000-8000-00000000c028','dec07007-2026-4000-8000-00000000c036')\nreplace('dec07007-2026-4000-8000-00000000c029','dec07007-2026-4000-8000-00000000c035')\nwith Path(sys.argv[2]).open('x') as f:f.write(s)\nPY\nfi\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\ncs=\"/workspace/${source#\"$workspace\"/}\"\ncr=\"/workspace/${run#\"$workspace\"/}\"\nif ! test -f \"$source/build/native/debugai-durable-lock.node\" || ! test -f \"$source/build/native/debugai-durable-lock.provenance.json\"; then\n docker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'\nfi\ndocker exec -w \"$cs\" \"$name\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");const p=JSON.parse(fs.readFileSync(\"build/native/debugai-durable-lock.provenance.json\",\"utf8\"));const hash=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");assert.equal(p.node,process.version);assert.equal(p.platform,process.platform);assert.equal(p.arch,process.arch);for(const f of [\"orchestrator/contracts.js\",\"scripts/build-durable-native.cjs\",\"server/native/durable-lock.c\"])assert.equal(hash(f),p.source_sha256[f]);assert.equal(hash(\"build/native/debugai-durable-lock.node\"),p.output.sha256);'\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/run.cjs\"\ndocker exec -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_REPO_ALLOWLIST=repo \"$name\" node --test server/tests/read-only-tool-loop.test.cjs server/tests/sandbox-candidate-verification.test.cjs server/tests/personal-development-api.test.cjs server/tests/work-graph-execution.test.cjs\nprintf 'R6_TARGETED_STAGE_READY %s\\n' \"$head\"\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
