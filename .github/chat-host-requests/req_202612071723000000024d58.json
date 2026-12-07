@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ndocker exec -i deploy-gaybbs-1 node --input-type=module <<'JS'\nconst sdk=await import('@mtcute/node');\nconst methods=new Set();\nfor(let p=sdk.TelegramClient?.prototype;p;p=Object.getPrototypeOf(p))for(const name of Object.getOwnPropertyNames(p))if(/^(getUser|getUsers|resolvePeer|getChatMember|getChatMembers|iterChatMembers)$/.test(name))methods.add(name);\nconsole.log('EXISTING_MTPROTO_IDENTITY_METHODS='+JSON.stringify([...methods]));\nconst exported=Object.keys(sdk).filter(x=>/^(User|UserEmpty|ChatMember|TelegramClient)$/.test(x));\nconsole.log('EXISTING_MTPROTO_IDENTITY_TYPES='+JSON.stringify(exported));\nif(sdk.User)console.log('EXISTING_USER_DELETED_GETTERS='+JSON.stringify(Object.getOwnPropertyNames(sdk.User.prototype).filter(x=>/deleted|id|raw/i.test(x))));\nJS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
