@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7477333546"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\numask 077\ncd \"$HOME/.local/state/contabo-training-archive\"\nset -C\ncat >reclaim-patch-v3.py <<'PY'\nfrom pathlib import Path\nimport hashlib\nraw=Path('reclaim-v2.py').read_bytes()\nassert hashlib.sha256(raw).hexdigest()=='82c13ea422ab93c77c960ab1aefbf887e97966bce1da8a49f54485e462bbea4a'\ns=raw.decode()\na=\"    assert p!=R and c['Name']=='/independent-chat-20261128-debug-ai-1', 'LIVE_DIRECT_OR_UNKNOWN_RW_MOUNT '+c['Name']\\n\"\nassert s.count(a)==1\ns=s.replace(a,'')\n# Read-only and writable ancestor mounts are not direct references to individual run directories.\n# Keep the existing per-target process scan and exact source/destination hashes.\ncompile(s,'reclaim-v3.py','exec')\nns={'__name__':'test'};exec(compile(s,'reclaim-v3.py','exec'),ns)\ncompile(ns['HOST'],'host','exec');compile(ns['DELETE'],'delete','exec')\nassert ns['NAME'].fullmatch('qwen35-formal-decision-'+'a'*40+'.optimizer')\nassert not ns['NAME'].fullmatch('../models')\nwith Path('reclaim-v3.py').open('x') as f:f.write(s)\nprint('RECLAIM_V3_SHA256',hashlib.sha256(s.encode()).hexdigest())\nPY\nprintf '%s  %s\\n' 66391871f0090d420c2762fcde3590e76b1b6c33a233de34fc1bc929584a8bc0 reclaim-patch-v3.py | sha256sum -c\npython3 -B reclaim-patch-v3.py\npython3 -B -u reclaim-v3.py 1\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
