@@ -1,0 +1,40 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "host_runtime",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/blob/chat/gserver-generic-app-runtime-20261030/deploy/gserver-terminal-host.service"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/G-ACEserver"
+    },
+    "command": "set -eu\ncd /home/gace/server-core\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261207181300000000a902 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\ncd /home/gace/Project/Gserver/repository\nprintf '\\nSTORAGE_AUTHENTICATED_CHECK\\n'\npython3 -B scripts/gserver_recovery_check.py || true\nprintf '\\nBOOT_DEPENDENCIES\\n'\nloginctl show-user \"$(id -u)\" -p Linger -p State || true\nsystemctl show docker.service -p After -p Wants -p Requires -p StartLimitBurst -p StartLimitIntervalUSec -p TimeoutStartUSec\nsystemctl show containerd.service -p After -p Wants -p Requires -p TimeoutStartUSec\nprintf '\\nEXISTING_COLD_START_SETTINGS\\n'\nif [ -r /etc/systemd/system/containerd.service.d/zz-gserver-cold-start.conf ]; then grep -E '^\\[|^(TimeoutStartSec|Restart|RestartSec|StartLimitIntervalSec|StartLimitBurst)=' /etc/systemd/system/containerd.service.d/zz-gserver-cold-start.conf; fi\nprintf '\\nUSER_SERVICE_RECOVERY\\n'\npython3 -B - <<'PY'\nimport os\nimport pathlib\nimport subprocess\nimport tempfile\n\nunits = ('gserver-terminal-host.service', 'gserver-terminal-cloudflared.service')\nproperties = ('Id', 'FragmentPath', 'UnitFileState', 'ActiveState', 'Restart', 'RestartUSec', 'StartLimitIntervalUSec', 'DropInPaths')\nbase = pathlib.Path.home() / '.config' / 'systemd' / 'user'\nbody = b'[Unit]\\nStartLimitIntervalSec=0\\n\\n[Service]\\nRestart=always\\nRestartSec=15s\\n'\ncreated = []\nmanaged = set()\n\ndef ctl(*args):\n    return subprocess.check_output(['systemctl', '--user', *args], text=True, timeout=15)\n\ndef state(unit):\n    output = ctl('show', unit, *('-p'+p for p in properties))\n    return dict(line.split('=', 1) for line in output.splitlines() if '=' in line)\n\ndef validate_dir(path):\n    if path.is_symlink() or not path.is_dir() or path.stat().st_uid != os.getuid():\n        raise RuntimeError('UNSAFE_USER_SYSTEMD_DIRECTORY')\n\ntry:\n    for p in (base.parent.parent, base.parent, base):\n        validate_dir(p)\n    for unit in units:\n        before = state(unit)\n        print(unit, 'BEFORE', before['Restart'], before['RestartUSec'], before['StartLimitIntervalUSec'], before['UnitFileState'], before['ActiveState'])\n        if (before['UnitFileState'] != 'enabled' or before['ActiveState'] != 'active'\n                or not before['FragmentPath'] or not pathlib.Path(before['FragmentPath']).is_file()):\n            raise RuntimeError('EXISTING_UNIT_NOT_ENABLED_ACTIVE')\n        target = base / (unit+'.d') / 'zz-gserver-recovery.conf'\n        if before['Restart'] == 'always' and before['StartLimitIntervalUSec'] in ('0', '0us', '0s') and not (target.exists() or target.is_symlink()):\n            continue\n        if target.parent.exists() or target.parent.is_symlink():\n            validate_dir(target.parent)\n        else:\n            target.parent.mkdir(mode=0o700)\n        if target.exists() or target.is_symlink():\n            if target.is_symlink() or not target.is_file() or target.stat().st_uid != os.getuid() or target.read_bytes() != body:\n                raise RuntimeError('EXISTING_DROPIN_CONFLICT')\n            managed.add(unit)\n            continue\n        fd, temp = tempfile.mkstemp(prefix='.recovery-', dir=target.parent)\n        try:\n            with os.fdopen(fd, 'wb') as handle:\n                os.fchmod(handle.fileno(), 0o644)\n                handle.write(body)\n                handle.flush()\n                os.fsync(handle.fileno())\n            os.link(temp, target, follow_symlinks=False)\n            created.append(target)\n            managed.add(unit)\n        finally:\n            os.unlink(temp)\n    if created:\n        ctl('daemon-reload')\n    for unit in units:\n        after = state(unit)\n        print(unit, 'AFTER', after['Restart'], after['RestartUSec'], after['StartLimitIntervalUSec'], after['ActiveState'])\n        if after['Restart'] != 'always' or after['StartLimitIntervalUSec'] not in ('0', '0us', '0s') or after['ActiveState'] != 'active':\n            raise RuntimeError('EFFECTIVE_RECOVERY_POLICY_MISMATCH')\n        if unit in managed and after['RestartUSec'] != '15s':\n            raise RuntimeError('EFFECTIVE_RESTART_DELAY_MISMATCH')\n    print('USER_RECOVERY_POLICY=PASS;CREATED_DROPINS='+str(len(created))+';SERVICES_RESTARTED=NO')\nexcept (OSError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:\n    for target in reversed(created):\n        if target.is_file() and not target.is_symlink() and target.read_bytes() == body:\n            target.unlink()\n    if created:\n        try:\n            ctl('daemon-reload')\n        except subprocess.SubprocessError:\n            print('ROLLBACK_RELOAD_FAILED')\n    print('USER_RECOVERY_POLICY=FAIL;ERROR='+type(exc).__name__+';SERVICES_RESTARTED=NO')\n    raise SystemExit(1)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
