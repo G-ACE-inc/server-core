@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7468875091"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ncd \"$HOME/.local/state/contabo-training-archive\"\nfor j in job-v2 job-legacy; do\n pid=$(cat \"$j.pid\"); if kill -0 \"$pid\" 2>/dev/null && grep -q \"$j.py\" \"/proc/$pid/cmdline\"; then echo \"$j ALIVE\"; else echo \"$j STOPPED\"; fi\n grep -E ' (PLAN|COPY|VERIFIED|END|ERROR) ' \"$j.log\" | tail -6 || true\n printf 'VERIFIED '; grep -c ' VERIFIED ' \"$j.log\" || true\n printf 'ERROR '; grep -c ' ERROR ' \"$j.log\" || true\ndone\n/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; $f=Get-ChildItem -LiteralPath \"F:\\AI-Core-training-archive\\runs\" -File; $a=@($f|Where-Object {$_.Name.EndsWith(\".tar\")}); $b=@($f|Where-Object {$_.Name.EndsWith(\".part\")}); \"FINAL_COUNT=\"+$a.Count; \"FINAL_BYTES=\"+($a|Measure-Object Length -Sum).Sum; \"PART_BYTES=\"+($b|Measure-Object Length -Sum).Sum'\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'df -B1 /; sg docker -c \"docker ps -a --format {{.Names}}:{{.Status}}\" | grep -E \"^ai-|^dq-\" || true; sg docker -c \"docker inspect --format {{.Image}}:{{.Config.User}}:{{.State.Status}} ai-core-training-owner\" || true'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
