@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7482937466",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/server-core\nfor id in req_202612072149aabbc0de0075 req_202612072149aabbc0de0076; do python3 -B scripts/servercore_host_output_private_artifact_publish.py \"$id\" --writer-ledger; done\n",
+    "parallel_resources": [
+      "service:host-output-recovery"
+    ]
+  }
+}
