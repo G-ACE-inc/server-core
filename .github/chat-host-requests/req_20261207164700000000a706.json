@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/blob/855d7cef24e0ac8c586622739c04fd37c76bba07/scripts/real-debug-suite.cjs",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ndocker exec -i -w /app independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');\nconst {payload,writeNew,select,testSource}=require('./scripts/real-debug-suite.cjs');\nconst {RepoPolicy}=require('./server/repo-policy.js');\nconst policy=new RepoPolicy(),root=policy.assertRepo('/workspace/debug-ai');\nconst base=path.join(root,'.verification','real-debug');\nassert.equal(fs.realpathSync(base),base);assert.ok(fs.lstatSync(base).isDirectory());\nconst c=select('L1-02'),names=['personal-r7-20261207-02a','personal-r7-20261207-02b'];\nassert.ok(names.every(n=>!fs.existsSync(path.join(base,n))));\nfor(let i=0;i<names.length;i++){\n const files=payload(c,{reference:true});\n files['reproduce.cjs']=testSource([...c.public_checks,...c.holdout_checks]);\n if(i===1)files['src/index.cjs']='module.exports=a=>a.length?a[a.length-1]:null;';\n const target=path.join(base,names[i]);writeNew(target,files);assert.equal(policy.assertRepo(target),target);\n const manifest=Object.entries(files).map(([rel,body])=>{const b=fs.readFileSync(path.join(target,rel));assert.equal(b.toString('utf8'),body);return {path:rel,sha256:crypto.createHash('sha256').update(b).digest('hex')};});\n console.log(JSON.stringify({repo:target,case_id:c.id,manifest,public_checks:c.public_checks.length,holdout_checks:c.holdout_checks.length}));\n}\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-fixture"
+    ]
+  }
+}
