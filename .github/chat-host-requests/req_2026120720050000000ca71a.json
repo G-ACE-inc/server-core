@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nroot=\"$(pwd -P)\"\nbase=\"$root/deploy/gserver-compose.yaml\"\noverlay=\"$HOME/.config/tgtumbler/gaybbs-mtproto.compose.yaml\"\nstage=deploy/state/gaybbs-general-fcc0bf6\ncid=deploy-gaybbs-1\nlocaltag=gace-tgtumbler-gaybbs:local\ncandidate=gace-tgtumbler-gaybbs:general-fcc0bf6\nrollback=gace-tgtumbler-gaybbs:rollback-general-fcc0bf6\ntest \"$(docker inspect -f '{{.State.Running}}' \"$cid\")\" = true\ntest \"$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project.config_files\"}}' \"$cid\")\" = \"$base,$overlay\"\nold_image=\"$(docker inspect -f '{{.Image}}' \"$cid\")\"\ntest \"$(docker image inspect -f '{{.Id}}' \"$localtag\")\" = \"$old_image\"\ntest \"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$(sha256sum deploy/state/gaybbs-general-43aa0d6/gaybbs.mjs | cut -d' ' -f1)\"\nnew_sha=\"$(sha256sum \"$stage/gaybbs.mjs\" | cut -d' ' -f1)\"\ntest \"$new_sha\" = a2e263fa606d4f0950bfc3b56aac36d165b254892265d615b92468247d011c51\ndocker run --rm --network none --entrypoint node \"$candidate\" --check /app/gaybbs.mjs\ntest \"$(docker run --rm --network none --entrypoint sha256sum \"$candidate\" /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$new_sha\"\nnew_image=\"$(docker image inspect -f '{{.Id}}' \"$candidate\")\"\npg_before=\"$(docker inspect -f '{{.Id}}' deploy-postgres-1)\"\nub_before=\"$(systemctl --user show -p MainPID --value gace-userbot-verify.service)\"\nconfig_sha=\"$(sha256sum \"$base\" \"$overlay\")\"\ndocker tag \"$old_image\" \"$rollback\"\nwork=\"$(mktemp -d)\"\nchanged=0\ncleanup(){\n rc=$?\n trap - EXIT\n if test \"$changed\" = 1;then\n  docker logs --tail 500 \"$cid\" 2>&1 | grep -E '^GAYBBS_(POLLING_READY|PRODUCTION_CONFIG_READBACK|MTPROTO_AUTH_READY|STARTUP_FAILED|PRODUCTION_CONFIG_DRIFT)' | cut -c1-180 || true\n  docker tag \"$rollback\" \"$localtag\"\n  docker compose -p deploy -f \"$base\" -f \"$overlay\" up -d --no-deps --no-build --force-recreate gaybbs\n  echo GAYBBS_GENERAL_ROLLBACK\n fi\n rm -rf \"$work\"\n exit \"$rc\"\n}\ntrap cleanup EXIT\nchanged=1\ndocker tag \"$candidate\" \"$localtag\"\ndocker compose -p deploy -f \"$base\" -f \"$overlay\" up -d --no-deps --no-build --force-recreate gaybbs\nready=0\nfor i in $(seq 1 12);do\n docker logs --tail 500 \"$cid\" > \"$work/startup.log\" 2>&1 || true\n if test \"$(docker inspect -f '{{.State.Running}}' \"$cid\")\" = true && grep -F 'GAYBBS_POLLING_READY' \"$work/startup.log\" >/dev/null;then ready=1;break;fi\n if grep -F 'GAYBBS_STARTUP_FAILED' \"$work/startup.log\" >/dev/null && test \"$(docker inspect -f '{{.RestartCount}}' \"$cid\")\" -ge 2;then break;fi\n sleep 2\ndone\ntest \"$ready\" = 1\nif ! grep -F 'GAYBBS_PRODUCTION_CONFIG_READBACK=PASS' \"$work/startup.log\" >/dev/null;then\n grep -E '^GAYBBS_PRODUCTION_CONFIG_DRIFT [A-Z0-9_,]+$' \"$work/startup.log\" || true\n exit 76\nfi\ngrep -F 'GAYBBS_MTPROTO_AUTH_READY=YES' \"$work/startup.log\" >/dev/null\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$new_image\"\ntest \"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$new_sha\"\ntest \"$(sha256sum \"$base\" \"$overlay\")\" = \"$config_sha\"\ntest \"$(docker inspect -f '{{.Id}}' deploy-postgres-1)\" = \"$pg_before\"\ntest \"$(systemctl --user show -p MainPID --value gace-userbot-verify.service)\" = \"$ub_before\"\nchanged=0\nprintf 'GAYBBS_GENERAL_RELEASE=PASS\\nCONFIG_READBACK=PASS\\nMTPROTO_AUTH_READY=YES\\nFIRST_POLL=PASS\\nBUNDLE_SHA256=%s\\n' \"$new_sha\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
