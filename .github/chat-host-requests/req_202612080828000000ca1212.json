@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\nhead=904a7227f7afddac3bca3160e5f58d509ef09dba\nmerge=64a92853b74ee50ce84c9914e96f4e2f0eaf34cf\ntest \"$(gh run view 47944083284 -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$head completed success\"\ntest \"$(gh api repos/$repo/commits/$merge --jq '.commit.tree.sha')\" = \"$(gh api repos/$repo/commits/$head --jq '.commit.tree.sha')\"\npython3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --source-branch main --target-sha \"$merge\"\npython3 -B - <<'PY'\nimport hashlib,json,pathlib,sqlite3,urllib.request,urllib.parse\nfrom tumblrkit.campaign_contacts import neutral_message\nfrom tumblrkit.drafts import DraftStore\nfrom contextlib import closing\np=pathlib.Path('dist/data/drafts.sqlite3').resolve()\nforbidden=('URL入力','投稿URLの入力','本人認証','本人承認','再認証')\nwith closing(sqlite3.connect(p.as_uri()+'?mode=ro',uri=True)) as db:\n campaign='newyear-2027-aroma'\n link=db.execute(\"SELECT link_id FROM campaign_links WHERE campaign_id=? AND source_post_id='campaign-tumblr-entry'\",(campaign,)).fetchone()[0]\n assert db.execute('SELECT state FROM campaign_contests WHERE campaign_id=?',(campaign,)).fetchone()==('open',)\n assert db.execute('SELECT target_post_id FROM campaign_reblog_terms WHERE campaign_id=?',(campaign,)).fetchone()==('835339937968717824',)\n assert db.execute('PRAGMA foreign_key_check').fetchone() is None\n message=neutral_message(db,campaign)\n assert 'Tumblrにログインして、抽選結果をご確認ください。' in message and all(s not in message for s in forbidden)\n rows=db.execute(\"SELECT p.post_id,d.id,d.text FROM tumblr_publish_receipts p JOIN operation_drafts d ON d.id=p.draft_id WHERE p.post_id IN ('835339937968717824','835379739759869952') AND p.state='verified'\").fetchall()\n assert {r[0] for r in rows}=={'835339937968717824','835379739759869952'}\n for post_id,ident,original in rows:\n  current=DraftStore._published_info(db,ident,original)[2]\n  assert isinstance(current,str) and current\n  assert all(s not in current for s in forbidden), 'obsolete_copy_remaining:'+post_id\nwith urllib.request.urlopen('http://127.0.0.1:8081/healthz',timeout=5) as r:assert json.load(r)['commit']=='64a92853b74ee50ce84c9914e96f4e2f0eaf34cf'\npublic='https://tumblr.hentaigay.org/participate?'+urllib.parse.urlencode({'link':link})\nwith urllib.request.urlopen(urllib.request.Request(public,headers={'User-Agent':'Mozilla/5.0'}),timeout=8) as r:page=r.read().decode()\nassert 'Tumblrにログインして応募する' in page and all(s not in page for s in forbidden)\nprint('RESULT_NOTICE=PASS PUBLIC_ENTRY=PASS ORIGINAL_AND_FOLLOWUP_COPY=PASS EXISTING_POST_IDS=PASS FK=PASS RELEASE=PASS')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
