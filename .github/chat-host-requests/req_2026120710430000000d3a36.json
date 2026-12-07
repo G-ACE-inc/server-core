@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/actions/runs/47728398404",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s,urllib.request,urllib.error\nN='independent-chat-20261128-debug-ai-1';base='http://127.0.0.1:18787'\nrepo='/workspace/debug-ai'\nbody={'request_id':'dec07003-2026-4000-8000-00000000b103','repo':repo,'request':'読み取り専用の実Repo調査。server/personal-development-api.js が存在するか確認し、存在する場合は start と lookup の受付・重複防止の実装箇所、存在しない場合は実際の現在の開発受付経路を、ファイル名・関数名と根拠付きで説明する。変更・patch適用・外部教師・学習は一切行わない。実際のソースと根拠を確認して回答する。計画だけで終わらないこと。'}\ndef post(path,b):\n req=urllib.request.Request(base+path,data=json.dumps(b,ensure_ascii=False).encode(),headers={'Content-Type':'application/json'},method='POST')\n try:\n  with urllib.request.urlopen(req,timeout=6) as r:return r.status,json.load(r)\n except urllib.error.HTTPError as e:return e.code,json.load(e)\nq,w=post('/v1/develop/lookup',body);print(json.dumps({'lookup':q,'receipt':w},ensure_ascii=False),flush=True)\nassert q==200 and w['request_id']==body['request_id']\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-request"
+    ]
+  }
+}
