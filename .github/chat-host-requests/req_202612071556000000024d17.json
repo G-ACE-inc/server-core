@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\npython3 - <<'PY'\nimport subprocess,json\nqueries={\n'ANNOUNCEMENT_SYNC_ERROR':\"\"\"SELECT jsonb_build_object('kind',a.kind,'status',a.status,'room_status',r.status,'delivery_status',d.status,'delivery_count',count(d.delivery_id),'message_receipt_count',count(d.telegram_message_id),'verified_topic_count',count(*) FILTER (WHERE t.enabled AND t.verified_at IS NOT NULL AND t.verified_by IS NOT NULL),'rendered_text_count',count(d.rendered_text),'keyboard_count',count(d.inline_buttons)) FROM announcement_posts a LEFT JOIN room_posts r ON r.room_id=a.room_id LEFT JOIN posting_deliveries d ON d.source_type='announcement' AND d.source_id=a.announcement_id::text LEFT JOIN posting_topics t ON t.topic_id=d.posting_topic_id WHERE a.status IN ('sync_error','needs_reconcile','publishing') GROUP BY a.announcement_id,a.kind,a.status,r.status,d.status\"\"\",\n'ROOM_PENDING':\"SELECT e.kind,q.state,count(*) FROM room_status_message_edits q JOIN room_source_events e ON e.event_id=q.room_event_id WHERE q.state NOT IN ('confirmed','skipped') GROUP BY e.kind,q.state\",\n'NOTIFICATION_PENDING':\"SELECT COALESCE(payload->>'action',payload->>'kind','unknown'),state,count(*) FROM announcement_notifications WHERE state<>'sent' GROUP BY 1,2\",\n'ROOM_WORKERS':\"SELECT feature,enabled FROM gaybbs_feature_release_gates WHERE feature IN ('room','announcement','profile') ORDER BY feature\"\n}\nfor name,q in queries.items():\n p=subprocess.run(['docker','exec','deploy-postgres-1','psql','-X','-U','gace','-d','gaybbs','-Atq','-v','ON_ERROR_STOP=1','-c','BEGIN READ ONLY; '+q+'; COMMIT;'],capture_output=True,text=True)\n if p.returncode!=0: raise RuntimeError(name+'_READ_FAILED')\n print(name+'='+ (p.stdout.strip().replace('\\n',';') or 'EMPTY'))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
