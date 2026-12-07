@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nrepo=seigo-gace/GateApp-Bot\ntarget=a3fbc06b91077cb8e7a53d79208cfc5e2d691f35\nmerge=cdcd3a50fdf77c2a4178d10c54ead2e0fe4aaf63\ntest \"$(gh api repos/$repo/pulls/93 --jq '.head.sha')\" = \"$target\"\ntest \"$(gh api repos/$repo/pulls/93 --jq '.merge_commit_sha')\" = \"$merge\"\ntest \"$(gh api repos/$repo/commits/$merge --jq '.commit.tree.sha')\" = \"$(gh api repos/$repo/commits/$target --jq '.commit.tree.sha')\"\nfor job in 47773915044 47773915061 47773915055; do\n test \"$(gh run view \"$job\" -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$target completed success\"\ndone\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = 4e2513a100f7b120d9506c77acb3c97f7d766fd0db8e9cd84485bce4bc8e3ba5\npath=scripts/userbot_link_photo_caption_smoke.py\ntest \"$(git hash-object \"$path\")\" = 7a7d6f73cde3ff4243967b7b69c688bf0580f12f\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\ntest \"$(systemctl --user is-enabled gace-userbot-verify.service)\" = enabled\nstage=deploy/state/userbot-native-copy-a3fbc06\ntest ! -e \"$stage\"\nmkdir -m 700 \"$stage\"\ngh api \"repos/$repo/contents/$path?ref=$target\" --jq .content | base64 -d > \"$stage/new.py\"\ntest \"$(git hash-object \"$stage/new.py\")\" = f5bc667de97c256e61040fa8af92f830664b63c7\ncp -p \"$path\" \"$stage/old.py\"\npython3 - \"$stage/new.py\" <<'PY'\nimport ast,sys\ns=ast.parse(open(sys.argv[1],encoding='utf-8').read())\nassert any(isinstance(n,ast.FunctionDef) and n.name=='registered_copy_code' for n in s.body)\nPY\npython3 - <<'PY'\nimport asyncio,sys,stat,subprocess\nsys.path.insert(0,'scripts')\nfrom userbot_test_client import invoke\nfrom userbot_session import SESSION_BASE\ns=SESSION_BASE.with_suffix('.session')\nassert s.is_file() and not s.is_symlink() and stat.S_IMODE(s.stat().st_mode)==0o600\nassert subprocess.check_output(['loginctl','show-user',str(__import__('os').getuid()),'-p','Linger','--value'],text=True).strip()=='yes'\nh=asyncio.run(invoke('health'))\nassert h.get('status')=='PASS' and h.get('authorized') and h.get('connected')\nPY\nsession_inode=\"$(stat -c '%i' deploy/secrets/userbot_verify.session)\"\ncp -p \"$stage/old.py\" \"$stage/replace.py\"\ncat \"$stage/new.py\" > \"$stage/replace.py\"\nmv \"$stage/replace.py\" \"$path\"\ntest \"$(git hash-object \"$path\")\" = f5bc667de97c256e61040fa8af92f830664b63c7\nstart=\"$(date +%s)\"\nif ! systemctl --user restart gace-userbot-verify.service; then\n cp -p \"$stage/old.py\" \"$path\"\n echo USERBOT_CODE_ACTIVATION_RESTART_FAILED\n exit 74\nfi\nif ! python3 - <<'PY'\nimport asyncio,sys\nsys.path.insert(0,'scripts')\nfrom userbot_test_client import invoke\nasync def main():\n for _ in range(18):\n  try:\n   h=await invoke('health')\n   if h.get('status')=='PASS' and h.get('authorized') and h.get('connected'):\n    return\n  except Exception:\n   pass\n  await asyncio.sleep(2)\n raise SystemExit(1)\nasyncio.run(main())\nPY\nthen\n cp -p \"$stage/old.py\" \"$path\"\n echo USERBOT_CODE_ROLLED_BACK_AUTH_NOT_VERIFIED\n exit 75\nfi\ntest \"$(stat -c '%i' deploy/secrets/userbot_verify.session)\" = \"$session_inode\"\ntest \"$(stat -c '%a' deploy/secrets/userbot_verify.session)\" = 600\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\ntest \"$(systemctl --user is-enabled gace-userbot-verify.service)\" = enabled\ntest \"$(loginctl show-user \"$(id -u)\" -p Linger --value)\" = yes\nif journalctl --user -u gace-userbot-verify.service --since \"@$start\" --no-pager | grep -q USERBOT_AUTHORIZATION_REVOKED_NO_AUTOMATIC_LOGIN; then\n echo USERBOT_AUTHORIZATION_NOT_VERIFIED\n exit 76\nfi\nprintf 'RICH_ACCEPTANCE_CODE_ACTIVATED=PASS\\nUSERBOT_SESSION_PRESERVED=PASS\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
