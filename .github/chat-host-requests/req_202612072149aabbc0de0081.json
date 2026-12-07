@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7482937466",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport json,hashlib\nb=Path('/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs')\nfor label,sub in [('R6-generation-refix','r6-generation-refix-f16a003-20261207'),('R2-source-investigation','development-support-447b6fa-20261207/code_scout'),('R7-source-review','development-support-447b6fa-20261207/local_reviewer')]:\n p=b/sub\n print('STAGE',label,'exists',p.exists(),'exit',(p/'exit').read_text().strip() if (p/'exit').exists() else 'PENDING')\n for n in ('started','exit','result.json','stderr.log'):\n  f=p/n\n  if f.exists():\n   raw=f.read_bytes()\n   print('FILE',n,hashlib.sha256(raw).hexdigest(),len(raw))\n   if n=='result.json':\n    j=json.loads(raw);r=j.get('receipt',{});s=r.get('run_status',{})\n    print(json.dumps({k:v for k,v in j.items() if k!='receipt'},ensure_ascii=False))\n    print('RECEIPT',json.dumps({'state':r.get('state'),'run_id':r.get('run_id'),'role_invocations':s.get('durable',{}).get('role_invocations'),'development_graph':s.get('development_graph'),'read_only_research':s.get('read_only_research'),'read_only_verification':s.get('read_only_verification')},ensure_ascii=False))\n   else: print(raw.decode()[:5000])\n if not (p/'exit').exists():\n  for f in sorted((p/'runtime').glob('run_*/*-ai_invocation.json'),key=lambda x:x.stat().st_mtime)[-1:]:print('LATEST',f.read_text())\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
