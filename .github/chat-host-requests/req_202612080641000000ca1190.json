@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nrepo=seigo-gace/tumblr-integration\nhead=1f424adf0312de241f64b2a54015196272e9b77e\nmerge=48d5cc73a79c7c17493b09579033300bc7db790b\ntest \"$(gh run view 47925269894 -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" = \"$head completed success\"\ntest \"$(gh api repos/$repo/commits/$merge --jq '.commit.tree.sha')\" = \"$(gh api repos/$repo/commits/$head --jq '.commit.tree.sha')\"\npython3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --source-branch main --target-sha \"$merge\"\npython3 -B - <<'PY'\nimport json, pathlib, sqlite3, urllib.request, urllib.parse\nexpected='48d5cc73a79c7c17493b09579033300bc7db790b'\nroot=pathlib.Path('dist/data/drafts.sqlite3').resolve()\nwith sqlite3.connect(root.as_uri()+'?mode=ro',uri=True) as db:\n    link=db.execute(\"SELECT link_id FROM campaign_links WHERE campaign_id=? AND source_post_id='campaign-tumblr-entry'\",('newyear-2027-aroma',)).fetchone()\n    assert link and db.execute(\"SELECT state FROM campaign_contests WHERE campaign_id=?\",('newyear-2027-aroma',)).fetchone()==('open',)\n    assert db.execute('PRAGMA foreign_key_check').fetchone() is None\nwith urllib.request.urlopen('http://127.0.0.1:8081/healthz',timeout=6) as r:\n    assert json.load(r)['commit']==expected\nwith urllib.request.urlopen('http://127.0.0.1:8081/participate?'+urllib.parse.urlencode({'link':link[0]}),timeout=6) as r:\n    page=r.read().decode('utf-8')\nassert 'name=\"reblog\"' not in page and 'フォロー・リブログの状態を自動確認' in page and 'Tumblrで応募・結果確認' in page\nprint('CAMPAIGN_AUTO_REBLOG_RELEASE=PASS ENTRY_PAGE=PASS SQLITE_FK=PASS')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
