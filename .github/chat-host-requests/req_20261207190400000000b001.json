@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/08a82230ee0e3187fa3cbc95e57bab98338815f3",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P)\nbase=\"$root/artifacts/benchmark-runs\"\nr2=\"$base/r2-contract-correction-7f196d1-20261207\"\nif test -f \"$r2/exit\" && test -f \"$r2/result.json\"; then\n  printf 'R2_EXIT='; cat \"$r2/exit\"\n  cat \"$r2/result.json\"\nelse\n  printf 'R2_PENDING_OR_UNCONFIRMED\\n'\nfi\nrun_dir=\"$base/r7-r5-r4-r3-reuse-08a8223-20261207\"\nsource_dir=\"$run_dir/source\"\nname=independent-chat-20261128-debug-ai-1\ntest \"$(git -C \"$source_dir\" rev-parse HEAD)\" = 08a82230ee0e3187fa3cbc95e57bab98338815f3\ntest -f \"$run_dir/run.cjs\"\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run_dir\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncontainer_source=\"/workspace/${source_dir#\"$workspace\"/}\"\ncontainer_run=\"/workspace/${run_dir#\"$workspace\"/}\"\ndocker exec \"$name\" node -e 'if(require(\"/app/server/command-module/teaching-coordinator.js\").hasActiveUserWork({runtimeRoot:\"/app/runtime\"}))process.exit(4)'\nif ! docker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request\nheaders={\"Authorization\":\"Bearer \"+os.environ[\"AI_CORE_API_KEY\"]}\nwith urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:18184/internal/resources/status\",headers=headers),timeout=5) as r:\n    data=json.load(r)\nassert not any(data[\"active\"].values()) and data[\"queued\"]==0 and data[\"admission_inflight\"]==0 and not data[\"transitioning\"]\nPY\nthen\n  printf 'MODEL_GATE_BUSY_OR_UNVERIFIED\\n'\n  exit 0\nfi\nfor mode in r7 r5 r4 r3; do\n  if test -e \"$run_dir/$mode-started\" || test -e \"$run_dir/$mode-exit\" || test -e \"$run_dir/$mode-result.json\" || test -e \"$run_dir/$mode-result.json.tmp\" || test -e \"$run_dir/$mode-runtime\" || test -e \"$run_dir/$mode-target\"; then\n    printf '%s EXISTING_DO_NOT_RESTART\\n' \"$mode\"\n    continue\n  fi\n  (set -C; printf '%s\\n' \"$mode\" > \"$run_dir/$mode-started\") || continue\n  if docker exec -d -w \"$container_source\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$container_run\" \"$name\" sh -c 'mode=$1; node \"$DEBUG_AI_BENCHMARK_RUN_DIR/run.cjs\" \"$mode\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/$mode-result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/$mode-stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/$mode-result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/$mode-result.json\"; printf \"%s\\n\" \"$rc\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/$mode-exit\"' sh \"$mode\"; then\n    printf '%s STARTED\\n' \"$mode\"\n  else\n    printf '%s START_UNCERTAIN_NO_RETRY\\n' \"$mode\"\n  fi\ndone\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-request",
+      "service:ai-core-gate"
+    ]
+  }
+}
