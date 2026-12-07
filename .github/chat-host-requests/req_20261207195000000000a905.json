@@ -1,0 +1,40 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/issues/9#issuecomment-7478079625"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/G-ACEserver"
+    },
+    "command": "set -eu\ncd /home/gace/server-core\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_20261207182100000000a904 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\" || true\nprintf '\\nWINDOWS_INTEROP\\n'\nfor p in /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe /mnt/c/Windows/System32/wsl.exe; do if [ -x \"$p\" ]; then printf 'PRESENT %s\\n' \"$(basename \"$p\")\"; else printf 'MISSING %s\\n' \"$(basename \"$p\")\"; fi; done\np=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nif [ -x \"$p\" ]; then\n  timeout 25 \"$p\" -NoLogo -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; Get-ScheduledTask | Where-Object { $_.TaskName -match \"(?i)gserver|gace|wsl|cloudflared\" -or @($_.Actions | Where-Object { ([string]$_.Execute + \" \" + [string]$_.Arguments) -match \"(?i)wsl(\\.exe)?|gserver|cloudflared\" }).Count -gt 0 } | ForEach-Object { $t=$_; $i=Get-ScheduledTaskInfo -TaskName $t.TaskName -TaskPath $t.TaskPath; [pscustomobject]@{Name=$t.TaskName;State=[string]$t.State;Enabled=$t.Settings.Enabled;LogonType=[string]$t.Principal.LogonType;Triggers=@($t.Triggers | ForEach-Object {$_.CimClass.CimClassName});RestartCount=$t.Settings.RestartCount;RestartInterval=$t.Settings.RestartInterval;ExecutionTimeLimit=$t.Settings.ExecutionTimeLimit;StartWhenAvailable=$t.Settings.StartWhenAvailable;DisallowStartIfOnBatteries=$t.Settings.DisallowStartIfOnBatteries;StopIfGoingOnBatteries=$t.Settings.StopIfGoingOnBatteries;RunOnlyIfIdle=$t.Settings.RunOnlyIfIdle;MultipleInstances=[string]$t.Settings.MultipleInstances;LastRunTime=$i.LastRunTime;LastResult=$i.LastTaskResult} } | ConvertTo-Json -Depth 4 -Compress' || echo WINDOWS_INTEROP_EXEC_FAILED\nfi\nprintf '\\nBOOT_DIAGNOSTICS\\n'\nsystemctl show containerd.service docker.service -p Id -p ActiveState -p TimeoutStartUSec -p Restart -p RestartUSec -p StartLimitIntervalUSec -p StartLimitBurst -p NRestarts -p Requires -p Wants -p After\nprintf '\\nCONTAINERD_LOG_PHASES\\n'\njournalctl -b -u containerd.service --no-pager -o short-monotonic -n 120 2>/dev/null | grep -Ei 'metadata|bolt|timeout|timed out|starting|started|booted|failed|restart' | tail -25 || true\nprintf '\\nSTORAGE_MOUNT\\n'\nfindmnt -n -o TARGET,FSTYPE /mnt/g || true\nprintf '\\nUSERBOT_POLICY\\n'\nsystemctl --user show gace-userbot-verify.service -p UnitFileState -p ActiveState -p Restart -p RestartUSec -p StartLimitIntervalUSec -p StartLimitBurst\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  },
+  "server_command_id": "",
+  "run_id": ""
+}
