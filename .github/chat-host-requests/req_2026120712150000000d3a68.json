@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7470583425",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ndocker exec -i independent-chat-20261128-debug-ai-1 node - <<'JS'\nconst fs=require(\"node:fs\"),p=\"/app/runtime/durable/\",run=\"run_mxcm388r_e880d99429\";\nconst read=x=>JSON.parse(fs.readFileSync(p+x,\"utf8\"));\nconst s=read(\"durable/run-state-v2/\"+run+\".json\"),m=read(\"durable/execution-manifest/\"+s.execution_ref.manifest_id+\".json\"),r=m.workflow_input_refs||{},q=m.policy_refs||{},c=m.workflow_cursor;\nconst checks=[[\"job\",s.job_status!==\"DONE\"],[\"step\",c.step_id!==\"FINAL_ANALYSIS\"||c.step_phase!==\"DONE\"],[\"generation\",s.generation!==15],[\"recovery\",!!q.personal_missing_review_recovery],[\"archive\",!!q.archive_receipt_ref],[\"patch_intent\",!!r.chat_patch_intent],[\"approval_intent\",!!r.chat_patch_approval_intent],[\"feedback_attempt\",!!r.hypothesis_feedback_attempt],[\"feedback_outcome\",!!r.hypothesis_feedback_outcome]];\nconsole.log(JSON.stringify({run,generation:s.generation,checks,policy_keys:Object.keys(q),ref_keys:Object.keys(r)}));\nconst n=checks.findIndex(x=>x[1]);process.exit(n<0?0:20+n);\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
