@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntest \"$(docker inspect -f '{{.State.Running}}' deploy-gaybbs-1)\" = true\npython3 - <<'PY'\nimport json,subprocess\nsql=\"\"\"SELECT jsonb_build_object(\n 'profile_contact',(SELECT jsonb_object_agg(contact_refresh_state,n) FROM (SELECT contact_refresh_state,count(*) n FROM profile_publications GROUP BY contact_refresh_state) x),\n 'recruit_contact',(SELECT jsonb_object_agg(contact_refresh_state,n) FROM (SELECT contact_refresh_state,count(*) n FROM announcement_posts WHERE kind='recruitment' AND room_id IS NULL GROUP BY contact_refresh_state) x),\n 'room_edits',(SELECT jsonb_object_agg(state,n) FROM (SELECT state,count(*) n FROM room_status_message_edits GROUP BY state) x),\n 'notice_relay_unsettled',(SELECT count(*) FROM notice_direct_messages WHERE state<>'sent'),\n 'active_notice_sessions',(SELECT count(*) FROM notice_dm_sessions WHERE expires_at>NOW()),\n 'profile_unknown',(SELECT count(*) FROM profile_publications WHERE status IN ('sync_error','delete_error')),\n 'recruit_unknown',(SELECT count(*) FROM announcement_posts WHERE kind='recruitment' AND status IN ('sync_error','needs_reconcile'))\n )\"\"\"\nr=subprocess.run(['docker','exec','deploy-postgres-1','psql','-X','-U','gace','-d','gaybbs','-Atq','-v','ON_ERROR_STOP=1','-c','BEGIN READ ONLY; '+sql+'; COMMIT;'],capture_output=True,text=True)\nassert r.returncode==0,'READ_ONLY_AGGREGATE_FAILED'\nprint('CORRECTION_DEBUG_STATE='+r.stdout.strip())\nlogs=subprocess.run(['docker','logs','--since','60m','deploy-gaybbs-1'],capture_output=True,text=True)\nassert logs.returncode==0\ncombined=logs.stdout+'\\n'+logs.stderr\nmarkers=['GAYBBS_WORKER_CHECK_FAILED','GAYBBS_WORKER_STALLED','GAYBBS_IDENTITY_OBSERVE_FAILED','GAYBBS_UPDATE_FAILED','GAYBBS_PRODUCTION_CONFIG_READBACK=PASS','GAYBBS_MTPROTO_AUTH_READY=YES','ROOM_PUBLIC_TELEGRAM_EDIT_REJECTED']\nprint('CORRECTION_DEBUG_LOG_MARKERS='+json.dumps({m:combined.count(m) for m in markers},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
