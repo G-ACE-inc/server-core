@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/9d413d6ba7b2b54a4843eb47fcd71a6fad0e965e",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,urllib.request,urllib.error\nbase=\"http://127.0.0.1:18787\"\nfor endpoint in (\"/health\",\"/v1/develop/capabilities\"):\n    try:\n        with urllib.request.urlopen(base+endpoint,timeout=4) as response:\n            data=json.load(response)\n            print(json.dumps({\"endpoint\":endpoint,\"http\":response.status,\"profile\":data.get(\"profile\"),\"planner\":data.get(\"planner\"),\"model_count\":len(data.get(\"models\",[])),\"role_count\":len(data.get(\"roles\",{})),\"service\":data.get(\"service\")},ensure_ascii=False))\n    except urllib.error.HTTPError as error:\n        print(json.dumps({\"endpoint\":endpoint,\"http\":error.code}))\n    except urllib.error.URLError as error:\n        print(json.dumps({\"endpoint\":endpoint,\"state\":\"UNREACHABLE\",\"error_type\":type(error.reason).__name__}))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
