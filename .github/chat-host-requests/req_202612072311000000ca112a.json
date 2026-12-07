@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\ncheck(){ if ! test \"$1\" = \"$2\"; then echo \"$3\" >&2; exit 1; fi; }\ncheck \"$(docker inspect -f '{{.State.Running}}' deploy-gaybbs-1)\" true BOT_NOT_RUNNING\ncheck \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" \"$(sha256sum ../GateApp-Bot/deploy/state/gaybbs-campaign-5d8684b/gaybbs.mjs | cut -d' ' -f1)\" CAMPAIGN_BOT_NOT_LATEST\nrepo=seigo-gace/tumblr-integration\nhead=8b1c6b7303af35aa005be599df7ec1d767f6587b\nmerge=05972ac6532b97ea21d0a82222180f9e406d288b\ncheck \"$(gh run view 47838363968 -R \"$repo\" --json headSha,status,conclusion --jq '.headSha+\" \"+.status+\" \"+.conclusion')\" \"$head completed success\" TUMBLR_CI_NOT_VERIFIED\ncheck \"$(gh api repos/$repo/commits/$merge --jq '.commit.tree.sha')\" \"$(gh api repos/$repo/commits/$head --jq '.commit.tree.sha')\" TUMBLR_TREE_MISMATCH\npython3 -B scripts/tumblr_release.py --token-file \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\" --source-branch main --target-sha \"$merge\"\nset -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport sqlite3,pathlib,json,os\np=pathlib.Path('dist/data/drafts.sqlite3').resolve()\nwith sqlite3.connect(p,timeout=15) as db:\n    db.execute('PRAGMA foreign_keys=ON')\n    db.execute('BEGIN IMMEDIATE')\n    faults=db.execute('PRAGMA foreign_key_check').fetchall()\n    assert len(faults)==1 and faults[0][0]=='scheduled_publications' and faults[0][2]=='operation_drafts','UNEXPECTED_FK_FAULTS'\n    db.row_factory=sqlite3.Row\n    row=db.execute('SELECT rowid AS repair_rowid,* FROM scheduled_publications WHERE rowid=? AND state=? AND post_id IS NULL',(faults[0][1],'cancelled')).fetchone()\n    assert row is not None,'NOT_CANCELLED_UNSENT'\n    backup=p.parent/'schedule-orphan-recovery-20261207.json'\n    payload=json.dumps(dict(row),ensure_ascii=False,sort_keys=True).encode()\n    fd=os.open(backup,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n    with os.fdopen(fd,'wb') as f:\n        f.write(payload); f.flush(); os.fsync(f.fileno())\n    assert backup.read_bytes()==payload\n    n=db.execute('SELECT COUNT(*) FROM scheduled_publications').fetchone()[0]\n    assert db.execute('DELETE FROM scheduled_publications WHERE rowid=? AND state=? AND post_id IS NULL',(row['repair_rowid'],'cancelled')).rowcount==1\n    assert db.execute('SELECT COUNT(*) FROM scheduled_publications').fetchone()[0]==n-1\n    assert not db.execute('PRAGMA foreign_key_check').fetchall(),'FK_REPAIR_FAILED'\nprint('CANCELLED_ORPHAN_METADATA_BACKUP=PASS REPAIRED=1 SQLITE_FK=PASS')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
