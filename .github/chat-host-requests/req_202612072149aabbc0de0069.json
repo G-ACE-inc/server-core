@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7483721552",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nold=\"$base/r6-capability-2896c70-20261207\"\nsource=\"$base/r7-binding-bf18474-20261207/source\"\nstage=\"$base/r6-debug-retry-bf18474-20261207\"\nname=independent-chat-20261128-debug-ai-1\nhead=bf184740a7e7ad1097cd3234a927e51bc7a2dd87\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$stage\" in \"$workspace\"/*) ;; *) exit 1;; esac\npython3 -B - \"$old/debug/result.json\" <<'PY'\nimport json,hashlib,sys,pathlib\np=pathlib.Path(sys.argv[1]);b=p.read_bytes()\nassert hashlib.sha256(b).hexdigest()=='37ec7c8fad6e8f2f4dc12679c1b37b61207c0a03bb5abaf551ce491adac9585d'\nj=json.loads(b)\nassert j['checks']['settled'] and not j['checks']['actual_candidate'] and j['checks']['baseline_red']\ni=j['receipt']['run_status']['durable']['role_invocations']\nassert len(i)==1 and i[0]['upstream_http_status']==429 and i[0]['upstream_reported_code']=='ADMISSION_DEADLINE_EXPIRED'\nprint('PRIOR_CONFIRMED_PREDISPATCH_FAILURE')\nPY\ntest \"$(cat \"$old/debug/exit\")\" = 1\nif test -e \"$stage/started\" || test -e \"$stage/result.json.tmp\" || test -e \"$stage/result.json\" || test -e \"$stage/exit\"; then printf 'EXISTING_DO_NOT_RESTART\\n'; exit 0; fi\nmkdir -p \"$stage\"\npython3 -B - \"$old/run.cjs\" \"$stage/run.cjs\" <<'PY'\nfrom pathlib import Path\nimport sys\ns=Path(sys.argv[1]).read_text()\na='dec07007-2026-4000-8000-00000000c038';b='dec07007-2026-4000-8000-00000000c069'\nassert s.count(a)==1\ns=s.replace(a,b)\np=Path(sys.argv[2])\nif p.exists():assert p.read_text()==s\nelse:\n with p.open('x') as f:f.write(s)\nPY\ncr=\"/workspace/${stage#\"$workspace\"/}\"\ncs=\"/workspace/${source#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/run.cjs\"\ndocker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");new RepoPolicy().assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);console.log(\"REPO_POLICY_PASS\");'\n(set -C; printf '%s\\n' \"$cr\" > \"$stage/started\") || exit 0\nif docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$DEBUG_AI_BENCHMARK_RUN_DIR/run.cjs\" debug >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"'; then printf 'R6_DEBUG_RETRY_STARTED\\n'; else printf 'START_UNCERTAIN_NO_RETRY\\n'; fi\nprintf '\\nEXACT_RUNNER_SOURCE\\n'; cat \"$old/run.cjs\"\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
