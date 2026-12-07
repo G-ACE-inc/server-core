@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport hashlib,json,pathlib,sqlite3,urllib.request\nroot=pathlib.Path.cwd(); campaign='newyear-2027-aroma'; source='e66892381b6b4ff9907b4d3fe46cf4d2'\ndef draft(v,d):return hashlib.sha256(f'campaign-original-{v}:{campaign}:{source}:{d}'.encode()).hexdigest()[:32]\noriginal=draft('v1','tumblr'); revision=draft('v7','tumblr_revision'); post='835339937968717824'\ntoken=(pathlib.Path.home()/'.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token').read_text().strip()\ndef app(path,data=None,timeout=8):\n    req=urllib.request.Request('http://127.0.0.1:8081'+path,None if data is None else json.dumps(data,ensure_ascii=False).encode(),{'Authorization':'Bearer '+token,'Content-Type':'application/json'})\n    with urllib.request.urlopen(req,timeout=timeout) as f:return json.load(f)\nassert app('/healthz')['commit']=='36250606f3caa50433bda96267f74f665c3bac4b','LATEST_TUMBLR_NOT_LIVE'\nassert app('/drafts/'+source+'/preview')['text_digest']=='9948bb5fff1bc5515f3fe42b2eb002f46c22b5be6dc59a07fccfdfb2b9d07cb7'\nold=app('/drafts/'+original+'/preview')\nassert old['provider_post_id']==post and old['locked'] is True\nr=next(x for x in app('/campaigns')['campaigns'] if x['campaign_id']==campaign)\nassert r['reblog_post_id']==post and r['channel_counts']=={'tumblr':3,'telegram':3,'both':0} and r['channel_quantities']=={'tumblr':1,'telegram':1,'both':2}\nprepared=app('/assistant',{'catalog_action':'campaign.02','catalog_payload':{'campaign_id':campaign,'source_draft_id':source}})\nnew=app('/drafts/'+revision+'/preview')\nassert new['attachment_ids']==[] and new['media_job_ids']==[] and new['tags']==[]\nbody=new['text']\nfor line in ('🎍 2027年 お年玉プレゼントキャンペーン 🎍','🎁 Telegram応募枠：抽選で3名様','🎁 Tumblr応募枠：抽選で3名様','🎊 さらにダブルチャンス！','合計2個プレゼントします！','詳しい追加応募方法は、Tumblr応募完了後にご案内します。','Tumblr応募ページ：https://','※重複当選はありません。','2026年12月31日 23:59'):\n    assert line in body,'EXPECTED_NOTICE_LINE_MISSING'\nassert 'https://t.me/' not in body,'DIRECT_TELEGRAM_LINK_NOT_ALLOWED'\ndef ledger():\n    with sqlite3.connect((root/'dist/data/drafts.sqlite3').as_uri()+'?mode=ro',uri=True) as db:\n        meta=json.loads(db.execute('SELECT meta FROM operation_drafts WHERE id=?',(revision,)).fetchone()[0])\n        assert meta['campaign_id']==campaign and meta['source_draft_id']==source and meta['revision_only'] is True\n        rec=db.execute('SELECT state,post_id,media_signature FROM tumblr_publish_receipts WHERE draft_id=?',(original,)).fetchone()\n        exists=db.execute(\"SELECT 1 FROM sqlite_master WHERE type='table' AND name='tumblr_post_mutations'\").fetchone()\n        mut=db.execute('SELECT state,post_id FROM tumblr_post_mutations WHERE operation_key=?',('edit:'+revision,)).fetchone() if exists else None\n        return rec,mut\nbefore,mut=ledger();assert before[0:2]==('verified',post)\nif mut is None:\n    proposal=app('/assistant',{'selected_action':'tumblr.edit_post','selected_target':original+':'+revision})\n    assert proposal['state']=='confirmation_required' and body in proposal['text']\n    result=app('/assistant',{'confirm':True,'request_id':proposal['request_id']},timeout=27)\n    if result.get('state')!='completed':\n        print('TUMBLR_EDIT_STATE='+str(result.get('state')),flush=True);raise SystemExit(1)\nelse:\n    assert mut==('verified',post),'UNCERTAIN_PREVIOUS_EDIT_READBACK_ONLY'\nafter,receipt=ledger();assert receipt==('verified',post) and before==after\ncurrent=next(d for d in app('/drafts')['drafts'] if d['id']==original)\nassert current['provider_post_id']==post and current['current_text']==body\nprint('TUMBLR_DUAL_NOTICE_EDIT=PASS POST_ID='+post+' MEDIA_TAG_SIGNATURE_UNCHANGED=PASS',flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
