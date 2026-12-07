@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7468311852",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess as s,select,time\ncmd=['docker','exec','-i','-w','/app','-e','DEBUGAI_URL=http://127.0.0.1:18787','independent-chat-20261128-debug-ai-1','node','/app/bin/debugai-mcp.mjs']\np=s.Popen(cmd,stdin=s.PIPE,stdout=s.PIPE,stderr=s.PIPE,text=True,bufsize=1)\ndef send(message):\n p.stdin.write(json.dumps(message,ensure_ascii=False)+'\\n');p.stdin.flush()\ndef call(i,method,params):\n send({'jsonrpc':'2.0','id':i,'method':method,'params':params})\n end=time.monotonic()+7\n while time.monotonic()<end:\n  if not select.select([p.stdout],[],[],max(0,end-time.monotonic()))[0]:break\n  line=p.stdout.readline()\n  if not line:raise RuntimeError('MCP_STDIO_EOF')\n  response=json.loads(line)\n  if response.get('id')==i:\n   assert 'error' not in response,response\n   return response['result']\n raise RuntimeError('MCP_RESPONSE_TIMEOUT')\ntry:\n init=call(1,'initialize',{'protocolVersion':'2025-11-25','capabilities':{},'clientInfo':{'name':'personal-live-qualification','version':'1.0.0'}})\n send({'jsonrpc':'2.0','method':'notifications/initialized'})\n tools=call(2,'tools/list',{});names=sorted(x['name'] for x in tools['tools']);assert len(names)==14 and 'debugai_develop' in names and 'debugai_health' in names\n health=call(3,'tools/call',{'name':'debugai_health','arguments':{}});assert not health.get('isError',False) and json.loads(health['content'][0]['text'])['result']['ok'] is True\n lookup=call(4,'tools/call',{'name':'debugai_develop','arguments':{'operation':'lookup','request_id':'dec07001-2026-4000-8000-00000000b101','repo':'/workspace/debug-ai','request':'読み取り専用の実Repo調査。server/personal-development-api.js が存在するか確認し、存在する場合は start と lookup の受付・重複防止の実装箇所、存在しない場合は実際の現在の開発受付経路を、ファイル名・関数名と根拠付きで説明する。変更・patch適用・外部教師・学習は一切行わない。実際のソースと根拠を確認して回答する。計画だけで終わらないこと。'}})\n print(json.dumps({'initialize':init,'tools':names,'health':health,'lookup':lookup},ensure_ascii=False),flush=True)\n assert not lookup.get('isError',False) and json.loads(lookup['content'][0]['text'])['result']['request_id']=='dec07001-2026-4000-8000-00000000b101'\nfinally:\n p.stdin.close()\n try:p.wait(timeout=2)\n except s.TimeoutExpired:p.terminate();p.wait(timeout=2)\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-observe"
+    ]
+  }
+}
