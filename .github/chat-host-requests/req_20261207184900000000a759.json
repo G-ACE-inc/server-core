@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/352303a9d2765455d2bde08a14c639ed678ef6a0",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/r2-direct-api-f129de6-20261207\nif test -f exit && test -f result.json; then\n  printf 'R2_EXIT='; cat exit\n  cat result.json\nelse\n  printf 'R2_PENDING\\n'\n  python3 -B - <<'PY'\nimport json,pathlib\nroot=pathlib.Path(\"runtime\")\nfor d in root.iterdir():\n    if not d.is_dir() or not d.name.startswith(\"run_\"): continue\n    print(\"run_id\",d.name)\n    rows=[]\n    for f in d.glob(\"*.json\"):\n        try: x=json.loads(f.read_text())\n        except (ValueError,OSError): continue\n        if x.get(\"type\") not in (\"ai_invocation\",\"tool_invocation\",\"workflow_progress\"): continue\n        p=x.get(\"payload\",{})\n        keys=(\"role\",\"model\",\"phase\",\"step\",\"event_sequence\",\"failure_code\",\"upstream_http_status\",\"upstream_reported_code\",\"tool\",\"status\")\n        rows.append({k:p[k] for k in keys if k in p})\n    for x in rows[-12:]: print(json.dumps(x))\nPY\nfi\n",
+    "parallel_resources": [
+      "data:r2-direct-api-a744"
+    ]
+  }
+}
