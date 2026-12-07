@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "not_applicable",
+    "source_evidence": "https://github.com/seigo-gace/GateApp-Bot/issues/5"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "446edf1692040dd20b76f37ca581b5f919e0a2f5",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\nbot=$(docker ps --filter label=com.docker.compose.service=gaybbs --format '{{.Names}}')\ntest -n \"$bot\" && test \"$(printf '%s\\n' \"$bot\" | wc -l)\" -eq 1\nproject=$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project\"}}' \"$bot\")\ntest -n \"$project\"\npg=$(docker ps --filter \"label=com.docker.compose.project=$project\" --filter label=com.docker.compose.service=postgres --format '{{.Names}}')\ntest -n \"$pg\" && test \"$(printf '%s\\n' \"$pg\" | wc -l)\" -eq 1\nrows=$(docker exec \"$pg\" psql -X -U gace -d gaybbs -At -v ON_ERROR_STOP=1 -c \"SELECT COALESCE(json_agg(t),'[]') FROM (SELECT DISTINCT chat_id::text, message_thread_id::int, title FROM posting_topics WHERE enabled=TRUE AND verified_at IS NOT NULL AND verified_by IS NOT NULL AND chat_id IN (-1003847210571,-1002373696859,-1003770334893) AND title LIKE '%雑談%') t;\")\ndocker exec -i \"$bot\" node - \"$rows\" <<'NODE'\nconst fs=require('node:fs');\nconst groups=['-1003847210571','-1002373696859','-1003770334893'];\nconst rows=JSON.parse(process.argv[2]);\nconst targets=groups.map(id=>{const matches=rows.filter(r=>r.chat_id===id);const ids=[...new Set(matches.map(r=>r.message_thread_id))];if(ids.length!==1||!Number.isSafeInteger(ids[0])||ids[0]<=0)throw Error('VERIFIED_FREETALK_TOPIC_MISSING_OR_AMBIGUOUS');return {chat_id:id,message_thread_id:ids[0]};});\nconst token=fs.readFileSync(process.env.BOT_TOKEN_FILE,'utf8').trim();\nconst text=`📣【フランチャイズオーナー募集】\n\n🏠 完全在宅・訪問営業なし\n📱 SNS告知で始める新規事業\n\n<b>🛡️ WebセキュリティFCオーナー募集</b>\n\n「副業や新規事業を始めたい」\n「ITの専門知識がない」\n「電話営業や対面営業は苦手」\n\nそんな方に向けた、新しいフランチャイズモデルです。\n\n<b>🔷 なぜ今、WordPress対策なのか？</b>\n\n世界中で利用されているWordPressは、サイバー攻撃の標的となっています。\n\n⚠️ 脆弱性は年間11,334件（前年比42％増）\n\n⚠️ 脆弱性の91％がプラグイン由来\n\n⚠️ 46％は公表時に修正プログラムが存在しない\n\n⚠️ 情報漏洩時の調査・復旧費用は、約6割のケースで1,000万円超\n\nセキュリティ対策を必要とする企業に向けたBtoB事業です。\n\n<b>🔷 オーナー様のお仕事</b>\n\n✅ X・Instagramなどでの情報発信\n\n✅ SNS投稿・DMによるサービスのご案内\n\n✅ お問い合わせの窓口対応\n\nテレアポ・飛び込み・対面商談は一切不要です。\n\n<b>🔷 専門的な業務は本部が担当</b>\n\n☑️ 専門的な説明・商談代行\n\n☑️ 脆弱性診断\n\n☑️ セキュリティ導入作業\n\n☑️ 導入後の保守・トラブル対応\n\nITの専門知識がなくても始められる仕組みです。\n\n<b>🔷 選ばれる4つの理由</b>\n\n🏠 ① 店舗・在庫不要\nPCやスマホだけで活動可能。\n\n📈 ② 高い市場需要\n企業の情報漏洩対策という明確なニーズ。\n\n📝 ③ 告知テンプレート完備\nSNS告知文やアプローチ手法を本部が提供。\n\n🛡️ ④ 社会貢献性\n企業の信用と顧客データを守る事業。\n\n<b>🔷 お問い合わせ・資料請求</b>\n\n副業・独立・新規事業をご検討中の方へ。\n\n募集枠が埋まり次第、今期の募集は終了いたします。\n\n具体的な収益モデルや本部のサポート体制については、下のボタンからお気軽にお問い合わせください。\n\n#フランチャイズ #オーナー募集\n#副業 #完全在宅 #新規事業\n#独立開業 #Webセキュリティ`;\nconst markup={inline_keyboard:[[{text:'📩 資料請求・お問い合わせ',url:'https://t.me/pt8gold'}]]};\nasync function api(method,payload){let response;try{response=await fetch('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(7000)});}catch{throw Error('TELEGRAM_TRANSPORT_UNKNOWN');}const j=await response.json();if(!response.ok||!j.ok)throw Error('TELEGRAM_API_'+(Number(j.error_code)||response.status));return j.result;}\n(async()=>{const self=await api('getMe',{});if(self.username?.toLowerCase()!=='gaybbs_bot')throw Error('BOT_IDENTITY_MISMATCH');await Promise.all(targets.map(async t=>{const c=await api('getChat',{chat_id:t.chat_id});const m=await api('getChatMember',{chat_id:t.chat_id,user_id:self.id});if(String(c.id)!==t.chat_id||!c.is_forum||!['administrator','creator'].includes(m.status))throw Error('TARGET_NOT_AUTHORIZED');}));const results=await Promise.allSettled(targets.map(async t=>{const m=await api('sendMessage',{...t,text,parse_mode:'HTML',reply_markup:markup,link_preview_options:{is_disabled:true}});if(String(m.chat?.id)!==t.chat_id||m.message_thread_id!==t.message_thread_id||!Number.isSafeInteger(m.message_id)||m.text!==text.replace(/<\\/?b>/g,'')||m.reply_markup?.inline_keyboard?.[0]?.[0]?.url!==markup.inline_keyboard[0][0].url)throw Error('POST_RECEIPT_MISMATCH');return {...t,message_id:m.message_id,status:'SENT'};}));results.forEach((r,i)=>console.log(JSON.stringify(r.status==='fulfilled'?r.value:{...targets[i],status:'NOT_CONFIRMED',reason:r.reason?.message||'UNKNOWN'})));if(results.some(r=>r.status!=='fulfilled'))process.exitCode=2;})().catch(e=>{console.log('POST_BLOCKED='+(/^[A-Z0-9_]+$/.test(e.message)?e.message:'UNKNOWN'));process.exitCode=1;});\nNODE\n",
+    "parallel_resources": [
+      "service:gaybbs-bot-publication"
+    ]
+  }
+}
