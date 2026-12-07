@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntest \"$(docker inspect -f '{{.State.Running}}' deploy-gaybbs-1)\" = true\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$(sha256sum deploy/state/gaybbs-fix-7473fcb/gaybbs.mjs | cut -d' ' -f1)\"\ndocker logs --tail 500 deploy-gaybbs-1 2>&1 | grep -F 'GAYBBS_PRODUCTION_CONFIG_READBACK=PASS' >/dev/null\ndocker logs --tail 500 deploy-gaybbs-1 2>&1 | grep -F 'GAYBBS_MTPROTO_AUTH_READY=YES' >/dev/null\ntest \"$(git hash-object scripts/userbot_link_photo_caption_smoke.py)\" = e3b44f039f27cdd585733e21f7014f1723a8594d\ntest \"$(git hash-object scripts/userbot_link_photo_caption_smoke.py)\" = f5bc667de97c256e61040fa8af92f830664b63c7\npython3 - <<'PY'\nimport pathlib,subprocess,json\np=pathlib.Path('deploy/secrets/bug_report_userbot_account.txt')\nassert p.is_file() and not p.is_symlink()\nowner=p.read_text().strip()\nassert owner.isascii() and owner.isdecimal() and 0<int(owner)<2**53\nq=\"\"\"SELECT jsonb_build_object('registered',COALESCE(data->>'shareCode','')<>'','test_marked',COALESCE(data->>'text','') IN ('Rich編集の安全テスト','個別編集済みの安全テスト'),'button_count',CASE WHEN jsonb_typeof(data->'buttons')='array' THEN jsonb_array_length(data->'buttons') ELSE -1 END) FROM public_post_drafts WHERE module='link' AND owner_user_id=\"\"\"+owner\nr=subprocess.run(['docker','exec','deploy-postgres-1','psql','-X','-U','gace','-d','gaybbs','-Atq','-v','ON_ERROR_STOP=1','-c','BEGIN READ ONLY; '+q+'; COMMIT;'],capture_output=True,text=True)\nassert r.returncode==0\nd=json.loads(r.stdout.strip())\nassert d['registered'] and d['test_marked'] and d['button_count']==1\nprint('RICH_TEST_DRAFT_GUARD=PASS')\nPY\npython3 - <<'PY'\nimport asyncio,subprocess,sys,json,os,stat\nsys.path.insert(0,'scripts')\nfrom userbot_test_client import invoke\nfrom userbot_session import SESSION_BASE\ndef run(*a): return subprocess.check_output(a,text=True,stderr=subprocess.PIPE).strip()\ndef health():\n s=SESSION_BASE.with_suffix('.session'); st=s.stat()\n assert s.is_file() and not s.is_symlink() and stat.S_IMODE(st.st_mode)==0o600\n assert run('systemctl','--user','is-active','gace-userbot-verify.service')=='active'\n assert run('systemctl','--user','is-enabled','gace-userbot-verify.service')=='enabled'\n assert run('loginctl','show-user',str(os.getuid()),'-p','Linger','--value')=='yes'\n return (run('systemctl','--user','show','-p','MainPID','--value','gace-userbot-verify.service'),st.st_ino)\nasync def main():\n pre=health()\n h=await invoke('health'); assert h.get('status')=='PASS' and h.get('authorized') and h.get('connected')\n r=await invoke('link_rich_flow_smoke')\n fields=['status','stage','error','photo_received','caption_input_sent','preview_ready','photo_registration_receipt','registered_edit_preview','registered_code_preserved']\n print('LINK_PHOTO_FLOW='+json.dumps({k:r.get(k) for k in fields if k in r}))\n h=await invoke('health'); assert h.get('status')=='PASS' and h.get('authorized') and h.get('connected') and pre==health()\n print('USERBOT_SESSION_PRESERVED=PASS')\nasyncio.run(main())\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
