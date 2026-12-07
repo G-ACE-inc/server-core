@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects\"\ntest -d \"$root\"\nfind \"$root\" -maxdepth 6 -type f \\( -name 'guard_full_userbot.py' -o -iname '*deleted*user*.py' -o -iname '*deleted*account*.py' \\) -not -path '*/.git/*' -not -path '*/node_modules/*' -not -path '*/.venv/*' -printf '%P\\n' | head -40\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
