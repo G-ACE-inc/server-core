@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_NOT_APPLICABLE",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7472682005",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess,pathlib\ndef run(*args):\n return subprocess.check_output(args,text=True,timeout=10).strip()\ndef read(path):\n try:return pathlib.Path(path).read_text().strip()\n except OSError:return None\ncg=run('systemctl','show','ai-core.slice','-p','ControlGroup','--value')\np=pathlib.Path('/sys/fs/cgroup')/cg.lstrip('/')\nout={'parent_cgroup':cg,'parent':{k:read(p/k) for k in ['memory.current','memory.peak','memory.high','memory.max','memory.swap.current','memory.events','memory.stat','cpu.max','cpu.stat','memory.pressure','cpu.pressure']},'host':{k:v.strip() for k,v in (l.split(':',1) for l in pathlib.Path('/proc/meminfo').read_text().splitlines()) if k in ['MemTotal','MemAvailable','SwapTotal','SwapFree']},'models':[]}\nfor name in ['ai-deepseek4b','ai-qwen38','ai-mimo9b','ai-dasd4b']:\n try:\n  s=json.loads(run('docker','inspect','--format','{{json .State}}',name))\n  h=json.loads(run('docker','inspect','--format','{{json .HostConfig}}',name))\n  m={'name':name,'running':s['Running'],'oom_killed':s['OOMKilled'],'memory_limit':h['Memory'],'swap_limit':h['MemorySwap'],'nano_cpus':h['NanoCpus'],'cpuset':h['CpusetCpus'],'cgroup_parent':h['CgroupParent']}\n  if s['Running']:\n   c=read('/proc/'+str(s['Pid'])+'/cgroup')\n   if c:\n    d=pathlib.Path('/sys/fs/cgroup')/c.split('::',1)[-1].lstrip('/')\n    m['kernel']={k:read(d/k) for k in ['memory.current','memory.peak','memory.swap.current','memory.events','cpu.stat','cpu.max']}\n  out['models'].append(m)\n except subprocess.CalledProcessError:out['models'].append({'name':name,'missing':True})\nprint(json.dumps(out,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-personal-observe"
+    ]
+  }
+}
