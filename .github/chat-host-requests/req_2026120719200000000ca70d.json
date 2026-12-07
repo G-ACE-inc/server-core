@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\npython3 -B - <<'PY'\nimport pathlib,sqlite3,hashlib,json,subprocess,urllib.request\np=pathlib.Path.cwd()/'dist/data/drafts.sqlite3'\nwith sqlite3.connect(p.as_uri()+'?mode=ro',uri=True) as db:\n    row=db.execute('SELECT text FROM operation_drafts WHERE id=?',('e66892381b6b4ff9907b4d3fe46cf4d2',)).fetchone()\n    assert row and 'イエローミニアロマキット' in row[0]\n    print('DRAFT_SHA256='+hashlib.sha256(row[0].encode()).hexdigest())\n    print('DRAFT_FOLLOW_CORRECTION='+str('既存フォロワーの方はそのままで応募できます' in row[0]))\n    print('CAMPAIGN_COUNT='+str(db.execute('SELECT count(*) FROM campaign_contests').fetchone()[0]))\nwith urllib.request.urlopen('http://127.0.0.1:8081/version',timeout=5) as f:\n    print('TUMBLR_VERSION='+f.read().decode())\nprint('GAYBBS_BUNDLE='+subprocess.check_output(['docker','exec','deploy-gaybbs-1','sha256sum','/app/gaybbs.mjs'],text=True,timeout=5).split()[0])\nprint('GAYBBS_COMPOSE_FILES='+subprocess.check_output(['docker','inspect','-f','{{ index .Config.Labels \"com.docker.compose.project.config_files\" }}','deploy-gaybbs-1'],text=True,timeout=5).strip())\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
