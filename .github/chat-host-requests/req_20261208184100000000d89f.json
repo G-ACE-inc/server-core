@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7512679366",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\np=Path('r6-e02-2109f3b-20261208')\nassert (p/'exit').read_text().strip()=='0'\nb=(p/'result.json').read_bytes();j=json.loads(b);r=j['receipt'];s=r['run_status'];g=s['development_graph']\nout={'case_id':j['case_id'],'source_head':j['source_head'],'run_id':r['run_id'],'state':r['state'],'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest(),'checks':j['checks'],'operations':j['operations'],'graph_state':g.get('state'),'candidate':g.get('candidate'),'graph_results':g.get('graph_results'),'holdout_checks':j.get('holdout',{}).get('checks'),'original_request':json.loads((p/'request.json').read_bytes())['request']}\nprint(json.dumps(out,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
