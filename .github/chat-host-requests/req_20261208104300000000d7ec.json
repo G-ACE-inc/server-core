@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7502191761",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json,subprocess\nfrom pathlib import Path\nbase=Path('parallel-r7-r2-03b65c5-20261208')\nfor label,root in [('old_scout',Path('parallel-r7-r2-2ae901f-20261208/code_scout/runtime')),('new_scout',base/'code_scout/runtime'),('new_review',base/'false_green/direct-review-runtime')]:\n for f in (root/'durable/durable/run-state-v2').glob('*.json'):\n  d=json.loads(f.read_text())['payload']; invocations={}; tools={}; errors=[]\n  for e in sorted((root/f.stem).glob('*.json')):\n   row=json.loads(e.read_text()); v=row.get('payload') or {}; k=row.get('type')\n   if k=='tool_invocation': tools[v.get('invocation_id')]= {x:v.get(x) for x in ('tool','phase','failure_code','elapsed_ms')}\n   if k=='ai_invocation': invocations[v.get('invocation_id')]={x:v.get(x) for x in ('role','model','phase','elapsed_ms','upstream_reported_code','upstream_token_budget')}\n   if k=='execution_failure': errors.append({x:v.get(x) for x in ('code','role','upstream_http_status','upstream_reported_code','autonomous_retry_attempt')})\n  print(json.dumps({'label':label,'run_id':f.stem,'status':d.get('job_status'),'tools':list(tools.values()),'calls':list(invocations.values()),'errors':errors},sort_keys=True))\nfor label in ('code_scout','false_green','reference','insufficient','source_only'):\n p=base/label\n if (p/'result.json').is_file():\n  j=json.loads((p/'result.json').read_text()); r=j.get('receipt') or {}; s=r.get('run_status') or {}; v=(s.get('read_only_verification') or {}).get('verification') or {}; sc=s.get('read_only_research') or {}\n  print(json.dumps({'label':label,'qualified':j.get('qualified'),'checks':j.get('checks'),'run_id':j.get('run_id'),'review':v.get('local_review'),'coverage':(v.get('review_evidence') or {}).get('coverage'),'scouts':sc.get('scouts'),'status':(s.get('durable') or {}).get('job_status')},sort_keys=True))\nnames=subprocess.check_output(['docker','ps','--format','{{.Names}}'],text=True).splitlines()\nmodels=[n for n in names if n.startswith('ai-core') or n.startswith('aicore')]\nfor n in models:\n pid,parent=subprocess.check_output(['docker','inspect','--format','{{.State.Pid}} {{.HostConfig.CgroupParent}}',n],text=True).strip().split(' ',1)\n p=Path('/proc')/pid/'cgroup'\n if not p.is_file(): continue\n for line in p.read_text().splitlines():\n  if not line.startswith('0::'): continue\n  cg=Path('/sys/fs/cgroup')/line.split(':',2)[2].lstrip('/')\n  paths=[cg]+[x for x in cg.parents if x!=Path('/sys/fs/cgroup') and Path('/sys/fs/cgroup') in x.parents]\n  for group in paths:\n   if not group.is_dir():continue\n   fields=['cpu.max','cpuset.cpus.effective','memory.current','memory.high','memory.max','memory.events','memory.swap.current']\n   print(json.dumps({'container':n,'cgroup':str(group.relative_to('/sys/fs/cgroup')),'observed':{k:(group/k).read_text().strip() for k in fields if (group/k).is_file()}},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
