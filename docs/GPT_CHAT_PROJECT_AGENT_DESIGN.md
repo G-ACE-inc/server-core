@@ -40,6 +40,12 @@ Master提示の会話では、ManifestやSource取得に成功した後も「容
 
 機械検証は、元作業の継続、真の判断待ち、実作業が尽きた場合の報告、証拠不足の拒否、Master中断を両方向で試す。新しい常駐AI・承認票・schema・Workflow・Host権限は追加しない。既存helperは観測から次操作を選ぶ部品であり、通常GPTの次Tool呼出しや任意のソース修正を自動実行するランタイムではない。呼出し側の判断・実行・観測の連鎖と実CHATの受入は、Source/CIと区別する。
 
+## 2026-12-08 Master scope correction — CU40
+
+Master clarified at 21:24 JST: CU40 owns GPT CHAT's Agent Loop and Rule Plane, not AI Core or DebugAI product development. Preserve every original acceptance item, including real product completion and separate CHAT evidence. Reuse actual results from explicitly requested owning product CUs; a validation dependency does not transfer mutation ownership. No extra gate or product work under CU40.
+
+The existing optional goal projection may include scope {current, intent} where current is the owning Current Issue URL and intent is a semantic statement/revision of the latest Master scope. Each mapped action in such a projection declares owner_current and effect (observe or mutate); read-only evidence from another CU is reusable, but its mutation is not a ready operation. This is caller-projected scope advice, not proof of authorization. Unknown mappings require replanning of the affected operation only. Include scope in goal identity, suppress stale ready advice on semantic identity changes, retain pending identities and result readback. Invalid supplied projection must not fall back to an old mutation recommendation. Legacy callers without goal projection retain existing behavior; no new admission check or native response interception. Native CHAT follows Rule #17's scope correction directly even without invoking the helper.
+
 ## 2026-12-08 Goal-driven completion — Master authorization CU40-GOAL-DRIVEN-REBUILD-20261208
 
 PROPOSED_PR until merged. This delta replaces the older first-in-list selection and concept-only restriction for this CHAT design, not the original product acceptance or shared admission. The actual native CHAT is the driver; four logical responsibilities, not four services/models.
