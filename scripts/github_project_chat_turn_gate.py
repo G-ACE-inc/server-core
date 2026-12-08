@@ -383,10 +383,25 @@ def plan_goal_actions(state, goal, *, live=None):
                 or set(item["depends_on"]) - set(inventory)
                 or name in item["depends_on"]):
             raise ValueError("GOAL_ACTION_MAPPING_INVALID")
+    scope = goal.get("scope")
+    excluded = set()
+    if scope is not None:
+        current_pattern = r"https://github\.com/[^/\s]+/[^/\s]+/issues/[1-9][0-9]*"
+        def current_ref(value):
+            return isinstance(value, str) and bool(re.fullmatch(current_pattern, value))
+        if (not isinstance(scope, dict) or not current_ref(scope.get("current"))
+                or not isinstance(scope.get("intent"), str) or not scope["intent"].strip()):
+            raise ValueError("GOAL_SCOPE_INVALID")
+        for name, item in mapping.items():
+            if (not current_ref(item.get("owner_current"))
+                    or item.get("effect") not in ("observe", "mutate")
+                    or (item["effect"] == "mutate" and item["owner_current"] != scope["current"])):
+                excluded.add(name)
     # Backward closure from unmet acceptance, including reusable prerequisites.
     # Do not silently remove unmapped requirements or actions.
     targets = {name for name, item in mapping.items()
-               if set(item["requirements"]) & set(missing) and name not in completed}
+               if set(item["requirements"]) & set(missing) and name not in completed
+               and name not in excluded}
     relevant = set(targets)
     frontier = list(targets)
     while frontier:
@@ -396,7 +411,7 @@ def plan_goal_actions(state, goal, *, live=None):
                 relevant.add(dep)
                 frontier.append(dep)
     def ready(name):
-        return (name in relevant and name in mapping
+        return (name in relevant and name in mapping and name not in excluded
                 and set(mapping[name]["depends_on"]) <= completed)
     # Existing receipt boundary remains unchanged. The goal advice cannot
     # override explicit interruption or a required receipt/admission review.
@@ -455,14 +470,20 @@ def plan_goal_actions(state, goal, *, live=None):
         raise ValueError("GOAL_OBSERVATION_INVALID")
     if set(outcomes) - (set(inventory) | set(requirements)):
         raise ValueError("GOAL_OBSERVATION_OUTSIDE_INVENTORY")
-    identity = hashlib.sha256(json.dumps([goal["objective"], list(requirements)],
+    identity_parts = [goal["objective"], list(requirements)]
+    if scope is not None:
+        identity_parts.append([scope["current"], scope["intent"]])
+    identity = hashlib.sha256(json.dumps(identity_parts,
                                         ensure_ascii=False).encode("utf-8")).hexdigest()
     snapshot = {"goal_identity": identity, "verified": verified, "outcomes": dict(outcomes)}
     identity_changed = (previous is not None and previous.get("goal_identity") not in (None, identity))
     progress = ("UNKNOWN" if identity_changed else
                 goal_progress(previous, snapshot, pending, live or {}))
+    if identity_changed:
+        # Do not expose old executable advice when Master changes the scope.
+        selected = []
     uncovered = [key for key in missing if not any(
-        key in item["requirements"] and name not in completed
+        key in item["requirements"] and name not in completed and name not in excluded
         for name, item in mapping.items())]
     return {"goal_identity": identity, "missing_requirements": missing,
             "caller_verified_requirements": verified, "unmapped_requirements": uncovered,
@@ -470,9 +491,10 @@ def plan_goal_actions(state, goal, *, live=None):
             "ready_actions": selected, "pending_actions": dict(pending),
             "blocked_actions": dict(blocked), "progress": progress,
             "snapshot": snapshot, "legacy_next_action": legacy,
-            "replan_needed": bool(identity_changed or uncovered or (missing and not selected and not pending)
+            "replan_needed": bool(identity_changed or uncovered or (excluded & relevant) or (missing and not selected and not pending)
                                   or (missing and progress == "NO_PROGRESS")),
             "goal_identity_changed": identity_changed,
+            "out_of_scope_actions": [name for name in inventory if name in excluded and name not in completed],
             "unknown_pending_resources": unknown_pending,
             "completion_claim": "REQUIRES_ACTUAL_ACCEPTANCE_AUDIT"}
 
@@ -490,13 +512,27 @@ def main():
     except (OSError, ValueError):
         outcome = "GATE_INPUT_UNREADABLE"
     print("CHAT_WORKFLOW_DECISION_GATE=" + outcome)
-    print("CHAT_NEXT_ACTION=" + next_agent_action(state) if isinstance(state, dict) else "CHAT_NEXT_ACTION=RECHECK_CURRENT")
-    if args.goal_plan is not None:
+    if args.goal_plan is None:
+        print("CHAT_NEXT_ACTION=" + next_agent_action(state) if isinstance(state, dict) else "CHAT_NEXT_ACTION=RECHECK_CURRENT")
+    else:
         try:
             goal = json.loads(args.goal_plan.read_text(encoding="utf-8"))
-            print("CHAT_GOAL_PLAN=" + json.dumps(plan_goal_actions(state, goal), sort_keys=True))
+            plan = plan_goal_actions(state, goal)
+            print("CHAT_GOAL_PLAN=" + json.dumps(plan, sort_keys=True))
+            ready = plan["ready_actions"]
+            legacy = plan["legacy_next_action"]
+            if plan["goal_identity_changed"]:
+                advice = "REPLAN_GOAL_ACTIONS"
+            elif ready:
+                advice = ready[0]
+            elif legacy in state.get("remaining_actions", []) + state.get("independent_actions", []):
+                advice = "REPLAN_GOAL_ACTIONS"
+            else:
+                advice = legacy
+            print("CHAT_NEXT_ACTION=" + advice)
         except (OSError, ValueError, TypeError) as exc:
             print("CHAT_GOAL_PLAN_UNAVAILABLE=" + type(exc).__name__)
+            print("CHAT_NEXT_ACTION=REPLAN_GOAL_ACTIONS")
     return 0 if outcome == "PASS" else 2
 
 if __name__ == "__main__":
