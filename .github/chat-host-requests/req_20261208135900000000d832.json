@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7506424829",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfor label,base,runtime in [('R7','r7-citation-b03b96a-20261208/insufficient','direct-review-runtime'),('R2','r2-proof-e2bf832-20261208/code_scout','runtime')]:\n p=Path(base); root=p/runtime\n out={'role':label,'started':(p/'started').is_file(),'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None}\n for f in (root/'durable/durable/run-state-v2').glob('*.json'):\n  d=json.loads(f.read_text())['payload']; out.update(run_id=f.stem,job_status=d.get('job_status'),generation=d.get('generation'),last_execution_error=d.get('last_execution_error'))\n  calls=[]\n  for e in sorted((root/f.stem).glob('*.json')):\n   row=json.loads(e.read_text()); v=row.get('payload') or {}\n   if row.get('type')=='ai_invocation':\n    tele=v.get('telemetry') or {}\n    calls.append({'phase':v.get('phase'),'elapsed_ms':v.get('elapsed_ms'),'telemetry':{k:tele.get(k) for k in ('prompt_tokens','completion_tokens','queue_wait_ms','upstream_ms','prompt_eval_ms','decode_ms','cache_hit_tokens','cache_miss_tokens')}})\n  out['recent_calls']=calls[-2:]\n if (p/'result.json').is_file():\n  d=json.loads((p/'result.json').read_text());out.update(checks=d.get('checks'),qualified=d.get('qualified'),error_code=d.get('error_code'))\n print(json.dumps(out))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
