@@ -34,6 +34,9 @@ SERVER_AI
   -> 必要なAuthority / Source / Testだけ
 
 GPT_CHAT / ChatGPT Work coordinator
+  -> operations/github-project-rule-plane.json (GPT_CHAT)
+  -> docs/LOAD_SCOPE.md (GPT_CHAT entry)
+  -> Rule Plane #17 (adopted operating principles)
   -> docs/G_ACE_WORKSPACE.md §6 (sole CHAT development Work Routine)
   -> GitHub Project #1 / Control #15 / owning Project and Change Unit Current
   -> current Mission / writer / acceptance / next runnable action
