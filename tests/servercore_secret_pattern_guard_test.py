@@ -98,6 +98,27 @@ class SecretPatternGuardTests(unittest.TestCase):
         self.assertEqual(guard.classify_grep_line(record(command + "\n" + assignment("token", "sample", "literal", "value"))), "literal")
         self.assertEqual(guard.classify_grep_line(line(assignment("session", path))), "literal")
 
+    def test_exact_sql_column_join_not_credential_literal(self):
+        import json
+        prefix = ".github/chat-host-requests/req_" + "1"*24 + ".json:1:"
+        def record(command):
+            return prefix + '    "command": ' + json.dumps(command)
+        query = ("SELECT COUNT(*) FROM campaign_entries o JOIN "
+                 "campaign_participant_sessions s ON "
+                 "s.session_digest=o.session_digest WHERE s.campaign_id=?")
+        for alias in ("o", "p"):
+            command = query.replace("o.session_digest", alias + ".session_digest")
+            self.assertEqual(guard.classify_grep_line(record(command)), "code")
+            self.assertEqual(guard.classify_grep_line(line(command)), "literal")
+            self.assertEqual(guard.classify_grep_line(record(command + "; " +
+                assignment("password", "synthetic", "_bad", "_password"))), "literal")
+        for command in (
+                query.replace("o.session_digest", "synthetic_bad_credential"),
+                query.replace("o.session_digest", "o.session_digest_extra"),
+                query.replace("campaign_participant_sessions", "other"),
+                query.replace(" WHERE ", " OR ")):
+            self.assertEqual(guard.classify_grep_line(record(command)), "literal")
+
     def test_current_tree_has_no_literal_hits(self):
         scan = subprocess.run(
             [
