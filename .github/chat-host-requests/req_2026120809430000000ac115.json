@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "64a92853b74ee50ce84c9914e96f4e2f0eaf34cf",
+    "project_context": {
+      "repository": "seigo-gace/tumblr-integration"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/tumblr-integration\"\nprintf 'CHECKOUT_SHA='; git rev-parse HEAD\nprintf 'CHECKOUT_BRANCH='; git branch --show-current\nprintf 'DIRTY_COUNT='; git status --porcelain --untracked-files=no | wc -l\nprintf 'RUNTIME_VERSION='; curl -fsS --max-time 8 http://127.0.0.1:8081/version; printf '\\n'\ntest -f scripts/tumblr_release.py\nprintf 'RELEASE_SCRIPT=present\\n'\ntest -r \"$HOME/.config/tgtumbler/tumblr-operation-app/tumblr-app-access-token\"\nprintf 'OWNER_TOKEN_FILE=readable\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
