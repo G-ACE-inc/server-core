@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/40"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "8bc7b5c74f955bb1a96b278facdd8f98562d8feb",
+    "repo_sha": "8bc7b5c74f955bb1a96b278facdd8f98562d8feb",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess,json,hashlib\nfrom pathlib import Path\nfrom collections import Counter\nnames=('ai-core-model-gate','ai-mimo9b','ai-qwen38','ai-deepseek4b')\nfor name in names:\n    p=subprocess.run(['docker','inspect',name],capture_output=True,text=True,timeout=5)\n    if p.returncode:\n        print(json.dumps({'name':name,'inspect':'unavailable'})); continue\n    x=json.loads(p.stdout)[0]; s=x['State']; h=s.get('Health',{})\n    out={'name':name,'image':x['Image'],'state':s['Status'],'health':h.get('Status'),'restart':x['RestartCount'],'oom':s.get('OOMKilled'),'socket_mount':any(m.get('Destination')=='/run/ai-core-backend' for m in x.get('Mounts',[]))}\n    if name=='ai-core-model-gate' and s['Running']:\n        q=subprocess.run(['docker','exec',name,'python3','-B','-c',\"import hashlib; from pathlib import Path; print(hashlib.sha256(Path('/app/runtime/model_gate.py').read_bytes()).hexdigest())\"],capture_output=True,text=True,timeout=8)\n        val=q.stdout.strip(); out['gate_source_sha256']=val if q.returncode==0 and len(val)==64 and all(c in '0123456789abcdef' for c in val) else None\n    print(json.dumps(out,sort_keys=True))\nfor name in ('ai-core-model-gate','ai-mimo9b','ai-qwen38'):\n    p=subprocess.run(['docker','logs','--tail','300',name],capture_output=True,text=True,timeout=5)\n    if p.returncode: continue\n    lines=(p.stdout+'\\n'+p.stderr).lower().splitlines()\n    terms=('upstream_unavailable','admission_deadline_expired','connection refused','broken pipe','timed out','connection reset','out of memory','context size','failed to decode')\n    print(json.dumps({'name':name,'recent_log_counts':{t:sum(t in line for line in lines) for t in terms}},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-runtime"
+    ]
+  }
+}
