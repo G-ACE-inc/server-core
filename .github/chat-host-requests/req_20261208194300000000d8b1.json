@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7514028005"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json, subprocess\nfor model in ('mimo9b','qwen38','deepseek4b'):\n    x=json.loads(subprocess.check_output(['docker','inspect','ai-'+model]))[0]\n    args=x.get('Args',[])\n    host=args[args.index('--host')+1] if '--host' in args and args.index('--host')+1<len(args) else ''\n    print(json.dumps({'model':model,'actual_host_is_expected_socket':host=='/run/ai-core-backend/'+model+'.sock','health':x['State'].get('Health',{}).get('Status'),'running':x['State']['Running']},sort_keys=True))\nPY\ndocker exec ai-core-model-gate python3 -B -c 'import socket,os,json,stat\nfor m in (\"mimo9b\",\"qwen38\",\"deepseek4b\"):\n p=\"/run/ai-core-backend/\"+m+\".sock\"\n d={\"model\":m,\"socket_exists\":os.path.exists(p)}\n try:\n  with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:\n   s.settimeout(3);s.connect(p);s.sendall(b\"GET /health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\");d[\"http_status_line\"]=s.recv(256).split(b\"\\r\\n\",1)[0].decode(\"ascii\",\"replace\")\n except OSError as e:d[\"error_type\"]=type(e).__name__;d[\"errno\"]=e.errno\n print(json.dumps(d,sort_keys=True))'\n",
+    "parallel_resources": [
+      "service:ai-core-runtime"
+    ]
+  }
+}
