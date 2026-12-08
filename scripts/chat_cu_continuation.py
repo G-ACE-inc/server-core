@@ -148,7 +148,9 @@ def _reconcile_pending_turn(context, continuation, goal=None):
     original = deepcopy(state)
     binding = original.get("pending_bindings", {}).get(action)
     plan_before, plan_error = None, None
-    applicable = goal is None and binding is None  # legacy receipt-only API
+    # Only genuinely unscoped historical state can use the old settlement API.
+    # A scoped state without its projection/provenance must never inherit it.
+    applicable = goal is None and binding is None and "scope" not in original
     if goal is not None:
         try:
             plan_before = gate.plan_goal_actions(original, goal)
@@ -209,7 +211,7 @@ def _reconcile_pending_turn(context, continuation, goal=None):
         if plan_error is not None:
             result["goal_plan_error"] = plan_error
         elif plan_before is not None:
-            result["goal_plan"] = {**plan_before, "ready_actions": [],
+            result["goal_plan"] = {**plan_before, "ready_actions": [], "dispatch_bindings": {},
                                    "pending_actions": dict(state["pending_actions"]),
                                    "progress": "UNKNOWN", "next_action": "REPLAN_GOAL_ACTIONS",
                                    "replan_needed": True}
@@ -224,6 +226,7 @@ def _reconcile_pending_turn(context, continuation, goal=None):
         "action": action, "pending_id": identifier, "settlement": settlement,
         "turn_state": state, "next_independent_action": None,
         "receipt_next_action": next_result, "next_tool_action": next_tool,
+        "receipt_only": goal is None,
     }
     if goal is not None:
         live = ({action: identifier} if settlement == "IN_FLIGHT" and

@@ -41,7 +41,7 @@ Master提示の会話では、ManifestやSource取得に成功した後も「容
 機械検証は、元作業の継続、真の判断待ち、実作業が尽きた場合の報告、証拠不足の拒否、Master中断を両方向で試す。新しい常駐AI・承認票・schema・Workflow・Host権限は追加しない。既存helperは観測から次操作を選ぶ部品であり、通常GPTの次Tool呼出しや任意のソース修正を自動実行するランタイムではない。呼出し側の判断・実行・観測の連鎖と実CHATの受入は、Source/CIと区別する。
 
 ## Dispatch and retry contract (CU40 final correction)
-PR420 retained. Compare dispatch-time pending binding with current goal and operation fingerprint before settlement. Stale/unbound scoped receipt retires only the exact terminal ID and preserves evidence; it never marks the latest action complete/blocked or imports an outcome. The native evaluator may reuse separately verified applicable effects. Persist failed method/condition pairs in the existing same-goal snapshot, deduplicated by pair. Changed conditions require observed evidence and revision. Existing authority and acceptance unchanged.
+PR420 retained. Compare dispatch-time pending binding with current goal and operation fingerprint before settlement. Stale/unbound scoped receipt retires only the exact terminal ID and preserves evidence; it never marks the latest action complete/blocked or imports an outcome. The existing planner returns dispatch_bindings for its ready actions; the caller attaches the actual ID at dispatch without a new planning call. Scoped state without goal cannot use the legacy unscoped settlement path. The native evaluator may reuse separately verified applicable effects. Persist failed method/condition pairs in the existing same-goal snapshot, deduplicated by pair. Changed conditions require observed evidence and revision. Existing authority and acceptance unchanged.
 
 ## 2026-12-08 Master scope correction — CU40
 

@@ -961,6 +961,18 @@ class GoalPlanningTests(unittest.TestCase):
         del goal["actions"][name]["retry_context"]
         self.assertIn(name, gate.plan_goal_actions(state, goal)["stalled_actions"])
 
+    def test_dispatch_binding_can_be_captured_without_replanning(self):
+        state, goal = self.state(), self.goal()
+        plan = gate.plan_goal_actions(state, goal)
+        name = plan["ready_actions"][0]
+        metadata = plan["dispatch_bindings"][name]
+        state["pending_actions"] = {name:123}
+        state["pending_bindings"] = {name:dict(metadata, id=123)}
+        self.assertEqual(state["pending_bindings"][name], gate.pending_binding(goal,name,123))
+        self.assertNotIn(name, gate.plan_goal_actions(state, goal)["ready_actions"])
+        goal["scope"]["intent"] = "corrected"
+        self.assertEqual(gate.plan_goal_actions(state, goal)["dispatch_bindings"], {})
+
     def test_pending_binding_preserves_original_resource_scope(self):
         state, goal = self.state(), self.goal()
         state["pending_actions"] = {"verify UI":123}

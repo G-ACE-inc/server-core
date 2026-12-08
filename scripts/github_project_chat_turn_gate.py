@@ -670,7 +670,12 @@ def plan_goal_actions(state, goal, *, live=None):
     return {"goal_identity": identity, "missing_requirements": missing,
             "caller_verified_requirements": verified, "unmapped_requirements": uncovered,
             "unmapped_actions": [x for x in runnable if x not in mapping],
-            "ready_actions": selected, "pending_actions": dict(pending),
+            "ready_actions": selected,
+            # Capture metadata at selection; attach the actual returned ID at
+            # dispatch. No additional planner/Host call or retrospective bind.
+            "dispatch_bindings": {name: {k: v for k, v in pending_binding(goal, name, None).items()
+                                         if k != "id"} for name in selected},
+            "pending_actions": dict(pending),
             "blocked_actions": dict(blocked), "progress": progress,
             "snapshot": snapshot, "receipt_status": receipt_status,
             "legacy_next_action": legacy_status,
