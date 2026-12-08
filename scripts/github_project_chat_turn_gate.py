@@ -244,30 +244,30 @@ def evaluate(state):
     return "PASS"
 
 
-def next_agent_action(state):
-    """Legacy receipt classifier; raw action names are not scoped dispatch advice.
+def _receipt_decision(state):
+    """Classify existing receipt boundaries and the entire eligible inventory.
 
-    Existing receipt consumers retain the historical contract. Operational
-    callers use plan_goal_actions and its single next_action output.
+    No priority/goal selection is performed here. Admission and explicit
+    interruption semantics are identical to the existing receipt contract.
     """
     if not isinstance(state, dict):
-        return "RECHECK_CURRENT"
+        return "RECHECK_CURRENT", []
     phase = state.get("phase")
     blocked = _blocked_actions(state)
     if blocked is None:
-        return "RECHECK_CURRENT"
+        return "RECHECK_CURRENT", []
     in_flight = _pending_actions(state, blocked)
     if in_flight is None:
-        return "RECHECK_CURRENT"
+        return "RECHECK_CURRENT", []
     if phase == "FAILURE":
         inventory_error, runnable = _action_inventory(state, blocked, in_flight)
         if inventory_error or set(state) - ALLOWED_KEYS:
-            return "INSPECT_FAILURE_EVIDENCE"
+            return "INSPECT_FAILURE_EVIDENCE", []
         actions = state["independent_actions"]
         # Recovery advice may precede the recovery receipt, as before.
         recovery = [a for a in runnable if a in actions]
         if recovery:
-            return recovery[0]
+            return "RUNNABLE_ACTIONS", runnable
         outcome = evaluate(state)
         # A submitted or blocked recovery is not a completed recovery receipt.
         # Its Pending ID remains actionable, and a scoped blocker must not
@@ -280,45 +280,51 @@ def next_agent_action(state):
         )
         if outcome == "PASS" or scoped_recovery_unsettled:
             if runnable:
-                return runnable[0]
+                return "RUNNABLE_ACTIONS", runnable
             if in_flight:
-                return "RECOVER_PENDING_RESULTS"
+                return "RECOVER_PENDING_RESULTS", []
             if blocked:
-                return "RECHECK_STOP_EVIDENCE"
+                return "RECHECK_STOP_EVIDENCE", []
             if actions or state.get("remaining_actions"):
-                return "CONTINUE_OWNED_CU"
-        return "INSPECT_FAILURE_EVIDENCE"
+                return "CONTINUE_OWNED_CU", []
+        return "INSPECT_FAILURE_EVIDENCE", []
     if phase == "STOP":
         outcome = evaluate(state)
         if state.get("stop_reason") == "MASTER_INTERRUPT" and outcome == "PASS":
-            return "AWAIT_MASTER"
+            return "AWAIT_MASTER", []
         inventory_error, runnable = _action_inventory(state, blocked, in_flight)
         if inventory_error or outcome in ("GATE_STATE_INVALID", "STOP_REASON_UNVERIFIED"):
-            return "RECHECK_STOP_EVIDENCE"
+            return "RECHECK_STOP_EVIDENCE", []
         if runnable:
-            return runnable[0]
+            return "RUNNABLE_ACTIONS", runnable
         if in_flight:
-            return "RECOVER_PENDING_RESULTS"
+            return "RECOVER_PENDING_RESULTS", []
         if outcome == "PASS":
             if state.get("stop_reason") == "VERIFIED_COMPLETE":
-                return "MISSION_ACCEPTED"
+                return "MISSION_ACCEPTED", []
             if state.get("stop_reason") == "MASTER_ONLY_ACTION":
-                return "AWAIT_MASTER_DECISION"
+                return "AWAIT_MASTER_DECISION", []
             if state.get("stop_reason") == "ALL_ACTIONS_BLOCKED":
-                return "REPORT_BLOCKER_WITH_EVIDENCE"
-        return "RECHECK_STOP_EVIDENCE"
+                return "REPORT_BLOCKER_WITH_EVIDENCE", []
+        return "RECHECK_STOP_EVIDENCE", []
     if phase == "START":
         if evaluate(state) != "PASS":
-            return "RECHECK_CURRENT_AND_DESIGN"
+            return "RECHECK_CURRENT_AND_DESIGN", []
         _, runnable = _action_inventory(state, blocked, in_flight)
         if runnable:
-            return runnable[0]
+            return "RUNNABLE_ACTIONS", runnable
         if in_flight:
-            return "RECOVER_PENDING_RESULTS"
+            return "RECOVER_PENDING_RESULTS", []
         if blocked:
-            return "RECHECK_STOP_EVIDENCE"
-        return "CONTINUE_OWNED_CU"
-    return "RECHECK_CURRENT"
+            return "RECHECK_STOP_EVIDENCE", []
+        return "CONTINUE_OWNED_CU", []
+    return "RECHECK_CURRENT", []
+
+
+def next_agent_action(state):
+    """Legacy compatibility only; not the scoped operational selection path."""
+    status, candidates = _receipt_decision(state)
+    return candidates[0] if candidates else status
 
 
 def goal_progress(previous, current, pending, live):
@@ -358,15 +364,11 @@ def goal_progress(previous, current, pending, live):
 
 
 def receipt_only_action(state):
-    """Do not expose an unprojected backlog item as a new executable action."""
-    candidate = next_agent_action(state)
-    inventory = (state.get("remaining_actions", []) + state.get("independent_actions", [])
-                 if isinstance(state, dict)
-                 and all(isinstance(state.get(k, []), list)
-                         for k in ("remaining_actions", "independent_actions")) else [])
-    if candidate in inventory or candidate in ("CONTINUE_OWNED_CU", "MISSION_ACCEPTED"):
+    """Legacy callers retain receipt status, not raw backlog dispatch."""
+    status, candidates = _receipt_decision(state)
+    if candidates or status in ("CONTINUE_OWNED_CU", "MISSION_ACCEPTED"):
         return "REPLAN_GOAL_ACTIONS"
-    return candidate
+    return status
 
 
 def plan_goal_actions(state, goal, *, live=None):
@@ -412,8 +414,6 @@ def plan_goal_actions(state, goal, *, live=None):
         if (not isinstance(item, dict)
                 or not all(strings(item.get(k)) for k in ("requirements", "depends_on", "resources"))
                 or set(item["requirements"]) - set(requirements)
-                or set(item["depends_on"]) - set(inventory)
-                or name in item["depends_on"]
                 or not isinstance(item.get("method", name), str)
                 or not item.get("method", name).strip()):
             raise ValueError("GOAL_ACTION_MAPPING_INVALID")
@@ -457,6 +457,25 @@ def plan_goal_actions(state, goal, *, live=None):
         raise ValueError("GOAL_OBSERVATION_INVALID")
     if set(outcomes) - (set(inventory) | set(requirements)):
         raise ValueError("GOAL_OBSERVATION_OUTSIDE_INVENTORY")
+    identity_parts = [goal["objective"], list(requirements), [scope["current"], scope["intent"]]]
+    identity = hashlib.sha256(json.dumps(identity_parts,
+                                        ensure_ascii=False).encode("utf-8")).hexdigest()
+    identity_changed = (previous is not None and previous.get("goal_identity") not in (None, identity))
+    # Preserve observed stalled methods across partial projections. An omitted
+    # observation or an UNKNOWN/string replacement cannot erase a known failure.
+    # Never carry the old goal's operations into a corrected scope.
+    prior_outcomes = (previous["outcomes"] if previous is not None
+                      and previous.get("goal_identity") == identity
+                      and not state_scope_changed else {})
+    outcomes = deepcopy(outcomes)
+    for name, old in prior_outcomes.items():
+        if name not in inventory and name not in requirements:
+            continue
+        fresh = outcomes.get(name)
+        if (name not in outcomes or
+                (isinstance(old, dict) and old["kind"] in ("FAILURE", "REGRESSION", "NO_PROGRESS")
+                 and (not isinstance(fresh, dict) or fresh["kind"] == "UNKNOWN"))):
+            outcomes[name] = deepcopy(old)
     stalled = {name for name, item in outcomes.items() if name in mapping
                and isinstance(item, dict) and item["kind"] in ("FAILURE", "REGRESSION", "NO_PROGRESS")
                and item["method"] == mapping[name].get("method", name)}
@@ -505,10 +524,8 @@ def plan_goal_actions(state, goal, *, live=None):
                 and set(mapping[name]["depends_on"]) <= completed)
     # Existing receipt boundary remains unchanged. The goal advice cannot
     # override explicit interruption or a required receipt/admission review.
-    legacy = next_agent_action(state)
-    eligible = [name for name in runnable if ready(name)]
-    if legacy not in runnable:
-        eligible = []
+    receipt_status, candidates = _receipt_decision(state)
+    eligible = [name for name in candidates if ready(name)]
     # Prefer work that unblocks another needed operation; then reusable
     # assets; then Master requirement ordering. No numeric quality score.
     def priority(name):
@@ -551,14 +568,10 @@ def plan_goal_actions(state, goal, *, live=None):
             occupied.update(resources)
         if len(selected) >= 5:
             break
-    identity_parts = [goal["objective"], list(requirements), [scope["current"], scope["intent"]]]
-    identity = hashlib.sha256(json.dumps(identity_parts,
-                                        ensure_ascii=False).encode("utf-8")).hexdigest()
     # Freeze nested structured observations: a caller may update its current
     # observation in place after planning. The previous snapshot must not move.
     snapshot = {"goal_identity": identity, "verified": list(verified),
                 "outcomes": deepcopy(outcomes)}
-    identity_changed = (previous is not None and previous.get("goal_identity") not in (None, identity))
     progress = ("UNKNOWN" if identity_changed or state_scope_changed else
                 goal_progress(previous, snapshot, pending, live or {}))
     if identity_changed or state_scope_changed:
@@ -568,7 +581,7 @@ def plan_goal_actions(state, goal, *, live=None):
         for name, item in mapping.items())]
     # One operational choice for CLI and continuation. Receipt-only status
     # never falls back to a raw inventory operation or certifies acceptance.
-    legacy_status = None if legacy in inventory else legacy
+    legacy_status = None if candidates else receipt_status
     if legacy_status == "AWAIT_MASTER":
         advice = legacy_status
     elif identity_changed or state_scope_changed:
@@ -590,7 +603,8 @@ def plan_goal_actions(state, goal, *, live=None):
             "unmapped_actions": [x for x in runnable if x not in mapping],
             "ready_actions": selected, "pending_actions": dict(pending),
             "blocked_actions": dict(blocked), "progress": progress,
-            "snapshot": snapshot, "legacy_next_action": legacy_status,
+            "snapshot": snapshot, "receipt_status": receipt_status,
+            "legacy_next_action": legacy_status,
             "next_action": advice,
             "replan_needed": bool(identity_changed or state_scope_changed or uncovered or (excluded & relevant)
                                   or dependency_issues or stalled or (missing and not selected and not pending)

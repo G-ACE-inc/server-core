@@ -754,6 +754,14 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertEqual(gate.plan_goal_actions(state, goal)["ready_actions"], [])
         self.assertEqual(gate.plan_goal_actions(state, goal)["pending_actions"], {"verify UI":123})
 
+    def test_planner_does_not_call_legacy_priority_selector(self):
+        from unittest.mock import patch
+        state, goal = self.state(), self.goal()
+        with patch.object(gate, "next_agent_action", side_effect=AssertionError("legacy selector")):
+            self.assertEqual(gate.plan_goal_actions(state, goal)["ready_actions"],
+                             ["reuse fixture", "verify UI", "verify API"])
+            self.assertEqual(gate.receipt_only_action(state), "REPLAN_GOAL_ACTIONS")
+
     def test_scope_required_and_legacy_receipt_not_dispatch(self):
         state, goal = self.state(), self.goal()
         del goal["scope"]
@@ -812,6 +820,21 @@ class GoalPlanningTests(unittest.TestCase):
         goal["actions"]["reuse fixture"]["method"] = "use verified existing fixture instead"
         self.assertIn("reuse fixture", gate.plan_goal_actions(state, goal)["ready_actions"])
 
+    def test_partial_projection_cannot_erase_observed_stall(self):
+        state, goal = self.state(), self.goal()
+        goal["outcomes"] = {"reuse fixture":{"kind":"FAILURE", "fingerprint":"fixture mismatch",
+                                             "method":"reuse fixture"}}
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        del goal["outcomes"]
+        result = gate.plan_goal_actions(state, goal)
+        self.assertEqual(result["stalled_actions"], ["reuse fixture"])
+        self.assertNotIn("reuse fixture", result["ready_actions"])
+        goal["outcomes"] = {"reuse fixture":{"kind":"UNKNOWN", "fingerprint":"not observed",
+                                             "method":"reuse fixture"}}
+        self.assertEqual(gate.plan_goal_actions(state, goal)["stalled_actions"], ["reuse fixture"])
+        goal["actions"]["reuse fixture"]["method"] = "verified alternative"
+        self.assertIn("reuse fixture", gate.plan_goal_actions(state, goal)["ready_actions"])
+
     def test_evidence_progress_is_semantic_and_regression_is_distinct(self):
         state, goal = self.state(), self.goal()
         goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
@@ -828,10 +851,10 @@ class GoalPlanningTests(unittest.TestCase):
     def test_cycle_and_unmapped_prerequisite_leave_independent_work(self):
         state, goal = self.state(), self.goal()
         goal["actions"]["reuse fixture"]["depends_on"] = ["deploy"]
-        goal["actions"]["verify API"]["depends_on"] = ["unmapped"]
+        goal["actions"]["verify API"]["depends_on"] = ["unassigned prerequisite"]
         plan = gate.plan_goal_actions(state, goal)
         self.assertIn("DEPENDENCY_CYCLE", plan["dependency_issues"]["deploy"])
-        self.assertIn("UNMAPPED_DEPENDENCY:unmapped", plan["dependency_issues"]["verify API"])
+        self.assertIn("UNMAPPED_DEPENDENCY:unassigned prerequisite", plan["dependency_issues"]["verify API"])
         self.assertEqual(plan["ready_actions"], ["verify UI"])
         self.assertTrue(plan["replan_needed"])
 
