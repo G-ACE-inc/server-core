@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7510445101",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\ndef read(p):\n d=json.loads(p.read_text());return d.get('payload',d)\nfor role,p,root,run in [('R7',Path('r7-coverage-4bf3047-20261208/resume'),Path('r7-accept-3eb9220-20261208/reference/direct-review-runtime'),'run_mxee82tn_a29f649a83'),('R2',Path('r7-accept-3eb9220-20261208/r2-resume'),Path('r2-real-fcad0b9-20261208/runtime'),'run_mxebawfl_ab2932180b')]:\n d=read(root/'durable/durable/run-state-v2'/f'{run}.json')\n m=read(root/'durable/durable/execution-manifest'/f\"{d['execution_ref']['manifest_id']}.json\")\n out={'role':role,'run_id':run,'status':d.get('job_status'),'generation':d.get('generation'),'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None,'last_execution_error':d.get('last_execution_error')}\n calls=[]\n for e in sorted((root/run).glob('*.json')):\n  row=json.loads(e.read_text());r=row.get('payload') or {}\n  if row.get('type')=='ai_invocation' and r.get('phase') in ('FAILED','COMPLETED','SUCCEEDED','UPSTREAM_WAIT','QUEUED'):\n   calls.append({k:r.get(k,(r.get('telemetry') or {}).get(k)) for k in ('phase','elapsed_ms','prompt_tokens','completion_tokens','prompt_eval_ms','decode_ms','completion_kind')})\n out['recent_calls']=calls[-3:]\n for k,v in (m.get('workflow_input_refs') or {}).items():\n  if not k.startswith('role_work_item_'):continue\n  w=read(root/'durable'/v);w=w.get('payload',w);s=(w.get('progress') or {}).get('scout_recovery')\n  if isinstance(s,dict):out['work_item']={'revision':w.get('revision'),'steps':w.get('steps'),'status':w.get('status'),'cursor':s.get('cursor'),'offset':s.get('offset'),'page_budget':s.get('page_budget'),'pending':len(s.get('pending',[])),'findings':len(s.get('findings',[])),'synthesis':len(s.get('synthesis',[]))}\n if (p/'result.jsonl').is_file():\n  for line in (p/'result.jsonl').read_text().splitlines():\n   try:\n    r=json.loads(line);out['last_event']=r.get('event')\n    if r.get('event')=='RESUME_TERMINAL':\n     receipt=r.get('receipt',{});out['terminal_state']=receipt.get('state');out['terminal']=r\n   except ValueError:pass\n print(json.dumps(out,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
