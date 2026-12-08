@@ -167,6 +167,23 @@ def _reconcile_pending_turn(context, continuation, goal=None):
         del state["pending_actions"][action]
         if "pending_bindings" in state:
             state["pending_bindings"].pop(action, None)
+    # A successful Host transport is not a successful functional evaluation.
+    # Only the existing current action's evidence-backed evaluator verdict,
+    # tied to the actual dispatched method/condition and observed target SHA,
+    # can reject this terminal receipt. Do not infer rejection from old scope,
+    # an unverified observation or an unrelated source revision.
+    verdict = goal.get("outcomes", {}).get(action) if applicable and goal is not None else None
+    evaluation_failed = (isinstance(verdict, dict)
+                         and verdict.get("kind") in ("FAILURE", "REGRESSION")
+                         and verdict.get("method") == binding["method"]
+                         and verdict.get("condition", "unchanged") == binding["condition"]
+                         and isinstance(proof, dict)
+                         and isinstance(proof.get("source_sha"), str)
+                         and re.fullmatch(r"[a-f0-9]{40}", proof["source_sha"]) is not None
+                         and verdict.get("revision") == proof["source_sha"]
+                         and isinstance(verdict.get("evidence"), str)
+                         and bool(verdict["evidence"].strip()))
+    functional_repair = False
     settlement = "RESULT_UNRESOLVED"
     if observation == "RUN_NOT_FINISHED":
         settlement = "IN_FLIGHT"
@@ -174,9 +191,16 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             proof.get("output_complete") is True and
             proof.get("request_id") == continuation["request_id"]):
         settlement = "AWAIT_ACCEPTANCE"
+        if evaluation_failed:
+            # The receipt has settled but its effect did not satisfy the
+            # evaluator. Keep the original acceptance and failed method,
+            # release only this terminal identity and allow a changed repair.
+            retire_pending()
+            functional_repair = True
+            settlement = "REPAIR_REQUIRED"
         # Only an independent recovery operation, not an original acceptance,
         # can be completed by collecting verified output alone.
-        if (applicable and state["phase"] == "FAILURE" and action in state.get("independent_actions", [])
+        if (not functional_repair and applicable and state["phase"] == "FAILURE" and action in state.get("independent_actions", [])
                 and action not in state.get("remaining_actions", [])):
             retire_pending()
             state.setdefault("completed_actions", []).append(action)
@@ -242,6 +266,7 @@ def _reconcile_pending_turn(context, continuation, goal=None):
                     and isinstance(projection.get("outcomes", {}), dict)
                     and isinstance(projection.get("actions"), dict)
                     and isinstance(projection["actions"].get(action), dict)
+                    and not functional_repair
                     and settlement in ("RECOVERY_COMPLETED", "AWAIT_ACCEPTANCE", "REPAIR_REQUIRED")):
                 kind = {"RECOVERY_COMPLETED": "BLOCKER_RESOLVED",
                         "AWAIT_ACCEPTANCE": "EVIDENCE_VERIFIED",
@@ -261,7 +286,12 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             result["goal_plan"] = plan
             ready = plan["ready_actions"]
             result["next_independent_action"] = ready[0] if ready else None
-            if settlement in ("IN_FLIGHT", "RECOVERY_COMPLETED"):
+            if functional_repair:
+                # The original receipt remains available separately. Refill
+                # independent work or replan the failed functional operation;
+                # never re-poll this already verified terminal receipt.
+                result["next_tool_action"] = (ready[0] if ready else "REPLAN_GOAL_ACTIONS")
+            elif settlement in ("IN_FLIGHT", "RECOVERY_COMPLETED"):
                 advice = plan["next_action"]
                 if (settlement == "IN_FLIGHT" and advice == "RECOVER_PENDING_RESULTS"
                         and not ready):
