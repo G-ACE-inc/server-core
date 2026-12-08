@@ -766,6 +766,20 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(integrated["goal_plan"]["missing_requirements"], ["runtime","independent"])
         self.assertNotIn("mission_acceptance_verified", integrated["turn_state"])
 
+    def test_goal_progress_uses_correlated_recovery_not_request_identity(self):
+        state = self.state(identifier=BASE["request_id"])
+        goal = self.goal()
+        goal["previous"] = {"verified":[], "outcomes":{}}
+        result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        plan = result["goal_plan"]
+        self.assertEqual(plan["progress"], "PROGRESS")
+        self.assertIn("RECOVERY_COMPLETED", plan["snapshot"]["outcomes"]["collect result"])
+        self.assertNotIn("outcomes", goal)
+        goal["previous"] = plan["snapshot"]
+        result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        self.assertEqual(result["goal_plan"]["progress"], "NO_PROGRESS")
+        self.assertTrue(result["goal_plan"]["replan_needed"])
+
     def test_goal_projection_error_does_not_erase_readback(self):
         state = self.state()
         api, calls = self.readback("in_progress", None)
