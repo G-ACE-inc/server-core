@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7504031463",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\ntargets=[('R7_insufficient',Path('r7-unmet-0d5d34a-20261208/insufficient'),'direct-review-runtime'),('R2_new',Path('r2-unmet-5ad8487-20261208/code_scout'),'runtime'),('R7_real',Path('r7-real-repo-5ad8487-20261208/actual-repo-review'),'runtime')]\nfor label,p,runtime in targets:\n out={'label':label,'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None}\n if (p/'result.json').is_file():\n  j=json.loads((p/'result.json').read_text());out.update(qualified=j.get('qualified'),checks=j.get('checks'),error=j.get('error_code'))\n root=p/runtime\n for f in (root/'durable/durable/run-state-v2').glob('*.json'):\n  d=json.loads(f.read_text())['payload'];out.update(run_id=f.stem,job_status=d.get('job_status'),generation=d.get('generation'))\n  inv={};tools={};errors=[]\n  for e in sorted((root/f.stem).glob('*.json')):\n   row=json.loads(e.read_text());v=row.get('payload') or {};k=row.get('type')\n   if k=='ai_invocation':inv[v.get('invocation_id')]={x:v.get(x) for x in ('role','model','phase','elapsed_ms','upstream_reported_code','upstream_http_status','upstream_token_budget','completion_kind','timeout_class')}\n   if k=='tool_invocation':tools[v.get('invocation_id')]={x:v.get(x) for x in ('tool','phase','failure_code','path')}\n   if k=='execution_failure':errors.append({x:v.get(x) for x in ('code','role','upstream_reported_code','autonomous_retry_attempt')})\n  out.update(last_calls=list(inv.values())[-3:],tool_counts=len(tools),last_errors=errors[-3:])\n print(json.dumps(out,ensure_ascii=False))\nfor p in (Path('r7-unmet-0d5d34a-20261208'),Path('r2-resume-e2be94f-20261208'),Path('parallel-r7-r2-03b65c5-20261208')):\n print(json.dumps({'path':str(p),'markers':[f.name for f in p.glob('*.started')]+[f.name for f in p.glob('*.exit')]}))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
