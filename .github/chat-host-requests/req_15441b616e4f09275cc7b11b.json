@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/88d5b070ba5868efcadc52feaa357a49d8681463"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "repo_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\nfor label,name,result in [('R7','r7-e03-88d5b07-20261209','result.json'),('R2_PROBE','r2-gate-8d6026c-20261209','result.jsonl')]:\n    p=Path(name)\n    if not (p/'started').is_file():\n        print(label,'NOT_STARTED');continue\n    if not (p/'exit').is_file():\n        print(label,'NOT_TERMINAL')\n        if label=='R7':\n            root=p/'measurement/review-measurement-runtime/durable/durable'\n            for f in sorted((root/'run-state-v2').glob('*.json')):\n                d=json.loads(f.read_text());d=d.get('payload',d)\n                m=json.loads((root/'execution-manifest'/f\"{d['execution_ref']['manifest_id']}.json\").read_text());m=m.get('payload',m)\n                for k,ref in (m.get('workflow_input_refs') or {}).items():\n                    if k.startswith('role_work_item_'):\n                        w=json.loads((root.parent/ref).read_text());w=w.get('payload',w)\n                        print(label,'CHECKPOINT',json.dumps({'run_id':d.get('run_id'),'generation':d.get('generation'),'revision':w.get('revision'),'status':w.get('status'),'claims':len(w.get('progress',{}).get('completed_claims',[]))}))\n        continue\n    print(label,'EXIT',(p/'exit').read_text().strip())\n    for n in (result,'stderr.log'):\n        if (p/n).is_file():\n            b=(p/n).read_bytes();print(label,n,len(b),hashlib.sha256(b).hexdigest())\n            if b: print(b.decode(errors='replace'))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
