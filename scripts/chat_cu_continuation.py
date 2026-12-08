@@ -142,6 +142,29 @@ def _reconcile_pending_turn(context, continuation, goal=None):
     next_result = continuation["next_action"]
     observation = continuation["observation"]
     proof = continuation["verified_host_output"]
+    # Validate the current projection against the dispatch-time binding
+    # BEFORE changing completed/blocked actions or synthesizing an outcome.
+    from copy import deepcopy
+    original = deepcopy(state)
+    binding = original.get("pending_bindings", {}).get(action)
+    plan_before, plan_error = None, None
+    applicable = goal is None and binding is None  # legacy receipt-only API
+    if goal is not None:
+        try:
+            plan_before = gate.plan_goal_actions(original, goal)
+            applicable = (binding is not None
+                          and goal["scope"]["current"] == continuation["cu_issue_url"]
+                          and not plan_before["goal_identity_changed"]
+                          and not plan_before["scope_reprojection_required"]
+                          and action in goal["actions"]
+                          and action not in plan_before["out_of_scope_actions"]
+                          and binding == gate.pending_binding(goal, action, identifier))
+        except (ValueError, TypeError, KeyError) as exc:
+            plan_error = str(exc)
+    def retire_pending():
+        del state["pending_actions"][action]
+        if "pending_bindings" in state:
+            state["pending_bindings"].pop(action, None)
     settlement = "RESULT_UNRESOLVED"
     if observation == "RUN_NOT_FINISHED":
         settlement = "IN_FLIGHT"
@@ -151,9 +174,9 @@ def _reconcile_pending_turn(context, continuation, goal=None):
         settlement = "AWAIT_ACCEPTANCE"
         # Only an independent recovery operation, not an original acceptance,
         # can be completed by collecting verified output alone.
-        if (state["phase"] == "FAILURE" and action in state.get("independent_actions", [])
+        if (applicable and state["phase"] == "FAILURE" and action in state.get("independent_actions", [])
                 and action not in state.get("remaining_actions", [])):
-            del state["pending_actions"][action]
+            retire_pending()
             state.setdefault("completed_actions", []).append(action)
             state["next_action"] = action
             state["next_action_evidence"] = continuation["evidence_url"]
@@ -164,11 +187,33 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             "CORRELATED_LATE_HOST_FAILURE"} and next_result != "RECOVER_HOST_LEDGER_PAYLOAD":
         # A confirmed failure is not an unknown or active Run. Preserve its
         # correlation and prevent dispatch until the existing repair is done.
-        del state["pending_actions"][action]
-        state.setdefault("blocked_actions", {})[action] = (
-            f"{observation}: {continuation['evidence_url']}; "
-            f"request_id={continuation['request_id']}; next={next_result}")
+        if applicable:
+            retire_pending()
+            state.setdefault("blocked_actions", {})[action] = (
+                f"{observation}: {continuation['evidence_url']}; "
+                f"request_id={continuation['request_id']}; next={next_result}")
         settlement = "REPAIR_REQUIRED"
+    if not applicable:
+        # Historical evidence only. Retire the exact terminal ID, not a
+        # same-named current action. Running/unknown IDs stay pending.
+        if settlement in ("AWAIT_ACCEPTANCE", "REPAIR_REQUIRED"):
+            retire_pending()
+        result = {"action": action, "pending_id": identifier,
+                  "settlement": settlement, "receipt_only": True,
+                  "turn_state": state, "next_independent_action": None,
+                  "receipt_next_action": next_result,
+                  "next_tool_action": "REPLAN_GOAL_ACTIONS",
+                  "receipt_evidence": {"url": continuation["evidence_url"],
+                                       "source_sha": continuation["source_sha"],
+                                       "observation": observation, "binding": deepcopy(binding)}}
+        if plan_error is not None:
+            result["goal_plan_error"] = plan_error
+        elif plan_before is not None:
+            result["goal_plan"] = {**plan_before, "ready_actions": [],
+                                   "pending_actions": dict(state["pending_actions"]),
+                                   "progress": "UNKNOWN", "next_action": "REPLAN_GOAL_ACTIONS",
+                                   "replan_needed": True}
+        return result
     # Receipt readback and new dispatch are separate. Without current scope,
     # preserve the old receipt but do not expose a legacy backlog item.
     receipt_advice = gate.receipt_only_action(state)
@@ -200,37 +245,27 @@ def _reconcile_pending_turn(context, continuation, goal=None):
                         "REPAIR_REQUIRED": "FAILURE"}[settlement]
                 projection.setdefault("outcomes", {})[action] = {
                     "kind": kind, "fingerprint": settlement + ":" + observation,
-                    "method": projection["actions"][action].get("method", action),
+                    "method": binding["method"], "condition": binding["condition"],
                     "evidence": continuation["evidence_url"], "revision": continuation["source_sha"],
                 }
             plan = gate.plan_goal_actions(state, projection, live=live)
-        except (ValueError, TypeError) as exc:
+        except (ValueError, TypeError, KeyError) as exc:
+            # Invalid projection cannot commit a partial current reconciliation.
             result["goal_plan_error"] = str(exc)
+            result["turn_state"] = original
+            result["receipt_only"] = True
         else:
             result["goal_plan"] = plan
-            scope_changed = (projection["scope"]["current"] != continuation["cu_issue_url"]
-                             or plan["goal_identity_changed"]
-                             or plan["scope_reprojection_required"]
-                             or action not in projection["actions"]
-                             or action in plan["out_of_scope_actions"])
-            if scope_changed:
-                # The old receipt can be collected but cannot select a new
-                # operation for its old target or carry ready work across scope.
-                result["goal_plan"] = {**plan, "ready_actions": [],
-                                       "next_action": "REPLAN_GOAL_ACTIONS", "replan_needed": True}
+            ready = plan["ready_actions"]
+            result["next_independent_action"] = ready[0] if ready else None
+            if settlement in ("IN_FLIGHT", "RECOVERY_COMPLETED"):
+                advice = plan["next_action"]
+                if (settlement == "IN_FLIGHT" and advice == "RECOVER_PENDING_RESULTS"
+                        and not ready):
+                    advice = "POLL_EXISTING_RUN"
+                result["next_tool_action"] = advice
             else:
-                ready = plan["ready_actions"]
-                result["next_independent_action"] = ready[0] if ready else None
-                if settlement in ("IN_FLIGHT", "RECOVERY_COMPLETED"):
-                    advice = plan["next_action"]
-                    if (settlement == "IN_FLIGHT" and advice == "RECOVER_PENDING_RESULTS"
-                            and not ready):
-                        advice = "POLL_EXISTING_RUN"
-                    result["next_tool_action"] = advice
-                else:
-                    # Correlated receipt observation retains its readback or
-                    # acceptance-audit operation; independent new work is scoped.
-                    result["next_tool_action"] = next_result
+                result["next_tool_action"] = next_result
 
     return result
 

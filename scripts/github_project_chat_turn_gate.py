@@ -34,7 +34,7 @@ ALLOWED_KEYS = {
     "independent_actions", "completed_actions", "blocked_actions", "pending_actions", "next_action_evidence", "stop_reason",
     "stop_evidence", "remaining_actions", "completion_verified",
     "mission_acceptance_verified", "same_cu_actions_reviewed", "next_action_decision",
-    "runnable_actions_inventory_verified", "master_action_ready", "master_action_evidence", "scope",
+    "runnable_actions_inventory_verified", "master_action_ready", "master_action_evidence", "scope", "pending_bindings",
 }
 
 
@@ -63,6 +63,17 @@ def _pending_actions(state, blocked):
     pending = state.get("pending_actions", {})
     if not isinstance(pending, dict):
         return None
+    bindings = state.get("pending_bindings", {})
+    if not isinstance(bindings, dict) or set(bindings) - set(pending):
+        return None
+    for name, binding in bindings.items():
+        if (not isinstance(binding, dict) or type(binding.get("id")) is not type(pending[name])
+                or binding["id"] != pending[name]
+                or not all(isinstance(binding.get(k), str) and binding[k].strip()
+                           for k in ("goal_identity", "action_identity", "method", "condition"))
+                or not isinstance(binding.get("resources"), list)
+                or not all(isinstance(x, str) and x.strip() for x in binding["resources"])):
+            return None
     if not pending:
         return pending
     remaining = state.get("remaining_actions", [])
@@ -371,6 +382,34 @@ def receipt_only_action(state):
     return status
 
 
+def _goal_identity(goal):
+    scope = goal["scope"]
+    parts = [goal["objective"], list(goal["requirements"]), [scope["current"], scope["intent"]]]
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def _condition(item):
+    """Stable changed-condition identity, not a new attempt ID."""
+    context = item.get("retry_context")
+    if context is None:
+        return "unchanged"
+    if (not isinstance(context, dict) or not all(
+            isinstance(context.get(k), str) and context[k].strip()
+            for k in ("fingerprint", "evidence", "revision"))):
+        raise ValueError("GOAL_RETRY_CONTEXT_INVALID")
+    return context["fingerprint"]
+
+
+def pending_binding(goal, action, identifier):
+    """Capture alongside pending_actions at dispatch; never rebuild at resume."""
+    item = goal["actions"][action]
+    return {"id": identifier, "goal_identity": _goal_identity(goal),
+            "action_identity": hashlib.sha256(json.dumps(
+                item, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest(),
+            "method": item.get("method", action), "condition": _condition(item),
+            "resources": list(item["resources"])}
+
+
 def plan_goal_actions(state, goal, *, live=None):
     """Advisory goal projection for CHAT, not an execution or admission gate.
 
@@ -417,6 +456,7 @@ def plan_goal_actions(state, goal, *, live=None):
                 or not isinstance(item.get("method", name), str)
                 or not item.get("method", name).strip()):
             raise ValueError("GOAL_ACTION_MAPPING_INVALID")
+        _condition(item)
     scope = goal.get("scope")
     current_pattern = r"https://github\.com/[^/\s]+/[^/\s]+/issues/[1-9][0-9]*"
     def current_ref(value):
@@ -444,7 +484,9 @@ def plan_goal_actions(state, goal, *, live=None):
         if (not isinstance(item, dict) or not isinstance(item.get("kind"), str)
                 or item["kind"] not in kinds
                 or not isinstance(item.get("fingerprint"), str) or not item["fingerprint"].strip()
-                or not isinstance(item.get("method"), str) or not item["method"].strip()):
+                or not isinstance(item.get("method"), str) or not item["method"].strip()
+                or not isinstance(item.get("condition", "unchanged"), str)
+                or not item.get("condition", "unchanged").strip()):
             return False
         return (item["kind"] not in ("BLOCKER_RESOLVED", "EVIDENCE_VERIFIED")
                 or all(isinstance(item.get(k), str) and item[k].strip()
@@ -457,9 +499,7 @@ def plan_goal_actions(state, goal, *, live=None):
         raise ValueError("GOAL_OBSERVATION_INVALID")
     if set(outcomes) - (set(inventory) | set(requirements)):
         raise ValueError("GOAL_OBSERVATION_OUTSIDE_INVENTORY")
-    identity_parts = [goal["objective"], list(requirements), [scope["current"], scope["intent"]]]
-    identity = hashlib.sha256(json.dumps(identity_parts,
-                                        ensure_ascii=False).encode("utf-8")).hexdigest()
+    identity = _goal_identity(goal)
     identity_changed = (previous is not None and previous.get("goal_identity") not in (None, identity))
     # Preserve observed stalled methods across partial projections. An omitted
     # observation or an UNKNOWN/string replacement cannot erase a known failure.
@@ -467,7 +507,9 @@ def plan_goal_actions(state, goal, *, live=None):
     prior_outcomes = (previous["outcomes"] if previous is not None
                       and previous.get("goal_identity") == identity
                       and not state_scope_changed else {})
-    outcomes = deepcopy(outcomes)
+    # A mismatched goal/inventory must be reprojected, not promoted to
+    # the next snapshot with old outcomes labeled as current.
+    outcomes = {} if identity_changed or state_scope_changed else deepcopy(outcomes)
     for name, old in prior_outcomes.items():
         if name not in inventory and name not in requirements:
             continue
@@ -476,9 +518,33 @@ def plan_goal_actions(state, goal, *, live=None):
                 (isinstance(old, dict) and old["kind"] in ("FAILURE", "REGRESSION", "NO_PROGRESS")
                  and (not isinstance(fresh, dict) or fresh["kind"] == "UNKNOWN"))):
             outcomes[name] = deepcopy(old)
-    stalled = {name for name, item in outcomes.items() if name in mapping
-               and isinstance(item, dict) and item["kind"] in ("FAILURE", "REGRESSION", "NO_PROGRESS")
-               and item["method"] == mapping[name].get("method", name)}
+    # Preserve all observed failed method/condition pairs in the existing
+    # snapshot. Changing A to B must not erase A. The caller independently
+    # verifies retry_context evidence before using a changed condition.
+    failed_kinds = {"FAILURE", "REGRESSION", "NO_PROGRESS"}
+    prior_failures = previous.get("failed_methods", {}) if previous is not None else {}
+    if (not isinstance(prior_failures, dict) or any(
+            not isinstance(name, str) or not isinstance(items, list)
+            or any(not isinstance(item, dict) or not valid_observation(item)
+                   or item["kind"] not in failed_kinds for item in items)
+            for name, items in prior_failures.items())):
+        raise ValueError("GOAL_FAILED_METHODS_INVALID")
+    same_goal = (previous is not None and previous.get("goal_identity") == identity
+                 and not state_scope_changed)
+    failed = deepcopy(prior_failures) if same_goal else {}
+    for source in (prior_outcomes, outcomes):
+        for name, item in source.items():
+            if not isinstance(item, dict) or item["kind"] not in failed_kinds:
+                continue
+            pair = (item["method"], item.get("condition", "unchanged"))
+            records = failed.setdefault(name, [])
+            if not any((old["method"], old.get("condition", "unchanged")) == pair
+                       for old in records):
+                records.append(deepcopy(item))
+    stalled = {name for name, item in mapping.items()
+               if any((old["method"], old.get("condition", "unchanged")) ==
+                      (item.get("method", name), _condition(item))
+                      for old in failed.get(name, []))}
     # Backward closure from unmet acceptance, including reusable prerequisites.
     # Do not silently remove unmapped requirements or actions.
     targets = {name for name, item in mapping.items()
@@ -546,7 +612,9 @@ def plan_goal_actions(state, goal, *, live=None):
     occupied = set()
     unknown_pending = False
     for name in pending:
-        resources = mapping.get(name, {}).get("resources", [])
+        binding = state.get("pending_bindings", {}).get(name)
+        resources = (binding["resources"] if binding is not None
+                     else mapping.get(name, {}).get("resources", []))
         if not resources:
             unknown_pending = True
         occupied.update(resources)
@@ -570,8 +638,9 @@ def plan_goal_actions(state, goal, *, live=None):
             break
     # Freeze nested structured observations: a caller may update its current
     # observation in place after planning. The previous snapshot must not move.
-    snapshot = {"goal_identity": identity, "verified": list(verified),
-                "outcomes": deepcopy(outcomes)}
+    snapshot = {"goal_identity": identity,
+                "verified": [] if identity_changed or state_scope_changed else list(verified),
+                "outcomes": deepcopy(outcomes), "failed_methods": deepcopy(failed)}
     progress = ("UNKNOWN" if identity_changed or state_scope_changed else
                 goal_progress(previous, snapshot, pending, live or {}))
     if identity_changed or state_scope_changed:

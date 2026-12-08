@@ -946,6 +946,31 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertIn(action, plan["stalled_actions"])
         self.assertIn("verify UI", plan["ready_actions"])
 
+    def test_failed_method_retry_after_evidenced_condition_change(self):
+        state, goal = self.state(), self.goal()
+        name = "reuse fixture"
+        goal["actions"][name]["method"] = "A"
+        goal["outcomes"] = {name:{"kind":"FAILURE","fingerprint":"same failure","method":"A"}}
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        del goal["outcomes"]
+        goal["actions"][name]["retry_context"] = {"fingerprint":"fixed fixture"}
+        with self.assertRaisesRegex(ValueError, "GOAL_RETRY_CONTEXT_INVALID"):
+            gate.plan_goal_actions(state, goal)
+        goal["actions"][name]["retry_context"].update(evidence="verified fixed fixture", revision="new source")
+        self.assertIn(name, gate.plan_goal_actions(state, goal)["ready_actions"])
+        del goal["actions"][name]["retry_context"]
+        self.assertIn(name, gate.plan_goal_actions(state, goal)["stalled_actions"])
+
+    def test_pending_binding_preserves_original_resource_scope(self):
+        state, goal = self.state(), self.goal()
+        state["pending_actions"] = {"verify UI":123}
+        state["pending_bindings"] = {"verify UI":gate.pending_binding(goal,"verify UI",123)}
+        goal["actions"]["verify UI"]["resources"] = ["new-resource"]
+        goal["actions"]["verify API"]["resources"] = ["browser"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertNotIn("verify API", plan["ready_actions"])
+        self.assertIn("reuse fixture", plan["ready_actions"])
+
     def test_scope_mismatch_snapshot_does_not_promote_old_outcome(self):
         state, goal = self.state(), self.goal()
         goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]

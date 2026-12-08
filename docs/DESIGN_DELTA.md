@@ -1334,3 +1334,5 @@ Master authorization CU40-GOAL-EXECUTION-CORRECTION-20261208. Preserve all twelv
 ## 2026-12-09 — CU40 final correction (Master CU40-FINAL-COMPLETION-20261208)
 
 Preserve PR420 and all twelve acceptance conditions. Correct old-result attribution before current-state settlement, retain dispatch-time provenance and method/condition history within existing state/snapshot; stale receipts remain recoverable evidence only. Reproduce stale scope/result and A/B/A failures against adopted code, then verify corrected behavior and valid retry after changed conditions. Existing admission and receipt-only callers remain intact; no new gate, service, product change or native automatic re-entry. See existing GPT CHAT design. Rollback by scoped PR revert.
+
+Implementation detail: existing pending_actions are paired with dispatch-time pending_bindings; stale or unbound results cannot settle scoped work. Existing snapshot retains deduplicated failed method/condition pairs, and evidenced retry_context allows real changed conditions. No new registry or Gate; retain legacy receipt API and original acceptance.
