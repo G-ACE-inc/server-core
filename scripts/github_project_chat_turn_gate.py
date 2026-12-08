@@ -5,6 +5,7 @@
 This checks supplied evidence. It cannot intercept a normal ChatGPT reply.
 """
 import argparse
+import hashlib
 import importlib.util
 import json
 import re
@@ -358,7 +359,8 @@ def plan_goal_actions(state, goal, *, live=None):
                 and isinstance(item.get("evidence"), str) and item["evidence"].strip()
                 and isinstance(item.get("revision"), str) and item["revision"].strip()]
     missing = [key for key in requirements if key not in verified]
-    if not isinstance(state, dict) or state.get("phase") not in PHASES:
+    if (not isinstance(state, dict) or not isinstance(state.get("phase"), str)
+            or state["phase"] not in PHASES):
         raise ValueError("GOAL_TURN_INVALID")
     blocked = _blocked_actions(state)
     pending = _pending_actions(state, blocked) if blocked is not None else None
@@ -439,10 +441,10 @@ def plan_goal_actions(state, goal, *, live=None):
             if occupied.isdisjoint(resources):
                 selected.append(name)
                 occupied.update(resources)
-            if len(selected) >= max(0, 5 - len(pending)):
+            # Batch-size recommendation, not a global running-job limit.
+            # Remote CI/polling IDs do not consume native CHAT work slots.
+            if len(selected) >= 5:
                 break
-    if len(pending) >= 5:
-        selected = []
     outcomes = goal.get("outcomes", {})
     previous = goal.get("previous")
     if (not isinstance(outcomes, dict) or any(not isinstance(x, str) or not x.strip()
@@ -451,19 +453,27 @@ def plan_goal_actions(state, goal, *, live=None):
                 or not strings(previous.get("verified"))
                 or not isinstance(previous.get("outcomes"), dict)))):
         raise ValueError("GOAL_OBSERVATION_INVALID")
-    snapshot = {"verified": verified, "outcomes": dict(outcomes)}
-    progress = goal_progress(previous, snapshot, pending, live or {})
+    if set(outcomes) - (set(inventory) | set(requirements)):
+        raise ValueError("GOAL_OBSERVATION_OUTSIDE_INVENTORY")
+    identity = hashlib.sha256(json.dumps([goal["objective"], list(requirements)],
+                                        ensure_ascii=False).encode("utf-8")).hexdigest()
+    snapshot = {"goal_identity": identity, "verified": verified, "outcomes": dict(outcomes)}
+    identity_changed = (previous is not None and previous.get("goal_identity") not in (None, identity))
+    progress = ("UNKNOWN" if identity_changed else
+                goal_progress(previous, snapshot, pending, live or {}))
     uncovered = [key for key in missing if not any(
         key in item["requirements"] and name not in completed
         for name, item in mapping.items())]
-    return {"objective": goal["objective"], "missing_requirements": missing,
+    return {"goal_identity": identity, "missing_requirements": missing,
             "caller_verified_requirements": verified, "unmapped_requirements": uncovered,
             "unmapped_actions": [x for x in runnable if x not in mapping],
             "ready_actions": selected, "pending_actions": dict(pending),
             "blocked_actions": dict(blocked), "progress": progress,
             "snapshot": snapshot, "legacy_next_action": legacy,
-            "replan_needed": bool(uncovered or (missing and not selected and not pending)
-                                  or progress == "NO_PROGRESS"),
+            "replan_needed": bool(identity_changed or uncovered or (missing and not selected and not pending)
+                                  or (missing and progress == "NO_PROGRESS")),
+            "goal_identity_changed": identity_changed,
+            "unknown_pending_resources": unknown_pending,
             "completion_claim": "REQUIRES_ACTUAL_ACCEPTANCE_AUDIT"}
 
 
