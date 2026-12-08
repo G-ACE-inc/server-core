@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7502145806",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nbase=Path('parallel-r7-r2-03b65c5-20261208')\ntrials=[('R7_prior','r7-direct-5267e44-20261208/false_green','direct-review-runtime'),('R2_prior','parallel-r7-r2-2ae901f-20261208/code_scout','runtime')]\ntrials += [(v,str(base/v),'runtime' if v=='code_scout' else 'direct-review-runtime') for v in ('code_scout','false_green','reference','insufficient','source_only')]\nfor label,relative,runtime in trials:\n p=Path(relative); root=p/runtime\n out={'label':label,'started':(p/'started').is_file(),'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None,'states':[]}\n if (p/'result.json').is_file():\n  j=json.loads((p/'result.json').read_text()); rec=j.get('receipt') or {}; s=rec.get('run_status') or {}; v=(s.get('read_only_verification') or {}).get('verification') or {}; sc=s.get('read_only_research') or {}; d=s.get('durable') or {}\n  out.update(run_id=rec.get('run_id') or j.get('run_id'),qualified=j.get('qualified'),checks=j.get('checks'),error=j.get('error_code') or d.get('last_execution_error'),job_status=d.get('job_status'),review=v.get('local_review'),coverage=(v.get('review_evidence') or {}).get('coverage'),missing_record_kinds=[r.get('payload',{}).get('kind') for r in (v.get('review_evidence') or {}).get('records',[]) if r.get('evidence_id') in ((v.get('review_evidence') or {}).get('coverage') or {}).get('missing_evidence_ids',[])],scouts=sc.get('scouts'))\n for f in (root/'durable/durable/run-state-v2').glob('*.json'):\n  d=json.loads(f.read_text())['payload']; events=[]; kinds={}\n  for e in sorted((root/f.stem).glob('*.json')):\n   row=json.loads(e.read_text()); kind=row.get('type'); v=row.get('payload') or {}; kinds[kind]=kinds.get(kind,0)+1\n   if kind=='ai_invocation':\n    events.append({'time':row.get('created_at'),**{k:v[k] for k in ('phase','role','model','elapsed_ms','invocation_id','upstream_reported_code','error_code','upstream_token_budget') if k in v}})\n  out['states'].append({'run_id':f.stem,'status':d.get('job_status'),'execution_epoch':d.get('execution_epoch'),'event_counts':kinds,'recent_invocations':events[-8:]})\n print(json.dumps(out,ensure_ascii=False,sort_keys=True))\ncg=Path('/sys/fs/cgroup/ai-core.slice')\nfields=['cpu.max','cpuset.cpus.effective','memory.current','memory.high','memory.max','memory.events','memory.swap.current']\nprint(json.dumps({'resource_observation':{f:(cg/f).read_text().strip() for f in fields if (cg/f).is_file()}},sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
