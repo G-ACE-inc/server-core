@@ -835,6 +835,48 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertEqual(plan["ready_actions"], ["verify UI"])
         self.assertTrue(plan["replan_needed"])
 
+    def test_stuck_then_changed_method_continues_to_acceptance_audit(self):
+        # Partial port of OpenHands software-agent-sdk PR4381
+        # test_goal_loop_continues_past_stuck_run (MIT): STUCK is not a
+        # terminal completion decision; replan and audit after the next result.
+        # Here the existing pure CHAT planner replaces the SDK judge/runner.
+        import hashlib
+        import tempfile
+        from pathlib import Path
+        state, goal = self.state(), self.goal()
+        state["remaining_actions"] = ["implement"]
+        goal["requirements"] = {"runtime":{"status":"MISSING"}}
+        goal["actions"] = {"implement":dict(requirements=["runtime"], depends_on=[],
+                            resources=["fixture"], owner_current=self.scope["current"],
+                            intent=self.scope["intent"], effect="mutate", method="first approach")}
+        first = gate.plan_goal_actions(state, goal)
+        self.assertEqual(first["next_action"], "implement")
+        goal["previous"] = first["snapshot"]
+        goal["outcomes"] = {"implement":{"kind":"NO_PROGRESS", "fingerprint":"stuck",
+                                         "method":"first approach"}}
+        stuck = gate.plan_goal_actions(state, goal)
+        self.assertEqual(stuck["progress"], "NO_PROGRESS")
+        self.assertEqual(stuck["next_action"], "REPLAN_GOAL_ACTIONS")
+        self.assertEqual(stuck["missing_requirements"], ["runtime"])
+        goal["previous"] = stuck["snapshot"]
+        goal["actions"]["implement"]["method"] = "alternate fixture write"
+        second = gate.plan_goal_actions(state, goal)
+        self.assertEqual(second["next_action"], "implement")
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "actual-test-result.txt"
+            output.write_text("expected output", encoding="utf-8")
+            self.assertEqual(output.read_text(encoding="utf-8"), "expected output")
+            digest = hashlib.sha256(output.read_bytes()).hexdigest()
+            goal["requirements"]["runtime"] = {"status":"VERIFIED",
+                                                "evidence":"fixture readback", "revision":digest}
+        goal["previous"] = second["snapshot"]
+        state["completed_actions"] = ["implement"]
+        final = gate.plan_goal_actions(state, goal)
+        self.assertEqual(final["progress"], "ACCEPTANCE_ACHIEVED")
+        self.assertEqual(final["missing_requirements"], [])
+        self.assertEqual(final["next_action"], "VERIFY_CU_ACCEPTANCE")
+        self.assertEqual(final["completion_claim"], "REQUIRES_ACTUAL_ACCEPTANCE_AUDIT")
+
     def test_unknown_pending_does_not_prevent_bounded_observation(self):
         state, goal = self.state(), self.goal()
         state["pending_actions"] = {"verify UI":123}

@@ -10,6 +10,7 @@ import importlib.util
 import json
 import re
 import sys
+from copy import deepcopy
 from pathlib import Path
 
 PHASES = {"START", "FAILURE", "STOP"}
@@ -553,9 +554,12 @@ def plan_goal_actions(state, goal, *, live=None):
     identity_parts = [goal["objective"], list(requirements), [scope["current"], scope["intent"]]]
     identity = hashlib.sha256(json.dumps(identity_parts,
                                         ensure_ascii=False).encode("utf-8")).hexdigest()
-    snapshot = {"goal_identity": identity, "verified": verified, "outcomes": dict(outcomes)}
+    # Freeze nested structured observations: a caller may update its current
+    # observation in place after planning. The previous snapshot must not move.
+    snapshot = {"goal_identity": identity, "verified": list(verified),
+                "outcomes": deepcopy(outcomes)}
     identity_changed = (previous is not None and previous.get("goal_identity") not in (None, identity))
-    progress = ("UNKNOWN" if identity_changed else
+    progress = ("UNKNOWN" if identity_changed or state_scope_changed else
                 goal_progress(previous, snapshot, pending, live or {}))
     if identity_changed or state_scope_changed:
         selected = []
