@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7512255187",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\nold=\"$base/r2-real-fcad0b9-20261208\"\nowner=\"$base/r7-accept-3eb9220-20261208/r2-resume\"\ncase \"$old\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncase \"$owner\" in \"$workspace\"/*) ;; *) exit 1;; esac\nco=\"/workspace/${old#\"$workspace\"/}\"\nct=\"/workspace/${owner#\"$workspace\"/}\"\ndocker exec -i \"$name\" python3 -B - \"$co\" \"$ct\" <<'PY'\nimport os,json\nfrom pathlib import Path\nimport sys\nroot=Path(sys.argv[1]);owner=Path(sys.argv[2])\nscript=(owner/'resume.cjs').read_bytes().rstrip(b'\\n')\nmatches=[]\nfor f in Path('/proc').iterdir():\n if not f.name.isdigit():continue\n try:\n  argv=(f/'cmdline').read_bytes().rstrip(b'\\0').split(b'\\0')\n  if len(argv)!=4 or Path(os.fsdecode(argv[0])).name!='node' or argv[1]!=b'-e' or argv[2]!=script or os.fsdecode(argv[3])!=str(root):continue\n  if os.readlink(f/'fd/1')!=str(owner/'result.jsonl') or os.readlink(f/'fd/2')!=str(owner/'stderr.log'):continue\n  status=(f/'stat').read_text().rsplit(')',1)[1].split()\n  matches.append({'pid':int(f.name),'start_ticks':int(status[19]),'state':status[0],'stdout_bound':True,'script_bound':True,'runtime_bound':True})\n except (FileNotFoundError,ProcessLookupError,PermissionError):continue\nprint(json.dumps({'isolated_worker_matches':matches,'owner_exit_exists':(owner/'exit').exists(),'owner_script_unchanged':True}))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
