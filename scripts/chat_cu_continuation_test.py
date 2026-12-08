@@ -778,9 +778,31 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(updated["next_action_evidence"], BASE["next_tool_target"])
         self.assertEqual(updated["remaining_actions"], state["remaining_actions"])
         self.assertEqual(integrated["next_independent_action"], "verify other")
-        self.assertEqual(integrated["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
+        self.assertEqual(integrated["next_tool_action"], "verify other")
+        self.assertEqual(result["next_action"], "VERIFY_CU_ACCEPTANCE")
         self.assertNotIn("mission_acceptance_verified", updated)
         self.assertEqual(state["pending_actions"], {"collect result": BASE["request_id"]})
+
+    def test_verified_recovery_refills_original_work(self):
+        state = self.state()
+        state["independent_actions"] = ["collect result"]
+        integrated = self.verified_result(state)["pending_reconciliation"]
+        self.assertEqual(integrated["settlement"], "RECOVERY_COMPLETED")
+        self.assertEqual(integrated["next_tool_action"], "original acceptance")
+        self.assertEqual(integrated["turn_state"]["remaining_actions"],
+                         state["remaining_actions"])
+
+    def test_verified_recovery_preserves_other_pending_result(self):
+        state = self.state()
+        state["pending_actions"].update({"verify other": 456,
+                                         "original acceptance": 789})
+        integrated = self.verified_result(state)["pending_reconciliation"]
+        self.assertEqual(integrated["settlement"], "RECOVERY_COMPLETED")
+        self.assertEqual(integrated["next_tool_action"], "RECOVER_PENDING_RESULTS")
+        self.assertEqual(integrated["turn_state"]["pending_actions"],
+                         {"verify other": 456, "original acceptance": 789})
+        self.assertEqual(integrated["turn_state"]["remaining_actions"],
+                         state["remaining_actions"])
 
     def test_verified_original_result_requires_actual_acceptance(self):
         state = self.state(original=True)
