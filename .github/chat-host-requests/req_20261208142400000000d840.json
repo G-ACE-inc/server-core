@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7506836994",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfor label,base,runtime in [('R7','r7-cont-427c649-20261208/insufficient','direct-review-runtime'),('R2','r2-real-427c649-20261208','runtime')]:\n p=Path(base); root=p/runtime\n out={'role':label,'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None}\n for f in (root/'durable/durable/run-state-v2').glob('*.json'):\n  d=json.loads(f.read_text())['payload']; out.update(run_id=f.stem,job_status=d.get('job_status'),generation=d.get('generation'),last_execution_error=d.get('last_execution_error'))\n  calls=[]\n  for e in sorted((root/f.stem).glob('*.json')):\n   row=json.loads(e.read_text()); v=row.get('payload') or {}\n   if row.get('type')=='ai_invocation':\n    calls.append({x:v.get(x) for x in ('phase','elapsed_ms','code','completion_kind','prompt_tokens','completion_tokens','queue_wait_ms','upstream_request_wall_ms','prompt_eval_ms','decode_ms','cache_hit_tokens','cache_miss_tokens')})\n  out['recent_calls']=calls[-5:]\n if (p/'result.json').is_file():\n  d=json.loads((p/'result.json').read_text());out.update(checks=d.get('checks'),qualified=d.get('qualified',d.get('mechanically_qualified')),error_code=d.get('error_code'))\n  status=d.get('receipt',{}).get('run_status',{})\n  if label=='R2':\n   v=status.get('read_only_research',{});out['scouts']=v.get('scouts');out['telemetry']=(v.get('tool_audit',{}).get('code_scout',{}).get('progress') or {}).get('runtime_telemetry')\n  else:\n   v=(status.get('read_only_verification') or {}).get('verification') or {};out['review_error']=v.get('local_review_error');out['review']=v.get('local_review');out['coverage']=(v.get('review_evidence') or {}).get('coverage')\n print(json.dumps(out,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
