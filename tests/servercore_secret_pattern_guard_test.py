@@ -105,7 +105,7 @@ class SecretPatternGuardTests(unittest.TestCase):
             return prefix + '    "command": ' + json.dumps(command)
         query = ("SELECT COUNT(*) FROM campaign_entries o JOIN "
                  "campaign_participant_sessions s ON "
-                 "s.session_digest=o.session_digest WHERE s.campaign_id=?")
+                 "s.session_digest=" "o.session_digest WHERE s.campaign_id=?")
         for alias in ("o", "p"):
             command = query.replace("o.session_digest", alias + ".session_digest")
             self.assertEqual(guard.classify_grep_line(record(command)), "code")
