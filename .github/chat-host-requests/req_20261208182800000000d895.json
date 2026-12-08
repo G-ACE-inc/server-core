@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7512338021",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\nold=\"$base/r2-real-fcad0b9-20261208\"\nowner=\"$base/r7-accept-3eb9220-20261208/r2-resume\"\ncase \"$old\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncase \"$owner\" in \"$workspace\"/*) ;; *) exit 1;; esac\nco=\"/workspace/${old#\"$workspace\"/}\"\nct=\"/workspace/${owner#\"$workspace\"/}\"\ndocker exec -i \"$name\" node - \"$co\" \"$ct\" <<'JS'\nconst fs=require('node:fs'),path=require('node:path');\nconst [root,owner]=process.argv.slice(2),script=fs.readFileSync(path.join(owner,'resume.cjs'),'utf8').replace(/\\n+$/,'');\nconst matches=[];\nfor(const pid of fs.readdirSync('/proc').filter(x=>/^\\d+$/.test(x))){\n const f='/proc/'+pid;\n try{\n  if(fs.readlinkSync(f+'/fd/1')!==path.join(owner,'result.jsonl')||fs.readlinkSync(f+'/fd/2')!==path.join(owner,'stderr.log'))continue;\n  const argv=fs.readFileSync(f+'/cmdline','utf8').replace(/\\0$/,'').split('\\0');\n  if(argv.length!==4||path.basename(argv[0])!=='node'||argv[1]!=='-e'||argv[2]!==script||argv[3]!==root)continue;\n  const stat=fs.readFileSync(f+'/stat','utf8').split(') ').at(-1).split(' ');\n  matches.push({pid:Number(pid),start_ticks:stat[19],state:stat[0],stdout_bound:true,script_bound:true,runtime_bound:true});\n }catch(e){if(!['ENOENT','ESRCH','EACCES','EPERM','EINVAL'].includes(e.code))throw e;}\n}\nconsole.log(JSON.stringify({isolated_worker_matches:matches,owner_exit_exists:fs.existsSync(path.join(owner,'exit'))}));\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
