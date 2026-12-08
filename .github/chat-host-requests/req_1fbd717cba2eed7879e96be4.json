@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/88d5b070ba5868efcadc52feaa357a49d8681463"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "repo_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P)\nbase=\"$root/artifacts/benchmark-runs\"\nold=\"$base/r6-e03-2109f3b-20261208\"\nrun=\"$base/r7-e03-88d5b07-20261209\"\nsource=\"$run/source\"\nhead=88d5b070ba5868efcadc52feaa357a49d8681463\nname=independent-chat-20261128-debug-ai-1\n[ \"$(realpath -e \"$base\")\" = \"$base\" ]\n[ \"$(sha256sum \"$old/result.json\" | cut -d' ' -f1)\" = 0ac2d829ca3c74939e1623fc52e3cf35dd22a2c6a9435912d8be6e953a91d423 ]\n[ \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncase \"$old\" in \"$workspace\"/*) ;; *) exit 1;; esac\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet af0fff36601a3aa3f07319fa646c8647f80aa8ea \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$run\"; then mkdir \"$run\"; git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\n[ \"$(realpath -e \"$source\")\" = \"$source\" ]\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]\n[ \"$(git -C \"$source\" rev-parse --path-format=absolute --git-common-dir)\" = \"$(git rev-parse --path-format=absolute --git-common-dir)\" ]\ncs=\"/workspace/${source#\"$workspace\"/}\"\noldin=\"/workspace/${old#\"$workspace\"/}\"\nrunin=\"/workspace/${run#\"$workspace\"/}\"\nif ! test -f \"$source/build/native/debugai-durable-lock.node\"; then\n docker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'\nfi\ndocker exec -w \"$cs\" \"$name\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");const p=JSON.parse(fs.readFileSync(\"build/native/debugai-durable-lock.provenance.json\",\"utf8\"));const hash=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");assert.equal(p.node,process.version);assert.equal(p.platform,process.platform);assert.equal(p.arch,process.arch);for(const f of [\"orchestrator/contracts.js\",\"scripts/build-durable-native.cjs\",\"server/native/durable-lock.c\"])assert.equal(hash(f),p.source_sha256[f]);assert.equal(hash(\"build/native/debugai-durable-lock.node\"),p.output.sha256);console.log(\"NATIVE_PROVENANCE_PASS\");'\ndocker exec -w \"$cs\" \"$name\" node --check scripts/review-saved-e03.cjs\ndocker exec -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" node --test --test-name-pattern='personal reviewer benchmark uses the existing durable' server/tests/local-reviewer-benchmark.test.cjs > \"$run/targeted-test.log\" 2>&1 || { tail -n 60 \"$run/targeted-test.log\"; exit 1; }\nprintf 'TARGETED_REGRESSION_PASS\\n'\nif ! test -e \"$run/started\"; then\n mkdir -p \"$run/measurement\"\n (set -C; printf '%s\\n' \"$head\" > \"$run/started\")\n docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" sh -c 'node scripts/review-saved-e03.cjs \"$1\" \"$2/measurement\" \"$3\" > \"$2/result.json.tmp\" 2> \"$2/stderr.log\"; rc=$?; mv \"$2/result.json.tmp\" \"$2/result.json\"; printf \"%s\\n\" \"$rc\" > \"$2/exit\"' sh \"$oldin\" \"$runin\" \"$head\"\n printf 'E03_DURABLE_MEASUREMENT_STARTED=%s\\n' \"$head\"\nelse\n printf 'E03_EXISTING_DURABLE_MEASUREMENT_RETAINED=%s\\n' \"$head\"\nfi\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
