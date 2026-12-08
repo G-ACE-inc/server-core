@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7509042619",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/r2-real-fcad0b9-20261208\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nroot=Path('runtime/durable')\nrun='run_mxebawfl_ab2932180b'\ndef read(p):\n d=json.loads(p.read_text()); return d.get('payload',d)\ns=read(root/'durable/run-state-v2'/f'{run}.json')\nm=read(root/'durable/execution-manifest'/f\"{s['execution_ref']['manifest_id']}.json\")\nrefs=m.get('workflow_input_refs') or {}\na=read(root/refs['analysis_input'])\na=a.get('payload',a)\nf=read(root/refs['last_execution_failure']);f=f.get('payload',f)\nitems=[]\nfor k,v in refs.items():\n if not k.startswith('role_work_item_'): continue\n w=read(root/v);w=w.get('payload',w)\n t=json.loads(w['key']);p=(w.get('progress') or {}).get('scout_recovery')\n if not p or t[:2]!=[run,'code_scout']: continue\n q=read(root/refs[t[2]]);q=q.get('payload',q)\n items.append({'role':t[1],'checkpoint_bound':q.get('binding','')[:40]==t[2][11:],'checkpoint_reason':q.get('reason'),'status':w.get('status'),'revision':w.get('revision'),'pending':len(p.get('pending',[]))})\nprint(json.dumps({'status':s.get('job_status'),'generation':s.get('generation'),'cursor':m.get('workflow_cursor',{}).get('step_id'),'phase':m.get('workflow_cursor',{}).get('step_phase'),'active_execution':bool(m.get('workflow_cursor',{}).get('active_role_execution_id')),'step_result':bool(m.get('workflow_cursor',{}).get('step_result_ref')),'profile':a.get('execution_profile'),'roles':a.get('research_roles'),'chat_origin':bool(a.get('chat_origin')),'mode':a.get('command_mode'),'failure_absent':a.get('failure') is None,'graph':bool((a.get('command_plan') or {}).get('graph_execution')),'snapshot_bound':bool((m.get('snapshot_refs') or {}).get('repository_snapshot_id')),'failure':{k:f.get(k) for k in ['code','role','upstream_http_status','upstream_reported_code']},'execution_count':len(m.get('role_execution_refs') or {}),'items':items},ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
