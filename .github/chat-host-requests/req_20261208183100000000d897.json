@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "runtime_operation",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7512378997",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\nold=\"$base/r2-real-fcad0b9-20261208\"\nowner=\"$base/r7-accept-3eb9220-20261208/r2-resume\"\ncase \"$old\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncase \"$owner\" in \"$workspace\"/*) ;; *) exit 1;; esac\nco=\"/workspace/${old#\"$workspace\"/}\"\nct=\"/workspace/${owner#\"$workspace\"/}\"\ndocker exec -i \"$name\" node - \"$co\" \"$ct\" <<'JS'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');\nconst [root,owner]=process.argv.slice(2),pid=64223,f='/proc/'+pid;\nconst exit=path.join(owner,'exit');\nif(fs.existsSync(exit)){console.log('OLD_ISOLATED_WORKER_ALREADY_EXITED');process.exit(0);}\nconst script=fs.readFileSync(path.join(owner,'resume.cjs'),'utf8').replace(/\\n+$/,'');\nconst argv=fs.readFileSync(f+'/cmdline','utf8').replace(/\\0$/,'').split('\\0');\nassert.equal(argv.length,4);assert.equal(path.basename(argv[0]),'node');assert.equal(argv[1],'-e');assert.equal(argv[2],script);assert.equal(argv[3],root);\nassert.equal(fs.readlinkSync(f+'/fd/1'),path.join(owner,'result.jsonl'));assert.equal(fs.readlinkSync(f+'/fd/2'),path.join(owner,'stderr.log'));\nconst stat=fs.readFileSync(f+'/stat','utf8').split(') ').at(-1).split(' ');assert.equal(stat[19],'245447734');\nconst state=JSON.parse(fs.readFileSync(path.join(root,'runtime/durable/durable/run-state-v2/run_mxebawfl_ab2932180b.json'),'utf8'));const d=state.payload??state;\nassert.equal(d.job_status,'RUNNING');assert.equal(d.generation,27);\nconst mf=JSON.parse(fs.readFileSync(path.join(root,'runtime/durable/durable/execution-manifest',d.execution_ref.manifest_id+'.json'),'utf8'));const m=mf.payload??mf;\nassert.equal(m.workflow_cursor.step_id,'CODE_SCOUT');assert.equal(m.cancellation,null);assert.ok(m.policy_refs.personal_scout_checkpoint_recovery);\nfor(const key of ['chat_patch_intent','chat_patch_approval_intent','development_graph_result'])assert.equal(m.workflow_input_refs[key],undefined);\nconst refs=Object.entries(m.workflow_input_refs).filter(([key])=>key.startsWith('role_work_item_'));assert.equal(refs.length,1);\nconst record=JSON.parse(fs.readFileSync(path.join(root,'runtime/durable',refs[0][1]),'utf8'));const w=record.payload??record;\nassert.equal(w.revision,4);assert.equal(w.status,'CONTINUE');assert.equal(w.progress.scout_recovery.pending.length,4);\nprocess.kill(pid,'SIGTERM');\nconsole.log(JSON.stringify({isolated_worker:pid,normal_termination_requested:true,run_id:'run_mxebawfl_ab2932180b',generation:d.generation,checkpoint_revision:w.revision,original_checkpoint_ref:refs[0][1],service_restart:false}));\n\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
