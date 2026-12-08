@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7503608604",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\ntargets=[('latest',Path('parallel-r7-r2-03b65c5-20261208/code_scout/runtime'),'run_mxe13ors_f981ccdc51'),('old',Path('development-support-059ca23-20261208/code_scout/runtime'),'run_mxdsdonm_6d2d0bdc2c'),('middle',Path('parallel-r7-r2-2ae901f-20261208/code_scout/runtime'),'run_mxdzbs7f_bbe2b7a671')]\nfor label,root,rid in targets:\n d=root/'durable/durable'\n print(json.dumps({'label':label,'dirs':[p.name for p in d.iterdir() if p.is_dir()]}))\n for p in d.rglob('*.json'):\n  if rid not in str(p) and 'workflow-data' not in str(p):continue\n  if p.stat().st_size>3000000:continue\n  try:j=json.loads(p.read_text())\n  except (OSError,ValueError):continue\n  v=j.get('payload') or {}\n  if not isinstance(v,dict):continue\n  refs=v.get('workflow_input_refs')\n  if isinstance(refs,dict):\n   print(json.dumps({'label':label,'manifest':p.name,'refs':{k:x for k,x in refs.items() if k.startswith('role_limit_') or k in ('last_execution_failure','analysis_input')},'cursor':v.get('workflow_cursor')}))\n   for k,x in refs.items():\n    if not (k.startswith('role_limit_') or k=='last_execution_failure') or not isinstance(x,str):continue\n    f=root/'durable'/x\n    if not f.is_file():continue\n    v2=json.loads(f.read_text()).get('payload') or {};state=v2.get('state') or {}\n    obs=[]\n    for o in state.get('observations',[]):\n     for it in o.get('results',[]):\n      r=it.get('result') or {};data=r.get('data') or {}\n      obs.append({'tool':r.get('tool'),'id':r.get('evidence_id'),'path':data.get('path') if isinstance(data,dict) else None,'truncated':data.get('truncated') if isinstance(data,dict) else None,'offset':data.get('offset_chars') if isinstance(data,dict) else None})\n    print(json.dumps({'label':label,'key':k,'reason':v2.get('reason'),'code':v2.get('code'),'source_proof_issues':v2.get('source_proof_issues'),'exhausted':v2.get('tool_recovery_exhausted'),'total_calls':state.get('total_calls'),'observations':obs,'retryable':v2.get('retryable'),'upstream_token_budget':v2.get('upstream_token_budget')},ensure_ascii=False))\n for e in sorted((root/rid).glob('*.json'))[-100:]:\n  row=json.loads(e.read_text());v=row.get('payload') or {}\n  if row.get('type')=='execution_failure':print(json.dumps({'label':label,'failure':{k:v.get(k) for k in ('code','role','source_proof_issues','upstream_reported_code','upstream_token_budget','autonomous_retry_attempt')}}))\np=Path('r2-resume-e2be94f-20261208')\nprint(json.dumps({'resume_markers':[x.name for x in p.iterdir() if x.name in ('resume.started','resume-exit','resume-result.json','resume-result.json.tmp','resume-stderr.log')]}))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
