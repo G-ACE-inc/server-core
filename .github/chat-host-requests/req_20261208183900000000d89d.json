@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7512557385",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nroot=Path('r2-real-fcad0b9-20261208/runtime');p=Path('fifth-turn-2109f3b-20261208/r2-startup-recovery');run='run_mxebawfl_ab2932180b'\ndef read(f):\n d=json.loads(f.read_text());return d.get('payload',d)\nd=read(root/'durable/durable/run-state-v2'/f'{run}.json')\nm=read(root/'durable/durable/execution-manifest'/f\"{d['execution_ref']['manifest_id']}.json\")\nrefs=m.get('workflow_input_refs') or {}\nout={'run_id':run,'state':d.get('job_status'),'generation':d.get('generation'),'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None,'cursor':m.get('workflow_cursor',{}).get('step_id'),'invocations':[],'work_items':[]}\nfor f in sorted((root/run).glob('*.json')):\n e=json.loads(f.read_text());v=e.get('payload') or {}\n if e.get('type')=='ai_invocation' and v.get('phase') in ('FAILED','SUCCEEDED','COMPLETED'):\n  out['invocations'].append({k:v.get(k) for k in ('phase','elapsed_ms','model','role','error_code','invocation_id','event_sequence')})\n if e.get('type')=='execution_failure':\n  out['last_failure']={k:v.get(k) for k in ('code','role','retryable','dispatch_mode','upstream_reported_code')}\nfor k,ref in refs.items():\n if k.startswith('role_work_item_'):\n  w=read(root/'durable'/ref);g=(w.get('progress') or {}).get('scout_recovery')\n  if isinstance(g,dict):\n   item={'revision':w.get('revision'),'status':w.get('status'),'cursor':g.get('cursor'),'offset':g.get('offset'),'page_budget':g.get('page_budget'),'pending_count':len(g.get('pending',[])),'findings_count':len(g.get('findings',[])),'synthesis_count':len(g.get('synthesis',[])),'pending':[{'relevant_files':q.get('relevant_files'),'call_path':q.get('call_path'),'unknowns':q.get('unknowns'),'contract_mismatch':q.get('contract_mismatch')} for q in g.get('pending',[])]}\n   out['work_items'].append(item)\n if k.startswith('role_limit_'):\n  x=read(root/'durable'/ref);state=x.get('state') or {}\n  out['source_observations']=[{'tool':r.get('tool'),'path':(r.get('data') or {}).get('path'),'size':(r.get('data') or {}).get('size'),'content_chars':len((r.get('data') or {}).get('content') or ''),'truncated':(r.get('data') or {}).get('truncated')} for o in state.get('observations',[]) for t in o.get('results',[]) for r in [t.get('result',{})] if r.get('tool')=='source.read' and isinstance(r.get('data'),dict)]\nif (p/'result.jsonl').is_file():\n for l in (p/'result.jsonl').read_text().splitlines():\n  try:\n   x=json.loads(l)\n   if x.get('event')=='RESUME_TERMINAL':out['terminal']={'checks':x.get('checks'),'qualified':x.get('qualified'),'state':x.get('receipt',{}).get('state')}\n  except ValueError:pass\nout['invocations']=out['invocations'][-12:]\nif (p/'result.jsonl').is_file():\n for line in (p/'result.jsonl').read_text().splitlines():\n  try:\n   z=json.loads(line)\n   if z.get('event')=='RESUME_ACCEPTED':out['resume_accepted']={k:z.get(k) for k in ('event','run_id','resumed','checkpoint_revision','previous_evidence_preserved','source_head')}\n  except ValueError:pass\nprint(json.dumps(out,ensure_ascii=False))\nfor variant in ['e02','e03']:\n stage=Path('r6-'+variant+'-2109f3b-20261208')\n result=stage/'result.json'\n entry={'role':'R6-'+variant.upper(),'started':(stage/'started').exists(),'exit':(stage/'exit').read_text().strip() if (stage/'exit').exists() else None}\n if result.is_file():\n  data=json.loads(result.read_bytes());r=data.get('receipt',{});entry.update({'run_id':r.get('run_id'),'state':r.get('state'),'checks':data.get('checks'),'error_code':data.get('error_code')})\n else:\n  root=stage/'runtime'\n  for file in (root/'durable/durable/run-state-v2').glob('*.json'):\n   d=read(file);entry.update({'run_id':d.get('run_id'),'state':d.get('job_status'),'generation':d.get('generation')})\n   m=read(root/'durable/durable/execution-manifest'/f\"{d['execution_ref']['manifest_id']}.json\")\n   entry['cursor']=m.get('workflow_cursor',{}).get('step_id')\n   inv={}\n   for f in (root/d['run_id']).glob('*.json'):\n    try:\n     e=json.loads(f.read_text());x=e.get('payload') or {}\n     if e.get('type')=='ai_invocation':\n      i=x.get('invocation_id')\n      if i and x.get('event_sequence',0)>=inv.get(i,{}).get('event_sequence',-1):inv[i]={k:x.get(k) for k in ('invocation_id','phase','event_sequence','role','model','elapsed_ms','error_code')}\n    except ValueError:pass\n   entry['invocations']=list(inv.values())[-8:]\n print(json.dumps(entry,ensure_ascii=False))\n\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
