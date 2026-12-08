@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7512679366",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\n\ndef read(path):\n    d=json.loads(path.read_text()); return d.get('payload',d)\n\nfor label, root, run, result in [\n    ('R2',Path('r2-real-fcad0b9-20261208/runtime'),'run_mxebawfl_ab2932180b',Path('fifth-turn-2109f3b-20261208/r2-startup-recovery/result.jsonl')),\n    ('E03',Path('r6-e03-2109f3b-20261208/runtime'),'run_mxeht22z_1319cdcffe',Path('r6-e03-2109f3b-20261208/result.json'))]:\n    d=read(root/'durable/durable/run-state-v2'/f'{run}.json')\n    m=read(root/'durable/durable/execution-manifest'/f\"{d['execution_ref']['manifest_id']}.json\")\n    out={'label':label,'run_id':run,'status':d.get('job_status'),'generation':d.get('generation'),'workflow_cursor':m.get('workflow_cursor',{}).get('step_id')}\n    for k,ref in (m.get('workflow_input_refs') or {}).items():\n        if label=='R2' and k.startswith('role_work_item_'):\n            w=read(root/'durable'/ref);g=(w.get('progress') or {}).get('scout_recovery')\n            if isinstance(g,dict):out['scout_progress']={'revision':w.get('revision'),'cursor':g.get('cursor'),'offset':g.get('offset'),'pending':len(g.get('pending',[])),'findings':len(g.get('findings',[])),'synthesis':len(g.get('synthesis',[]))}\n    if result.is_file():\n        if label=='R2':\n            for line in result.read_text().splitlines():\n                try:x=json.loads(line)\n                except ValueError:continue\n                if x.get('event')=='RESUME_TERMINAL':out['terminal']={'checks':x.get('checks'),'qualified':x.get('qualified'),'state':x.get('receipt',{}).get('state')}\n        else:\n            x=json.loads(result.read_text());out['terminal']={'checks':x.get('checks'),'state':x.get('receipt',{}).get('state'),'error_code':x.get('error_code')}\n    print(json.dumps(out,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
