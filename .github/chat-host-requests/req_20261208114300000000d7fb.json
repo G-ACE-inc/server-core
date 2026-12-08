@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7503682557",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfor label,root,rid in [('latest',Path('parallel-r7-r2-03b65c5-20261208/code_scout/runtime'),'run_mxe13ors_f981ccdc51'),('old',Path('development-support-059ca23-20261208/code_scout/runtime'),'run_mxdsdonm_6d2d0bdc2c')]:\n state=json.loads((root/'durable/durable/run-state-v2'/f'{rid}.json').read_text())['payload']\n print(json.dumps({'label':label,'execution_ref':state.get('execution_ref'),'generation':state.get('generation'),'job_status':state.get('job_status')}))\n d=root/'durable/durable/execution-manifest'\n for f in d.rglob('*.json'):\n  j=json.loads(f.read_text());v=j.get('payload') or j\n  if not isinstance(v,dict):continue\n  if v.get('run_id')!=rid and rid not in str(f):continue\n  print(json.dumps({'label':label,'manifest':str(f.relative_to(root/'durable')),'keys':list(v.keys()),'generation':v.get('generation')}))\n  refs=v.get('workflow_input_refs') or {}\n  for k,x in refs.items():\n   if not (k.startswith('role_limit_') or k=='last_execution_failure') or not isinstance(x,str):continue\n   p=root/'durable'/x\n   if not p.is_file():continue\n   v2=json.loads(p.read_text()).get('payload') or {};st=v2.get('state') or {};obs=[]\n   for item in st.get('observations',[]):\n    for it in item.get('results',[]):\n     r=it.get('result') or {};data=r.get('data')\n     obs.append({'tool':r.get('tool'),'id':r.get('evidence_id'),'path':data.get('path') if isinstance(data,dict) else None,'offset':data.get('offset_chars') if isinstance(data,dict) else None})\n   print(json.dumps({'label':label,'key':k,'reason':v2.get('reason'),'code':v2.get('code'),'source_proof_issues':v2.get('source_proof_issues'),'token_budget':v2.get('upstream_token_budget'),'retryable':v2.get('retryable'),'state_calls':st.get('total_calls'),'observations':obs},ensure_ascii=False))\n p=root.parent\n if (p/'exit').is_file():print(json.dumps({'label':label,'exit':(p/'exit').read_text().strip()}))\nfor p in (Path('r7-unmet-0d5d34a-20261208/reference'),Path('r7-unmet-0d5d34a-20261208/insufficient')):\n if (p/'result.json').is_file():\n  j=json.loads((p/'result.json').read_text());print(json.dumps({'label':p.name,'qualified':j.get('qualified'),'checks':j.get('checks'),'run_id':j.get('run_id')}))\n else:print(json.dumps({'label':p.name,'result_pending':True,'started':(p/'started').is_file()}))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
