@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7504716946",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\np=Path('r7-unmet-0d5d34a-20261208/insufficient/result.json')\nj=json.loads(p.read_text())\nprint(json.dumps({'top_keys':list(j),'checks':j.get('checks')},ensure_ascii=False))\nr=j.get('receipt',j.get('result',j))\nif isinstance(r,dict):\n v=r.get('run_status',{}).get('read_only_verification',{}).get('verification',{})\n if isinstance(v,dict):\n  print(json.dumps({'verification_keys':list(v),'review_mode':v.get('review_mode'),'verdict':v.get('verdict'),'source_review_verdict':v.get('source_review_verdict'),'review_evidence':v.get('review_evidence'),'reviewer':v.get('reviewer'),'review':v.get('review'),'claims':v.get('claims')},ensure_ascii=False)[:18000])\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
