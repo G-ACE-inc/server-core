@@ -135,7 +135,7 @@ def _pending_turn_context(checkpoint, turn_state):
     return gate, state, matches[0]
 
 
-def _reconcile_pending_turn(context, continuation):
+def _reconcile_pending_turn(context, continuation, goal=None):
     """Settle only observed recovery work; retain the original Mission backlog."""
     gate, state, action = context
     identifier = state["pending_actions"][action]
@@ -181,15 +181,41 @@ def _reconcile_pending_turn(context, continuation):
     next_tool = candidate if settlement == "RECOVERY_COMPLETED" else next_result
     if next_result == "POLL_EXISTING_RUN" and independent:
         next_tool = independent
-    return {
+    result = {
         "action": action, "pending_id": identifier, "settlement": settlement,
         "turn_state": state, "next_independent_action": independent,
         "next_tool_action": next_tool,
     }
+    if goal is not None:
+        # Only this fresh readback establishes a live binding here. Never
+        # infer liveness for other pending IDs or replace the acceptance audit.
+        live = ({action: identifier} if settlement == "IN_FLIGHT" and
+                continuation["readback_status"] in ("queued", "in_progress", "waiting", "requested", "pending")
+                else {})
+        try:
+            plan = gate.plan_goal_actions(state, goal, live=live)
+        except (ValueError, TypeError) as exc:
+            # Optional planning failure cannot erase a verified result.
+            result["goal_plan_error"] = str(exc)
+        else:
+            result["goal_plan"] = plan
+            ready = plan["ready_actions"]
+            result["next_independent_action"] = ready[0] if ready else None
+            if settlement in ("IN_FLIGHT", "RECOVERY_COMPLETED"):
+                if ready:
+                    result["next_tool_action"] = ready[0]
+                elif settlement == "IN_FLIGHT":
+                    result["next_tool_action"] = "POLL_EXISTING_RUN"
+                elif plan["pending_actions"]:
+                    result["next_tool_action"] = "RECOVER_PENDING_RESULTS"
+                else:
+                    result["next_tool_action"] = ("REPLAN_GOAL_ACTIONS" if plan["missing_requirements"]
+                                                  else "VERIFY_CU_ACCEPTANCE")
+    return result
 
 
 def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id=None,
-           recover_private_output=False, *, turn_state=None):
+           recover_private_output=False, *, turn_state=None, goal=None):
     if type(recover_private_output) is not bool:
         raise ValueError("PRIVATE_RECOVERY_FLAG_INVALID")
     if sum((host_output_zip is not None, private_output_run_id is not None,
@@ -210,6 +236,8 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     repository = matched.group(1)
     if repository != checkpoint.get("repository"):
         raise ValueError("REPOSITORY_MISMATCH")
+    if goal is not None and turn_state is None:
+        raise ValueError("GOAL_PLAN_REQUIRES_TURN_STATE")
     pending_context = (_pending_turn_context(checkpoint, turn_state)
                        if turn_state is not None else None)
     # The next Tool action is an actual fresh call, never simply a string recommendation.
@@ -397,7 +425,7 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     }
     if pending_context is not None:
         continuation["pending_reconciliation"] = _reconcile_pending_turn(
-            pending_context, continuation)
+            pending_context, continuation, goal)
     return continuation
 
 
@@ -473,11 +501,17 @@ def main():
     parser.add_argument("--development-evidence-json", type=Path)
     parser.add_argument("--turn-state-json", type=Path,
                         help="Existing CHAT turn state with correlated pending_actions")
+    parser.add_argument("--goal-plan-json", type=Path,
+                        help="Optional projection of owning Current for goal advice")
     args = parser.parse_args()
     turn_state = (json.loads(args.turn_state_json.read_text(encoding="utf-8"))
                   if args.turn_state_json is not None else None)
     if args.turn_state_json is not None and turn_state is None:
         parser.error("turn-state JSON must contain a state object")
+    goal = (json.loads(args.goal_plan_json.read_text(encoding="utf-8"))
+            if args.goal_plan_json is not None else None)
+    if args.goal_plan_json is not None and (goal is None or turn_state is None):
+        parser.error("goal-plan requires goal object and existing turn-state")
     if args.discover_head_sha:
         if args.checkpoint_json or args.run_id or not args.repository:
             parser.error("discovery requires repository and no checkpoint/run-id")
@@ -492,7 +526,7 @@ def main():
             continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
                                   private_output_run_id=args.private_output_run_id,
                                   recover_private_output=args.recover_private_output,
-                                  turn_state=turn_state)
+                                  turn_state=turn_state, goal=goal)
             result = {"discovery": discovery, "checkpoint": checkpoint,
                       "continuation": continuation}
             if continuation["verified_host_output"] is not None:
@@ -521,7 +555,7 @@ def main():
     continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
                           private_output_run_id=args.private_output_run_id,
                           recover_private_output=args.recover_private_output,
-                          turn_state=turn_state)
+                          turn_state=turn_state, goal=goal)
     result = {"checkpoint": checkpoint, "continuation": continuation}
     if continuation["verified_host_output"] is not None:
         result["verified_host_output"] = continuation["verified_host_output"]
