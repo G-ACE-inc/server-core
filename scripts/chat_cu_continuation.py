@@ -175,13 +175,16 @@ def _reconcile_pending_turn(context, continuation):
                    and candidate not in state.get("completed_actions", [])
                    and candidate not in state.get("pending_actions", {})
                    and candidate not in state.get("blocked_actions", {}) else None)
-    # Polling a still-running Run must not occupy the CHAT while other work is
-    # runnable. Other result-specific recovery/acceptance actions stay visible.
+    # A verified recovery-only action has already settled. Resume the selector's
+    # actual next action rather than asking to verify the same recovery again.
+    # Original acceptance and unresolved/failed results retain their own actions.
+    next_tool = candidate if settlement == "RECOVERY_COMPLETED" else next_result
+    if next_result == "POLL_EXISTING_RUN" and independent:
+        next_tool = independent
     return {
         "action": action, "pending_id": identifier, "settlement": settlement,
         "turn_state": state, "next_independent_action": independent,
-        "next_tool_action": independent if next_result == "POLL_EXISTING_RUN" and independent
-                            else next_result,
+        "next_tool_action": next_tool,
     }
 
 
