@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "repo_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess,json\nnames=('ai-core-model-gate','ai-deepseek4b','ai-qwen38','ai-mimo9b','ai-dasd4b')\nfor name in names:\n    p=subprocess.run(['docker','inspect','--format','{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} {{.RestartCount}} {{.State.OOMKilled}} {{.Image}}',name],capture_output=True,text=True,timeout=5)\n    print(name,p.stdout.strip() if p.returncode==0 else 'UNAVAILABLE')\np=subprocess.run(['docker','image','inspect','--format','{{.Id}} {{index .Config.Labels \"org.gace.ai-core.gate-source-head\"}}','ai-core-model-gate:gatefix-8d6026c'],capture_output=True,text=True,timeout=5)\nprint('candidate_image',p.stdout.strip() if p.returncode==0 else 'ABSENT')\nprobe='''import socket,http.client,hashlib,time\nfrom pathlib import Path\nclass C(http.client.HTTPConnection):\n def connect(self):\n  self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);self.sock.settimeout(self.timeout);self.sock.connect(self.path)\nprint(\"gate_source\",hashlib.sha256(Path(\"/app/runtime/model_gate.py\").read_bytes()).hexdigest())\nfor name in (\"deepseek4b\",\"qwen38\",\"mimo9b\",\"dasd4b\"):\n path=\"/run/ai-core-backend/\"+name+\".sock\"\n for endpoint in (\"/health\",\"/slots\"):\n  c=C(\"localhost\",timeout=2);c.path=path;t=time.monotonic()\n  try:\n   c.request(\"GET\",endpoint);r=c.getresponse();r.read(1048576);print(name,endpoint,r.status,round((time.monotonic()-t)*1000))\n  except (OSError,http.client.HTTPException) as e:print(name,endpoint,type(e).__name__,getattr(e,\"errno\",None))\n  finally:c.close()\n'''\np=subprocess.run(['docker','exec','ai-core-model-gate','python3','-B','-c',probe],capture_output=True,text=True,timeout=22)\nprint('socket_probe_exit',p.returncode);print(p.stdout,end='')\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-runtime"
+    ]
+  }
+}
