@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/8d6026c71495b71408f04ab0c79cc782c8401763"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "repo_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nroot=Path('r2-real-fcad0b9-20261208/runtime')\nrun='run_mxebawfl_ab2932180b'\ndef read(p):\n    d=json.loads(p.read_text());return d.get('payload',d)\nd=read(root/'durable/durable/run-state-v2'/f'{run}.json')\nm=read(root/'durable/durable/execution-manifest'/f\"{d['execution_ref']['manifest_id']}.json\")\nout={'run_id':run,'status':d.get('job_status'),'generation':d.get('generation'),'workflow_cursor':m.get('workflow_cursor',{}).get('step_id')}\nfor k,ref in (m.get('workflow_input_refs') or {}).items():\n    if k.startswith('role_work_item_'):\n        w=read(root/'durable'/ref);g=(w.get('progress') or {}).get('scout_recovery')\n        if isinstance(g,dict):out['scout_progress']={'revision':w.get('revision'),'cursor':g.get('cursor'),'offset':g.get('offset'),'pending':len(g.get('pending',[])),'findings':len(g.get('findings',[])),'synthesis':len(g.get('synthesis',[]))}\nprint(json.dumps(out,sort_keys=True))\nassert out['status']=='BLOCKED' and out['generation']==32 and out['scout_progress']['revision']==5\nPY\nbase=$(pwd -P)\nsource=\"$base/fifth-turn-2109f3b-20261208/source\"\nprobe=\"$base/r2-gate-8d6026c-20261209\"\nname=independent-chat-20261128-debug-ai-1\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = 2109f3bf450ea4056634199c43699c42a8604fdd ]\n[ \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$probe\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncase \"$source\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncs=\"/workspace/${source#\"$workspace\"/}\"\ncp=\"/workspace/${probe#\"$workspace\"/}\"\nif test -e \"$probe\"; then printf 'EXISTING_GATE_PROBE_RETAINED\\n'; exit 0; fi\nmkdir \"$probe\"\ncat > \"$probe/probe.cjs\" <<'JS'\nconst path=require('node:path'),assert=require('node:assert/strict');\nconst load=p=>require(path.join(process.cwd(),p));\nconst {createPersonalReviewerBenchmarkAdapter}=load('server/control/local-reviewer-benchmark.js');\nconst {getRoleModule}=load('server/role-modules/index.js');\nconst {executionModelForRole}=load('server/roles.js');\n(async()=>{\n const aiCore=createPersonalReviewerBenchmarkAdapter();\n const executionModel=executionModelForRole('code_scout','PERSONAL_DEVELOPMENT');\n assert.equal(executionModel,'mimo9b');\n const out=await getRoleModule('code_scout').execution.invokeDirect({aiCore,executionModel,scoutWorkItem:true,system:'Transport diagnostic only. No repository or evidence was supplied. Return the work-item JSON status BLOCKED with a brief reason NO_REPOSITORY. No tool calls or mutation.',user:'No repository is supplied. Report this diagnostic as BLOCKED.'});\n const value=JSON.parse(out.content);\n console.log(JSON.stringify({transport_response_received:true,configured_route:executionModel,observed_model:out.model??null,status:value.status??null,reason_matches:value.reason==='NO_REPOSITORY',completion_tokens:out.telemetry?.completion_tokens??null,semantic_role_acceptance:false}));\n assert.equal(value.status,'BLOCKED');\n})().catch(error=>{const m=error.meta??{};console.error(JSON.stringify({error_code:String(error.code||error.message).split(':')[0],completion_kind:m.completion_kind??null,upstream_reported_code:m.upstream_reported_code??null,http_status:m.status??null,dispatch_mode:m.dispatch_mode??null}));process.exitCode=1;});\nJS\ndocker exec -w \"$cs\" \"$name\" node --check \"$cp/probe.cjs\"\n(set -C; printf '%s\\n' 'run_mxebawfl_ab2932180b' > \"$probe/started\")\ndocker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" sh -c 'node \"$1/probe.cjs\" > \"$1/result.jsonl\" 2> \"$1/stderr.log\"; rc=$?; printf \"%s\\n\" \"$rc\" > \"$1/exit\"' sh \"$cp\"\nprintf 'R2_GATE_PROBE_STARTED_EXISTING_RUN_UNCHANGED\\n'\n",
+    "parallel_resources": [
+      "service:ai-core-runtime"
+    ]
+  }
+}
