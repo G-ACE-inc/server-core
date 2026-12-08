@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7505809431",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/server-core\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P)\nbase=\"$root/artifacts/benchmark-runs\"\nrun=\"$base/r7-citation-b03b96a-20261208\"\nsource=\"$run/source\"\nhead=b03b96a70751f724c43eea8c1daf7dc069625a88\nname=independent-chat-20261128-debug-ai-1\nif test -f \"$base/r7-unmet-0d5d34a-20261208/reviewer-series.exit\" && test -f \"$base/r7-real-repo-5ad8487-20261208/actual-repo-review/exit\"; then\n [ \"$(realpath -e \"$source\")\" = \"$source\" ]\n [ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]\n [ \"$(git -C \"$source\" rev-parse --path-format=absolute --git-common-dir)\" = \"$(git rev-parse --path-format=absolute --git-common-dir)\" ]\n [ \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true ]\n workspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\n test -n \"$workspace\"\n case \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\n cs=\"/workspace/${source#\"$workspace\"/}\"\n stage=\"$run/insufficient\"\n if ! test -e \"$stage\"; then\n  mkdir \"$stage\"\n  target=\"/workspace/${stage#\"$workspace\"/}\"\n  docker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$target\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");new RepoPolicy().assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);console.log(\"REPO_POLICY_PASS\");'\n  (set -C; printf '%s\\n' 'dec08008-2026-4000-8000-00000000d819' > \"$stage/started\")\n  docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$target\" \"$name\" sh -c 'node server/control/local-reviewer-benchmark.js --direct-api \"$1\" insufficient >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"' sh dec08008-2026-4000-8000-00000000d819\n  printf 'ACTUAL_RUN_STARTED local_reviewer insufficient\\n'\n else printf 'EXISTING_STAGE_NO_DUPLICATE\\n'; fi\nelse printf 'R7_STAGED_PREVIOUS_RUN_ACTIVE\\n'; fi\ncd \"$base\"\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfor label,base,runtime in [('R7','r7-real-repo-5ad8487-20261208/actual-repo-review','runtime'),('R2','r2-fallback-acca33d-20261208/code_scout','runtime'),('R7new','r7-citation-b03b96a-20261208/insufficient','direct-review-runtime')]:\n p=Path(base); out={'role':label,'started':(p/'started').is_file(),'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None}\n for f in (p/runtime/'durable/durable/run-state-v2').glob('*.json'):\n  d=json.loads(f.read_text())['payload']; out.update(run_id=f.stem,job_status=d.get('job_status'),generation=d.get('generation'),last_execution_error=d.get('last_execution_error'))\n if (p/'result.json').is_file():\n  d=json.loads((p/'result.json').read_text());out.update(checks=d.get('checks'),qualified=d.get('qualified'),mechanically_qualified=d.get('mechanically_qualified'),error_code=d.get('error_code'),telemetry=d.get('telemetry'))\n print(json.dumps(out))\nPY\ncd \"$base\"\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\np=Path('r7-real-repo-5ad8487-20261208/actual-repo-review/result.json')\nd=json.loads(p.read_text())\nprint(json.dumps({'result_keys':list(d),'checks':d.get('checks')},ensure_ascii=False))\nout=d.get('receipt') or d.get('result') or d\nv=(out.get('run_status') or {}).get('read_only_verification',{}).get('verification') or out.get('verification') or {}\nprint(json.dumps({'verification_keys':list(v),'verdict':v.get('verdict'),'source_review_verdict':v.get('source_review_verdict'),'local_review':v.get('local_review'),'coverage':(v.get('review_evidence') or {}).get('coverage'),'record_kinds':[{'id':r.get('evidence_id'),'kind':(r.get('payload') or {}).get('kind')} for r in (v.get('review_evidence') or {}).get('records',[])]},ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
