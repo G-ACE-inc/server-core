@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/8d6026c71495b71408f04ab0c79cc782c8401763"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "8bc7b5c74f955bb1a96b278facdd8f98562d8feb",
+    "repo_sha": "8bc7b5c74f955bb1a96b278facdd8f98562d8feb",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\ntarget=8d6026c71495b71408f04ab0c79cc782c8401763\nold=1c18cf52778d13db6455e58332a2cdb02e6eabf6\ngit cat-file -e \"$target^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$target\"\ngit cat-file -e \"$old^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$old\"\nd=$(mktemp -d)\ntrap 'rm -rf \"$d\"' EXIT\ngit archive \"$target\" runtime tests compose.runtime.yml compose.runtime.distilled.yml | tar -x -C \"$d\"\ncd \"$d\"\nexport OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1\npy=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\nPYTHONPATH=\"$d/tests:$d\" \"$py\" -B -m unittest tests.test_model_gate.GateHttpTests.test_downstream_disconnect_never_sends_second_http_status tests.test_model_gate.GateHttpTests.test_disconnected_client_cannot_receive_error_response tests.test_model_gate.GateHttpTests.test_upstream_protocol_disconnect_returns_503_and_releases_lease -v\nPYTHONPATH=\"$d/tests:$d\" \"$py\" -B -m unittest discover -s tests -p test_public_distilled_policy.py -v\n",
+    "parallel_resources": [
+      "service:ai-core-runtime"
+    ]
+  }
+}
