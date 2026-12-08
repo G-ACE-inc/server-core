@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7516554790"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "8bc7b5c74f955bb1a96b278facdd8f98562d8feb",
+    "repo_sha": "8bc7b5c74f955bb1a96b278facdd8f98562d8feb",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\ntarget=8d6026c71495b71408f04ab0c79cc782c8401763\nold=1c18cf52778d13db6455e58332a2cdb02e6eabf6\ngit cat-file -e \"$target^{commit}\"\ngit cat-file -e \"$old^{commit}\"\nd=$(mktemp -d)\ntrap 'rm -rf \"$d\"' EXIT\ngit archive \"$target\" runtime tests compose.runtime.yml compose.runtime.distilled.yml | tar -x -C \"$d\"\ngit show \"$old:runtime/model_gate.py\" > \"$d/runtime/model_gate.py\"\ncd \"$d\"\nexport OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1\npy=/home/admin1/projects/ai-core/.ai-core/distillation-venv/bin/python\nset +e\nPYTHONPATH=\"$d/tests:$d\" \"$py\" -B -m unittest tests.test_model_gate.GateHttpTests.test_downstream_disconnect_never_sends_second_http_status tests.test_model_gate.GateHttpTests.test_disconnected_client_cannot_receive_error_response -v\nrc=$?\nset -e\nprintf 'BASELINE_TEST_EXIT=%s\\n' \"$rc\"\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nroot=Path('r2-real-fcad0b9-20261208/runtime')\nrun='run_mxebawfl_ab2932180b'\nresult=Path('fifth-turn-2109f3b-20261208/r2-startup-recovery/result.jsonl')\ndef read(p):\n    d=json.loads(p.read_text());return d.get('payload',d)\nd=read(root/'durable/durable/run-state-v2'/f'{run}.json')\nm=read(root/'durable/durable/execution-manifest'/f\"{d['execution_ref']['manifest_id']}.json\")\nout={'run_id':run,'status':d.get('job_status'),'generation':d.get('generation'),'workflow_cursor':m.get('workflow_cursor',{}).get('step_id')}\nfor k,ref in (m.get('workflow_input_refs') or {}).items():\n    if k.startswith('role_work_item_'):\n        w=read(root/'durable'/ref);g=(w.get('progress') or {}).get('scout_recovery')\n        if isinstance(g,dict):out['scout_progress']={'revision':w.get('revision'),'cursor':g.get('cursor'),'offset':g.get('offset'),'pending':len(g.get('pending',[])),'findings':len(g.get('findings',[])),'synthesis':len(g.get('synthesis',[]))}\nif result.is_file():\n    for line in result.read_text().splitlines():\n        try:x=json.loads(line)\n        except ValueError:continue\n        if x.get('event')=='RESUME_TERMINAL':out['terminal']={'checks':x.get('checks'),'qualified':x.get('qualified'),'state':x.get('receipt',{}).get('state')}\nprint(json.dumps(out,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:ai-core-runtime"
+    ]
+  }
+}
