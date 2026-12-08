@@ -820,7 +820,7 @@ class PendingResumeTests(unittest.TestCase):
                     self.bind(state, goal)
                     verdict = {"kind":kind, "fingerprint":"actual UI result missing",
                                "method":"collect result", "condition":"unchanged",
-                               "evidence":BASE["next_tool_target"], "revision":"d" * 40}
+                               "evidence":BASE["next_tool_target"], "revision":BASE["source_sha"]}
                     goal["outcomes"] = {"collect result":verdict}
                     result = self.verified_result(state, goal=goal)["pending_reconciliation"]
                     self.assertEqual(result["settlement"], "REPAIR_REQUIRED")
@@ -841,14 +841,14 @@ class PendingResumeTests(unittest.TestCase):
                     self.assertIn("collect result", repair["ready_actions"])
 
     def test_old_or_unbound_evaluation_cannot_retire_current_receipt(self):
-        for change in ({"revision":"e" * 40}, {"method":"old method"},
+        for change in ({"revision":"e" * 40}, {"revision":"d" * 40}, {"method":"old method"},
                        {"condition":"old condition"}, {"evidence":""}):
             with self.subTest(change=change):
                 state, goal = self.state(identifier=BASE["request_id"], original=True), self.goal()
                 self.bind(state, goal)
                 verdict = {"kind":"FAILURE", "fingerprint":"old or unsupported failure",
                            "method":"collect result", "condition":"unchanged",
-                           "evidence":BASE["next_tool_target"], "revision":"d" * 40}
+                           "evidence":BASE["next_tool_target"], "revision":BASE["source_sha"]}
                 verdict.update(change)
                 goal["outcomes"] = {"collect result":verdict}
                 result = self.verified_result(state, goal=goal)["pending_reconciliation"]
