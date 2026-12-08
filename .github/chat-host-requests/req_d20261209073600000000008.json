@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/8d6026c71495b71408f04ab0c79cc782c8401763"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "repo_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "command": "set -Eeuo pipefail\nroot=/home/admin1/projects/ai-core\nbase=\"$root/.worktrees/qwen35-decision-distill-20261203/compose.gate.yml\"\nold_overlay=\"$root/.ai-core/personal-transition-4142a18.yml\"\nrelease=\"$root/.ai-core/personal-gatefix-8d6026c.yml\"\nimage=ai-core-model-gate:gatefix-8d6026c\nold_id=sha256:e87e4771790cc3ce3d2b68e28c48e73adaab0f8544439d02a2237b98ed42cc2b\nhead=8d6026c71495b71408f04ab0c79cc782c8401763\nhash=d51f244f105307fe0d962050d385547b477bc160cf73302f19115d8e0caea7cf\ngate=ai-core-model-gate\nargs=(docker compose --project-directory \"$root\" --env-file \"$root/.env\" -p ai-core-gate -f \"$base\" -f \"$old_overlay\")\n[[ -f \"$base\" && -f \"$old_overlay\" && -d \"$root/.ai-core\" && ! -L \"$root/.ai-core\" ]]\n[[ \"$(docker inspect --format '{{.Image}}' \"$gate\")\" == \"$old_id\" ]]\n[[ \"$(docker inspect --format '{{index .Config.Labels \"com.docker.compose.config-hash\"}}' \"$gate\")\" == \"$hash\" ]]\n[[ \"$(\"${args[@]}\" config --hash gate | awk '{print $NF}')\" == \"$hash\" ]]\n[[ \"$(docker image inspect --format '{{index .Config.Labels \"org.gace.ai-core.gate-source-head\"}}' \"$image\")\" == \"$head\" ]]\nnew_id=\"$(docker image inspect --format '{{.Id}}' \"$image\")\"\n[[ \"$new_id\" =~ ^sha256:[0-9a-f]{64}$ && \"$new_id\" != \"$old_id\" ]]\nidle() {\n docker exec \"$gate\" python3 -B -c '\nimport json,os,urllib.request\nh={\"Authorization\":\"Bearer \"+os.environ[\"AI_CORE_API_KEY\"]}\nfor path in (\"/internal/handoff/status\",\"/internal/resources/status\",\"/internal/training/status\"):\n with urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:18187\"+path,headers=h),timeout=3) as r:v=json.load(r)\n if path.endswith(\"handoff/status\"):\n  assert not any(v[\"active\"].values()) and v[\"handoff\"] is None and not v[\"recovery_pending\"]\n elif path.endswith(\"resources/status\"):\n  assert not any(v[\"active\"].values()) and v[\"queued\"]==v[\"admission_inflight\"]==0 and not v[\"transitioning\"] and not v[\"recovery_pending\"]\n  assert v[\"cpu_max\"]==\"600000 100000\" and v[\"memory\"][\"memory.high\"]==\"36507222016\" and v[\"memory\"][\"memory.max\"]==\"38654705664\"\n else:assert v[\"owner_configured\"] is False\n'\n}\nmodels() {\n for n in ai-deepseek4b ai-qwen38 ai-mimo9b ai-dasd4b; do docker inspect --format '{{.Id}} {{.State.Status}} {{.RestartCount}}' \"$n\"; done\n}\nhealth() {\n docker exec \"$gate\" python3 -B -c 'import urllib.request; [urllib.request.urlopen(\"http://127.0.0.1:%d/health\"%p,timeout=2).close() for p in (18187,18188,18189,18190)]' >/dev/null 2>&1\n}\nidle\nbefore=\"$(models)\"\nbody=\"$(printf 'services:\\n  gate:\\n    image: \"%s\"\\n' \"$image\")\"\nif [[ -e \"$release\" || -L \"$release\" ]]; then\n [[ -f \"$release\" && ! -L \"$release\" && \"$(cat \"$release\")\" == \"$body\" ]]\nelse\n (umask 077; set -o noclobber; printf '%s\\n' \"$body\" > \"$release\")\nfi\ncandidate=(\"${args[@]}\" -f \"$release\")\n\"${candidate[@]}\" config --hash gate >/dev/null\nidle\nrollback() {\n local rc=$?\n trap - ERR\n printf 'CANDIDATE_FAILED=%s\\n' \"$rc\"\n if \"${args[@]}\" up -d --no-deps --no-build --pull never gate >/dev/null 2>&1; then\n  for _ in {1..8}; do\n   if [[ \"$(docker inspect --format '{{.Image}}' \"$gate\")\" == \"$old_id\" ]] && health; then echo ROLLBACK_VERIFIED; exit \"$rc\"; fi\n   sleep 1\n  done\n fi\n echo ROLLBACK_NOT_VERIFIED\n exit 1\n}\ntrap rollback ERR\n\"${candidate[@]}\" up -d --no-deps --no-build --pull never gate\nfor _ in {1..10}; do\n if [[ \"$(docker inspect --format '{{.Image}}' \"$gate\")\" == \"$new_id\" ]] && health; then break; fi\n sleep 1\ndone\n[[ \"$(docker inspect --format '{{.Image}}' \"$gate\")\" == \"$new_id\" ]]\nhealth\n[[ \"$(docker exec \"$gate\" sha256sum /app/runtime/model_gate.py | cut -d' ' -f1)\" == f253e1f2d08208dd04de03c5f3110f1afe568b53e07095180e2d6beb87bfea65 ]]\n[[ \"$(models)\" == \"$before\" ]]\ntrap - ERR\nprintf 'GATE_SOURCE_HEAD=%s\\nGATE_IMAGE=%s\\nFOUR_GATE_HEALTH=PASS\\nBACKEND_CONTAINERS_UNCHANGED=YES\\n' \"$head\" \"$new_id\"\n",
+    "parallel_resources": [
+      "service:ai-core-runtime"
+    ]
+  }
+}
