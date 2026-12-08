@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "446edf1692040dd20b76f37ca581b5f919e0a2f5",
+    "command": "python3 - <<'GACE_PY_CU40_419'\nimport json, os, subprocess\nos.chdir('/home/gace/server-core/.worktrees/cu40-adopted-main-20261206')\nr='G-ACE-inc/server-core'\nhead='20361625a86ab1aa1dfe1343f923a6536f6bd2fc'\nbase='4f2a209a22390b41007bb9ca32e7149cbd8f6f8d'\nexpected={'docs/DESIGN_DELTA.md','docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md','docs/G_ACE_WORKSPACE.md','scripts/chat_cu_continuation.py','scripts/chat_cu_continuation_test.py','scripts/github_project_chat_turn_gate.py','scripts/github_project_chat_turn_gate_test.py','scripts/servercore_secret_pattern_guard.py','tests/servercore_secret_pattern_guard_test.py'}\ndef api(path,*args):\n    p=subprocess.run(['gh','api',path,*args],capture_output=True,text=True,timeout=15)\n    if p.returncode:\n        print('API_FAILED',path,p.returncode,flush=True)\n        raise SystemExit(2)\n    return json.loads(p.stdout)\npr=api('repos/'+r+'/pulls/419')\nassert pr['head']['sha']==head and pr['base']['ref']=='main' and pr['state']=='open' and not pr['merged'], 'PR_IDENTITY'\nassert pr['mergeable'] is True, 'MERGEABILITY_UNCONFIRMED'\nassert not pr.get('requested_reviewers') and not pr.get('requested_teams'), 'REVIEW_REQUESTED'\nassert api('repos/'+r+'/pulls/419/reviews')==[], 'UNEXPECTED_REVIEW_STATE'\nbranch=api('repos/'+r+'/branches/main')\nassert branch['protected'] is False and api('repos/'+r+'/rules/branches/main')==[], 'ACTIVE_PROTECTION'\ncurrent=branch['commit']['sha']\nchange=api('repos/'+r+'/compare/'+base+'...'+current)\nassert change['merge_base_commit']['sha']==base and change['ahead_by']==1, 'UNEXPECTED_MAIN_CHANGE'\nassert {f['filename'] for f in change['files']}=={'.github/chat-host-requests/req_10baa8e4d67b7e86e74a73d6.json'}, 'UNEXPECTED_REQUEST_FILE'\nassert {f['filename'] for f in api('repos/'+r+'/compare/'+base+'...'+head)['files']}==expected, 'UNEXPECTED_PR_CHANGE'\nfor event,ids in [('pull_request',{48052695154,48052695169,48052695245}),('push',{48052687940,48052687941,48052687944})]:\n    runs=api('repos/'+r+'/actions/runs?head_sha='+head+'&event='+event+'&per_page=100')['workflow_runs']\n    found={item['id'] for item in runs if item['head_sha']==head and item['event']==event and item['status']=='completed' and item['conclusion']=='success'}\n    assert ids<=found, 'EXACT_CI_MISMATCH'\nassert api('repos/'+r+'/branches/main')['commit']['sha']==current, 'MAIN_MOVED'\nprint('ADOPTION_PRECONDITIONS_VERIFIED',flush=True)\nm=api('repos/'+r+'/merges','--method','POST','-f','base=main','-f','head='+head,'-f','commit_message=Adopt exact CI-verified CU40 goal-driven PR 419')\np=api('repos/'+r+'/pulls/419')\nassert p['merged'] and p['merge_commit_sha']==m['sha'], 'PR_MERGE_READBACK_MISMATCH'\nprint('MERGE_RESPONSE',m['sha'],'PR_MERGED',p['merged'],flush=True)\nGACE_PY_CU40_419\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
