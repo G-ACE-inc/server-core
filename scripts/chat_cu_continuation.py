@@ -193,7 +193,15 @@ def _reconcile_pending_turn(context, continuation, goal=None):
                 continuation["readback_status"] in ("queued", "in_progress", "waiting", "requested", "pending")
                 else {})
         try:
-            plan = gate.plan_goal_actions(state, goal, live=live)
+            # Reuse the actual correlated observation as semantic evidence.
+            # A new request ID alone does not turn the same failure into progress.
+            from copy import deepcopy
+            projection = deepcopy(goal)
+            if (isinstance(projection, dict)
+                    and isinstance(projection.get("outcomes", {}), dict)
+                    and settlement in ("RECOVERY_COMPLETED", "AWAIT_ACCEPTANCE", "REPAIR_REQUIRED")):
+                projection.setdefault("outcomes", {})[action] = settlement + ":" + observation
+            plan = gate.plan_goal_actions(state, projection, live=live)
         except (ValueError, TypeError) as exc:
             # Optional planning failure cannot erase a verified result.
             result["goal_plan_error"] = str(exc)
@@ -202,7 +210,9 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             ready = plan["ready_actions"]
             result["next_independent_action"] = ready[0] if ready else None
             if settlement in ("IN_FLIGHT", "RECOVERY_COMPLETED"):
-                if ready:
+                if plan["goal_identity_changed"]:
+                    result["next_tool_action"] = "REPLAN_GOAL_ACTIONS"
+                elif ready:
                     result["next_tool_action"] = ready[0]
                 elif settlement == "IN_FLIGHT":
                     result["next_tool_action"] = "POLL_EXISTING_RUN"
