@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/61becd2d81868df930fe37320811d384ba50ad9a",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfor label, p in [('reference', Path('r7-direct-b6fa62f-20261208/reference')), ('false_green', Path('r7-direct-e9cf6ba-20261208/false_green')), ('insufficient', Path('r7-direct-61becd2-20261208/insufficient'))]:\n    out = {'label':label,'started':(p/'started').is_file(),'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None}\n    if (p/'result.json').is_file():\n        j=json.loads((p/'result.json').read_text()); r=j.get('receipt') or {}; v=((r.get('run_status') or {}).get('read_only_verification') or {}).get('verification') or {}\n        out.update(run_id=j.get('run_id'),qualified=j.get('qualified'),checks=j.get('checks'),verdict=v.get('verdict'),review_verdict=(v.get('local_review') or {}).get('verdict'),review_error=v.get('local_review_error'),error_code=j.get('error_code'))\n    else:\n        out['states']=[{'run_id':f.stem,'status':json.loads(f.read_text())['payload'].get('job_status')} for f in (p/'direct-review-runtime/durable/durable/run-state-v2').glob('*.json')]\n    print(json.dumps(out,sort_keys=True))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
