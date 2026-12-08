@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/ai-core/issues/1"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "repo_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "command": "set -eu\nfor n in ai-core-model-gate ai-deepseek4b ai-qwen38 ai-mimo9b ai-dasd4b; do\n  docker inspect \"$n\" --format '{{.Name}} {{index .Config.Labels \"com.docker.compose.project\"}} {{index .Config.Labels \"com.docker.compose.project.working_dir\"}} {{index .Config.Labels \"com.docker.compose.project.config_files\"}} {{index .Config.Labels \"com.docker.compose.service\"}} {{index .Config.Labels \"com.docker.compose.config-hash\"}}'\ndone\ndocker exec ai-core-model-gate python3 -B -c '\nimport json,os,urllib.request\nh={\"Authorization\":\"Bearer \"+os.environ[\"AI_CORE_API_KEY\"]}\nfor path in (\"/internal/handoff/status\",\"/internal/resources/status\",\"/internal/training/status\"):\n with urllib.request.urlopen(urllib.request.Request(\"http://127.0.0.1:18187\"+path,headers=h),timeout=5) as r:\n  v=json.load(r)\n if path.endswith(\"handoff/status\"):\n  print(json.dumps({k:v[k] for k in (\"resident\",\"active\",\"handoff\",\"recovery_pending\")}))\n elif path.endswith(\"resources/status\"):\n  print(json.dumps({k:v[k] for k in (\"memory\",\"cpu_max\",\"memory_events\",\"active\",\"queued\",\"admission_inflight\",\"transitioning\",\"recovery_pending\",\"max_active\",\"parent_cpu_shared\",\"exclusive_inference_models\")}))\n else:\n  print(json.dumps({\"training_owner_configured\":v.get(\"owner_configured\")}))\n'\n",
+    "parallel_resources": [
+      "service:ai-core-runtime"
+    ]
+  }
+}
