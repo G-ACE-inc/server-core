@@ -79,6 +79,14 @@ def known_host_request_expression(content, match):
                 and content[start-1:start] in ("{", ",")
                 and content[match.end():match.end()+1] in (",", "}")):
             return True
+    # Fixed SQL join compares column references, not a session credential.
+    # Match the exact table/aliases and WHERE boundary; continue scanning every
+    # other match in this serialized command. No arbitrary SQL or value exemption.
+    if (match.group(0) in ("session_digest=" + "o.session_digest",
+                           "session_digest=" + "p.session_digest")
+            and content[:match.start()].endswith("JOIN campaign_participant_sessions s ON s.")
+            and content[match.end():].startswith(" WHERE ")):
+        return True
     # Fixed verification filename in a shell assignment and file test.
     # No arbitrary paths or session credential values are exempted.
     session_ref = "session=" + "deploy/secrets/userbot_verify.session"

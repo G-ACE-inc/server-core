@@ -5,6 +5,7 @@
 This checks supplied evidence. It cannot intercept a normal ChatGPT reply.
 """
 import argparse
+import hashlib
 import importlib.util
 import json
 import re
@@ -318,9 +319,168 @@ def next_agent_action(state):
         return "CONTINUE_OWNED_CU"
     return "RECHECK_CURRENT"
 
+
+def goal_progress(previous, current, pending, live):
+    """Codex Goals progress semantics, from caller-read authoritative observations.
+    Fingerprints describe semantic results, not timestamps, plans or new wording.
+    A live binding is fresh observation supplied by the caller, not proof by ID alone.
+    This advisory function neither performs readback nor changes acceptance.
+    """
+    if previous is not None and (
+            set(current["verified"]) - set(previous.get("verified", []))
+            or any(value != previous.get("outcomes", {}).get(key)
+                   for key, value in current["outcomes"].items())):
+        return "PROGRESS"
+    if any(type(live.get(action)) is type(identifier)
+           and live.get(action) == identifier for action, identifier in pending.items()):
+        return "VERIFIED_WAIT"
+    return "NO_PROGRESS" if previous is not None else "UNKNOWN"
+
+
+def plan_goal_actions(state, goal, *, live=None):
+    """Advisory goal projection for CHAT, not an execution or admission gate.
+
+    Current supplies the full requirement map (ordered by Master priority) and
+    operation mappings. Existing turn state owns pending/completed/blocked
+    identities. CHAT independently verifies evidence and resource declarations;
+    this function does not mark acceptance or send any commands.
+    """
+    if not isinstance(goal, dict) or not isinstance(goal.get("objective"), str) or not goal["objective"].strip():
+        raise ValueError("GOAL_OBJECTIVE_MISSING")
+    requirements = goal.get("requirements")
+    mapping = goal.get("actions")
+    if not isinstance(requirements, dict) or not requirements or not isinstance(mapping, dict):
+        raise ValueError("GOAL_PROJECTION_INCOMPLETE")
+    if any(not isinstance(key, str) or not key.strip() or not isinstance(value, dict)
+           for key, value in requirements.items()):
+        raise ValueError("GOAL_REQUIREMENTS_INVALID")
+    verified = [key for key, item in requirements.items()
+                if item.get("status") == "VERIFIED"
+                and isinstance(item.get("evidence"), str) and item["evidence"].strip()
+                and isinstance(item.get("revision"), str) and item["revision"].strip()]
+    missing = [key for key in requirements if key not in verified]
+    if (not isinstance(state, dict) or not isinstance(state.get("phase"), str)
+            or state["phase"] not in PHASES):
+        raise ValueError("GOAL_TURN_INVALID")
+    blocked = _blocked_actions(state)
+    pending = _pending_actions(state, blocked) if blocked is not None else None
+    if pending is None:
+        raise ValueError("GOAL_TURN_INVALID")
+    error, runnable = _action_inventory(state, blocked, pending)
+    if error:
+        raise ValueError(error)
+    inventory = list(dict.fromkeys(state.get("remaining_actions", []) +
+                                   state.get("independent_actions", [])))
+    completed = set(state.get("completed_actions", []))
+    if set(mapping) - set(inventory):
+        raise ValueError("GOAL_ACTION_OUTSIDE_INVENTORY")
+    def strings(value):
+        return isinstance(value, list) and all(isinstance(x, str) and x.strip() for x in value)
+    for name, item in mapping.items():
+        if (not isinstance(item, dict)
+                or not all(strings(item.get(k)) for k in ("requirements", "depends_on", "resources"))
+                or set(item["requirements"]) - set(requirements)
+                or set(item["depends_on"]) - set(inventory)
+                or name in item["depends_on"]):
+            raise ValueError("GOAL_ACTION_MAPPING_INVALID")
+    # Backward closure from unmet acceptance, including reusable prerequisites.
+    # Do not silently remove unmapped requirements or actions.
+    targets = {name for name, item in mapping.items()
+               if set(item["requirements"]) & set(missing) and name not in completed}
+    relevant = set(targets)
+    frontier = list(targets)
+    while frontier:
+        name = frontier.pop()
+        for dep in mapping.get(name, {}).get("depends_on", []):
+            if dep not in relevant and dep not in completed:
+                relevant.add(dep)
+                frontier.append(dep)
+    def ready(name):
+        return (name in relevant and name in mapping
+                and set(mapping[name]["depends_on"]) <= completed)
+    # Existing receipt boundary remains unchanged. The goal advice cannot
+    # override explicit interruption or a required receipt/admission review.
+    legacy = next_agent_action(state)
+    eligible = [name for name in runnable if ready(name)]
+    if legacy not in runnable:
+        eligible = []
+    # Prefer work that unblocks another needed operation; then reusable
+    # assets; then Master requirement ordering. No numeric quality score.
+    def priority(name):
+        downstream = [x for x in relevant if name in mapping.get(x, {}).get("depends_on", [])]
+        linked = set(mapping[name]["requirements"])
+        seen = {name}
+        frontier = list(downstream)
+        while frontier:
+            x = frontier.pop()
+            if x in seen:
+                continue
+            seen.add(x)
+            linked.update(mapping.get(x, {}).get("requirements", []))
+            frontier.extend(y for y in relevant if x in mapping.get(y, {}).get("depends_on", []))
+        return (not bool(downstream), mapping[name].get("reuse") is not True,
+                next((i for i, k in enumerate(missing) if k in linked), len(missing)),
+                inventory.index(name))
+    occupied = set()
+    unknown_pending = False
+    for name in pending:
+        resources = mapping.get(name, {}).get("resources", [])
+        if not resources:
+            unknown_pending = True
+        occupied.update(resources)
+    selected = []
+    if not unknown_pending:
+        for name in sorted(eligible, key=priority):
+            resources = set(mapping[name]["resources"])
+            if not resources:
+                # Unknown resource scope cannot be parallelized.
+                if not pending and not selected:
+                    selected.append(name)
+                    break
+                continue
+            if occupied.isdisjoint(resources):
+                selected.append(name)
+                occupied.update(resources)
+            # Batch-size recommendation, not a global running-job limit.
+            # Remote CI/polling IDs do not consume native CHAT work slots.
+            if len(selected) >= 5:
+                break
+    outcomes = goal.get("outcomes", {})
+    previous = goal.get("previous")
+    if (not isinstance(outcomes, dict) or any(not isinstance(x, str) or not x.strip()
+                                             for x in outcomes.values())
+            or (previous is not None and (not isinstance(previous, dict)
+                or not strings(previous.get("verified"))
+                or not isinstance(previous.get("outcomes"), dict)))):
+        raise ValueError("GOAL_OBSERVATION_INVALID")
+    if set(outcomes) - (set(inventory) | set(requirements)):
+        raise ValueError("GOAL_OBSERVATION_OUTSIDE_INVENTORY")
+    identity = hashlib.sha256(json.dumps([goal["objective"], list(requirements)],
+                                        ensure_ascii=False).encode("utf-8")).hexdigest()
+    snapshot = {"goal_identity": identity, "verified": verified, "outcomes": dict(outcomes)}
+    identity_changed = (previous is not None and previous.get("goal_identity") not in (None, identity))
+    progress = ("UNKNOWN" if identity_changed else
+                goal_progress(previous, snapshot, pending, live or {}))
+    uncovered = [key for key in missing if not any(
+        key in item["requirements"] and name not in completed
+        for name, item in mapping.items())]
+    return {"goal_identity": identity, "missing_requirements": missing,
+            "caller_verified_requirements": verified, "unmapped_requirements": uncovered,
+            "unmapped_actions": [x for x in runnable if x not in mapping],
+            "ready_actions": selected, "pending_actions": dict(pending),
+            "blocked_actions": dict(blocked), "progress": progress,
+            "snapshot": snapshot, "legacy_next_action": legacy,
+            "replan_needed": bool(identity_changed or uncovered or (missing and not selected and not pending)
+                                  or (missing and progress == "NO_PROGRESS")),
+            "goal_identity_changed": identity_changed,
+            "unknown_pending_resources": unknown_pending,
+            "completion_claim": "REQUIRES_ACTUAL_ACCEPTANCE_AUDIT"}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", required=True)
+    ap.add_argument("--goal-plan", type=Path, help="optional Current projection; advice only")
     args = ap.parse_args()
     state = None
     try:
@@ -331,6 +491,12 @@ def main():
         outcome = "GATE_INPUT_UNREADABLE"
     print("CHAT_WORKFLOW_DECISION_GATE=" + outcome)
     print("CHAT_NEXT_ACTION=" + next_agent_action(state) if isinstance(state, dict) else "CHAT_NEXT_ACTION=RECHECK_CURRENT")
+    if args.goal_plan is not None:
+        try:
+            goal = json.loads(args.goal_plan.read_text(encoding="utf-8"))
+            print("CHAT_GOAL_PLAN=" + json.dumps(plan_goal_actions(state, goal), sort_keys=True))
+        except (OSError, ValueError, TypeError) as exc:
+            print("CHAT_GOAL_PLAN_UNAVAILABLE=" + type(exc).__name__)
     return 0 if outcome == "PASS" else 2
 
 if __name__ == "__main__":

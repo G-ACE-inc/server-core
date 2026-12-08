@@ -718,7 +718,7 @@ class PendingResumeTests(unittest.TestCase):
             return {"head_sha": BASE["source_sha"], "status": status, "conclusion": conclusion}
         return api, calls
 
-    def verified_result(self, state):
+    def verified_result(self, state, goal=None):
         expected = {name: {"bytes": 0, "chars": 0, "sha256": hashlib.sha256(b"").hexdigest()}
                     for name in ("stdout", "stderr")}
         cp = {**BASE, "observation": "HOST_LEDGER_RECOVERY_REQUIRED",
@@ -732,7 +732,68 @@ class PendingResumeTests(unittest.TestCase):
                 "output_complete": True, "repository": "seigo-gace/TGserver",
                 "run_id": 456, "artifact_id": 789, "source_sha": "d" * 40}
         with patch.object(continuation, "private_host_output", recover):
-            return resume(cp, api=api, private_output_run_id=456, turn_state=state)
+            return resume(cp, api=api, private_output_run_id=456, turn_state=state, goal=goal)
+
+    def goal(self):
+        return {"objective":"Complete actual product acceptance",
+                "requirements":{"runtime":{"status":"MISSING"},
+                                "independent":{"status":"MISSING"}},
+                "actions":{
+                    "collect result":{"requirements":[], "depends_on":[], "resources":["host"]},
+                    "original acceptance":{"requirements":["runtime"],
+                                           "depends_on":["collect result"], "resources":["runtime"]},
+                    "verify other":{"requirements":["independent"],
+                                    "depends_on":[], "resources":["source"]}}}
+
+    def test_goal_resume_polls_existing_id_and_refills_ready_work(self):
+        state = self.state()
+        api, calls = self.readback("in_progress", None)
+        result = resume(BASE, api=api, turn_state=state, goal=self.goal())
+        integrated = result["pending_reconciliation"]
+        self.assertEqual(integrated["next_tool_action"], "verify other")
+        self.assertEqual(integrated["goal_plan"]["ready_actions"], ["verify other"])
+        self.assertEqual(integrated["goal_plan"]["progress"], "VERIFIED_WAIT")
+        self.assertEqual(integrated["goal_plan"]["missing_requirements"], ["runtime","independent"])
+        self.assertEqual(integrated["turn_state"], state)
+        self.assertEqual(len(calls), 1)
+
+    def test_goal_resume_reuses_verified_recovery_and_preserves_full_acceptance(self):
+        state = self.state(identifier=BASE["request_id"])
+        integrated = self.verified_result(state, goal=self.goal())["pending_reconciliation"]
+        self.assertEqual(integrated["settlement"], "RECOVERY_COMPLETED")
+        self.assertEqual(integrated["goal_plan"]["ready_actions"], ["original acceptance","verify other"])
+        self.assertEqual(integrated["next_tool_action"], "original acceptance")
+        self.assertEqual(integrated["goal_plan"]["missing_requirements"], ["runtime","independent"])
+        self.assertNotIn("mission_acceptance_verified", integrated["turn_state"])
+
+    def test_goal_progress_uses_correlated_recovery_not_request_identity(self):
+        state = self.state(identifier=BASE["request_id"])
+        goal = self.goal()
+        goal["previous"] = {"verified":[], "outcomes":{}}
+        result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        plan = result["goal_plan"]
+        self.assertEqual(plan["progress"], "PROGRESS")
+        self.assertIn("RECOVERY_COMPLETED", plan["snapshot"]["outcomes"]["collect result"])
+        self.assertNotIn("outcomes", goal)
+        goal["previous"] = plan["snapshot"]
+        result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        self.assertEqual(result["goal_plan"]["progress"], "NO_PROGRESS")
+        self.assertTrue(result["goal_plan"]["replan_needed"])
+
+    def test_goal_projection_error_does_not_erase_readback(self):
+        state = self.state()
+        api, calls = self.readback("in_progress", None)
+        integrated = resume(BASE, api=api, turn_state=state, goal={})["pending_reconciliation"]
+        self.assertEqual(integrated["goal_plan_error"], "GOAL_OBJECTIVE_MISSING")
+        self.assertEqual(integrated["next_tool_action"], "verify other")
+        self.assertEqual(len(calls), 1)
+
+    def test_goal_does_not_replace_original_result_acceptance(self):
+        state = self.state(identifier=BASE["request_id"], original=True)
+        integrated = self.verified_result(state, goal=self.goal())["pending_reconciliation"]
+        self.assertEqual(integrated["settlement"], "AWAIT_ACCEPTANCE")
+        self.assertEqual(integrated["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
+        self.assertEqual(integrated["goal_plan"]["missing_requirements"], ["runtime","independent"])
 
     def test_running_run_keeps_id_and_refills_independent_work(self):
         state = self.state(original=True)
@@ -778,9 +839,31 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(updated["next_action_evidence"], BASE["next_tool_target"])
         self.assertEqual(updated["remaining_actions"], state["remaining_actions"])
         self.assertEqual(integrated["next_independent_action"], "verify other")
-        self.assertEqual(integrated["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
+        self.assertEqual(integrated["next_tool_action"], "verify other")
+        self.assertEqual(result["next_action"], "VERIFY_CU_ACCEPTANCE")
         self.assertNotIn("mission_acceptance_verified", updated)
         self.assertEqual(state["pending_actions"], {"collect result": BASE["request_id"]})
+
+    def test_verified_recovery_refills_original_work(self):
+        state = self.state()
+        state["independent_actions"] = ["collect result"]
+        integrated = self.verified_result(state)["pending_reconciliation"]
+        self.assertEqual(integrated["settlement"], "RECOVERY_COMPLETED")
+        self.assertEqual(integrated["next_tool_action"], "original acceptance")
+        self.assertEqual(integrated["turn_state"]["remaining_actions"],
+                         state["remaining_actions"])
+
+    def test_verified_recovery_preserves_other_pending_result(self):
+        state = self.state()
+        state["pending_actions"].update({"verify other": 456,
+                                         "original acceptance": 789})
+        integrated = self.verified_result(state)["pending_reconciliation"]
+        self.assertEqual(integrated["settlement"], "RECOVERY_COMPLETED")
+        self.assertEqual(integrated["next_tool_action"], "RECOVER_PENDING_RESULTS")
+        self.assertEqual(integrated["turn_state"]["pending_actions"],
+                         {"verify other": 456, "original acceptance": 789})
+        self.assertEqual(integrated["turn_state"]["remaining_actions"],
+                         state["remaining_actions"])
 
     def test_verified_original_result_requires_actual_acceptance(self):
         state = self.state(original=True)
