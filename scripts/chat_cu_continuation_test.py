@@ -998,6 +998,15 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(result["goal_plan"]["ready_actions"], [])
         self.assertEqual(result["turn_state"]["completed_actions"], ["collect result"])
 
+    def test_old_goal_receipt_must_not_complete_current_action(self):
+        state, goal = self.state(identifier=BASE["request_id"]), self.goal()
+        goal["scope"]["intent"] = "corrected goal"
+        result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        self.assertNotIn("collect result", result["turn_state"]["completed_actions"])
+        self.assertNotIn("collect result", result["goal_plan"]["snapshot"]["outcomes"])
+        self.assertNotEqual(result["goal_plan"]["progress"], "BLOCKER_RESOLVED")
+        self.assertEqual(result["next_tool_action"], "REPLAN_GOAL_ACTIONS")
+
 
 if __name__ == "__main__":
     unittest.main()

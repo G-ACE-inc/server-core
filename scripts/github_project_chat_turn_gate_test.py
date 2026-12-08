@@ -929,6 +929,33 @@ class GoalPlanningTests(unittest.TestCase):
                 self.assertEqual(gate.main(), 0)
             self.assertIn("CHAT_NEXT_ACTION=REPLAN_GOAL_ACTIONS", out.getvalue())
 
+    def test_failed_methods_a_b_a_same_conditions(self):
+        state, goal = self.state(), self.goal()
+        action = "reuse fixture"
+        item = goal["actions"][action]
+        item["method"] = "A"
+        goal["outcomes"] = {action:{"kind":"FAILURE","method":"A","fingerprint":"same cause A"}}
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        item["method"] = "B"
+        self.assertIn(action, gate.plan_goal_actions(state, goal)["ready_actions"])
+        goal["outcomes"] = {action:{"kind":"FAILURE","method":"B","fingerprint":"same cause B"}}
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        item["method"] = "A"
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertNotIn(action, plan["ready_actions"])
+        self.assertIn(action, plan["stalled_actions"])
+        self.assertIn("verify UI", plan["ready_actions"])
+
+    def test_scope_mismatch_snapshot_does_not_promote_old_outcome(self):
+        state, goal = self.state(), self.goal()
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        goal["scope"]["intent"] = "new scope"
+        goal["outcomes"] = {"verify UI":{"kind":"EVIDENCE_VERIFIED","method":"verify UI",
+                             "fingerprint":"old result","evidence":"old run","revision":"old revision"}}
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["progress"], "UNKNOWN")
+        self.assertNotIn("verify UI", plan["snapshot"]["outcomes"])
+
 
 if __name__ == "__main__":
     unittest.main()
