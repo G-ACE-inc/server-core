@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "446edf1692040dd20b76f37ca581b5f919e0a2f5",
+    "command": "set -eu\ncd /home/gace/server-core/.worktrees/cu40-adopted-main-20261206\ntest \"$(git rev-parse HEAD)\" = 18977e752e794fd3c7bec06a5ddacb8a4ade4e7b\npython3 -B - <<'GACE_CU40_RESUME'\nimport tempfile,json,zipfile,hashlib\nfrom pathlib import Path\nfrom scripts.servercore_host_output_export import export_output\nfrom scripts.chat_cu_continuation import resume,restore,continuation_checkpoint\nrepo='G-ACE-inc/server-core'\na='Recover verified planner output'; b='Recover original adoption failure'; c='Record verified CU40 evidence'\nrid='req_7d0581e2c40a419a12080001'; fid='req_10baa8e4d67b7e86e74a73d6'\nremaining=['Verify actual full product completion','Verify separate ordinary CHAT reproducibility']\nstate={'phase':'FAILURE','failed_step':'PR419 adoption result mismatch','failure_evidence':'https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7515922146','remaining_actions':remaining,'independent_actions':[a,b,c],'completed_actions':[],'pending_actions':{a:rid,b:fid}}\nreq={'recorded_live_evidence':{},'actual_product_completion':{},'cross_chat_reproduction':{}}\nitems={a:([],[],['gserver-result']),b:([],[],['adoption-result']),c:(['recorded_live_evidence'],[a],['cu40-current'])}\ngoal={'objective':'CU40 evidence recovery sub-projection; retain complete original Mission acceptance in Current','requirements':req,'actions':{k:{'requirements':v[0],'depends_on':v[1],'resources':v[2],'reuse':True} for k,v in items.items()}}\nwith tempfile.TemporaryDirectory(prefix='cu40-live-resume-') as d:\n    z=Path(d)/'success.zip'\n    export_output(rid,z,result_dir=Path.home()/'.local/state/gserver-terminal/results',zipped=True)\n    cp=continuation_checkpoint(restore(repo,48054051729,rid),'https://github.com/G-ACE-inc/server-core/issues/40')\n    result=resume(cp,host_output_zip=z,turn_state=state,goal=goal)\n    p=result['pending_reconciliation']\n    assert result['verified_host_output']['output_complete'] is True\n    assert p['settlement']=='RECOVERY_COMPLETED' and p['next_tool_action']==c\n    assert p['turn_state']['pending_actions']=={b:fid}\n    assert p['turn_state']['remaining_actions']==remaining\n    assert p['goal_plan']['unmapped_requirements']==['actual_product_completion','cross_chat_reproduction']\n    print('LIVE_GOAL_RESUME_PASS',p['settlement'],p['next_tool_action'],flush=True)\n    z=Path(d)/'failure.zip'\n    export_output(fid,z,result_dir=Path.home()/'.local/state/gserver-terminal/results',zipped=True)\n    cp=continuation_checkpoint(restore(repo,48053176337,fid),'https://github.com/G-ACE-inc/server-core/issues/40')\n    result=resume(cp,host_output_zip=z,turn_state=p['turn_state'],goal=goal)\n    q=result['pending_reconciliation']\n    assert result['verified_host_output']['output_complete'] is True\n    assert q['settlement']=='REPAIR_REQUIRED' and q['turn_state']['remaining_actions']==remaining\n    assert b in q['turn_state']['blocked_actions'] and not q['turn_state']['pending_actions']\n    with zipfile.ZipFile(z) as f: raw=f.read('stderr.txt')\n    assert len(raw)==117 and hashlib.sha256(raw).hexdigest()=='3cc744e1ff7401d5467a0543c2c591d900f86f23ccb605975cd8f360f857a95e'\n    last=raw.decode('utf-8').splitlines()[-1]\n    reason='PR_MERGE_READBACK_MISMATCH' if last=='AssertionError: PR_MERGE_READBACK_MISMATCH' else 'OTHER_VERIFIED_FAILURE'\n    print('ORIGINAL_ADOPTION_FAILURE_RECOVERED',reason,q['settlement'],q['next_tool_action'],flush=True)\nGACE_CU40_RESUME\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
