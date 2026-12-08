@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7510023415",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nb=Path('r7-accept-3eb9220-20261208')\ndef read(p):\n d=json.loads(p.read_text());return d.get('payload',d)\nfor v in ('reference','false_green'):\n p=b/v\n out={'variant':v,'started':(p/'started').is_file(),'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None}\n root=p/'direct-review-runtime'\n for f in (root/'durable/durable/run-state-v2').glob('*.json'):\n  d=read(f);out.update(run_id=f.stem,status=d.get('job_status'),generation=d.get('generation'))\n if (p/'result.json').is_file():\n  d=json.loads((p/'result.json').read_text());out.update(qualified=d.get('qualified'),checks=d.get('checks'),error_code=d.get('error_code'))\n print(json.dumps(out,ensure_ascii=False))\np=b/'r2-resume';old=Path('r2-real-fcad0b9-20261208');run='run_mxebawfl_ab2932180b'\nd=read(old/'runtime/durable/durable/run-state-v2'/f'{run}.json')\nm=read(old/'runtime/durable/durable/execution-manifest'/f\"{d['execution_ref']['manifest_id']}.json\")\nout={'role':'code_scout','run_id':run,'status':d.get('job_status'),'generation':d.get('generation'),'resume_exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None,'recovery_pin':bool((m.get('policy_refs') or {}).get('personal_scout_checkpoint_recovery'))}\nif (p/'result.jsonl').is_file():\n for line in (p/'result.jsonl').read_text().splitlines():\n  try:\n   r=json.loads(line);out['last_event']=r.get('event')\n   if r.get('event')=='RESUME_ACCEPTED':out['same_run_accepted']=r.get('run_id')==run and r.get('resumed',{}).get('resumed') is True\n   if r.get('event')=='RESUME_TERMINAL':out['terminal_state']=r.get('receipt',{}).get('state')\n  except ValueError: pass\nif (p/'stderr.log').is_file() and out['resume_exit'] not in (None,'0'):\n import re\n x=(p/'stderr.log').read_text().splitlines()\n out['error_code']=next((v for v in reversed(x) if re.fullmatch(r'[A-Z][A-Z_0-9:]{2,160}',v)),None)\nprint(json.dumps(out,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
