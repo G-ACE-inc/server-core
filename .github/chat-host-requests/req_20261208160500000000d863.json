@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/20c955f3135a773598047b91c14e315292053f71",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/r2-real-fcad0b9-20261208\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\np=Path('.')\nrun='run_mxebawfl_ab2932180b'\nroot=p/'runtime'\nf=root/'durable/durable/run-state-v2'/f'{run}.json'\nd=json.loads(f.read_text())['payload']\nout={'run_id':run,'job_status':d.get('job_status'),'generation':d.get('generation'),'last_execution_error':d.get('last_execution_error'),'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None}\nrefs=d.get('workflow_input_refs') or {}\nwork=[]\nfor k,v in refs.items():\n if not k.startswith('role_work_item_') or not isinstance(v,str) or not v.startswith('durable/work-item/'+run+'/'): continue\n q=root/'durable'/v\n if not q.is_file(): continue\n rec=json.loads(q.read_text()); rec=rec.get('payload',rec)\n s=(rec.get('progress') or {}).get('scout_recovery')\n if not isinstance(s,dict): continue\n work.append({'revision':rec.get('revision'),'steps':rec.get('steps'),'status':rec.get('status'),'cursor':s.get('cursor'),'offset':s.get('offset'),'page_budget':s.get('page_budget'),'findings':len(s.get('findings',[])),'pending':len(s.get('pending',[])),'synthesis':len(s.get('synthesis',[]))})\nout['work_items']=work\ncalls=[]\nfor e in sorted((root/run).glob('*.json')):\n row=json.loads(e.read_text()); v=row.get('payload') or {}; k=row.get('type')\n if k=='execution_failure' or (k=='ai_invocation' and v.get('phase') in ('FAILED','COMPLETE','COMPLETED','UPSTREAM_WAIT')):\n  calls.append({'type':k,**{x:v.get(x,(v.get('telemetry') or {}).get(x)) for x in ('phase','elapsed_ms','code','failure_code','upstream_http_status','upstream_reported_code','completion_kind','prompt_tokens','completion_tokens','prompt_eval_ms','decode_ms')}})\nout['recent_calls']=calls[-5:]\nif (p/'result.json').is_file():\n r=json.loads((p/'result.json').read_text());out.update(checks=r.get('checks'),qualified=r.get('qualified',r.get('mechanically_qualified')),error_code=r.get('error_code'))\n v=r.get('receipt',{}).get('run_status',{}).get('read_only_research',{});out['scouts']=v.get('scouts');out['telemetry']=(v.get('tool_audit',{}).get('code_scout',{}).get('progress') or {}).get('runtime_telemetry')\nprint(json.dumps(out,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
