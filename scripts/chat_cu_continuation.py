@@ -169,58 +169,69 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             f"{observation}: {continuation['evidence_url']}; "
             f"request_id={continuation['request_id']}; next={next_result}")
         settlement = "REPAIR_REQUIRED"
-    candidate = gate.next_agent_action(state)
-    eligible = state.get("independent_actions", []) + state.get("remaining_actions", [])
-    independent = (candidate if candidate in eligible
-                   and candidate not in state.get("completed_actions", [])
-                   and candidate not in state.get("pending_actions", {})
-                   and candidate not in state.get("blocked_actions", {}) else None)
-    # A verified recovery-only action has already settled. Resume the selector's
-    # actual next action rather than asking to verify the same recovery again.
-    # Original acceptance and unresolved/failed results retain their own actions.
-    next_tool = candidate if settlement == "RECOVERY_COMPLETED" else next_result
-    if next_result == "POLL_EXISTING_RUN" and independent:
-        next_tool = independent
+    # Receipt readback and new dispatch are separate. Without current scope,
+    # preserve the old receipt but do not expose a legacy backlog item.
+    receipt_advice = gate.receipt_only_action(state)
+    next_tool = (receipt_advice if settlement == "RECOVERY_COMPLETED" else next_result)
+    if next_result == "POLL_EXISTING_RUN" and receipt_advice == "REPLAN_GOAL_ACTIONS":
+        next_tool = "REPLAN_GOAL_ACTIONS"
     result = {
         "action": action, "pending_id": identifier, "settlement": settlement,
-        "turn_state": state, "next_independent_action": independent,
-        "next_tool_action": next_tool,
+        "turn_state": state, "next_independent_action": None,
+        "receipt_next_action": next_result, "next_tool_action": next_tool,
     }
     if goal is not None:
-        # Only this fresh readback establishes a live binding here. Never
-        # infer liveness for other pending IDs or replace the acceptance audit.
         live = ({action: identifier} if settlement == "IN_FLIGHT" and
                 continuation["readback_status"] in ("queued", "in_progress", "waiting", "requested", "pending")
                 else {})
+        # Clear legacy action advice before attempting the planner, including
+        # exceptions. A verified receipt is retained, never re-dispatched.
+        result["next_tool_action"] = "REPLAN_GOAL_ACTIONS"
         try:
-            # Reuse the actual correlated observation as semantic evidence.
-            # A new request ID alone does not turn the same failure into progress.
             from copy import deepcopy
             projection = deepcopy(goal)
             if (isinstance(projection, dict)
                     and isinstance(projection.get("outcomes", {}), dict)
+                    and isinstance(projection.get("actions"), dict)
+                    and isinstance(projection["actions"].get(action), dict)
                     and settlement in ("RECOVERY_COMPLETED", "AWAIT_ACCEPTANCE", "REPAIR_REQUIRED")):
-                projection.setdefault("outcomes", {})[action] = settlement + ":" + observation
+                kind = {"RECOVERY_COMPLETED": "BLOCKER_RESOLVED",
+                        "AWAIT_ACCEPTANCE": "EVIDENCE_VERIFIED",
+                        "REPAIR_REQUIRED": "FAILURE"}[settlement]
+                projection.setdefault("outcomes", {})[action] = {
+                    "kind": kind, "fingerprint": settlement + ":" + observation,
+                    "method": projection["actions"][action].get("method", action),
+                    "evidence": continuation["evidence_url"], "revision": continuation["source_sha"],
+                }
             plan = gate.plan_goal_actions(state, projection, live=live)
         except (ValueError, TypeError) as exc:
-            # Optional planning failure cannot erase a verified result.
             result["goal_plan_error"] = str(exc)
         else:
             result["goal_plan"] = plan
-            ready = plan["ready_actions"]
-            result["next_independent_action"] = ready[0] if ready else None
-            if settlement in ("IN_FLIGHT", "RECOVERY_COMPLETED"):
-                if plan["goal_identity_changed"]:
-                    result["next_tool_action"] = "REPLAN_GOAL_ACTIONS"
-                elif ready:
-                    result["next_tool_action"] = ready[0]
-                elif settlement == "IN_FLIGHT":
-                    result["next_tool_action"] = "POLL_EXISTING_RUN"
-                elif plan["pending_actions"]:
-                    result["next_tool_action"] = "RECOVER_PENDING_RESULTS"
+            scope_changed = (projection["scope"]["current"] != continuation["cu_issue_url"]
+                             or plan["goal_identity_changed"]
+                             or plan["scope_reprojection_required"]
+                             or action not in projection["actions"]
+                             or action in plan["out_of_scope_actions"])
+            if scope_changed:
+                # The old receipt can be collected but cannot select a new
+                # operation for its old target or carry ready work across scope.
+                result["goal_plan"] = {**plan, "ready_actions": [],
+                                       "next_action": "REPLAN_GOAL_ACTIONS", "replan_needed": True}
+            else:
+                ready = plan["ready_actions"]
+                result["next_independent_action"] = ready[0] if ready else None
+                if settlement in ("IN_FLIGHT", "RECOVERY_COMPLETED"):
+                    advice = plan["next_action"]
+                    if (settlement == "IN_FLIGHT" and advice == "RECOVER_PENDING_RESULTS"
+                            and not ready):
+                        advice = "POLL_EXISTING_RUN"
+                    result["next_tool_action"] = advice
                 else:
-                    result["next_tool_action"] = ("REPLAN_GOAL_ACTIONS" if plan["missing_requirements"]
-                                                  else "VERIFY_CU_ACCEPTANCE")
+                    # Correlated receipt observation retains its readback or
+                    # acceptance-audit operation; independent new work is scoped.
+                    result["next_tool_action"] = next_result
+
     return result
 
 

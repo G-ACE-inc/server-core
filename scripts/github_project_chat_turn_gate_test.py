@@ -630,8 +630,11 @@ class PendingActionsTests(unittest.TestCase):
 
 
 class GoalPlanningTests(unittest.TestCase):
+    scope = {"current":"https://github.com/G-ACE-inc/server-core/issues/40",
+             "intent":"CU40 current approved scope"}
+
     def state(self):
-        return dict(phase="START", profile="GPT_CHAT", manifest_verified=True,
+        return dict(scope=dict(self.scope), phase="START", profile="GPT_CHAT", manifest_verified=True,
                     rule_plane_read=True, current_verified=True, purpose_verified=True,
                     cu_verified=True, purpose_cu_aligned=True,
                     source_evidence="https://github.com/G-ACE-inc/server-core/issues/40",
@@ -641,8 +644,9 @@ class GoalPlanningTests(unittest.TestCase):
 
     def goal(self):
         def op(requirements, deps, resources, reuse=False):
-            return dict(requirements=requirements, depends_on=deps, resources=resources, reuse=reuse)
-        return dict(objective="Deliver full product",
+            return dict(requirements=requirements, depends_on=deps, resources=resources, reuse=reuse,
+                        owner_current=self.scope["current"], intent=self.scope["intent"], effect="mutate")
+        return dict(scope=dict(self.scope), objective="Deliver full product",
                     requirements={"existing": {"status":"VERIFIED","evidence":"test run readback","revision":"a"},
                                   "runtime": {"status":"MISSING"},
                                   "ui": {"status":"MISSING"}, "api":{"status":"MISSING"},
@@ -689,7 +693,7 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertTrue(result["replan_needed"])
         self.assertIn("reuse fixture", result["ready_actions"])
         goal["outcomes"]["implement"] = "different observed result"
-        self.assertEqual(gate.plan_goal_actions(state, goal)["progress"], "PROGRESS")
+        self.assertEqual(gate.plan_goal_actions(state, goal)["progress"], "NO_PROGRESS")
         goal["outcomes"]["implement"] = "same failure"
         state["pending_actions"] = {"verify UI":123}
         self.assertEqual(gate.plan_goal_actions(state, goal)["progress"], "NO_PROGRESS")
@@ -722,7 +726,8 @@ class GoalPlanningTests(unittest.TestCase):
             state["independent_actions"].append(name)
             state.setdefault("pending_actions", {})[name] = 100 + i
             goal["actions"][name] = dict(requirements=[], depends_on=[],
-                                         resources=["remote" + str(i)])
+                                         resources=["remote" + str(i)], effect="observe",
+                                         owner_current=self.scope["current"], intent=self.scope["intent"])
         result = gate.plan_goal_actions(state, goal)
         self.assertEqual(result["ready_actions"], ["reuse fixture","verify UI","verify API"])
         self.assertEqual(len(result["pending_actions"]), 5)
@@ -748,6 +753,181 @@ class GoalPlanningTests(unittest.TestCase):
         goal["actions"]["verify UI"]["resources"] = []
         self.assertEqual(gate.plan_goal_actions(state, goal)["ready_actions"], [])
         self.assertEqual(gate.plan_goal_actions(state, goal)["pending_actions"], {"verify UI":123})
+
+    def test_planner_does_not_call_legacy_priority_selector(self):
+        from unittest.mock import patch
+        state, goal = self.state(), self.goal()
+        with patch.object(gate, "next_agent_action", side_effect=AssertionError("legacy selector")):
+            self.assertEqual(gate.plan_goal_actions(state, goal)["ready_actions"],
+                             ["reuse fixture", "verify UI", "verify API"])
+            self.assertEqual(gate.receipt_only_action(state), "REPLAN_GOAL_ACTIONS")
+
+    def test_scope_required_and_legacy_receipt_not_dispatch(self):
+        state, goal = self.state(), self.goal()
+        del goal["scope"]
+        with self.assertRaisesRegex(ValueError, "GOAL_SCOPE_INVALID"):
+            gate.plan_goal_actions(state, goal)
+        self.assertEqual(gate.receipt_only_action(state), "REPLAN_GOAL_ACTIONS")
+        goal = self.goal()
+        del state["scope"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertTrue(plan["scope_reprojection_required"])
+        self.assertEqual(plan["ready_actions"], [])
+        self.assertEqual(plan["next_action"], "REPLAN_GOAL_ACTIONS")
+
+    def test_cross_cu_mutation_and_stale_intent_are_excluded(self):
+        state, goal = self.state(), self.goal()
+        other = "https://github.com/seigo-gace/ai-core/issues/1"
+        goal["actions"]["verify UI"]["owner_current"] = other
+        goal["actions"]["verify API"]["intent"] = "superseded intent"
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["out_of_scope_actions"], ["verify UI", "verify API"])
+        self.assertEqual(plan["ready_actions"], ["reuse fixture"])
+        self.assertEqual(plan["next_action"], "reuse fixture")
+        self.assertIsNone(plan["legacy_next_action"])
+        goal["actions"]["verify UI"]["effect"] = "observe"
+        self.assertIn("verify UI", gate.plan_goal_actions(state, goal)["ready_actions"])
+
+    def test_scope_change_does_not_replay_old_inventory_after_new_snapshot(self):
+        state, goal = self.state(), self.goal()
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        goal["scope"]["intent"] = "Master corrected scope"
+        first = gate.plan_goal_actions(state, goal)
+        self.assertTrue(first["goal_identity_changed"])
+        self.assertEqual(first["next_action"], "REPLAN_GOAL_ACTIONS")
+        goal["previous"] = first["snapshot"]
+        for item in goal["actions"].values():
+            item["intent"] = goal["scope"]["intent"]
+        second = gate.plan_goal_actions(state, goal)
+        self.assertTrue(second["scope_reprojection_required"])
+        self.assertEqual(second["ready_actions"], [])
+        self.assertEqual(second["next_action"], "REPLAN_GOAL_ACTIONS")
+
+    def test_failure_not_progress_and_changed_method_unlocks_repair(self):
+        state, goal = self.state(), self.goal()
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        goal["outcomes"] = {"reuse fixture":{"kind":"FAILURE", "fingerprint":"fixture mismatch",
+                                             "method":"reuse fixture"}}
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["progress"], "FAILURE")
+        self.assertEqual(plan["stalled_actions"], ["reuse fixture"])
+        self.assertEqual(plan["ready_actions"], ["verify UI", "verify API"])
+        goal["previous"] = plan["snapshot"]
+        goal["outcomes"]["reuse fixture"]["fingerprint"] = "another failure"
+        self.assertEqual(gate.plan_goal_actions(state, goal)["progress"], "FAILURE")
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        self.assertEqual(gate.plan_goal_actions(state, goal)["progress"], "NO_PROGRESS")
+        goal["actions"]["reuse fixture"]["method"] = "use verified existing fixture instead"
+        self.assertIn("reuse fixture", gate.plan_goal_actions(state, goal)["ready_actions"])
+
+    def test_partial_projection_cannot_erase_observed_stall(self):
+        state, goal = self.state(), self.goal()
+        goal["outcomes"] = {"reuse fixture":{"kind":"FAILURE", "fingerprint":"fixture mismatch",
+                                             "method":"reuse fixture"}}
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        del goal["outcomes"]
+        result = gate.plan_goal_actions(state, goal)
+        self.assertEqual(result["stalled_actions"], ["reuse fixture"])
+        self.assertNotIn("reuse fixture", result["ready_actions"])
+        goal["outcomes"] = {"reuse fixture":{"kind":"UNKNOWN", "fingerprint":"not observed",
+                                             "method":"reuse fixture"}}
+        self.assertEqual(gate.plan_goal_actions(state, goal)["stalled_actions"], ["reuse fixture"])
+        goal["actions"]["reuse fixture"]["method"] = "verified alternative"
+        self.assertIn("reuse fixture", gate.plan_goal_actions(state, goal)["ready_actions"])
+
+    def test_evidence_progress_is_semantic_and_regression_is_distinct(self):
+        state, goal = self.state(), self.goal()
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        goal["outcomes"] = {"verify UI":{"kind":"EVIDENCE_VERIFIED", "fingerprint":"UI path checked",
+                                         "method":"verify UI", "evidence":"run 1", "revision":"rev"}}
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["progress"], "EVIDENCE_VERIFIED")
+        goal["previous"] = plan["snapshot"]
+        goal["outcomes"]["verify UI"]["evidence"] = "run 2"
+        self.assertEqual(gate.plan_goal_actions(state, goal)["progress"], "NO_PROGRESS")
+        goal["requirements"]["existing"]["status"] = "MISSING"
+        self.assertEqual(gate.plan_goal_actions(state, goal)["progress"], "REGRESSION")
+
+    def test_cycle_and_unmapped_prerequisite_leave_independent_work(self):
+        state, goal = self.state(), self.goal()
+        goal["actions"]["reuse fixture"]["depends_on"] = ["deploy"]
+        goal["actions"]["verify API"]["depends_on"] = ["unassigned prerequisite"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("DEPENDENCY_CYCLE", plan["dependency_issues"]["deploy"])
+        self.assertIn("UNMAPPED_DEPENDENCY:unassigned prerequisite", plan["dependency_issues"]["verify API"])
+        self.assertEqual(plan["ready_actions"], ["verify UI"])
+        self.assertTrue(plan["replan_needed"])
+
+    def test_stuck_then_changed_method_continues_to_acceptance_audit(self):
+        # Partial port of OpenHands software-agent-sdk PR4381
+        # test_goal_loop_continues_past_stuck_run (MIT): STUCK is not a
+        # terminal completion decision; replan and audit after the next result.
+        # Here the existing pure CHAT planner replaces the SDK judge/runner.
+        import hashlib
+        import tempfile
+        from pathlib import Path
+        state, goal = self.state(), self.goal()
+        state["remaining_actions"] = ["implement"]
+        goal["requirements"] = {"runtime":{"status":"MISSING"}}
+        goal["actions"] = {"implement":dict(requirements=["runtime"], depends_on=[],
+                            resources=["fixture"], owner_current=self.scope["current"],
+                            intent=self.scope["intent"], effect="mutate", method="first approach")}
+        first = gate.plan_goal_actions(state, goal)
+        self.assertEqual(first["next_action"], "implement")
+        goal["previous"] = first["snapshot"]
+        goal["outcomes"] = {"implement":{"kind":"NO_PROGRESS", "fingerprint":"stuck",
+                                         "method":"first approach"}}
+        stuck = gate.plan_goal_actions(state, goal)
+        self.assertEqual(stuck["progress"], "NO_PROGRESS")
+        self.assertEqual(stuck["next_action"], "REPLAN_GOAL_ACTIONS")
+        self.assertEqual(stuck["missing_requirements"], ["runtime"])
+        goal["previous"] = stuck["snapshot"]
+        goal["actions"]["implement"]["method"] = "alternate fixture write"
+        second = gate.plan_goal_actions(state, goal)
+        self.assertEqual(second["next_action"], "implement")
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "actual-test-result.txt"
+            output.write_text("expected output", encoding="utf-8")
+            self.assertEqual(output.read_text(encoding="utf-8"), "expected output")
+            digest = hashlib.sha256(output.read_bytes()).hexdigest()
+            goal["requirements"]["runtime"] = {"status":"VERIFIED",
+                                                "evidence":"fixture readback", "revision":digest}
+        goal["previous"] = second["snapshot"]
+        state["completed_actions"] = ["implement"]
+        final = gate.plan_goal_actions(state, goal)
+        self.assertEqual(final["progress"], "ACCEPTANCE_ACHIEVED")
+        self.assertEqual(final["missing_requirements"], [])
+        self.assertEqual(final["next_action"], "VERIFY_CU_ACCEPTANCE")
+        self.assertEqual(final["completion_claim"], "REQUIRES_ACTUAL_ACCEPTANCE_AUDIT")
+
+    def test_unknown_pending_does_not_prevent_bounded_observation(self):
+        state, goal = self.state(), self.goal()
+        state["pending_actions"] = {"verify UI":123}
+        goal["actions"]["verify UI"]["resources"] = []
+        goal["actions"]["verify API"]["effect"] = "observe"
+        self.assertEqual(gate.plan_goal_actions(state, goal)["ready_actions"], ["verify API"])
+
+    def test_cli_uses_only_plan_choice(self):
+        import io
+        import json
+        import tempfile
+        from pathlib import Path
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+        state, goal = self.state(), self.goal()
+        with tempfile.TemporaryDirectory() as tmp:
+            sp, gp = Path(tmp) / "state.json", Path(tmp) / "goal.json"
+            sp.write_text(json.dumps(state), encoding="utf-8")
+            gp.write_text(json.dumps(goal), encoding="utf-8")
+            out = io.StringIO()
+            with patch("sys.argv", ["gate", "--state", str(sp), "--goal-plan", str(gp)]), redirect_stdout(out):
+                self.assertEqual(gate.main(), 0)
+            self.assertIn("CHAT_NEXT_ACTION=reuse fixture", out.getvalue())
+            self.assertNotIn("CHAT_NEXT_ACTION=repeat green test", out.getvalue())
+            out = io.StringIO()
+            with patch("sys.argv", ["gate", "--state", str(sp)]), redirect_stdout(out):
+                self.assertEqual(gate.main(), 0)
+            self.assertIn("CHAT_NEXT_ACTION=REPLAN_GOAL_ACTIONS", out.getvalue())
 
 
 if __name__ == "__main__":
