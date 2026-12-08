@@ -715,6 +715,33 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertIn("runtime", result["missing_requirements"])
         self.assertNotIn("deploy", result["ready_actions"])
 
+    def test_pending_remote_jobs_do_not_exhaust_native_batch(self):
+        state, goal = self.state(), self.goal()
+        for i in range(5):
+            name = "remote CI " + str(i)
+            state["independent_actions"].append(name)
+            state.setdefault("pending_actions", {})[name] = 100 + i
+            goal["actions"][name] = dict(requirements=[], depends_on=[],
+                                         resources=["remote" + str(i)])
+        result = gate.plan_goal_actions(state, goal)
+        self.assertEqual(result["ready_actions"], ["reuse fixture","verify UI","verify API"])
+        self.assertEqual(len(result["pending_actions"]), 5)
+
+    def test_goal_identity_change_is_not_progress_or_completion(self):
+        state, goal = self.state(), self.goal()
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        goal["objective"] = "Changed objective"
+        result = gate.plan_goal_actions(state, goal)
+        self.assertEqual(result["progress"], "UNKNOWN")
+        self.assertTrue(result["goal_identity_changed"])
+        self.assertTrue(result["replan_needed"])
+
+    def test_new_run_identifier_is_not_a_semantic_observation(self):
+        state, goal = self.state(), self.goal()
+        goal["outcomes"] = {"new-run-123":"same failure"}
+        with self.assertRaisesRegex(ValueError, "GOAL_OBSERVATION_OUTSIDE_INVENTORY"):
+            gate.plan_goal_actions(state, goal)
+
     def test_unknown_resource_scope_is_not_parallelized(self):
         state, goal = self.state(), self.goal()
         state["pending_actions"] = {"verify UI":123}
