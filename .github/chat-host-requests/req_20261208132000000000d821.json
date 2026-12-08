@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7505676900",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/server-core\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfor label,base,runtime in [('R7','r7-real-repo-5ad8487-20261208/actual-repo-review','runtime'),('R2','r2-fallback-acca33d-20261208/code_scout','runtime'),('R7new','r7-citation-b03b96a-20261208/insufficient','direct-review-runtime')]:\n p=Path(base); root=p/runtime; out={'role':label,'started':(p/'started').is_file(),'exit':(p/'exit').read_text().strip() if (p/'exit').is_file() else None}\n if (p/'result.json').is_file():\n  d=json.loads((p/'result.json').read_text());out.update(checks=d.get('checks'),qualified=d.get('qualified'),mechanically_qualified=d.get('mechanically_qualified'),error_code=d.get('error_code'))\n for f in (root/'durable/durable/run-state-v2').glob('*.json'):\n  d=json.loads(f.read_text())['payload'];out.update(run_id=f.stem,job_status=d.get('job_status'),generation=d.get('generation'),last_execution_error=d.get('last_execution_error'))\n  inv={};tools={};errors=[]\n  for e in sorted((root/f.stem).glob('*.json')):\n   row=json.loads(e.read_text());v=row.get('payload') or {};k=row.get('type')\n   if k=='ai_invocation':\n    t=v.get('telemetry') or {};inv[v.get('invocation_id')]={**{x:v.get(x) for x in ('role','phase','elapsed_ms','completion_kind','timeout_class','error_code','failure_code')},'file_mtime':e.stat().st_mtime,'metrics':{x:t.get(x) for x in ('llm_calls','queue_wait_ms_known_sum','upstream_request_wall_ms_known_sum','prompt_eval_ms_known_sum','decode_ms_known_sum','cache_hit_tokens_known_sum','cache_miss_tokens_known_sum','prompt_tokens_known_sum','completion_tokens_known_sum')}}\n   if k=='tool_invocation':tools[v.get('invocation_id')]={x:v.get(x) for x in ('tool','phase','failure_code')}\n   if k=='execution_failure':errors.append({x:v.get(x) for x in ('code','role','upstream_reported_code','autonomous_retry_attempt')})\n  out.update(last_calls=list(inv.values())[-2:],tool_counts=len(tools),last_errors=errors[-2:])\n print(json.dumps(out,ensure_ascii=False))\nprint(json.dumps({'reviewer_series_exit':Path('r7-unmet-0d5d34a-20261208/reviewer-series.exit').is_file()}))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
