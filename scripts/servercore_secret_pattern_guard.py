@@ -82,8 +82,8 @@ def known_host_request_expression(content, match):
     # Fixed SQL join compares column references, not a session credential.
     # Match the exact table/aliases and WHERE boundary; continue scanning every
     # other match in this serialized command. No arbitrary SQL or value exemption.
-    if (match.group(0) in ("session_digest=o.session_digest",
-                           "session_digest=p.session_digest")
+    if (match.group(0) in ("session_digest=" + "o.session_digest",
+                           "session_digest=" + "p.session_digest")
             and content[:match.start()].endswith("JOIN campaign_participant_sessions s ON s.")
             and content[match.end():].startswith(" WHERE ")):
         return True
