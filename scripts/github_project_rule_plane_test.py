@@ -220,6 +220,21 @@ readme = (ROOT / "README.md").read_text(encoding="utf-8")
 routine = (ROOT / "docs/G_ACE_WORKSPACE.md").read_text(encoding="utf-8")
 command_contract = (ROOT / "docs/MASTER_TERMINAL_COMMAND.md").read_text(encoding="utf-8")
 assert "docs/G_ACE_WORKSPACE.md §6 (sole CHAT development Work Routine)" in readme
+# Check the CHAT entry itself, not a token in the SERVER_AI branch.
+chat_entry = readme.split("GPT_CHAT / ChatGPT Work coordinator\n", 1)[1].split("\n```", 1)[0]
+entry_steps = (
+    "operations/github-project-rule-plane.json (GPT_CHAT)",
+    "docs/LOAD_SCOPE.md (GPT_CHAT entry)",
+    "Rule Plane #17 (adopted operating principles)",
+    "docs/G_ACE_WORKSPACE.md §6 (sole CHAT development Work Routine)",
+    "GitHub Project #1 / Control #15 / owning Project and Change Unit Current",
+)
+assert [chat_entry.index(step) for step in entry_steps] == sorted(
+    chat_entry.index(step) for step in entry_steps
+), "GPT_CHAT_ENTRY_ORDER_MISMATCH"
+assert "on the existing development activation" in routine
+assert "when an adopted routine change is known" in routine
+assert "must not replace an independently verified functional FAILURE/REGRESSION" in routine
 assert "docs/MASTER_TERMINAL_COMMAND.md only when issuing Master a terminal command" in readme
 assert "Workspace §6 alone owns execution, refresh, recovery, reconciliation and termination" in router
 assert "necessary owner relay: MASTER_TERMINAL_COMMAND.md" in router
