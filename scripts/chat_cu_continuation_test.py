@@ -812,6 +812,50 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(integrated["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
         self.assertEqual(integrated["goal_plan"]["missing_requirements"], ["runtime","independent"])
 
+    def test_verified_transport_does_not_override_current_failed_evaluation(self):
+        for kind in ("FAILURE", "REGRESSION"):
+            for original in (True, False):
+                with self.subTest(kind=kind, original=original):
+                    state, goal = self.state(identifier=BASE["request_id"], original=original), self.goal()
+                    self.bind(state, goal)
+                    verdict = {"kind":kind, "fingerprint":"actual UI result missing",
+                               "method":"collect result", "condition":"unchanged",
+                               "evidence":BASE["next_tool_target"], "revision":BASE["source_sha"]}
+                    goal["outcomes"] = {"collect result":verdict}
+                    result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+                    self.assertEqual(result["settlement"], "REPAIR_REQUIRED")
+                    self.assertEqual(result["turn_state"]["pending_actions"], {})
+                    self.assertEqual(result["turn_state"]["completed_actions"], [])
+                    self.assertEqual(result["turn_state"]["remaining_actions"], state["remaining_actions"])
+                    self.assertEqual(result["goal_plan"]["snapshot"]["outcomes"]["collect result"], verdict)
+                    self.assertIn("collect result", result["goal_plan"]["stalled_actions"])
+                    self.assertEqual(result["goal_plan"]["missing_requirements"], ["runtime","independent"])
+                    self.assertEqual(result["next_tool_action"], "verify other")
+                    self.assertEqual(result["receipt_next_action"], "VERIFY_CU_ACCEPTANCE")
+                    # Planner can select an actual changed repair method without replaying
+                    # the old request or claiming the original requirement was accepted.
+                    goal["previous"] = result["goal_plan"]["snapshot"]
+                    goal["actions"]["collect result"]["method"] = "repair missing internal connection"
+                    from scripts.github_project_chat_turn_gate import plan_goal_actions
+                    repair = plan_goal_actions(result["turn_state"], goal)
+                    self.assertIn("collect result", repair["ready_actions"])
+
+    def test_old_or_unbound_evaluation_cannot_retire_current_receipt(self):
+        for change in ({"revision":"e" * 40}, {"revision":"d" * 40}, {"method":"old method"},
+                       {"condition":"old condition"}, {"evidence":""}):
+            with self.subTest(change=change):
+                state, goal = self.state(identifier=BASE["request_id"], original=True), self.goal()
+                self.bind(state, goal)
+                verdict = {"kind":"FAILURE", "fingerprint":"old or unsupported failure",
+                           "method":"collect result", "condition":"unchanged",
+                           "evidence":BASE["next_tool_target"], "revision":BASE["source_sha"]}
+                verdict.update(change)
+                goal["outcomes"] = {"collect result":verdict}
+                result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+                self.assertEqual(result["settlement"], "AWAIT_ACCEPTANCE")
+                self.assertEqual(result["turn_state"]["pending_actions"], state["pending_actions"])
+                self.assertEqual(result["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
+
     def test_running_run_keeps_id_and_refills_independent_work(self):
         state = self.state(original=True)
         before = json.dumps(state, sort_keys=True)
