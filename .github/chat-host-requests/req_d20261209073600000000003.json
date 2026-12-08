@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/8d6026c71495b71408f04ab0c79cc782c8401763"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "repo_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\ntarget=8d6026c71495b71408f04ab0c79cc782c8401763\nold=1c18cf52778d13db6455e58332a2cdb02e6eabf6\nbase=sha256:e87e4771790cc3ce3d2b68e28c48e73adaab0f8544439d02a2237b98ed42cc2b\nimage=ai-core-model-gate:gatefix-8d6026c\n[ \"$(docker inspect ai-core-model-gate --format '{{.Image}}')\" = \"$base\" ]\n[ \"$(docker exec ai-core-model-gate sha256sum /app/runtime/model_gate.py | cut -d' ' -f1)\" = edd66742e93ee2b97f93b89e80b0e87ee92b261b4015ea1becaf20e8ed1bdf74 ]\nbase_ref=$(docker inspect ai-core-model-gate --format '{{.Config.Image}}')\n[ \"$(docker image inspect \"$base_ref\" --format '{{.Id}}')\" = \"$base\" ]\ngit cat-file -e \"$target^{commit}\"\ngit merge-base --is-ancestor \"$old\" \"$target\"\nd=$(mktemp -d)\ntrap 'rm -rf \"$d\"' EXIT\ngit archive \"$target\" runtime compose.runtime.yml compose.runtime.distilled.yml Dockerfile.gate.refresh | tar -x -C \"$d\"\n[ \"$(git hash-object \"$d/runtime/model_gate.py\")\" = b06a5c9ef4e5c5c00feb77af87b5717cd392dec4 ]\nif docker image inspect \"$image\" >/dev/null 2>&1; then\n  [ \"$(docker image inspect --format '{{index .Config.Labels \"org.gace.ai-core.gate-source-head\"}}' \"$image\")\" = \"$target\" ]\nelse\n  DOCKER_BUILDKIT=0 timeout 25 docker build --network=none --pull=false --build-arg \"GATE_BASE_IMAGE=$base_ref\" --target full-refresh -f \"$d/Dockerfile.gate.refresh\" --label \"org.gace.ai-core.gate-source-head=$target\" -t \"$image\" \"$d\"\nfi\nexpected=$(sha256sum \"$d/runtime/model_gate.py\" | cut -d' ' -f1)\nactual=$(docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --cpus 1 --entrypoint python3 \"$image\" -B -c 'import hashlib,pathlib; p=pathlib.Path(\"/app/runtime/model_gate.py\"); compile(p.read_bytes(),str(p),\"exec\"); print(hashlib.sha256(p.read_bytes()).hexdigest())')\n[ \"$actual\" = \"$expected\" ]\n[ \"$(docker inspect ai-core-model-gate --format '{{.Image}}')\" = \"$base\" ]\nprintf 'STAGED_GATE_SOURCE_MATCH=%s\\nLIVE_GATE_UNCHANGED=YES\\nGATE_SOURCE_HEAD=%s\\n' \"$actual\" \"$target\"\n",
+    "parallel_resources": [
+      "service:ai-core-candidate-build"
+    ]
+  }
+}
