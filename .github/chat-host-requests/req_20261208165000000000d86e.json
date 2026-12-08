@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7509952855",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "repo_sha": "63a7ce43946a350714ac98b315e8ffc09b4d22d0",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P)\nbase=\"$root/artifacts/benchmark-runs\"\nold=\"$base/r2-real-fcad0b9-20261208\"\nnew=\"$base/r7-accept-3eb9220-20261208\"\nsource=\"$new/source\"\nstage=\"$new/r2-resume\"\nname=independent-chat-20261128-debug-ai-1\n[ \"$(cat \"$old/exit\")\" = 1 ]\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = 3eb92209d12de8b6fa12022f97c0f0f68c35f2c2 ]\n[ \"$(realpath -e \"$old\")\" = \"$old\" ]\n[ \"$(realpath -e \"$source\")\" = \"$source\" ]\n[ \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$old\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncase \"$new\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncs=\"/workspace/${source#\"$workspace\"/}\"\nco=\"/workspace/${old#\"$workspace\"/}\"\nct=\"/workspace/${stage#\"$workspace\"/}\"\nif test -e \"$stage\"; then printf 'RESUME_ALREADY_SUBMITTED\\n'; exit 1; fi\nmkdir \"$stage\"\ncat > \"$stage/resume.cjs\" <<'JS'\nconst path=require('node:path'),assert=require('node:assert/strict'),{once}=require('node:events');\nconst load=p=>require(path.join(process.cwd(),p));\nconst {RepoPolicy}=load('server/repo-policy.js'),{RunAuthority}=load('server/run-authority.js'),{DurableWriterLock}=load('orchestrator/durable-writer-lock.js'),{DurableFileIO}=load('orchestrator/durable-file-io.js'),{RuntimeEvidenceStore}=load('server/runtime-evidence.js'),{createWorkflow}=load('server/workflow-observed.js'),{createSandboxVerificationLane}=load('server/control/sandbox-verification.js'),{createPersonalDevelopmentApi}=load('server/personal-development-api.js'),{createServer}=load('server/http.js'),{createPersonalReviewerBenchmarkAdapter}=load('server/control/local-reviewer-benchmark.js');\n(async()=>{const id='run_mxebawfl_ab2932180b',root=path.join(process.argv[1],'runtime'),policy=new RepoPolicy();policy.assertRepo(process.argv[1]);const lock=DurableWriterLock.acquire({root:path.join(root,'durable')});let server;try{const authority=new RunAuthority({runtimeRoot:root,repoPolicy:policy,durableIo:new DurableFileIO({writerLock:lock})}),aiCore=createPersonalReviewerBenchmarkAdapter();const before=authority.loadDurable(id);assert.equal(before.state.job_status,'BLOCKED');assert.equal(before.state.generation,24);policy.assertRepo(before.state.project_dir);const originals=authority.personalDevelopmentRequests();assert.equal(originals.length,1);const req=originals[0];assert.equal(req.role,'code_scout');const workflow=createWorkflow({aiCore,authority,repoPolicy:policy,runtimeEvidence:new RuntimeEvidenceStore(root),sandboxVerification:createSandboxVerificationLane()});const api=createPersonalDevelopmentApi({aiCore,authority,repoPolicy:policy,workflow,develop:async()=>{throw Error('RESUME_NEW_ADMISSION_DENIED');}});server=createServer({workflow,personalDevelopmentApi:api});server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;async function post(route,body){const r=await fetch(base+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const value=await r.json();if(!r.ok)throw Error(value.error||value.code||'HTTP_'+r.status);return value;}const old=await post('/v1/develop/lookup',req);assert.equal(old.run_id,id);const resumed=await post('/v1/runs/resume',{runId:id,recovery:{expected_generation:24,expected_step:'CODE_SCOUT',failure_code:'NO_SEMANTIC_PROGRESS'}});assert.equal(resumed.run_id,id);assert.equal(resumed.resumed,true);console.log(JSON.stringify({event:'RESUME_ACCEPTED',run_id:id,resumed}));let out;for(;;){out=await post('/v1/develop/lookup',req);assert.equal(out.run_id,id);const s=out.run_status?.durable?.job_status;if(['DONE','BLOCKED','FAILED','CANCELLED','PAUSED'].includes(s))break;await new Promise(r=>setTimeout(r,2000));}console.log(JSON.stringify({event:'RESUME_TERMINAL',receipt:out}));if(out.run_status?.durable?.job_status!=='DONE')process.exitCode=1;}finally{if(server)await new Promise(r=>server.close(r));lock.close();}})().catch(e=>{console.error(e.code||e.message);process.exitCode=1;});\nJS\ndocker exec -w \"$cs\" \"$name\" node --check \"$ct/resume.cjs\"\ndocker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" sh -c 'node -e \"$(cat \"$1/resume.cjs\")\" \"$2\" >\"$1/result.jsonl\" 2>\"$1/stderr.log\"; rc=$?; printf \"%s\\n\" \"$rc\" > \"$1/exit\"' sh \"$ct\" \"$co\"\nprintf 'EXISTING_RUN_RESUME_SUBMITTED run_mxebawfl_ab2932180b\\n'\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
