@@ -210,6 +210,8 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             result["goal_plan"] = plan
             scope_changed = (projection["scope"]["current"] != continuation["cu_issue_url"]
                              or plan["goal_identity_changed"]
+                             or plan["scope_reprojection_required"]
+                             or action not in projection["actions"]
                              or action in plan["out_of_scope_actions"])
             if scope_changed:
                 # The old receipt can be collected but cannot select a new

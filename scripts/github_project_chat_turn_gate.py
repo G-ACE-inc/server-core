@@ -33,7 +33,7 @@ ALLOWED_KEYS = {
     "independent_actions", "completed_actions", "blocked_actions", "pending_actions", "next_action_evidence", "stop_reason",
     "stop_evidence", "remaining_actions", "completion_verified",
     "mission_acceptance_verified", "same_cu_actions_reviewed", "next_action_decision",
-    "runnable_actions_inventory_verified", "master_action_ready", "master_action_evidence",
+    "runnable_actions_inventory_verified", "master_action_ready", "master_action_evidence", "scope",
 }
 
 
@@ -412,15 +412,20 @@ def plan_goal_actions(state, goal, *, live=None):
                 or not all(strings(item.get(k)) for k in ("requirements", "depends_on", "resources"))
                 or set(item["requirements"]) - set(requirements)
                 or set(item["depends_on"]) - set(inventory)
-                or name in item["depends_on"]):
+                or name in item["depends_on"]
+                or not isinstance(item.get("method", name), str)
+                or not item.get("method", name).strip()):
             raise ValueError("GOAL_ACTION_MAPPING_INVALID")
     scope = goal.get("scope")
-    current_pattern = r"https://github\\.com/[^/\\s]+/[^/\\s]+/issues/[1-9][0-9]*"
+    current_pattern = r"https://github\.com/[^/\s]+/[^/\s]+/issues/[1-9][0-9]*"
     def current_ref(value):
         return isinstance(value, str) and bool(re.fullmatch(current_pattern, value))
     if (not isinstance(scope, dict) or not current_ref(scope.get("current"))
             or not isinstance(scope.get("intent"), str) or not scope["intent"].strip()):
         raise ValueError("GOAL_SCOPE_INVALID")
+    # The existing inventory must be rebuilt for this intent, not just have
+    # its old plan projected under a new goal. Legacy states are receipt-only.
+    state_scope_changed = state.get("scope") != scope
     excluded = set()
     for name, item in mapping.items():
         if (not current_ref(item.get("owner_current"))
@@ -435,7 +440,8 @@ def plan_goal_actions(state, goal, *, live=None):
     def valid_observation(item):
         if isinstance(item, str):
             return bool(item.strip())  # historical diagnostic text only
-        if (not isinstance(item, dict) or item.get("kind") not in kinds
+        if (not isinstance(item, dict) or not isinstance(item.get("kind"), str)
+                or item["kind"] not in kinds
                 or not isinstance(item.get("fingerprint"), str) or not item["fingerprint"].strip()
                 or not isinstance(item.get("method"), str) or not item["method"].strip()):
             return False
@@ -527,22 +533,23 @@ def plan_goal_actions(state, goal, *, live=None):
             unknown_pending = True
         occupied.update(resources)
     selected = []
-    if not unknown_pending:
-        for name in sorted(eligible, key=priority):
-            resources = set(mapping[name]["resources"])
-            if not resources:
-                # Unknown resource scope cannot be parallelized.
-                if not pending and not selected:
-                    selected.append(name)
-                    break
-                continue
-            if occupied.isdisjoint(resources):
+    for name in sorted(eligible, key=priority):
+        resources = set(mapping[name]["resources"])
+        # An unlocated pending mutation cannot establish disjoint writes.
+        # Bounded read-only observation remains possible; it is not acceptance
+        # of mutable state without the caller's actual revision check.
+        if unknown_pending and mapping[name]["effect"] != "observe":
+            continue
+        if not resources:
+            if not pending and not selected:
                 selected.append(name)
-                occupied.update(resources)
-            # Batch-size recommendation, not a global running-job limit.
-            # Remote CI/polling IDs do not consume native CHAT work slots.
-            if len(selected) >= 5:
                 break
+            continue
+        if occupied.isdisjoint(resources):
+            selected.append(name)
+            occupied.update(resources)
+        if len(selected) >= 5:
+            break
     identity_parts = [goal["objective"], list(requirements), [scope["current"], scope["intent"]]]
     identity = hashlib.sha256(json.dumps(identity_parts,
                                         ensure_ascii=False).encode("utf-8")).hexdigest()
@@ -550,7 +557,7 @@ def plan_goal_actions(state, goal, *, live=None):
     identity_changed = (previous is not None and previous.get("goal_identity") not in (None, identity))
     progress = ("UNKNOWN" if identity_changed else
                 goal_progress(previous, snapshot, pending, live or {}))
-    if identity_changed:
+    if identity_changed or state_scope_changed:
         selected = []
     uncovered = [key for key in missing if not any(
         key in item["requirements"] and name not in completed and name not in excluded
@@ -560,7 +567,7 @@ def plan_goal_actions(state, goal, *, live=None):
     legacy_status = None if legacy in inventory else legacy
     if legacy_status == "AWAIT_MASTER":
         advice = legacy_status
-    elif identity_changed:
+    elif identity_changed or state_scope_changed:
         advice = "REPLAN_GOAL_ACTIONS"
     elif selected:
         advice = selected[0]
@@ -581,11 +588,12 @@ def plan_goal_actions(state, goal, *, live=None):
             "blocked_actions": dict(blocked), "progress": progress,
             "snapshot": snapshot, "legacy_next_action": legacy_status,
             "next_action": advice,
-            "replan_needed": bool(identity_changed or uncovered or (excluded & relevant)
+            "replan_needed": bool(identity_changed or state_scope_changed or uncovered or (excluded & relevant)
                                   or dependency_issues or stalled or (missing and not selected and not pending)
                                   or (missing and progress in ("NO_PROGRESS", "FAILURE", "REGRESSION"))),
             "goal_identity_changed": identity_changed,
-            "out_of_scope_actions": [name for name in inventory if name in excluded and name not in completed],
+            "scope_reprojection_required": state_scope_changed,
+            "out_of_scope_actions": [name for name in inventory if name in excluded],
             "stalled_actions": [name for name in inventory if name in stalled],
             "dependency_issues": dependency_issues,
             "unknown_pending_resources": unknown_pending,

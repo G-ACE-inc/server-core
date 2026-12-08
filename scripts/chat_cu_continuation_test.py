@@ -700,9 +700,11 @@ class DiagnosticReasoningTests(unittest.TestCase):
 
 
 class PendingResumeTests(unittest.TestCase):
+    scope = {"current":BASE["cu_issue_url"], "intent":"CU40 current approved scope"}
+
     def state(self, action="collect result", identifier=123, original=False):
         return {
-            "phase": "FAILURE", "failed_step": "previous dependency",
+            "scope": dict(self.scope), "phase": "FAILURE", "failed_step": "previous dependency",
             "failure_evidence": "observed dependency failure",
             "independent_actions": [action, "verify other"],
             "completed_actions": [],
@@ -735,15 +737,16 @@ class PendingResumeTests(unittest.TestCase):
             return resume(cp, api=api, private_output_run_id=456, turn_state=state, goal=goal)
 
     def goal(self):
-        return {"objective":"Complete actual product acceptance",
+        def op(requirements, deps, resources):
+            return dict(requirements=requirements, depends_on=deps, resources=resources,
+                        owner_current=self.scope["current"], intent=self.scope["intent"], effect="observe")
+        return {"scope":dict(self.scope), "objective":"Complete actual product acceptance",
                 "requirements":{"runtime":{"status":"MISSING"},
                                 "independent":{"status":"MISSING"}},
                 "actions":{
-                    "collect result":{"requirements":[], "depends_on":[], "resources":["host"]},
-                    "original acceptance":{"requirements":["runtime"],
-                                           "depends_on":["collect result"], "resources":["runtime"]},
-                    "verify other":{"requirements":["independent"],
-                                    "depends_on":[], "resources":["source"]}}}
+                    "collect result":op([], [], ["host"]),
+                    "original acceptance":op(["runtime"], ["collect result"], ["runtime"]),
+                    "verify other":op(["independent"], [], ["source"])}}
 
     def test_goal_resume_polls_existing_id_and_refills_ready_work(self):
         state = self.state()
@@ -772,8 +775,8 @@ class PendingResumeTests(unittest.TestCase):
         goal["previous"] = {"verified":[], "outcomes":{}}
         result = self.verified_result(state, goal=goal)["pending_reconciliation"]
         plan = result["goal_plan"]
-        self.assertEqual(plan["progress"], "PROGRESS")
-        self.assertIn("RECOVERY_COMPLETED", plan["snapshot"]["outcomes"]["collect result"])
+        self.assertEqual(plan["progress"], "BLOCKER_RESOLVED")
+        self.assertIn("RECOVERY_COMPLETED", plan["snapshot"]["outcomes"]["collect result"]["fingerprint"])
         self.assertNotIn("outcomes", goal)
         goal["previous"] = plan["snapshot"]
         result = self.verified_result(state, goal=goal)["pending_reconciliation"]
@@ -785,7 +788,9 @@ class PendingResumeTests(unittest.TestCase):
         api, calls = self.readback("in_progress", None)
         integrated = resume(BASE, api=api, turn_state=state, goal={})["pending_reconciliation"]
         self.assertEqual(integrated["goal_plan_error"], "GOAL_OBJECTIVE_MISSING")
-        self.assertEqual(integrated["next_tool_action"], "verify other")
+        self.assertEqual(integrated["next_tool_action"], "REPLAN_GOAL_ACTIONS")
+        self.assertIsNone(integrated["next_independent_action"])
+        self.assertEqual(integrated["receipt_next_action"], "POLL_EXISTING_RUN")
         self.assertEqual(len(calls), 1)
 
     def test_goal_does_not_replace_original_result_acceptance(self):
@@ -803,7 +808,8 @@ class PendingResumeTests(unittest.TestCase):
         integrated = result["pending_reconciliation"]
         self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
         self.assertEqual(integrated["settlement"], "IN_FLIGHT")
-        self.assertEqual(integrated["next_tool_action"], "verify other")
+        self.assertEqual(integrated["next_tool_action"], "REPLAN_GOAL_ACTIONS")
+        self.assertIsNone(integrated["next_independent_action"])
         self.assertEqual(integrated["turn_state"], state)
         self.assertEqual(len(calls), 1)
         self.assertEqual(json.dumps(state, sort_keys=True), before)
@@ -825,7 +831,7 @@ class PendingResumeTests(unittest.TestCase):
         integrated = result["pending_reconciliation"]
         self.assertEqual(integrated["settlement"], "RESULT_UNRESOLVED")
         self.assertEqual(integrated["next_tool_action"], "RECOVER_HOST_LEDGER_PAYLOAD")
-        self.assertEqual(integrated["next_independent_action"], "verify other")
+        self.assertIsNone(integrated["next_independent_action"])
         self.assertEqual(integrated["turn_state"], state)
 
     def test_verified_recovery_releases_binding_and_preserves_mission(self):
@@ -838,8 +844,8 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(updated["completed_actions"], ["collect result"])
         self.assertEqual(updated["next_action_evidence"], BASE["next_tool_target"])
         self.assertEqual(updated["remaining_actions"], state["remaining_actions"])
-        self.assertEqual(integrated["next_independent_action"], "verify other")
-        self.assertEqual(integrated["next_tool_action"], "verify other")
+        self.assertIsNone(integrated["next_independent_action"])
+        self.assertEqual(integrated["next_tool_action"], "REPLAN_GOAL_ACTIONS")
         self.assertEqual(result["next_action"], "VERIFY_CU_ACCEPTANCE")
         self.assertNotIn("mission_acceptance_verified", updated)
         self.assertEqual(state["pending_actions"], {"collect result": BASE["request_id"]})
@@ -849,7 +855,7 @@ class PendingResumeTests(unittest.TestCase):
         state["independent_actions"] = ["collect result"]
         integrated = self.verified_result(state)["pending_reconciliation"]
         self.assertEqual(integrated["settlement"], "RECOVERY_COMPLETED")
-        self.assertEqual(integrated["next_tool_action"], "original acceptance")
+        self.assertEqual(integrated["next_tool_action"], "REPLAN_GOAL_ACTIONS")
         self.assertEqual(integrated["turn_state"]["remaining_actions"],
                          state["remaining_actions"])
 
@@ -888,7 +894,7 @@ class PendingResumeTests(unittest.TestCase):
         self.assertIn(BASE["next_tool_target"], updated["blocked_actions"]["collect result"])
         self.assertIn(BASE["request_id"], updated["blocked_actions"]["collect result"])
         self.assertEqual(updated["remaining_actions"], state["remaining_actions"])
-        self.assertEqual(integrated["next_independent_action"], "verify other")
+        self.assertIsNone(integrated["next_independent_action"])
         self.assertEqual(integrated["next_tool_action"], "REFRESH_TARGET_PR_HEAD_AND_REPLAN_EXISTING_WORKTREE")
 
     def test_unrelated_failed_ci_does_not_release_unresolved_host(self):
@@ -954,8 +960,43 @@ class PendingResumeTests(unittest.TestCase):
                                  "--turn-state-json", str(turn_state)]), redirect_stdout(output):
                 continuation.main()
             result = json.loads(output.getvalue())["continuation"]["pending_reconciliation"]
-            self.assertEqual(result["next_tool_action"], "verify other")
+            self.assertEqual(result["next_tool_action"], "REPLAN_GOAL_ACTIONS")
+            self.assertIsNone(result["next_independent_action"])
             self.assertEqual(len(calls), 1)
+
+    def test_corrected_scope_preserves_old_pending_id_without_dispatch(self):
+        state, goal = self.state(), self.goal()
+        goal["scope"]["intent"] = "Master corrected scope"
+        api, calls = self.readback("in_progress", None)
+        result = resume(BASE, api=api, turn_state=state, goal=goal)["pending_reconciliation"]
+        self.assertEqual(result["next_tool_action"], "REPLAN_GOAL_ACTIONS")
+        self.assertEqual(result["goal_plan"]["ready_actions"], [])
+        self.assertIsNone(result["next_independent_action"])
+        self.assertEqual(result["turn_state"]["pending_actions"], state["pending_actions"])
+        self.assertEqual(len(calls), 1)
+
+    def test_other_cu_receipt_is_not_new_dispatch_target(self):
+        state, goal = self.state(), self.goal()
+        goal["scope"]["current"] = "https://github.com/seigo-gace/ai-core/issues/1"
+        state["scope"] = dict(goal["scope"])
+        for item in goal["actions"].values():
+            item["owner_current"] = goal["scope"]["current"]
+        api, calls = self.readback("in_progress", None)
+        result = resume(BASE, api=api, turn_state=state, goal=goal)["pending_reconciliation"]
+        self.assertEqual(result["next_tool_action"], "REPLAN_GOAL_ACTIONS")
+        self.assertEqual(result["goal_plan"]["ready_actions"], [])
+        self.assertEqual(result["receipt_next_action"], "POLL_EXISTING_RUN")
+        self.assertEqual(len(calls), 1)
+
+    def test_recovered_old_scope_is_evidence_only(self):
+        state, goal = self.state(identifier=BASE["request_id"]), self.goal()
+        goal["scope"]["intent"] = "corrected"
+        result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        self.assertEqual(result["settlement"], "RECOVERY_COMPLETED")
+        self.assertEqual(result["next_tool_action"], "REPLAN_GOAL_ACTIONS")
+        self.assertIsNone(result["next_independent_action"])
+        self.assertEqual(result["goal_plan"]["ready_actions"], [])
+        self.assertEqual(result["turn_state"]["completed_actions"], ["collect result"])
 
 
 if __name__ == "__main__":
