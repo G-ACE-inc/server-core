@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/af0fff36601a3aa3f07319fa646c8647f80aa8ea"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "repo_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P)\nbase=\"$root/artifacts/benchmark-runs\"\nold=\"$base/r6-e03-2109f3b-20261208\"\nrun=\"$base/r7-e03-af0fff3-20261209\"\nsource=\"$run/source\"\nhead=af0fff36601a3aa3f07319fa646c8647f80aa8ea\nname=independent-chat-20261128-debug-ai-1\n[ \"$(realpath -e \"$base\")\" = \"$base\" ]\n[ \"$(sha256sum \"$old/result.json\" | cut -d' ' -f1)\" = 0ac2d829ca3c74939e1623fc52e3cf35dd22a2c6a9435912d8be6e953a91d423 ]\n[ \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true ]\n[ \"$(docker image inspect dq-orchestrator-qual:personal-af0fff3 --format '{{index .Config.Labels \"org.gace.debug-ai.head\"}}')\" = \"$head\" ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ngit cat-file -e \"$head^{commit}\"\nif ! test -e \"$run\"; then mkdir \"$run\"; git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\n[ \"$(realpath -e \"$source\")\" = \"$source\" ]\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]\n[ \"$(git -C \"$source\" rev-parse --path-format=absolute --git-common-dir)\" = \"$(git rev-parse --path-format=absolute --git-common-dir)\" ]\ncs=\"/workspace/${source#\"$workspace\"/}\"\noldin=\"/workspace/${old#\"$workspace\"/}\"\nrunin=\"/workspace/${run#\"$workspace\"/}\"\nif ! test -e \"$run/started\"; then\n (set -C; printf '%s\\n' \"$head\" > \"$run/started\")\n docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" sh -c 'node -e '\\''\nconst fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");\nconst old=process.argv[1],digest=s=>crypto.createHash(\"sha256\").update(s).digest(\"hex\");\nconst raw=fs.readFileSync(old+\"/result.json\");assert.equal(digest(raw),\"0ac2d829ca3c74939e1623fc52e3cf35dd22a2c6a9435912d8be6e953a91d423\");\nconst j=JSON.parse(raw);assert.equal(j.case_id,\"E03\");assert.equal(j.receipt.run_id,\"run_mxeht22z_1319cdcffe\");assert.ok(Object.values(j.checks).every(Boolean));\nconst g=j.receipt.run_status.development_graph,verify=g.graph_results.find(x=>x.task_id===\"verify\").result.verification;\nassert.equal(g.candidate.candidate_hash,\"728b0f075ee601bc2e2aac4fad017b89b541b65e8def22c12e7ca9b0757510d9\");assert.equal(g.candidate.patch_applied,false);\nconst c=require(\"./scripts/real-debug-suite.cjs\").select(\"L4-04\");const op=j.operations[0];assert.equal(j.operations.length,1);assert.equal(op.path,\"src/core.cjs\");assert.equal(digest(c.files[op.path]),op.expected_sha256);\nconst files={...c.files,[op.path]:op.content_utf8};const req=JSON.parse(JSON.parse(fs.readFileSync(old+\"/request.json\",\"utf8\")).request);assert.ok(req.task.includes(c.contract));\nconst checks=[...verify.checks,...j.holdout.checks];assert.ok(checks.length&&checks.every(x=>x.executed===true&&x.status===\"PASS\"&&x.exit_code===0&&x.timed_out===false));\nconst invariants={pass:j.checks.source_unchanged};const gates=require(\"./orchestrator/verify-core.js\").deterministicGateChecks(checks,invariants);\nconst fixture={checks,invariants,gates,candidate:{contract:c.contract+\" Independently trace the actual candidate for four inputs: A retries=2, first call throws x then returns 7; B retries=0, first call throws x; C retries=0, first call returns 9; D retries=2, each call throws a different error e1/e2/e3. In each case state the actual number of invocations and return value or thrown error. Label static deductions INFERENCE, observed test receipts FACT. Distinguish maximum allowed calls from actual calls. Do not invent test executions.\",files:Object.entries(files).map(([path,source])=>({path,source,sha256:digest(source)}))}};\nconst b=require(\"./server/control/local-reviewer-benchmark.js\"),aiCore=b.createPersonalReviewerBenchmarkAdapter();\n(async()=>{const m=await b.runLocalReviewerBenchmark({aiCore,fixture});const result={authority:\"E03_EXISTING_RECEIPT_REVIEW_MEASUREMENT\",source_head:\"af0fff36601a3aa3f07319fa646c8647f80aa8ea\",existing_run:j.receipt.run_id,existing_candidate:g.candidate.candidate_id,existing_candidate_hash:g.candidate.candidate_hash,measurement:m};process.stdout.write(JSON.stringify(result));})().catch(e=>{process.stderr.write(String(e.code||e.message));process.exitCode=1});\n'\\'' \"$1\" > \"$2/result.json.tmp\" 2> \"$2/stderr.log\"; rc=$?; mv \"$2/result.json.tmp\" \"$2/result.json\"; printf \"%s\\n\" \"$rc\" > \"$2/exit\"' sh \"$oldin\" \"$runin\"\n printf 'E03_ACTUAL_REVIEW_STARTED=%s\\n' \"$head\"\nelse\n printf 'E03_EXISTING_MEASUREMENT_RETAINED=%s\\n' \"$head\"\nfi\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
