@@ -929,6 +929,70 @@ class GoalPlanningTests(unittest.TestCase):
                 self.assertEqual(gate.main(), 0)
             self.assertIn("CHAT_NEXT_ACTION=REPLAN_GOAL_ACTIONS", out.getvalue())
 
+    def test_failed_methods_a_b_a_same_conditions(self):
+        state, goal = self.state(), self.goal()
+        action = "reuse fixture"
+        item = goal["actions"][action]
+        item["method"] = "A"
+        goal["outcomes"] = {action:{"kind":"FAILURE","method":"A","fingerprint":"same cause A"}}
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        item["method"] = "B"
+        self.assertIn(action, gate.plan_goal_actions(state, goal)["ready_actions"])
+        goal["outcomes"] = {action:{"kind":"FAILURE","method":"B","fingerprint":"same cause B"}}
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        item["method"] = "A"
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertNotIn(action, plan["ready_actions"])
+        self.assertIn(action, plan["stalled_actions"])
+        self.assertIn("verify UI", plan["ready_actions"])
+
+    def test_failed_method_retry_after_evidenced_condition_change(self):
+        state, goal = self.state(), self.goal()
+        name = "reuse fixture"
+        goal["actions"][name]["method"] = "A"
+        goal["outcomes"] = {name:{"kind":"FAILURE","fingerprint":"same failure","method":"A"}}
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        del goal["outcomes"]
+        goal["actions"][name]["retry_context"] = {"fingerprint":"fixed fixture"}
+        with self.assertRaisesRegex(ValueError, "GOAL_RETRY_CONTEXT_INVALID"):
+            gate.plan_goal_actions(state, goal)
+        goal["actions"][name]["retry_context"].update(evidence="verified fixed fixture", revision="new source")
+        self.assertIn(name, gate.plan_goal_actions(state, goal)["ready_actions"])
+        del goal["actions"][name]["retry_context"]
+        self.assertIn(name, gate.plan_goal_actions(state, goal)["stalled_actions"])
+
+    def test_dispatch_binding_can_be_captured_without_replanning(self):
+        state, goal = self.state(), self.goal()
+        plan = gate.plan_goal_actions(state, goal)
+        name = plan["ready_actions"][0]
+        metadata = plan["dispatch_bindings"][name]
+        state["pending_actions"] = {name:123}
+        state["pending_bindings"] = {name:dict(metadata, id=123)}
+        self.assertEqual(state["pending_bindings"][name], gate.pending_binding(goal,name,123))
+        self.assertNotIn(name, gate.plan_goal_actions(state, goal)["ready_actions"])
+        goal["scope"]["intent"] = "corrected"
+        self.assertEqual(gate.plan_goal_actions(state, goal)["dispatch_bindings"], {})
+
+    def test_pending_binding_preserves_original_resource_scope(self):
+        state, goal = self.state(), self.goal()
+        state["pending_actions"] = {"verify UI":123}
+        state["pending_bindings"] = {"verify UI":gate.pending_binding(goal,"verify UI",123)}
+        goal["actions"]["verify UI"]["resources"] = ["new-resource"]
+        goal["actions"]["verify API"]["resources"] = ["browser"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertNotIn("verify API", plan["ready_actions"])
+        self.assertIn("reuse fixture", plan["ready_actions"])
+
+    def test_scope_mismatch_snapshot_does_not_promote_old_outcome(self):
+        state, goal = self.state(), self.goal()
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        goal["scope"]["intent"] = "new scope"
+        goal["outcomes"] = {"verify UI":{"kind":"EVIDENCE_VERIFIED","method":"verify UI",
+                             "fingerprint":"old result","evidence":"old run","revision":"old revision"}}
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["progress"], "UNKNOWN")
+        self.assertNotIn("verify UI", plan["snapshot"]["outcomes"])
+
 
 if __name__ == "__main__":
     unittest.main()

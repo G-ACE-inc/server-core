@@ -40,6 +40,9 @@ Master提示の会話では、ManifestやSource取得に成功した後も「容
 
 機械検証は、元作業の継続、真の判断待ち、実作業が尽きた場合の報告、証拠不足の拒否、Master中断を両方向で試す。新しい常駐AI・承認票・schema・Workflow・Host権限は追加しない。既存helperは観測から次操作を選ぶ部品であり、通常GPTの次Tool呼出しや任意のソース修正を自動実行するランタイムではない。呼出し側の判断・実行・観測の連鎖と実CHATの受入は、Source/CIと区別する。
 
+## Dispatch and retry contract (CU40 final correction)
+PR420 retained. Compare dispatch-time pending binding with current goal and operation fingerprint before settlement. Stale/unbound scoped receipt retires only the exact terminal ID and preserves evidence; it never marks the latest action complete/blocked or imports an outcome. The existing planner returns dispatch_bindings for its ready actions; the caller attaches the actual ID at dispatch without a new planning call. Scoped state without goal cannot use the legacy unscoped settlement path. The native evaluator may reuse separately verified applicable effects. Persist failed method/condition pairs in the existing same-goal snapshot, deduplicated by pair. Changed conditions require observed evidence and revision. Existing authority and acceptance unchanged.
+
 ## 2026-12-08 Master scope correction — CU40
 
 Master clarified at 21:24 JST: CU40 owns GPT CHAT's Agent Loop and Rule Plane, not AI Core or DebugAI product development. Preserve every original acceptance item, including real product completion and separate CHAT evidence. Reuse actual results from explicitly requested owning product CUs; a validation dependency does not transfer mutation ownership. No extra gate or product work under CU40.
@@ -567,3 +570,9 @@ PR成功率/CI緑だけでは誤診・開発継続性を測れない。同じCU�
 4. **P1/P2** GitHub Current/Notion/Source SHA/Ownerの整合、別CHAT実継続、ZERO検索、実測の改善率を扱う。
 
 **不変の境界**：Master最終判断、Project/Current、#10のHost/ターミナルOwner、#40 CU、#16/#17、Host admission、SHA/Registry保護、Notion議事録の役割、Docker原則、他Repo・他CHATのSource責務。§13.8は当時の実装監査であり今回の進捗によって新解釈が生じた。**本設計PRをMergeしてもAgent全体・§6B/C/D/EがPASSになるわけではない**。
+
+## 2026-12-09 — CU40 final scoped evidence and method-history correction
+
+Master authorization CU40-FINAL-COMPLETION-20261208; PR420 remains adopted. A pending ID proves the identity of a receipt, not its membership in the latest plan. Preserve receipt recovery, but bind new pending operations at actual dispatch to goal identity, scope and exact action/method/condition mapping; only a matched binding can settle current completed/blocked actions or contribute current outcomes. Unbound or stale receipts are evidence only; release a settled old ID without completing or blocking its current namesake, retain unresolved IDs and replan from Current. Do not relabel a prior observation as current or carry it into the next goal snapshot. Legacy receipt-only calls remain compatible and cannot select unscoped new work.
+
+Keep failed-method observations in the existing goal snapshot by operation, method and semantic condition, not only the last outcome. A->B->A under the same condition cannot erase A's failure; preserve independent work. A genuinely changed condition must cite observed evidence and revision, not a new request ID or a renamed error; verified resolution can permit retry. No new gate, database, worker, arbitrary retry cap, product mutation or native CHAT interception. Preserve original twelve acceptance conditions. Reuse existing Codex equivalent-blocker rule and OpenHands STUCK regression.
