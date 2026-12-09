@@ -400,6 +400,40 @@ def _condition(item):
     return context["fingerprint"]
 
 
+# Compare only caller-verified, explicitly substitutable methods. These are
+# development choices, not new admission rules or proof of asset suitability.
+_METHOD_ROUTES = ("REUSE", "CONFIGURE", "PUBLIC_ASSET", "TOOL", "IMPLEMENT")
+
+
+def _method_choice(item):
+    choice = item.get("method_choice")
+    if choice is None:
+        return None
+    if (not isinstance(choice, dict) or choice.get("route") not in _METHOD_ROUTES
+            or not all(isinstance(choice.get(k), str) and choice[k].strip()
+                       for k in ("unit", "basis", "evidence", "revision"))
+            or not item["requirements"]):
+        raise ValueError("GOAL_METHOD_CHOICE_INVALID")
+    return choice
+
+
+def _method_group(item):
+    choice = _method_choice(item)
+    if choice is None:
+        return None
+    return (choice["unit"], tuple(sorted(set(item["requirements"]))),
+            item.get("owner_current"), item.get("intent"), item.get("effect"))
+
+
+def _method_key(item):
+    group = _method_group(item)
+    if group is None:
+        return None
+    choice = item["method_choice"]
+    # JSON-compatible key persists in the existing failed-method snapshot.
+    return [group[0], list(group[1]), *group[2:], choice["route"], choice["basis"]]
+
+
 def pending_binding(goal, action, identifier):
     """Capture alongside pending_actions at dispatch; never rebuild at resume."""
     item = goal["actions"][action]
@@ -426,12 +460,29 @@ def _evidence_review(item, changes):
     Dependency paths come from the existing design/Tree/tests, not a new registry.
     """
     revision = item["revision"]
+    expected = item.get("target_revision", revision)
+    result = {"evidence_revision": revision, "target_revision": expected}
+    # Both conditions are independently established by the native evaluator.
+    # A source-identical run is not applicable when its inputs/settings changed.
+    if "evidence_condition" in item or "target_condition" in item:
+        before, after = item.get("evidence_condition"), item.get("target_condition")
+        if not all(isinstance(v, str) and v.strip() for v in (before, after)):
+            return {**result, "reason": "EVIDENCE_CONDITION_UNVERIFIED"}
+        if before != after:
+            return {**result, "reason": "EVIDENCE_CONDITION_CHANGED"}
+    if not isinstance(expected, str) or not expected.strip():
+        return {**result, "reason": "REVISION_TARGET_UNVERIFIED"}
     if revision not in changes:
+        if expected != revision:
+            return {**result, "reason": "REVISION_COMPARISON_UNVERIFIED"}
         return None
     change = changes[revision]
     target = change.get("target_revision") if isinstance(change, dict) else None
     paths = change.get("paths") if isinstance(change, dict) else None
     result = {"evidence_revision": revision, "target_revision": target}
+    if "target_revision" in item and target != expected:
+        return {**result, "target_revision": expected, "compared_revision": target,
+                "reason": "REVISION_TARGET_MISMATCH"}
     if (not isinstance(target, str) or not target.strip()
             or not isinstance(change.get("evidence"), str) or not change["evidence"].strip()
             or not isinstance(paths, list) or not all(_mapping_path(p) for p in paths)
@@ -508,6 +559,7 @@ def plan_goal_actions(state, goal, *, live=None):
                 or not item.get("method", name).strip()):
             raise ValueError("GOAL_ACTION_MAPPING_INVALID")
         _condition(item)
+        _method_choice(item)
     scope = goal.get("scope")
     current_pattern = r"https://github\.com/[^/\s]+/[^/\s]+/issues/[1-9][0-9]*"
     def current_ref(value):
@@ -548,7 +600,7 @@ def plan_goal_actions(state, goal, *, live=None):
                 or not isinstance(previous.get("outcomes"), dict)
                 or not all(valid_observation(x) for x in previous["outcomes"].values())))):
         raise ValueError("GOAL_OBSERVATION_INVALID")
-    if set(outcomes) - (set(inventory) | set(requirements)):
+    if set(outcomes) - (set(inventory) | set(requirements) | completed):
         raise ValueError("GOAL_OBSERVATION_OUTSIDE_INVENTORY")
     identity = _goal_identity(goal)
     identity_changed = (previous is not None and previous.get("goal_identity") not in (None, identity))
@@ -562,7 +614,7 @@ def plan_goal_actions(state, goal, *, live=None):
     # the next snapshot with old outcomes labeled as current.
     outcomes = {} if identity_changed or state_scope_changed else deepcopy(outcomes)
     for name, old in prior_outcomes.items():
-        if name not in inventory and name not in requirements:
+        if name not in inventory and name not in requirements and name not in completed:
             continue
         fresh = outcomes.get(name)
         if (name not in outcomes or
@@ -591,22 +643,104 @@ def plan_goal_actions(state, goal, *, live=None):
             records = failed.setdefault(name, [])
             if not any((old["method"], old.get("condition", "unchanged")) == pair
                        for old in records):
-                records.append(deepcopy(item))
+                record = deepcopy(item)
+                # Attribute only a fresh, matching method/condition observation.
+                # Historical failures already retain their original choice.
+                mapped = mapping.get(name)
+                if (source is outcomes and name in goal.get("outcomes", {})
+                        and mapped is not None and pair ==
+                        (mapped.get("method", name), _condition(mapped))):
+                    key = _method_key(mapped)
+                    if key is not None:
+                        record["method_key"] = key
+                records.append(record)
+    # A local retry fingerprint or renamed action is not a different
+    # development approach. The caller must verify a genuinely changed
+    # basis (or select a different route) rather than relabel an attempt.
+    failed_keys = [old["method_key"] for records in failed.values() for old in records
+                   if "method_key" in old]
     stalled = {name for name, item in mapping.items()
-               if any((old["method"], old.get("condition", "unchanged")) ==
+               if (_method_key(item) is not None and _method_key(item) in failed_keys)
+               or any((old["method"], old.get("condition", "unchanged")) ==
                       (item.get("method", name), _condition(item))
                       for old in failed.get(name, []))}
+    # A completed operation is historical fact, not necessarily a reusable
+    # effect now. Do not ignore contrary outcomes or changed conditions.
+    stale_completed = set()
+    for name in completed:
+        observed = outcomes.get(name)
+        item = mapping.get(name)
+        if isinstance(observed, dict) and observed["kind"] in failed_kinds:
+            stale_completed.add(name)
+        if item is not None:
+            if (item.get("retry_context") is not None or isinstance(observed, dict)) and (
+                    not isinstance(observed, dict)
+                    or observed["kind"] not in ("EVIDENCE_VERIFIED", "BLOCKER_RESOLVED")
+                    or observed.get("method") != item.get("method", name)
+                    or observed.get("condition", "unchanged") != _condition(item)):
+                stale_completed.add(name)
+            if item["effect"] == "observe" and set(item["requirements"]) & evidence_review.keys():
+                stale_completed.add(name)
+    # Only an explicitly mapped observation can re-enter the same inventory.
+    # A stale mutating effect needs scoped repair mapping, not automatic replay.
+    # Keep caller state immutable and return active completion removals.
+    reopened = []
+    if not identity_changed and not state_scope_changed and state.get("stop_reason") != "MASTER_INTERRUPT":
+        reopened = [name for name in inventory if name in stale_completed and name in mapping
+                    and name not in excluded and name not in stalled
+                    and mapping[name]["effect"] == "observe"]
+    if reopened:
+        candidate_state = deepcopy(state)
+        candidate_state["completed_actions"] = [name for name in state["completed_actions"]
+                                                 if name not in reopened]
+        status, _ = _receipt_decision(candidate_state)
+        if status in ("RUNNABLE_ACTIONS", "RECOVER_PENDING_RESULTS", "CONTINUE_OWNED_CU"):
+            state = candidate_state
+            completed -= set(reopened)
+            _, runnable = _action_inventory(state, blocked, pending)
+        else:
+            reopened = []
+    dependency_completed = completed - stale_completed
+    # Only explicitly equivalent endpoints with identical requirement coverage,
+    # scope and effect are alternative routes. An operation required by
+    # another action is NOT a dispensable alternative. Select a viable ready
+    # route before expanding prerequisites of a redundant implementation.
+    groups = {}
+    for name, item in mapping.items():
+        group = _method_group(item)
+        if group is not None and name not in excluded and set(item["requirements"]) & set(missing):
+            groups.setdefault(group, []).append(name)
+    referenced = {dep for item in mapping.values() for dep in item["depends_on"]}
+    deferred = set()
+    if not identity_changed and not state_scope_changed:
+        for names in groups.values():
+            if len(names) < 2 or referenced.intersection(names):
+                continue
+            active = [name for name in names if name in pending
+                      and state.get("pending_bindings", {}).get(name) ==
+                      pending_binding(goal, name, pending[name])]
+            if active:
+                deferred.update(set(names) - set(active))
+                continue
+            viable = [name for name in names if name in runnable and name not in stalled
+                      and name not in completed
+                      and set(mapping[name]["depends_on"]) <= dependency_completed]
+            if viable:
+                winner = min(viable, key=lambda name: (
+                    _METHOD_ROUTES.index(mapping[name]["method_choice"]["route"]),
+                    inventory.index(name)))
+                deferred.update(set(names) - {winner})
     # Backward closure from unmet acceptance, including reusable prerequisites.
-    # Do not silently remove unmapped requirements or actions.
+    # Do not silently remove unmapped requirements or necessary actions.
     targets = {name for name, item in mapping.items()
                if set(item["requirements"]) & set(missing) and name not in completed
-               and name not in excluded}
+               and name not in excluded and name not in deferred}
     relevant = set(targets)
     frontier = list(targets)
     while frontier:
         name = frontier.pop()
         for dep in mapping.get(name, {}).get("depends_on", []):
-            if dep not in relevant and dep not in completed:
+            if dep not in relevant and dep not in dependency_completed:
                 relevant.add(dep)
                 frontier.append(dep)
     # Identify impossible prerequisites without letting an unrelated cycle
@@ -621,7 +755,9 @@ def plan_goal_actions(state, goal, *, live=None):
             # A caller-verified completed prerequisite in the same scope can
             # be omitted from an incremental mapping. Explicit exclusions
             # still win, and changed scope suppresses all ready advice below.
-            if dep not in mapping and dep not in completed:
+            if dep in completed and dep in stale_completed:
+                issues.append("STALE_COMPLETED_DEPENDENCY:" + dep)
+            elif dep not in mapping and dep not in dependency_completed:
                 issues.append("UNMAPPED_DEPENDENCY:" + dep)
             elif dep in excluded:
                 issues.append("OUT_OF_SCOPE_DEPENDENCY:" + dep)
@@ -633,7 +769,7 @@ def plan_goal_actions(state, goal, *, live=None):
             if dep == name:
                 issues.append("DEPENDENCY_CYCLE")
                 break
-            if dep not in visited and dep not in completed:
+            if dep not in visited and dep not in dependency_completed:
                 visited.add(dep)
                 todo.extend(mapping.get(dep, {}).get("depends_on", []))
         if issues:
@@ -641,7 +777,7 @@ def plan_goal_actions(state, goal, *, live=None):
     def ready(name):
         return (name in relevant and name in mapping and name not in excluded
                 and name not in stalled and name not in dependency_issues
-                and set(mapping[name]["depends_on"]) <= completed)
+                and set(mapping[name]["depends_on"]) <= dependency_completed)
     # Existing receipt boundary remains unchanged. The goal advice cannot
     # override explicit interruption or a required receipt/admission review.
     receipt_status, candidates = _receipt_decision(state)
@@ -724,6 +860,8 @@ def plan_goal_actions(state, goal, *, live=None):
     return {"goal_identity": identity, "missing_requirements": missing,
             "caller_verified_requirements": verified, "unmapped_requirements": uncovered,
             "evidence_review_required": evidence_review,
+            "reopen_completed_actions": reopened,
+            "stale_completed_actions": sorted(stale_completed),
             "unmapped_actions": [x for x in runnable if x not in mapping],
             "ready_actions": selected,
             # Capture metadata at selection; attach the actual returned ID at
@@ -742,6 +880,7 @@ def plan_goal_actions(state, goal, *, live=None):
             "scope_reprojection_required": state_scope_changed,
             "out_of_scope_actions": [name for name in inventory if name in excluded],
             "stalled_actions": [name for name in inventory if name in stalled],
+            "deferred_method_alternatives": [name for name in inventory if name in deferred],
             "dependency_issues": dependency_issues,
             "unknown_pending_resources": unknown_pending,
             "completion_claim": "REQUIRES_ACTUAL_ACCEPTANCE_AUDIT"}

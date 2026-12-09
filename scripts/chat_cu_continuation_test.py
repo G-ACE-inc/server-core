@@ -780,6 +780,25 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(integrated["goal_plan"]["missing_requirements"], ["runtime","independent"])
         self.assertNotIn("mission_acceptance_verified", integrated["turn_state"])
 
+    def test_resume_reopens_only_affected_completed_observation(self):
+        state, goal = self.state(identifier=BASE["request_id"]), self.goal()
+        state["completed_actions"] = ["verify other"]
+        goal["requirements"]["independent"] = dict(status="VERIFIED", evidence="old test",
+            revision="a", target_revision="b", dependency_paths=["tests/other/"])
+        goal["revision_changes"] = {"a": dict(target_revision="b", evidence="actual diff",
+                                                paths=["tests/other/check.py"])}
+        self.bind(state, goal)
+        integrated = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        plan = integrated["goal_plan"]
+        self.assertEqual(integrated["settlement"], "RECOVERY_COMPLETED")
+        self.assertEqual(plan["reopen_completed_actions"], ["verify other"])
+        self.assertIn("verify other", plan["ready_actions"])
+        self.assertIn("verify other", plan["dispatch_bindings"])
+        self.assertEqual(integrated["turn_state"]["completed_actions"], ["collect result"])
+        self.assertIn("verify other", state["completed_actions"])
+        self.assertIn("independent", plan["missing_requirements"])
+        self.assertEqual(integrated["next_tool_action"], plan["ready_actions"][0])
+
     def test_goal_progress_uses_correlated_recovery_not_request_identity(self):
         state = self.state(identifier=BASE["request_id"])
         goal = self.goal()
@@ -813,7 +832,7 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(integrated["goal_plan"]["missing_requirements"], ["runtime","independent"])
 
     def test_verified_transport_does_not_override_current_failed_evaluation(self):
-        for kind in ("FAILURE", "REGRESSION"):
+        for kind in ("FAILURE", "REGRESSION", "NO_PROGRESS"):
             for original in (True, False):
                 with self.subTest(kind=kind, original=original):
                     state, goal = self.state(identifier=BASE["request_id"], original=original), self.goal()

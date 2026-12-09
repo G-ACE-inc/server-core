@@ -658,6 +658,69 @@ class GoalPlanningTests(unittest.TestCase):
                              "verify UI":op(["ui"], [], ["browser"]),
                              "verify API":op(["api"], [], ["api"])})
 
+    def method_routes(self):
+        state, goal = self.state(), self.goal()
+        state["remaining_actions"] = ["build prerequisite", "build", "configure",
+                                      "reuse", "verify UI"]
+        goal["requirements"] = {"runtime":{"status":"MISSING"}, "ui":{"status":"MISSING"}}
+        template = goal["actions"]["verify UI"]
+        def op(reqs, deps, resource, route=None, basis=None):
+            item = dict(template, requirements=reqs, depends_on=deps, resources=[resource])
+            if route:
+                item["method_choice"] = dict(unit="runtime feature", route=route, basis=basis,
+                                             evidence="verified existing design and asset", revision="rev")
+            return item
+        goal["actions"] = {
+            "build prerequisite":op([], [], "setup"),
+            "build":op(["runtime"], ["build prerequisite"], "build", "IMPLEMENT", "custom generator"),
+            "configure":op(["runtime"], [], "config", "CONFIGURE", "existing connection"),
+            "reuse":op(["runtime"], [], "reuse", "REUSE", "existing module"),
+            "verify UI":op(["ui"], [], "browser")}
+        return state, goal
+
+    def test_method_choice_reuses_complete_asset_without_redundant_build(self):
+        state, goal = self.method_routes()
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("reuse", plan["ready_actions"])
+        self.assertIn("verify UI", plan["ready_actions"])
+        self.assertNotIn("configure", plan["ready_actions"])
+        self.assertNotIn("build prerequisite", plan["ready_actions"])
+        self.assertEqual(plan["missing_requirements"], ["runtime", "ui"])
+
+    def test_method_choice_retains_failure_across_local_retry_and_renamed_action(self):
+        state, goal = self.method_routes()
+        goal["outcomes"] = {"reuse":dict(kind="NO_PROGRESS", fingerprint="no functional effect",
+            method="reuse", condition="unchanged", evidence="functional test", revision="rev")}
+        first = gate.plan_goal_actions(state, goal)
+        self.assertIn("configure", first["ready_actions"])
+        self.assertNotIn("build prerequisite", first["ready_actions"])
+        goal["previous"] = first["snapshot"]
+        del goal["outcomes"]
+        state["remaining_actions"][3] = "another local patch"
+        item = goal["actions"].pop("reuse")
+        item["retry_context"] = dict(fingerprint="new patch", evidence="new commit", revision="rev2")
+        goal["actions"]["another local patch"] = item
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("another local patch", plan["stalled_actions"])
+        self.assertIn("configure", plan["ready_actions"])
+
+    def test_method_choice_preserves_independent_required_work(self):
+        state, goal = self.method_routes()
+        goal["actions"]["configure"]["method_choice"]["unit"] = "different necessary effect"
+        goal["actions"]["verify UI"]["depends_on"] = ["build"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("configure", plan["ready_actions"])
+        self.assertIn("build prerequisite", plan["ready_actions"])
+        self.assertIn("reuse", plan["ready_actions"])
+
+    def test_method_choice_does_not_duplicate_bound_pending_route(self):
+        state, goal = self.method_routes()
+        state["pending_actions"] = {"configure":123}
+        state["pending_bindings"] = {"configure":gate.pending_binding(goal,"configure",123)}
+        plan = gate.plan_goal_actions(state, goal, live={"configure":123})
+        self.assertEqual(plan["ready_actions"], ["verify UI"])
+        self.assertEqual(plan["pending_actions"], {"configure":123})
+
     def test_backward_goal_batch_preserves_inventory_and_omissions(self):
         from copy import deepcopy
         state, goal = self.state(), self.goal()
@@ -1068,6 +1131,106 @@ class GoalPlanningTests(unittest.TestCase):
                          "REVISION_COMPARISON_UNVERIFIED")
         self.assertIn("ui", plan["caller_verified_requirements"])
         self.assertNotIn("verify UI", plan["ready_actions"])
+
+
+    def test_evidence_comparison_must_reach_declared_target_revision(self):
+        state, goal = self.state(), self.goal()
+        item = goal["requirements"]["existing"]
+        item.update(target_revision="c", dependency_paths=["src/reviewer.py"])
+        goal["revision_changes"] = {"a": dict(target_revision="b", evidence="actual compare a-b",
+                                                paths=["src/unrelated.py"])}
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("existing", plan["missing_requirements"])
+        self.assertEqual(plan["evidence_review_required"]["existing"]["reason"],
+                         "REVISION_TARGET_MISMATCH")
+        self.assertIn("verify API", plan["ready_actions"])
+        goal["revision_changes"]["a"]["target_revision"] = "c"
+        self.assertIn("existing", gate.plan_goal_actions(state, goal)["caller_verified_requirements"])
+        del goal["revision_changes"]
+        self.assertIn("existing", gate.plan_goal_actions(state, goal)["missing_requirements"])
+
+    def test_changed_execution_condition_invalidates_even_same_source(self):
+        state, goal = self.state(), self.goal()
+        item = goal["requirements"]["existing"]
+        item.update(target_revision="a", evidence_condition="settings-v1", target_condition="settings-v2")
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("existing", plan["missing_requirements"])
+        self.assertEqual(plan["evidence_review_required"]["existing"]["reason"],
+                         "EVIDENCE_CONDITION_CHANGED")
+        item["target_condition"] = "settings-v1"
+        self.assertIn("existing", gate.plan_goal_actions(state, goal)["caller_verified_requirements"])
+        del item["evidence_condition"]
+        self.assertIn("existing", gate.plan_goal_actions(state, goal)["missing_requirements"])
+
+    def test_affected_completed_observation_returns_to_ready_inventory(self):
+        from copy import deepcopy
+        state, goal = self.state(), self.goal()
+        state["completed_actions"] = ["repeat green test", "reuse fixture"]
+        goal["actions"]["repeat green test"]["effect"] = "observe"
+        goal["requirements"]["existing"].update(target_revision="b", dependency_paths=["tests/reviewer/"])
+        goal["revision_changes"] = {"a": dict(target_revision="b", evidence="actual diff",
+                                                paths=["tests/reviewer/check.py"])}
+        before = deepcopy(state)
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("repeat green test", plan["ready_actions"])
+        self.assertEqual(plan["reopen_completed_actions"], ["repeat green test"])
+        self.assertNotIn("reuse fixture", plan["ready_actions"])
+        self.assertEqual(state, before)
+        self.assertIn("repeat green test", plan["dispatch_bindings"])
+        goal["revision_changes"]["a"]["paths"] = ["src/unrelated.py"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertNotIn("repeat green test", plan["ready_actions"])
+        self.assertEqual(plan["reopen_completed_actions"], [])
+        goal["revision_changes"]["a"]["paths"] = ["tests/reviewer/check.py"]
+        goal["actions"]["repeat green test"]["effect"] = "mutate"
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertNotIn("repeat green test", plan["ready_actions"])
+        self.assertIn("existing", plan["unmapped_requirements"])
+
+    def test_completed_prerequisite_with_changed_condition_is_not_reused(self):
+        state, goal = self.state(), self.goal()
+        state["completed_actions"] = ["reuse fixture"]
+        goal["outcomes"] = {"reuse fixture": dict(kind="EVIDENCE_VERIFIED", fingerprint="fixture",
+            method="reuse fixture", condition="unchanged", evidence="old result", revision="a")}
+        goal["actions"]["reuse fixture"]["retry_context"] = dict(fingerprint="new-input",
+            evidence="observed changed fixture", revision="b")
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertNotIn("implement", plan["ready_actions"])
+        self.assertIn("STALE_COMPLETED_DEPENDENCY:reuse fixture", plan["dependency_issues"]["implement"])
+        self.assertIn("verify API", plan["ready_actions"])
+        goal["outcomes"]["reuse fixture"].update(condition="new-input", revision="b")
+        self.assertIn("implement", gate.plan_goal_actions(state, goal)["ready_actions"])
+
+    def test_omitted_completed_prerequisite_with_negative_evidence_is_not_reused(self):
+        state, goal = self.state(), self.goal()
+        state["completed_actions"] = ["reuse fixture"]
+        goal["outcomes"] = {"reuse fixture": dict(kind="REGRESSION", fingerprint="invalid fixture",
+            method="reuse fixture", evidence="actual failure", revision="b")}
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        del goal["outcomes"]
+        state["remaining_actions"].remove("reuse fixture")
+        del goal["actions"]["reuse fixture"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertNotIn("implement", plan["ready_actions"])
+        self.assertIn("STALE_COMPLETED_DEPENDENCY:reuse fixture", plan["dependency_issues"]["implement"])
+        self.assertIn("verify API", plan["ready_actions"])
+
+    def test_completed_observation_reopen_respects_scope_and_master_interrupt(self):
+        state, goal = self.state(), self.goal()
+        state["completed_actions"] = ["repeat green test"]
+        goal["actions"]["repeat green test"]["effect"] = "observe"
+        goal["requirements"]["existing"].update(target_revision="b", dependency_paths=["tests/reviewer/"])
+        goal["revision_changes"] = {"a": dict(target_revision="b", evidence="actual diff",
+                                                paths=["tests/reviewer/check.py"])}
+        state.update(phase="STOP", stop_reason="MASTER_INTERRUPT", stop_evidence="Master explicitly said stop")
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["ready_actions"], [])
+        self.assertEqual(plan["legacy_next_action"], "AWAIT_MASTER")
+        state["phase"] = "START"
+        goal["scope"]["intent"] = "changed"
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["ready_actions"], [])
+        self.assertEqual(plan["dispatch_bindings"], {})
 
 
 if __name__ == "__main__":

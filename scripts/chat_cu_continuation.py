@@ -170,12 +170,13 @@ def _reconcile_pending_turn(context, continuation, goal=None):
     # A successful Host transport is not a successful functional evaluation.
     # Only the existing current action's evidence-backed evaluator verdict,
     # tied to the actual dispatched method/condition and original Run revision,
-    # can reject this terminal receipt. Do not infer rejection from old scope,
+    # can reject this terminal receipt or establish no functional progress.
+    # Do not infer rejection from old scope,
     # an unverified observation or an unrelated Run revision. The caller still
     # verifies the product's actual revision/effect independently.
     verdict = goal.get("outcomes", {}).get(action) if applicable and goal is not None else None
     evaluation_failed = (isinstance(verdict, dict)
-                         and verdict.get("kind") in ("FAILURE", "REGRESSION")
+                         and verdict.get("kind") in ("FAILURE", "REGRESSION", "NO_PROGRESS")
                          and verdict.get("method") == binding["method"]
                          and verdict.get("condition", "unchanged") == binding["condition"]
                          and isinstance(continuation.get("source_sha"), str)
@@ -236,6 +237,7 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             result["goal_plan_error"] = plan_error
         elif plan_before is not None:
             result["goal_plan"] = {**plan_before, "ready_actions": [], "dispatch_bindings": {},
+                                   "reopen_completed_actions": [],
                                    "pending_actions": dict(state["pending_actions"]),
                                    "progress": "UNKNOWN", "next_action": "REPLAN_GOAL_ACTIONS",
                                    "replan_needed": True}
@@ -284,6 +286,10 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             result["receipt_only"] = True
         else:
             result["goal_plan"] = plan
+            # Reopen only scoped observations; original evidence is retained.
+            if plan["reopen_completed_actions"]:
+                state["completed_actions"] = [name for name in state.get("completed_actions", [])
+                                              if name not in plan["reopen_completed_actions"]]
             ready = plan["ready_actions"]
             result["next_independent_action"] = ready[0] if ready else None
             if functional_repair:
