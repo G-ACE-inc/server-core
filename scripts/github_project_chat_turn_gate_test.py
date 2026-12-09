@@ -1007,6 +1007,17 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertIn("UNMAPPED_DEPENDENCY:reuse fixture", plan["dependency_issues"]["implement"])
         self.assertEqual(plan["ready_actions"], ["verify UI", "verify API"])
 
+    def test_incremental_mapping_does_not_reuse_completed_after_scope_change(self):
+        state, goal = self.state(), self.goal()
+        state["completed_actions"] = ["reuse fixture"]
+        state["remaining_actions"].remove("reuse fixture")
+        del goal["actions"]["reuse fixture"]
+        goal["scope"]["intent"] = "changed scope"
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertTrue(plan["scope_reprojection_required"])
+        self.assertEqual(plan["ready_actions"], [])
+        self.assertEqual(plan["dispatch_bindings"], {})
+
     def test_completed_but_explicitly_out_of_scope_prerequisite_is_not_reused(self):
         state, goal = self.state(), self.goal()
         state["completed_actions"] = ["reuse fixture"]
