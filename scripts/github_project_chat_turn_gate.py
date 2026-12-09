@@ -700,7 +700,10 @@ def plan_goal_actions(state, goal, *, live=None):
             _, runnable = _action_inventory(state, blocked, pending)
         else:
             reopened = []
-    dependency_completed = completed - stale_completed
+    # Method selection and final dependency admission must use the same
+    # applicable completion set. An explicitly excluded or blocked mapped
+    # prerequisite cannot make a preferred alternative appear ready.
+    dependency_completed = completed - stale_completed - excluded - set(blocked)
     # Only explicitly equivalent endpoints with identical requirement coverage,
     # scope and effect are alternative routes. An operation required by
     # another action is NOT a dispensable alternative. Select a viable ready
