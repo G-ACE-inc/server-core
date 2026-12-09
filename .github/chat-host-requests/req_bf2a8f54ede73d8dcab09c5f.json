@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/1eb28669656ef100e2931cff40c1197e6c6a71af"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "12761f6c4d8ad50db4eed573d15c1f1fb7b1cfa6",
+    "repo_sha": "12761f6c4d8ad50db4eed573d15c1f1fb7b1cfa6",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"\nold=\"$base/r2-real-d2a72d0-20261209\"\nrun=\"$base/r2-real-1eb2866-20261209\"; source=\"$run/source\"\nhead=1eb28669656ef100e2931cff40c1197e6c6a71af\nname=independent-chat-20261128-debug-ai-1\n[ \"$(cat \"$old/exit\")\" = 1 ]\n[ \"$(realpath -e \"$base\")\" = \"$base\" ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\npython3 -B - \"$old\" <<'PY'\nimport sys,json\nfrom pathlib import Path\np=Path(sys.argv[1]);d=p/'runtime/durable/durable';rid='run_mxfe3ode_afc91953ad';a=json.loads((d/'run-state-v2'/f'{rid}.json').read_text());a=a.get('payload',a);assert a['generation']==16 and a['job_status']=='BLOCKED'\nassert json.loads((p/'request.json').read_text())['role']=='code_scout'\nPY\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet f8743cf6e90d9e33887ca4bb78242b8b3bb255d4 \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$run\"; then mkdir \"$run\"; git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\n[ \"$(realpath -e \"$source\")\" = \"$source\" ]\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]\ncs=\"/workspace/${source#\"$workspace\"/}\"; cr=\"/workspace/${run#\"$workspace\"/}\"\nif ! test -f \"$source/build/native/debugai-durable-lock.node\"; then\n docker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'\nfi\ndocker exec -w \"$cs\" \"$name\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");const p=JSON.parse(fs.readFileSync(\"build/native/debugai-durable-lock.provenance.json\",\"utf8\"));const hash=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");assert.equal(p.node,process.version);assert.equal(p.platform,process.platform);assert.equal(p.arch,process.arch);for(const f of [\"orchestrator/contracts.js\",\"scripts/build-durable-native.cjs\",\"server/native/durable-lock.c\"])assert.equal(hash(f),p.source_sha256[f]);assert.equal(hash(\"build/native/debugai-durable-lock.node\"),p.output.sha256);console.log(\"NATIVE_PROVENANCE_PASS\");'\nif ! test -e \"$run/scout-real.cjs\"; then\n python3 -B - \"$old/scout-real.cjs\" \"$run/scout-real.cjs\" \"$head\" <<'PY'\nimport sys\nfrom pathlib import Path\ns=Path(sys.argv[1]).read_text()\nfor a,b in [('d2a72d0ffaf78a4ceb7b31ec26a650df99173970',sys.argv[3]),('dec09009-2026-4000-8000-00000000d2a7','dec09009-2026-4000-8000-000000001eb2')]:\n assert s.count(a)==1;s=s.replace(a,b)\nwith Path(sys.argv[2]).open('x') as f:f.write(s)\nPY\nfi\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/scout-real.cjs\"\ndocker exec -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" node --test --test-name-pattern='R2 prioritizes actual source|R2 explicitly located implementation' server/tests/role-work-item-continuation.test.cjs server/tests/read-only-tool-loop.test.cjs > \"$run/targeted-test.log\" 2>&1 || { tail -n 60 \"$run/targeted-test.log\"; exit 1; }\nprintf 'TARGETED_SCOUT_REGRESSION_PASS\\n'\nif ! test -e \"$run/started\"; then\n docker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");const p=new RepoPolicy();p.assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);p.assertRepo(process.cwd());'\n (set -C; printf '%s\\n' 'dec09009-2026-4000-8000-000000001eb2' > \"$run/started\")\n docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$1\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"' sh \"$cr/scout-real.cjs\"\n printf 'ACTUAL_REPOSITORY_SCOUT_STARTED=%s\\n' \"$head\"\nfi\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
