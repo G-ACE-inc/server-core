@@ -84,7 +84,7 @@ def bound(text, limit=STREAM_LIMIT):
 
 
 def validate_record(value):
-    if not isinstance(value, dict) or set(value) not in (RECORD_KEYS, RECORD_KEYS | {"target_evidence"}) or value.get("schema") != RECORD_SCHEMA:
+    if not isinstance(value, dict) or set(value) not in (RECORD_KEYS, RECORD_KEYS | {"target_evidence"}, RECORD_KEYS | {"target_evidence", "target_stream_metadata"}) or value.get("schema") != RECORD_SCHEMA:
         raise SinkError("RECORD_SHAPE_INVALID")
     if not isinstance(value["request_id"], str) or not REQ_ID.fullmatch(value["request_id"]):
         raise SinkError("REQUEST_ID_INVALID")
@@ -112,7 +112,7 @@ def validate_record(value):
         if not re.fullmatch(r"[0-9a-f]{64}", str(evidence.get("command_sha256", ""))):
             raise SinkError("TARGET_EVIDENCE_INVALID")
         try:
-            validate_result({**value, **evidence}, request)
+            validate_result({**value, **evidence}, request, metadata_only="target_stream_metadata" in value)
         except (GserverTargetError, TypeError, ValueError):
             raise SinkError("TARGET_EVIDENCE_INVALID") from None
     return value
@@ -176,7 +176,9 @@ def accept_record(value, *, result_dir=None, now=None):
                             "host_sha", "expected_sha", "target_evidence")
                 if (any(existing.get(key) != value.get(key) for key in identity)
                         or existing.get("stdout") != stdout
-                        or existing.get("stderr") != stderr):
+                        or existing.get("stderr") != stderr
+                        or (("target_stream_metadata" in value) != ("source_truncated" in existing.get("target_stream_metadata", {}).get("stdout", {})))
+                        or ("target_stream_metadata" in value and existing.get("target_stream_metadata") != value["target_stream_metadata"])):
                     raise SinkError("TARGET_RESULT_REPLAY_CONFLICT")
             # Legacy unbound receipts retain first-terminal-wins semantics.
             return {"state": "DUPLICATE", "recorded_state": existing["state"], "attempts": attempts}
@@ -189,12 +191,15 @@ def accept_record(value, *, result_dir=None, now=None):
         if "target_evidence" in value:
             record["target_evidence"] = dict(value["target_evidence"])
             # Preserve validated raw stream metadata without storing raw output.
-            record["target_stream_metadata"] = {
+            record["target_stream_metadata"] = value.get("target_stream_metadata") or {
                 stream: {"chars": len(value[stream]),
                          "bytes": len(value[stream].encode("utf-8")),
                          "sha256": hashlib.sha256(value[stream].encode("utf-8")).hexdigest()}
                 for stream in ("stdout", "stderr")
             }
+            if "target_stream_metadata" in value:
+                for stream in ("stdout", "stderr"):
+                    record[stream + "_truncated"] = record["target_stream_metadata"][stream]["source_truncated"]
         _write(record_path(value["request_id"], result_dir), record)
     if record["state"] in TERMINAL:
         _WAKE.set()
@@ -307,9 +312,13 @@ def comment_body(record, *, writer_dir=HOST_WRITER_RESULT_DIR):
             view[stream + "_bytes"] = evidence["bytes"]
             view[stream + "_sha256"] = evidence["sha256"]
             view[stream + "_origin"] = (
-                "GSERVER_VALIDATED_TARGET_RAW" if "target_evidence" in record
+                "GSERVER_WRITER_ATTESTED_RAW" if "source_truncated" in evidence
+                else "GSERVER_VALIDATED_TARGET_RAW" if "target_evidence" in record
                 else "HOST_WRITER_LEDGER_RAW")
             view[stream + "_preview_truncated"] = evidence["bytes"] != 0
+            if "source_truncated" in evidence:
+                view[stream + "_source_bytes"] = evidence["source_bytes"]
+                view[stream + "_source_sha256"] = evidence["source_sha256"]
         else:
             view[stream + "_chars"] = len(full)
             view[stream + "_bytes"] = len(full.encode("utf-8"))

@@ -232,6 +232,104 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(acks, [])
         self.assertEqual(self.executions, 0)
 
+    def test_full_writer_to_signed_metadata_and_private_zip(self):
+        from servercore_host_output_export import export_output
+        from servercore_host_output_private_artifact_publish import independently_expected
+        import zipfile
+        digests = {"stdout": "5d588bdd36d68d8d0f329c0da56b3ad3ba974cb8e4872a35089a7f7aaae507e5",
+                   "stderr": "d37a78ee76c16a4cf4c40b3d3dd5d57e33dd09cc44616bafac2e9fef1325749f"}
+        original = {name: "".join(f"CU40 {name} {i:06d} 日本語 漢字 🙂 あいうえお\n" for i in range(65536))
+                    + f"CU40 {name} END\n" for name in digests}
+        reports = []
+        def execute(req, root):
+            result = self.execute(req, root)
+            result["output_capture"] = {}
+            for name, value in original.items():
+                raw = value.encode("utf-8")
+                self.assertEqual(len(raw), 3735568)
+                self.assertEqual(len(value), 2228240)
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), digests[name])
+                result[name] = value
+                result[name+"_sha256"] = digests[name]
+                result["output_capture"][name] = {"source_bytes": len(raw), "source_sha256": digests[name],
+                                                   "source_truncated": False}
+            return result
+        def report(record):
+            reports.append(record)
+            self.assertLess(len(json.dumps(record).encode()), 1048576)
+            self.assertEqual(record["stdout"], "")
+            self.assertEqual(record["stderr"], "")
+            return self.report(record)
+        result = self.deliver(execute=execute, report=report)
+        self.assertEqual(self.deliver(execute=execute, report=report), result)
+        self.assertEqual(self.executions, 1)
+        self.assertEqual(reports[0], reports[1])
+        rid = self.request["id"]
+        writer = self.root / "writer"
+        expected = independently_expected(rid, writer_dir=writer)
+        archive = self.root / "private.zip"
+        export_output(rid, archive, result_dir=writer, zipped=True)
+        with zipfile.ZipFile(archive) as z:
+            self.assertEqual(json.loads(z.read("manifest.json"))["request_id"], rid)
+            for name in digests:
+                self.assertEqual(z.read(name + ".txt"), original[name].encode())
+                self.assertEqual(expected[name]["sha256"], digests[name])
+        receipt = sink.comment_body(sink.read_record(rid, self.root / "sink"))
+        view = json.loads(receipt.split("```json\n", 1)[1].split("\n```", 1)[0])
+        for name in digests:
+            self.assertEqual(view[name+"_bytes"], 3735568)
+            self.assertEqual(view[name+"_chars"], 2228240)
+            self.assertEqual(view[name+"_sha256"], digests[name])
+            self.assertFalse(view[name+"_truncated"])
+            self.assertTrue(view[name+"_preview_truncated"])
+            self.assertEqual(view[name], "")
+        tampered = copy.deepcopy(reports[0])
+        tampered["target_stream_metadata"]["stdout"]["source_sha256"] = "f" * 64
+        with self.assertRaises(sink.SinkError):
+            sink.accept_record(tampered, result_dir=self.root / "sink")
+        tampered = copy.deepcopy(reports[0])
+        tampered["target_stream_metadata"]["stdout"]["source_truncated"] = True
+        with self.assertRaises(sink.SinkError):
+            sink.accept_record(tampered, result_dir=self.root / "sink")
+        tampered = copy.deepcopy(reports[0])
+        tampered["stdout"] = "unexpected preview"
+        with self.assertRaises(sink.SinkError):
+            sink.accept_record(tampered, result_dir=self.root / "sink")
+
+    def test_empty_result_cannot_downgrade_receipt_format(self):
+        result = self.execute(self.request, self.root)
+        for name in ("stdout", "stderr"):
+            result[name] = ""
+            result[name+"_sha256"] = hashlib.sha256(b"").hexdigest()
+        legacy = target.sink_record(result, self.request)
+        result["output_capture"] = {
+            name: {"source_bytes": 0, "source_sha256": result[name+"_sha256"],
+                   "source_truncated": False} for name in ("stdout", "stderr")}
+        modern = target.sink_record(result, self.request)
+        for first, second, folder in ((legacy, modern, "legacy"), (modern, legacy, "modern")):
+            sink.accept_record(first, result_dir=self.root/folder)
+            with self.assertRaisesRegex(sink.SinkError, "TARGET_RESULT_REPLAY_CONFLICT"):
+                sink.accept_record(second, result_dir=self.root/folder)
+
+    def test_partial_writer_kept_but_not_exported_as_complete(self):
+        from servercore_host_output_export import export_output
+        def execute(req, root):
+            result = self.execute(req, root)
+            result["output_capture"] = {
+                name: {"source_bytes": len(result[name].encode()), "source_sha256": result[name+"_sha256"],
+                       "source_truncated": name == "stdout"} for name in ("stdout", "stderr")}
+            result.update(state="FAIL", exit_code=124)
+            return result
+        result = self.deliver(execute=execute)
+        rid = self.request["id"]
+        record = sink.read_record(rid, self.root / "sink")
+        self.assertTrue(record["stdout_truncated"])
+        self.assertFalse(record["stderr_truncated"])
+        self.assertEqual(result["stdout"], "private output")
+        with self.assertRaisesRegex(ValueError, "RESULT_SOURCE_INCOMPLETE"):
+            export_output(rid, self.root/"partial.zip", result_dir=self.root/"writer", zipped=True)
+        self.assertFalse((self.root/"partial.zip").exists())
+
     def test_sink_rejects_tampered_evidence(self):
         record = target.sink_record(self.execute(self.request, self.root), self.request)
         for field in ("stdout_sha256", "dispatcher_sha"):
