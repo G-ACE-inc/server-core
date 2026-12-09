@@ -137,6 +137,24 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(gate.evaluate({**good, "next_action_evidence": "https://github.com/G-ACE-inc/server-core/issues/40#issuecomment-6107486587"}), "PASS")
         self.assertEqual(gate.evaluate({**good, "next_action_evidence": "https://github.com/attacker/other/anything"}), "FAILURE_NEXT_ACTION_NOT_EXECUTED")
 
+    def test_scoped_failure_preserves_original_completed_operation_without_waiving_recovery(self):
+        scope = {"current":"https://github.com/G-ACE-inc/server-core/issues/40",
+                 "intent":"original Mission"}
+        state = dict(phase="FAILURE", failed_step="unrelated CI", failure_evidence="actual failure",
+                     scope=scope, remaining_actions=["implementation","next original"],
+                     independent_actions=["recover CI"], completed_actions=["implementation"])
+        self.assertEqual(gate.evaluate(state), "FAILURE_REPLAN_REQUIRED")
+        self.assertEqual(gate.next_agent_action(state), "recover CI")
+        self.assertEqual(gate.evaluate({**state,"completed_actions":["foreign"]}),
+                         "FAILURE_COMPLETED_NOT_IN_AVAILABLE_ACTIONS")
+        self.assertEqual(gate.evaluate({**state,"scope":{}}),
+                         "FAILURE_COMPLETED_NOT_IN_AVAILABLE_ACTIONS")
+        receipt = {**state,"completed_actions":["implementation","recover CI"],
+                   "next_action":"recover CI",
+                   "next_action_evidence":"https://github.com/G-ACE-inc/server-core/actions/runs/123"}
+        self.assertEqual(gate.evaluate(receipt), "PASS")
+        self.assertEqual(gate.next_agent_action(receipt), "next original")
+
     def test_next_action_on_failure_does_not_stop_at_report(self):
         state = dict(phase="FAILURE", failed_step="test failure",
                      independent_actions=["Inspect traceback", "Repair source", "Retest"],

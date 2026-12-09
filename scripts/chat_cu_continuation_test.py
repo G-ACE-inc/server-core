@@ -901,8 +901,9 @@ class PendingResumeTests(unittest.TestCase):
                 result = self.verified_result(state, goal=goal)["pending_reconciliation"]
                 self.assertEqual(result["settlement"], "AWAIT_ACCEPTANCE")
                 self.assertEqual(result["turn_state"]["completed_actions"], [])
-                # An invalid projection is retained for correction, not accepted.
                 self.assertEqual(result["turn_state"]["pending_actions"], state["pending_actions"])
+                self.assertNotIn("collect result", result["goal_plan"]["snapshot"]["outcomes"])
+                self.assertNotEqual(result["goal_plan"]["progress"], "EVIDENCE_VERIFIED")
 
     def test_verified_transport_does_not_override_current_failed_evaluation(self):
         for kind in ("FAILURE", "REGRESSION", "NO_PROGRESS"):
