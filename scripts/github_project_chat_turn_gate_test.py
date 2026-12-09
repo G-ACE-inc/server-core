@@ -713,6 +713,35 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertCountEqual(gate.plan_goal_actions(state, goal)["ready_actions"],
                               ["reuse", "verify UI"])
 
+    def test_method_choice_uses_free_alternative_after_independent_selection(self):
+        state, goal = self.method_routes()
+        goal["requirements"] = {"ui":{"status":"MISSING"}, "runtime":{"status":"MISSING"}}
+        goal["actions"]["verify UI"]["resources"] = ["reuse"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["ready_actions"], ["verify UI", "configure"])
+        self.assertIn("reuse", plan["deferred_method_alternatives"])
+        self.assertNotIn("configure", plan["deferred_method_alternatives"])
+        self.assertNotIn("build prerequisite", plan["ready_actions"])
+        self.assertEqual(plan["missing_requirements"], ["ui", "runtime"])
+        self.assertEqual(set(plan["dispatch_bindings"]), {"verify UI", "configure"})
+
+    def test_method_choice_uses_free_alternative_across_equivalent_groups(self):
+        state, goal = self.method_routes()
+        goal["requirements"] = {"ui":{"status":"MISSING"}, "runtime":{"status":"MISSING"}}
+        goal["actions"]["verify UI"]["resources"] = ["reuse"]
+        goal["actions"]["verify UI"]["method_choice"] = dict(
+            unit="ui feature", route="REUSE", basis="existing browser", evidence="verified design", revision="rev")
+        goal["actions"]["configure UI"] = dict(goal["actions"]["verify UI"],
+            resources=["browser"], method_choice=dict(unit="ui feature", route="CONFIGURE",
+            basis="existing UI connection", evidence="verified design", revision="rev"))
+        state["remaining_actions"].append("configure UI")
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["ready_actions"], ["verify UI", "configure"])
+        self.assertIn("configure UI", plan["deferred_method_alternatives"])
+        self.assertIn("reuse", plan["deferred_method_alternatives"])
+        self.assertNotIn("configure", plan["deferred_method_alternatives"])
+        self.assertEqual(set(plan["dispatch_bindings"]), {"verify UI", "configure"})
+
     def test_method_choice_retains_failure_across_local_retry_and_renamed_action(self):
         state, goal = self.method_routes()
         goal["outcomes"] = {"reuse":dict(kind="NO_PROGRESS", fingerprint="no functional effect",
