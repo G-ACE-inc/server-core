@@ -972,6 +972,54 @@ class PendingResumeTests(unittest.TestCase):
         self.assertIsNone(integrated["next_independent_action"])
         self.assertEqual(integrated["next_tool_action"], "REFRESH_TARGET_PR_HEAD_AND_REPLAN_EXISTING_WORKTREE")
 
+    def test_scoped_receipt_failure_keeps_next_operational_action(self):
+        # A receipt-specific investigation must remain actionable, but not
+        # overwrite already selected independent work from the scoped Planner.
+        for case in ("confirmed_stale", "unrelated_ci", "missing_payload"):
+            with self.subTest(case=case):
+                goal = self.goal()
+                state = self.bind(self.state(original=True), goal)
+                cp = dict(BASE)
+                if case == "confirmed_stale":
+                    cp.update(observation="HOST_SOURCE_CONTEXT_STALE", exit_code=74,
+                              diagnostic_hint="CHAT_SOURCE_SHA_MISMATCH")
+                elif case == "missing_payload":
+                    cp.update(observation="HOST_LEDGER_RECOVERY_REQUIRED", exit_code=0)
+                api, _ = self.readback(conclusion="success" if case == "missing_payload" else "failure")
+                jobs = [{"name": "live-dogfood", "steps": [{
+                    "name": "Bounded Host result return (request id correlated)",
+                    "conclusion": "failure"}]}]
+                with patch.object(continuation, "paginated_list", return_value=jobs):
+                    result = resume(cp, api=api, turn_state=state, goal=goal)
+                integrated = result["pending_reconciliation"]
+                self.assertEqual(integrated["goal_plan"]["missing_requirements"],
+                                 ["runtime", "independent"])
+                self.assertEqual(integrated["next_independent_action"], "verify other")
+                self.assertEqual(integrated["goal_plan"]["next_action"], "verify other")
+                self.assertEqual(integrated["receipt_next_action"], {
+                    "confirmed_stale": "REFRESH_TARGET_PR_HEAD_AND_REPLAN_EXISTING_WORKTREE",
+                    "unrelated_ci": "READ_RUN_FAILURE_LOGS",
+                    "missing_payload": "RECOVER_HOST_LEDGER_PAYLOAD"}[case])
+                updated = integrated["turn_state"]
+                self.assertEqual(updated["remaining_actions"], state["remaining_actions"])
+                if case == "confirmed_stale":
+                    self.assertEqual(integrated["settlement"], "REPAIR_REQUIRED")
+                    self.assertEqual(updated["pending_actions"], {})
+                    self.assertIn("collect result", updated["blocked_actions"])
+                else:
+                    self.assertEqual(integrated["settlement"], "RESULT_UNRESOLVED")
+                    self.assertEqual(updated["pending_actions"], state["pending_actions"])
+                    self.assertEqual(updated["pending_bindings"], state["pending_bindings"])
+                self.assertEqual(integrated["next_tool_action"], "verify other")
+                # With no independent ready operation, the original receipt
+                # investigation is still the primary actionable advice.
+                goal["actions"]["verify other"]["depends_on"] = ["original acceptance"]
+                with patch.object(continuation, "paginated_list", return_value=jobs):
+                    fallback = resume(cp, api=api, turn_state=state, goal=goal)["pending_reconciliation"]
+                self.assertIsNone(fallback["next_independent_action"])
+                self.assertEqual(fallback["next_tool_action"], integrated["receipt_next_action"])
+                self.assertEqual(fallback["turn_state"], updated)
+
     def test_unrelated_failed_ci_does_not_release_unresolved_host(self):
         state = self.legacy_state(original=True)
         api, _ = self.readback(conclusion="failure")
