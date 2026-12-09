@@ -1,0 +1,33 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/919f1e29d5c2b809567e42f7b3cf16a66e57b160",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "685348f9ba45c4a64931123aeeba75f121b35f9e",
+    "repo_sha": "685348f9ba45c4a64931123aeeba75f121b35f9e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; run=\"$base/alignment-919f1e2-20261209\"; source=\"$run/source\"\nhead=919f1e29d5c2b809567e42f7b3cf16a66e57b160; name=independent-chat-20261128-debug-ai-1\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]; [ \"$(realpath -e \"$run\")\" = \"$run\" ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncs=\"/workspace/${source#\"$workspace\"/}\"\npython3 -B - \"$base\" \"$run\" \"$head\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nbase,run=map(Path,sys.argv[1:3]);head=sys.argv[3];old=base/'w3-planner-v11-333fc4f-20261209'\nassert (old/'exit').exists()\ns=(run/'scout'/'run.cjs').read_text()\ndef replace(s,a,b):\n assert s.count(a)==1,a\n return s.replace(a,b)\ns=replace(s,',develop:async()=>{throw Error(\"DIRECT_ROLE_PLANNER_INVOKED\");}','')\nstart=s.index('  const req=');end=s.index('\\n',start)\nfor lane,uid in [('design','dec09009-2026-4000-8000-000000009193'),('planning','dec09009-2026-4000-8000-000000009194')]:\n p=run/lane;p.mkdir(exist_ok=True)\n old_request=json.loads((old/(lane+'-request.json')).read_text());assert json.loads(old_request['request'])['capability']==lane\n v=s[:start]+'  const req={request_id:'+json.dumps(uid)+',repo,request:'+json.dumps(old_request['request'],ensure_ascii=False)+'};'+s[end:]\n v=replace(v,'if(directQualificationSettled(out))break;','if(out.execution_finished===true||[\"BLOCKED\",\"FAILED\",\"CANCELLED\",\"PAUSED\"].includes(out.run_status?.durable?.job_status)||[\"PLANNING_FAILED_OR_UNCERTAIN\",\"PLAN_ONLY\"].includes(out.state))break;')\n a=v.index('  const checks=');b=v.index('\\n  console.log',a)\n v=v[:a]+('  const checks={request_identity:out.request_id===req.request_id&&!!out.run_id&&same.run_id===out.run_id,settled:out.execution_finished===true,source_unchanged:before===sourceTreeSnapshotId(repo,{requireGitMarker:false}),read_only:v?.patch_applied===false&&v?.diagnosis_performed===false,actual_deliverable:v?.planning_deliverable?.capability===CAPABILITY&&!!v?.planning_deliverable?.candidate,independent_review:v?.review_performed===true&&v?.planning_completion?.complete===true,completion:out.complete===true&&out.state===\"PLANNING_DELIVERABLE_COMPLETE\"};').replace('CAPABILITY',json.dumps(lane))+v[b:]\n if not (p/'run.cjs').exists():(p/'run.cjs').write_text(v)\nPY\nfor lane in design planning; do\n p=\"$run/$lane\"; cr=\"/workspace/${p#\"$workspace\"/}\"; docker exec -w \"$cs\" \"$name\" node --check \"$cr/run.cjs\"\n if ! test -e \"$p/started\"; then\n  docker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");const p=new RepoPolicy();p.assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);p.assertRepo(process.cwd());'\n  (set -C; printf '%s\\n' \"$head\" > \"$p/started\")\n  docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$1\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"' sh \"$cr/run.cjs\"\n fi\n printf 'LANE_STARTED %s %s\\n' \"$lane\" \"$head\"\ndone\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "service:debug-ai-personal-request",
+      "service:ai-core-gate"
+    ]
+  }
+}
