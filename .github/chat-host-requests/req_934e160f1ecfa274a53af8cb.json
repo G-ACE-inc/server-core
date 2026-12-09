@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/1eb28669656ef100e2931cff40c1197e6c6a71af"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "12761f6c4d8ad50db4eed573d15c1f1fb7b1cfa6",
+    "repo_sha": "12761f6c4d8ad50db4eed573d15c1f1fb7b1cfa6",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"\nrun=\"$base/r2-real-1eb2866-20261209\"\nsource=\"$run/source\"; name=independent-chat-20261128-debug-ai-1\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"1eb28669656ef100e2931cff40c1197e6c6a71af\"\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ncs=\"/workspace/${source#\"$workspace\"/}\"\nprintf 'SCOUT_REGRESSION_LOG\\n'\ntail -n 60 \"$run/targeted-test.log\"\ndocker exec -i -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" node - <<'JS'\nconst {createReadOnlyToolRuntime}=require(\"./server/control/read-only-tool-runtime.js\");\nconst {selectSkills}=require(\"./server/control/invocation-compiler.js\");\n(async()=>{const rt=createReadOnlyToolRuntime({repo:process.cwd()});const role=\"code_scout\";const selectedSkillIds=selectSkills(role,{task:\"trace source call path and dependency contract mismatch\"}).map(s=>s.id);for(const [tool,args] of [[\"symbol.lookup\",{path:\"server/adapters/command-model-gate.js\",symbol:\"reviewerWorkItemResponseFormat\",mode:\"references\"}],[\"dependency.map\",{path:\"server/adapters/command-model-gate.js\"}]]){const start=Date.now();try{const r=await rt.execute({role,selectedSkillIds,tool,arguments:args});console.log(JSON.stringify({tool,ms:Date.now()-start,evidence_id:r.evidence_id,status:r.status,data:r.data}));}catch(e){console.log(JSON.stringify({tool,ms:Date.now()-start,error:String(e.message).slice(0,200)}));}}})().catch(e=>{console.error(e.message);process.exitCode=1;});\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
