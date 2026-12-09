@@ -245,6 +245,54 @@ assert "batch independent admitted operations" in routine
 assert "do not discard successful siblings" in routine
 assert "without triggering a separate report phase" in routine
 assert "### 6.4 Capacity-safe continuity" in routine
+
+# Master-approved pre-start review is a native GPT_CHAT contract, not a runtime gate.
+# Scope checks below protect the adopted text and ordering; live behavior needs actual CHAT evidence.
+cycle = routine.split("### 6.2 Single execution cycle", 1)[1].split("### 6.3 Evidence, records and communication", 1)[0]
+pre_start = cycle.split("**Pre-start parallel development review (Planner → Generator):**", 1)[1].split("**Execute → observe → advance:**", 1)[0]
+for marker in (
+    "new actual development request",
+    "materially different work",
+    "CHAT handoff or timeout resumption",
+    "material change to the parallel composition",
+    "official development plan and latest applicable results",
+    "intermediate progress (not a final answer)",
+    "all remaining acceptance",
+    "critical dependencies",
+    "existing plan stages/work IDs",
+    "actual parallel dispatch and wait utilization",
+    "shared paths/checkouts/resources/prerequisites",
+    "usable completion targets and acceptance evidence",
+    "next work to refill each completed stream",
+    "Correct an inefficient composition before implementation",
+    "if fewer exist, state the actual reason",
+    "never create unnecessary work to fill slots",
+    "dispatch the permitted work in the same response",
+    "do not wait for additional approval",
+    "continue independent work",
+    "Do not repeat this explanation for unchanged continuation",
+    "Standalone questions, analysis and explanation are excluded",
+    "does not apply to SERVER_AI",
+    "manual CHAT and existing scheduled development tasks",
+    "never wait to fill time or treat duration as acceptance",
+):
+    assert marker in pre_start, ("GPT_CHAT_PRESTART_CONTRACT_MISSING", marker)
+assert cycle.index("**Development method selection (within Planner):**") < cycle.index("**Pre-start parallel development review")
+actual_review = cycle.split("**Pre-start plan versus actual execution (within Evaluator):**", 1)[1].split("For an ordinary CI failure", 1)[0]
+assert cycle.index("**Evaluator:**") < cycle.index("**Pre-start plan versus actual execution")
+for marker in (
+    "actual independent implementation overlap",
+    "reuse actually applied",
+    "completed usable outcomes and original acceptance",
+    "concrete next operation",
+    "observed execution regression",
+    "execute its next permitted correction, alternative or refill",
+    "no new mandatory receipt, registry, approval",
+):
+    assert marker in actual_review, ("GPT_CHAT_PRESTART_EVALUATION_MISSING", marker)
+agent_design = (ROOT / "docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md").read_text(encoding="utf-8")
+assert "Workspace §6.2 Pre-start parallel development review" in agent_design
+assert "既存正式12受入、9必須規則、所有者境界を維持" in agent_design
 for obsolete in (
     "At the start of every GPT CHAT turn",
     "After every tool result, update the tuple",
