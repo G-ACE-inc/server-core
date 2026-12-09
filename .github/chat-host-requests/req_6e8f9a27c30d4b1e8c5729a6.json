@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/13b7c851edc1aefac7d8d7d3493ad98c53810e07"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\npython3 -B - <<'PYCODE'\nimport json,subprocess\nnames=['ai-core-model-gate','ai-mimo9b','ai-deepseek4b','ai-qwen38','independent-chat-20261128-debug-ai-1']\nfor name in names:\n x=subprocess.check_output(['docker','inspect','--format','{{json .State}}',name],text=True);s=json.loads(x);h=s.get('Health') or {}\n cfg=json.loads(subprocess.check_output(['docker','inspect','--format','{{json .Config.Healthcheck}}',name],text=True) or 'null') or {}\n logs=[]\n for item in h.get('Log',[]):\n  v=str(item.get('Output','')).lower()\n  why='TIMEOUT' if 'timeout' in v or 'timed out' in v or 'deadline' in v else 'CONNECTION_REFUSED' if 'refused' in v else 'HTTP_ERROR' if 'http' in v or 'status' in v else 'OTHER' if v.strip() else 'NO_OUTPUT'\n  logs.append({'start':item.get('Start'),'end':item.get('End'),'exit':item.get('ExitCode'),'class':why})\n print('CONTAINER',json.dumps({'name':name,'running':s.get('Running'),'oom_killed':s.get('OOMKilled'),'started':s.get('StartedAt'),'health':h.get('Status'),'failing_streak':h.get('FailingStreak'),'health_timing':{k:cfg.get(k) for k in ('Interval','Timeout','Retries')},'checks':logs}))\nPYCODE\ndocker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' ai-core-model-gate ai-mimo9b ai-deepseek4b ai-qwen38 independent-chat-20261128-debug-ai-1\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
