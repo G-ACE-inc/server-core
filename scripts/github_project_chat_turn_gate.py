@@ -141,7 +141,17 @@ def _action_inventory(state, blocked, pending):
         if not isinstance(items, list) or any(
                 not isinstance(a, str) or not a.strip() for a in items):
             return error, []
-    if phase == "FAILURE" and any(a not in independent for a in completed):
+    # Scoped continuation retains the original operation inventory alongside
+    # independent recovery. A verified original effect may now settle there;
+    # the FAILURE receipt's separate next_action/recovery checks are unchanged.
+    # Historical unscoped callers retain the independent-only contract.
+    scope = state.get("scope")
+    scoped = (isinstance(scope, dict) and isinstance(scope.get("current"), str)
+              and re.fullmatch(r"https://github\.com/[^/\s]+/[^/\s]+/issues/[1-9][0-9]*",
+                               scope["current"]) is not None
+              and isinstance(scope.get("intent"), str) and bool(scope["intent"].strip()))
+    available_completed = independent + remaining if scoped else independent
+    if phase == "FAILURE" and any(a not in available_completed for a in completed):
         return "FAILURE_COMPLETED_NOT_IN_AVAILABLE_ACTIONS", []
     actions = list(dict.fromkeys(
         independent + remaining if phase == "FAILURE" else remaining + independent))

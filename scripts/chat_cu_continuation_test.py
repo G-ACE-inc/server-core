@@ -828,7 +828,8 @@ class PendingResumeTests(unittest.TestCase):
         state = self.bind(self.state(identifier=BASE["request_id"], original=True), self.goal())
         integrated = self.verified_result(state, goal=self.goal())["pending_reconciliation"]
         self.assertEqual(integrated["settlement"], "AWAIT_ACCEPTANCE")
-        self.assertEqual(integrated["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
+        self.assertEqual(integrated["receipt_next_action"], "VERIFY_CU_ACCEPTANCE")
+        self.assertEqual(integrated["next_tool_action"], "verify other")
         self.assertEqual(integrated["goal_plan"]["missing_requirements"], ["runtime","independent"])
 
 
@@ -854,6 +855,26 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(result["next_tool_action"], "original acceptance")
         self.assertNotIn("mission_acceptance_verified", result["turn_state"])
 
+    def test_verified_effect_refill_preserves_other_inflight_binding(self):
+        state, goal = self.state(identifier=BASE["request_id"], original=True), self.goal()
+        state["pending_actions"]["verify other"] = 456
+        state["independent_actions"].append("next independent")
+        goal["actions"]["next independent"] = {
+            **goal["actions"]["verify other"], "resources":["other-source"]}
+        self.bind(state, goal)
+        goal["outcomes"] = {"collect result":{
+            "kind":"EVIDENCE_VERIFIED", "fingerprint":"verified actual effect",
+            "method":"collect result", "condition":"unchanged",
+            "evidence":BASE["next_tool_target"], "revision":BASE["source_sha"]}}
+        result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        self.assertEqual(result["settlement"], "EFFECT_VERIFIED")
+        self.assertEqual(result["turn_state"]["pending_actions"], {"verify other":456})
+        self.assertEqual(result["turn_state"]["pending_bindings"],
+                         {"verify other":state["pending_bindings"]["verify other"]})
+        self.assertEqual(result["goal_plan"]["ready_actions"],
+                         ["original acceptance","next independent"])
+        self.assertEqual(result["goal_plan"]["missing_requirements"], ["runtime","independent"])
+
     def test_unassessed_original_receipt_refills_without_claiming_effect(self):
         state, goal = self.state(identifier=BASE["request_id"], original=True), self.goal()
         self.bind(state, goal)
@@ -867,7 +888,7 @@ class PendingResumeTests(unittest.TestCase):
 
     def test_positive_evaluation_requires_matching_current_effect_not_transport(self):
         for change in ({"revision":"e"*40}, {"method":"old method"},
-                       {"condition":"old condition"}, {"evidence":""},
+                       {"condition":"old condition"}, {"evidence":"unverified string"},
                        {"fingerprint":"AWAIT_ACCEPTANCE:READY_FOR_ACCEPTANCE_VERIFICATION"}):
             with self.subTest(change=change):
                 state, goal = self.state(identifier=BASE["request_id"], original=True), self.goal()
@@ -925,7 +946,8 @@ class PendingResumeTests(unittest.TestCase):
                 result = self.verified_result(state, goal=goal)["pending_reconciliation"]
                 self.assertEqual(result["settlement"], "AWAIT_ACCEPTANCE")
                 self.assertEqual(result["turn_state"]["pending_actions"], state["pending_actions"])
-                self.assertEqual(result["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
+                self.assertEqual(result["receipt_next_action"], "VERIFY_CU_ACCEPTANCE")
+                self.assertEqual(result["next_tool_action"], "verify other")
 
     def test_running_run_keeps_id_and_refills_independent_work(self):
         state = self.state(original=True)
