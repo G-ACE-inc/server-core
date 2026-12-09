@@ -23,6 +23,11 @@ def load_record(request_id, result_dir):
         if record.get("state") != "COMPLETED" or not isinstance(record["result"], dict):
             raise ValueError("RESULT_INCOMPLETE")
         record = record["result"]
+        if "output_capture" in record:
+            from servercore_gserver_target import writer_stream_metadata
+            metadata = writer_stream_metadata(record)
+            if any(item["source_truncated"] for item in metadata.values()):
+                raise ValueError("RESULT_SOURCE_INCOMPLETE")
         for name in ("stdout", "stderr"):
             value = record.get(name)
             digest = record.get(name + "_sha256")
