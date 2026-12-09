@@ -238,6 +238,162 @@ def private_host_output(run_id, request_id, expected_streams, run=subprocess.run
                         **proof}
 
 
+# Ordinary CI artifacts are a different evidence type from Host receipts.
+def _ci_timestamp(value):
+    from datetime import datetime
+    if not isinstance(value, str):
+        raise ValueError("CI_ARTIFACT_TIME_UNVERIFIED")
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("CI_ARTIFACT_TIME_UNVERIFIED") from None
+    if stamp.tzinfo is None:
+        raise ValueError("CI_ARTIFACT_TIME_UNVERIFIED")
+    return stamp
+
+
+def _ci_log_metadata(repository, run_id, source_sha, job_id, artifact_name, member,
+                     run_info, job_info, artifact):
+    # The caller reads the upload contract at the pinned workflow revision.
+    # No guessed artifact name or cross-run/latest fallback.
+    if (not valid_repository(repository) or type(run_id) is not int or run_id <= 0
+            or type(job_id) is not int or job_id <= 0
+            or not isinstance(source_sha, str) or not ARTIFACT_SHA.fullmatch(source_sha)
+            or not isinstance(artifact_name, str) or not artifact_name
+            or not isinstance(member, str) or "\\" in member
+            or any(p in ("", ".", "..") for p in member.split("/"))):
+        raise ValueError("CI_LOG_TARGET_INVALID")
+    if not all(isinstance(item, dict) for item in (run_info, job_info, artifact)):
+        raise ValueError("CI_LOG_METADATA_INVALID")
+    repo = run_info.get("repository") or {}
+    if not isinstance(repo, dict) or not isinstance(repo.get("full_name"), str):
+        raise ValueError("CI_FAILURE_RUN_PROVENANCE_MISMATCH")
+    attempt = run_info.get("run_attempt")
+    if (run_info.get("id") != run_id or run_info.get("head_sha") != source_sha
+            or repo.get("full_name", "").lower() != repository.lower()
+            or type(repo.get("id")) is not int or repo["id"] <= 0
+            or type(attempt) is not int or attempt <= 0
+            or run_info.get("status") != "completed" or run_info.get("conclusion") != "failure"):
+        raise ValueError("CI_FAILURE_RUN_PROVENANCE_MISMATCH")
+    if (job_info.get("id") != job_id or job_info.get("run_id") != run_id
+            or job_info.get("head_sha") != source_sha or job_info.get("run_attempt") != attempt
+            or job_info.get("status") != "completed" or job_info.get("conclusion") != "failure"):
+        raise ValueError("CI_FAILURE_JOB_PROVENANCE_MISMATCH")
+    origin = artifact.get("workflow_run") or {}
+    if not isinstance(origin, dict):
+        raise ValueError("CI_FAILURE_ARTIFACT_PROVENANCE_MISMATCH")
+    size, digest = artifact.get("size_in_bytes"), artifact.get("digest")
+    if (artifact.get("name") != artifact_name or artifact.get("expired") is not False
+            or type(artifact.get("id")) is not int or artifact["id"] <= 0
+            or origin.get("id") != run_id or origin.get("head_sha") != source_sha
+            or origin.get("repository_id") != repo["id"]
+            or type(size) is not int or not 0 < size <= MAX_VERIFIED_ARCHIVE_BYTES
+            or not isinstance(digest, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest)):
+        raise ValueError("CI_FAILURE_ARTIFACT_PROVENANCE_MISMATCH")
+    # Artifacts are run-scoped, not attempt-scoped. A rerun must not reuse an
+    # earlier attempt's log merely because its name and HEAD are unchanged.
+    if not (_ci_timestamp(job_info.get("started_at")) <= _ci_timestamp(artifact.get("created_at"))
+            <= _ci_timestamp(artifact.get("updated_at")) <= _ci_timestamp(job_info.get("completed_at"))):
+        raise ValueError("CI_ARTIFACT_OUTSIDE_FAILED_JOB")
+    return {"repository": repository, "run_id": run_id, "run_attempt": attempt,
+            "job_id": job_id, "source_sha": source_sha, "artifact_id": artifact["id"],
+            "artifact_name": artifact_name, "member": member, "zip_bytes": size,
+            "zip_sha256": digest.split(":", 1)[1]}
+
+
+def verify_ci_failure_artifact(repository, run_id, source_sha, job_id, artifact_name, member,
+                               run_info, job_info, artifact, archive_path, *, output=None):
+    """Verify actual connector/gh ZIP bytes against independent GitHub metadata.
+
+    Return diagnostic evidence, never product acceptance or a causal claim.
+    If requested, copy the exact log to a new owner-only file, never stdout.
+    """
+    import codecs
+    import stat
+    proof = _ci_log_metadata(repository, run_id, source_sha, job_id, artifact_name, member,
+                             run_info, job_info, artifact)
+    archive_path = Path(archive_path)
+    if archive_path.stat().st_size != proof["zip_bytes"]:
+        raise ValueError("CI_ARTIFACT_SIZE_MISMATCH")
+    with archive_path.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != proof["zip_sha256"]:
+            raise ValueError("CI_ARTIFACT_DIGEST_MISMATCH")
+        source.seek(0)
+        with zipfile.ZipFile(source) as archive:
+            if archive.namelist() != [member]:
+                raise ValueError("CI_ARTIFACT_MEMBERS_INVALID")
+            entry = archive.getinfo(member)
+            if (entry.is_dir() or stat.S_ISLNK(entry.external_attr >> 16)
+                    or entry.flag_bits & 1
+                    or entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                    or not 0 < entry.file_size <= MAX_VERIFIED_ARCHIVE_BYTES):
+                raise ValueError("CI_ARTIFACT_MEMBER_INVALID")
+            target = None
+            created = False
+            digest = hashlib.sha256()
+            count, chars = 0, 0
+            decoder = codecs.getincrementaldecoder("utf-8")()
+            try:
+                if output is not None:
+                    fd = os.open(output, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+                    created = True
+                    target = os.fdopen(fd, "wb")
+                with archive.open(entry) as log:
+                    while data := log.read(65536):
+                        count += len(data)
+                        if count > entry.file_size:
+                            raise ValueError("CI_ARTIFACT_LOG_SIZE_MISMATCH")
+                        digest.update(data)
+                        chars += len(decoder.decode(data))
+                        if target is not None:
+                            target.write(data)
+                    chars += len(decoder.decode(b"", final=True))
+                if count != entry.file_size:
+                    raise ValueError("CI_ARTIFACT_LOG_SIZE_MISMATCH")
+                if target is not None:
+                    target.close()
+            except BaseException:
+                try:
+                    if target is not None:
+                        target.close()
+                finally:
+                    if created:
+                        Path(output).unlink(missing_ok=True)
+                raise
+    return {**proof, "log_bytes": count, "log_chars": chars, "log_sha256": digest.hexdigest(),
+            "diagnostic_log_verified": True}
+
+
+def recover_ci_failure_artifact(repository, run_id, source_sha, job_id, artifact_name, member,
+                                output, run=subprocess.run):
+    """Reuse the existing authenticated gh and private temporary ZIP path.
+
+    Call only for an already authorized CI read, after native job-log recovery
+    is unavailable. No workflow rerun, credential discovery or new service.
+    """
+    if (not valid_repository(repository) or type(run_id) is not int or run_id <= 0
+            or type(job_id) is not int or job_id <= 0):
+        raise ValueError("CI_LOG_TARGET_INVALID")
+    def api(path):
+        response = run(["gh", "api", path], capture_output=True, text=True,
+                       timeout=25, check=True)
+        return json.loads(response.stdout)
+    info = api(f"repos/{repository}/actions/runs/{run_id}")
+    job = api(f"repos/{repository}/actions/jobs/{job_id}")
+    artifacts = paginated_list(f"repos/{repository}/actions/runs/{run_id}/artifacts?per_page=100",
+                               "artifacts", api)
+    matches = [item for item in artifacts if item.get("name") == artifact_name]
+    if len(matches) != 1:
+        raise ValueError("CI_ARTIFACT_UNAVAILABLE_OR_AMBIGUOUS")
+    artifact = matches[0]
+    _ci_log_metadata(repository, run_id, source_sha, job_id, artifact_name, member, info, job, artifact)
+    with tempfile.TemporaryDirectory(prefix="gace-ci-log-") as directory:
+        path = Path(directory, "artifact.zip")
+        _download_artifact(repository, artifact["id"], path, MAX_VERIFIED_ARCHIVE_BYTES, run)
+        return verify_ci_failure_artifact(repository, run_id, source_sha, job_id, artifact_name,
+                                          member, info, job, artifact, path, output=output)
+
+
 def continuation_checkpoint(result, cu_issue_url):
     """Emit a bounded, evidence-backed next step; never mutate Issue/Host here."""
     if not isinstance(cu_issue_url, str) or not re.fullmatch(
@@ -290,10 +446,28 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--repository", required=True)
     parser.add_argument("--run-id", type=int, required=True)
-    parser.add_argument("--request-id", required=True)
+    parser.add_argument("--request-id")
+    parser.add_argument("--ci-job-id", type=int)
+    parser.add_argument("--ci-source-sha")
+    parser.add_argument("--ci-artifact-name")
+    parser.add_argument("--ci-member")
+    parser.add_argument("--ci-log-output", type=Path)
     parser.add_argument("--cu-issue-url", default=None)
     parser.add_argument("--checkpoint-json", default=None)
     args = parser.parse_args()
+    ci_args = (args.ci_job_id, args.ci_source_sha, args.ci_artifact_name,
+               args.ci_member, args.ci_log_output)
+    if any(value is not None for value in ci_args):
+        if (not all(value is not None for value in ci_args) or args.request_id is not None
+                or args.cu_issue_url is not None or args.checkpoint_json is not None):
+            parser.error("CI log recovery requires all --ci-* options and no Host receipt options")
+        result = recover_ci_failure_artifact(
+            args.repository, args.run_id, args.ci_source_sha, args.ci_job_id,
+            args.ci_artifact_name, args.ci_member, args.ci_log_output)
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+        return
+    if args.request_id is None:
+        parser.error("--request-id required for Host observation recovery")
     result = restore(args.repository, args.run_id, args.request_id)
     if args.cu_issue_url:
         result = continuation_checkpoint(result, args.cu_issue_url)
