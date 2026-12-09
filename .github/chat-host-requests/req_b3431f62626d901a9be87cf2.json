@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7537033645"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0a4173e95a110925f065eb6fca900bdf0a47b259",
+    "repo_sha": "0a4173e95a110925f065eb6fca900bdf0a47b259",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfor stage in ['r7-source-alt-aaa52c-20261209','r2-real-436faf7-20261209','r6-e03-2109f3b-20261208']:\n p=Path(stage);print(stage,'START', (p/'started').is_file(),'EXIT',(p/'exit').read_text().strip() if (p/'exit').is_file() else 'ACTIVE_OR_UNKNOWN')\n if (p/'result.json').is_file():\n  j=json.loads((p/'result.json').read_text())\n  if stage.startswith('r7'):print('REVIEW',json.dumps(j))\n  else:\n   r=j.get('receipt',{});v=r.get('run_status',{});print('RESULT',json.dumps({'keys':list(j),'state':r.get('state'),'run_id':r.get('run_id'),'checks':j.get('checks'),'result':v.get('read_only_research'),'graph_state':(v.get('development_graph') or {}).get('state')}))\n else:\n  for f in (p/'runtime/durable/durable/run-state-v2').glob('*.json'):\n   a=json.loads(f.read_text());a=a.get('payload',a);print('STATE',json.dumps({k:a.get(k) for k in ('run_id','generation','job_status')}))\nprint('EXISTING_RUN_DIRS',json.dumps(sorted(p.name for p in Path('.').iterdir() if p.is_dir() and any(x in p.name for x in ('r4','r5','r6','r3','r1','research','plan')))))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
