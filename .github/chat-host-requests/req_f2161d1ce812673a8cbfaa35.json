@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_design_aligned": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/commit/c6e4aaac73e7b16502d96153139b6369f2be1dbd"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "685348f9ba45c4a64931123aeeba75f121b35f9e",
+    "repo_sha": "685348f9ba45c4a64931123aeeba75f121b35f9e",
+    "command": "python3 -B - <<'GACE_CU40_REFLECT'\nhost='Contabo'\nimport os,sys,subprocess,re\nfrom pathlib import Path\nadopted='c6e4aaac73e7b16502d96153139b6369f2be1dbd'\nblobs={'docs/DESIGN_DELTA.md':'6960ac7c24f2cbdc538fe64854f477740783af2b','docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md':'606f58faf045928280c6e6889688c97574df00df','docs/G_ACE_WORKSPACE.md':'ba2fda6702cd7a86fa71a2381f663271bfa1326c','docs/STRUCTURE.md':'734e8bfd7a01d0e80a3f6f3213e5f9052bddc855','scripts/github_project_chat_turn_gate.py':'2026cc8c64e705504119e8db68d8e37b1dd626af','scripts/github_project_chat_turn_gate_test.py':'a243191eaf102d237e0bab3f80153f8b36e5681e'}\nroot=Path('/home/gace/server-core/.worktrees/cu40-adopted-main-20261206' if host=='Gserver' else '/home/admin1/server-core')\nold='08e1762f158e58538811a481d577f6d6be8dba7d' if host=='Gserver' else '685348f9ba45c4a64931123aeeba75f121b35f9e'\nos.chdir(root)\ndef git(*args): return subprocess.check_output(['git',*args],text=True).strip()\nassert git('rev-parse','--show-toplevel')==str(root) and git('rev-parse','HEAD')==old, 'ROOT_OR_BASE_CHANGED'\nassert not git('status','--porcelain','--untracked-files=no'), 'TRACKED_WORKTREE_DIRTY'\nassert git('remote','get-url','origin') in ('https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git')\nsubprocess.run(['git','fetch','--no-tags','origin','refs/heads/main'],check=True)\ntarget=adopted if host=='Gserver' else git('rev-parse','FETCH_HEAD')\nfor a,b in [(old,adopted),(adopted,'FETCH_HEAD'),(adopted,target)]: subprocess.run(['git','merge-base','--is-ancestor',a,b],check=True)\nassert all(p in blobs or re.fullmatch(r'[.]github/chat-host-requests/req_[a-f0-9]{24}[.]json',p) for p in git('diff','--name-only',old,target).splitlines()), 'UNRELATED_SOURCE_CHANGED'\nassert all(git('rev-parse',target+':'+p)==v for p,v in blobs.items()), 'BLOB_MISMATCH'\nif host=='Gserver':\n    subprocess.run(['git','switch','--detach',target],check=True)\nelse:\n    assert git('branch','--show-current')=='main'\n    sys.path.insert(0,str(root/'scripts'))\n    from servercore_contabo_terminal_recover import require_source_authority\n    require_source_authority(target)\n    subprocess.run([sys.executable,'-B','scripts/servercore_source_reflect.py','--expected-before',old,'--target-sha',target],check=True)\nassert git('rev-parse','HEAD')==target and all(git('rev-parse','HEAD:'+p)==v for p,v in blobs.items())\nprint('CU40_REFLECTED',host,target,'BLOBS_MATCH',len(blobs),flush=True)\nGACE_CU40_REFLECT\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
