@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os,pathlib,json,re\np=pathlib.Path('/proc/825686')\nif not p.exists():\n print('PERSISTENT_PROCESS_EXITED')\n raise SystemExit(0)\ns=(p/'stat').read_text();parts=s[s.rindex(')')+2:].split()\nassert int(parts[19])==9458388,'PID_REUSED'\nassert p.stat().st_uid==os.getuid()\nhome=pathlib.Path.home().resolve()\ncwd=(p/'cwd').resolve()\nargs=(p/'cmdline').read_bytes().split(b'\\x00')\n# Only safe path identification of executable script, no command arguments or credentials.\nscripts=[]\nfor value in args[1:]:\n try:text=value.decode('utf-8')\n except UnicodeError:continue\n if not re.fullmatch(r'[A-Za-z0-9_./-]{1,240}\\.py',text):continue\n path=(cwd/text).resolve() if not text.startswith('/') else pathlib.Path(text).resolve()\n if path.is_file():scripts.append(path)\n break\ndef category(path):\n if not path.is_relative_to(home):return 'outside-owner-home'\n rel=path.relative_to(home).parts\n if rel[:3]==('Project','Gserver','repository'):return 'Gserver-repository'\n if rel[:3]==('Project','Gserver','projects') and len(rel)>3:return 'Gserver-project/'+rel[3]\n if rel and rel[0]=='server-core':return 'server-core'\n if len(rel)>=2 and rel[0]=='Project':return 'Project/'+rel[1]\n return rel[0] if rel else 'owner-home'\nprint(json.dumps({'pid':825686,'same_cgroup':'gserver-terminal-host.service' in (p/'cgroup').read_text(),'cwd_category':category(cwd),'script_category':category(scripts[0]) if scripts else 'UNVERIFIED','script_basename':scripts[0].name if scripts else None,'state':parts[0]},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
