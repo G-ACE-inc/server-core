@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/d2a72d0ffaf78a4ceb7b31ec26a650df99173970"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "12761f6c4d8ad50db4eed573d15c1f1fb7b1cfa6",
+    "repo_sha": "12761f6c4d8ad50db4eed573d15c1f1fb7b1cfa6",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\np=Path('r7-e03-d2a72d0-20261209'); print('R7_ERROR',p.joinpath('stderr.log').read_text()[-1200:]);\np=Path('r2-real-d2a72d0-20261209');r=p/'runtime';d=r/'durable/durable';rid='run_mxfe3ode_afc91953ad';a=json.loads((d/'run-state-v2'/f'{rid}.json').read_text());a=a.get('payload',a);print('R2_STATE',a['generation'],a['job_status']);m=json.loads((d/'execution-manifest'/f\"{a['execution_ref']['manifest_id']}.json\").read_text());m=m.get('payload',m)\nfor k,ref in m.get('workflow_input_refs',{}).items():\n if k.startswith('role_limit_'):\n  w=json.loads((d.parent/ref).read_text());w=w.get('payload',w);print('STAGE',k,w.get('reason'));state=w.get('state') or {};print('STATE_KEYS',sorted(state))\n  for o in state.get('observations',[]):\n   for x in o.get('results',[]):\n    t=x.get('result') or {};data=t.get('data') or {};print('OBS',json.dumps({'round':o.get('round'),'tool':t.get('tool'),'status':t.get('status'),'id':t.get('evidence_id'),'chars':len(json.dumps(t,ensure_ascii=False)),'data_keys':sorted(data) if isinstance(data,dict) else [],'path':data.get('path') if isinstance(data,dict) else None,'query':data.get('query') if isinstance(data,dict) else None,'source_chars':len(data.get('content','')) if isinstance(data,dict) and isinstance(data.get('content'),str) else None}))\n if k.startswith('role_work_item_'):\n  w=json.loads((d.parent/ref).read_text());w=w.get('payload',w);s=w.get('progress',{}).get('scout_recovery',{});print('CHECKPOINT',w.get('revision'),w.get('status'),s.get('cursor'),s.get('offset'),len(s.get('findings',[])))\n if k=='last_execution_failure':\n  w=json.loads((d.parent/ref).read_text());w=w.get('payload',w);print('FAILURE',json.dumps(w))\nprint('R2_EXIT',p.joinpath('exit').read_text().strip() if p.joinpath('exit').is_file() else 'NOT_TERMINAL')\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
