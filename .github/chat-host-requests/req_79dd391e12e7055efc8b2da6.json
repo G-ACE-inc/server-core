@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/ae1c43e31ee2d23b2ae215d8af7876989ee8444b"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json,pathlib\nfor lane in ['delivery-8d7579c-20261209/scout','delivery-b70f97a-20261209/repair','delivery-0337860-20261209/research','delivery-ae1c43e-20261209/research','r7-r5-r4-r3-reuse-08a8223-20261207']:\n p=pathlib.Path(lane); print('LANE',lane)\n for f in p.glob('**/run-manifest-v2/*.json'):\n  if 'source' in f.relative_to(p).parts:continue\n  a=json.loads(f.read_text()).get('payload',{});refs=a.get('workflow_input_refs',{}); print('MANIFEST',f.name,a.get('workflow_cursor'),a.get('job'),a.get('policy_refs',{}),list(refs))\n  # durable refs relative to durable root\n  for key,ref in refs.items():\n   if key=='last_execution_failure' or key.startswith('role_limit_') or key.startswith('role_work_item_') or key=='scout_input_context':\n    for q in [f.parent.parent.parent/ref,f.parent.parent/ref]:\n     if not q.is_file():continue\n     r=json.loads(q.read_text()); b=r.get('payload',r)\n     if key=='last_execution_failure':print('FAIL',b)\n     elif key.startswith('role_limit_'):\n      st=b.get('state') or {};obs=st.get('observations',[]);print('STAGE',key,b.get('reason'),b.get('capacity_receipt'),len(obs))\n      for o in obs:\n       for i in o.get('results',[]):\n        x=i.get('result',{});print('TOOL',i.get('request'),x.get('status'),x.get('error_code'),x.get('acquisition_diagnostic'))\n     elif key.startswith('role_work_item_'):\n      v=b.get('progress',{});print('ITEM',key,b.get('status'),b.get('revision'),list(v),{k:v.get('scout_recovery',{}).get(k) for k in ['cursor','offset','page_budget']})\n     else: print('SCOUT_INPUT',b.get('initial_scope'),list(b))\n     break\n for f in p.glob('**/tool_result*.json'):\n  if 'source' in f.relative_to(p).parts:continue\n  a=json.loads(f.read_text()).get('payload',{}); \n  if a.get('tool')=='authority.search': print('SEARCH', {k:a.get(k) for k in ('tool','status','error_code','request','arguments','acquisition_diagnostic')})\nPY\ndocker top independent-chat-20261128-debug-ai-1 -eo pid,comm\ndocker exec -i ai-core-model-gate python3 -B - <<'PY'\nimport json,os,urllib.request\nh={'Authorization':'Bearer '+os.environ['AI_CORE_API_KEY']}\nwith urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18184/internal/resources/status',headers=h),timeout=5) as r:\n d=json.load(r); print('GATE', {k:d.get(k) for k in ['active','queued','admission_inflight','transitioning','resident_models','resource_limits']})\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
