@@ -1,0 +1,43 @@
+{
+  "chat_decision_checkpoint": {
+    "cu_verified": true,
+    "current_verified": true,
+    "design_adoption": "ADOPTED_MAIN",
+    "design_status": "DESIGN_VERIFIED",
+    "implementation_context": "not_applicable",
+    "manifest_verified": true,
+    "mutation_scope": "routine_fix",
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "purpose_cu_aligned": true,
+    "purpose_verified": true,
+    "rule_full_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_plane_read": true,
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/40",
+      "intent": "CU40-ACTIVE-DELIVERY-CLOSURE-20261209"
+    },
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/440",
+    "remaining_actions": [
+      "activate-adopted-pr440-contabo"
+    ],
+    "independent_actions": [],
+    "completed_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "29a59ced2e2872c3030ecc3edad000ffe9ae7918",
+    "repo_sha": "29a59ced2e2872c3030ecc3edad000ffe9ae7918",
+    "command": "python3 -B - <<'CU40_APPLY'\nimport json, os, re, subprocess, sys\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core')\nos.chdir(root);sys.path.insert(0,str(root/'scripts'))\nfrom servercore_contabo_terminal_recover import checked_local_root, maintenance_preflight, require_source_authority\nchecked_local_root(root)\ndef git(*args):\n    return subprocess.check_output(['git','-c','core.hooksPath=/dev/null','-C',str(root),*args],text=True,stderr=subprocess.PIPE,timeout=25).strip()\nbefore='29a59ced2e2872c3030ecc3edad000ffe9ae7918';adopted='e874beac176566ea8e286d57cc2f4862aa512664'\nassert git('rev-parse','HEAD')==before\npre=maintenance_preflight(root=root)\nassert pre['source_scope']=='REFLECT_REGISTERED_NOT_ADMITTED',pre['source_scope']\nassert pre['host_head']==before and not pre['tracked_worktree_dirty']\ngit('fetch','--no-tags','origin','refs/heads/main')\ntarget=git('rev-parse','FETCH_HEAD')\nassert git('merge-base',adopted,target)==adopted and git('merge-base',before,target)==before\nblobs={\"scripts/github_project_chat_turn_gate.py\":\"39a660ec01fe68106c6e0805e612fdd9f2591781\",\"scripts/github_project_chat_turn_gate_test.py\":\"d535d74a6b39397d3ce5b54e5363487f7bc2699c\",\"scripts/servercore_secret_pattern_guard.py\":\"7fe7fac46a5fd6385eeed4ed058ea571cc659f7b\",\"tests/servercore_secret_pattern_guard_test.py\":\"a259f45cf10910c6b9fab7e9587a840d571e0000\"}\nchanged=git('diff','--name-only',before,target).splitlines()\nassert all(x in blobs or re.fullmatch(r'\\.github/chat-host-requests/req_[a-f0-9]{24}\\.json',x) for x in changed), 'UNREVIEWED_SOURCE_DELTA'\nrequire_source_authority(target,root=root)\np=subprocess.run([sys.executable,'-B','scripts/servercore_source_reflect.py','--expected-before',before,'--target-sha',target],cwd=root,capture_output=True,text=True,timeout=70)\nresult=json.loads(p.stdout)\nassert p.returncode==0 and result.get('state')=='SOURCE_REFLECT_PASS',result.get('failure_class','SOURCE_REFLECT_FAILED')\nassert git('rev-parse','HEAD')==target and not git('status','--porcelain','--untracked-files=no')\nfor name,expected in blobs.items():\n    assert git('hash-object',name)==expected\nprint(json.dumps({'state':'CU40_PR440_CONTABO_ACTIVE','before':before,'after':target,'runtime_restart':False},sort_keys=True,separators=(',',':')),flush=True)\nCU40_APPLY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
