@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/8d915c71b8d55978a76e38a0bf244c689e75c4ba"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 - <<'PYCODE'\nimport json,pathlib,hashlib\nfor name in ('delivery-b70f97a-20261209','delivery-31c1665-20261209'):\n p=pathlib.Path(name)\n for f in sorted(p.glob('**/run-state-v2/*.json')):\n  x=json.loads(f.read_text()); print(str(f),json.dumps({k:x[k] for k in x if k in ('run_id','generation','status','state','phase','stage','execution_error','active','updated_at','epoch')},ensure_ascii=False))\n for f in sorted(p.glob('**/*')):\n  if f.name in ('result.jsonl','stderr.log','exit.txt') and 'source' not in f.relative_to(p).parts and f.is_file():\n   b=f.read_bytes(); print(str(f),'bytes',len(b),'sha256',hashlib.sha256(b).hexdigest())\nPYCODE\ndocker ps -a --format '{{.Names}} {{.Status}} {{.Image}}' | grep -Ei 'ai-core|debug-ai|qwen|deepseek|coder|gate' || true\n"
+  }
+}
