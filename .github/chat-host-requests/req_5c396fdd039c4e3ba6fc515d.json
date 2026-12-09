@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7568150008"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "9d55ab73bb2c127c3c12760f51503a8a5ca6183d",
+    "repo_sha": "9d55ab73bb2c127c3c12760f51503a8a5ca6183d",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; name=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\np=\"/workspace/${base#\"$workspace\"/}\"; source=\"$p/delivery-2beaf13-20261210/source\"\ndocker exec -i -w \"$source\" -e NODE_PATH=/app/node_modules \"$name\" node - \"$p/delivery-a2c14b6-20261210/research\" \"$source\" <<'JS'\n'use strict';\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');\nconst [old,source]=process.argv.slice(2),runId='run_mxgfbuxu_f543e5d844';\nconst req=file=>require(path.join(source,file));\nconst {decodeEnvelope}=req('orchestrator/durable-primitives.js');\nconst {loadDurableAnalysisInput}=req('server/control/durable-workflow-input.js');\nconst {loadDurableWorkflowStage}=req('server/control/durable-workflow-stage.js');\nconst {assertToolResultIntegrity}=req('server/control/read-only-tool-runtime.js');\nfunction find(dir,name){const out=[];for(const ent of fs.readdirSync(dir,{withFileTypes:true})){if(ent.isSymbolicLink())continue;const p=path.join(dir,ent.name);if(ent.isDirectory())out.push(...find(p,name));else if(ent.name===name)out.push(p);}return out;}\nconst states=find(old,runId+'.json').filter(p=>path.basename(path.dirname(p))==='run-state-v2');assert.equal(states.length,1);\nconst root=fs.realpathSync(path.resolve(path.dirname(states[0]),'../..'));\nconst read=(ref,opts={})=>{const p=fs.realpathSync(path.resolve(root,ref));assert.ok(p.startsWith(root+path.sep));return decodeEnvelope(fs.readFileSync(p),{expectedSchema:opts.expectedSchema??null});};\nconst authority={readDurableRecord:read};const state=decodeEnvelope(fs.readFileSync(states[0]));assert.equal(state.generation,32);\nconst m=read('durable/execution-manifest/'+state.execution_ref.manifest_id+'.json'),refs=m.workflow_input_refs;\nconst input=loadDurableAnalysisInput({authority,recordPath:refs.analysis_input});assert.equal(input.record.run_id,runId);\nconst key='role_limit_2620e62f91c68e02c36085c77eb89a8a7606d082',stage=loadDurableWorkflowStage({authority,recordPath:refs[key],expectedKey:key}).payload;\nconst tools=stage.state.observations.flatMap(o=>o.results.map(i=>i.result));assert.equal(tools.length,6);\nfor(const r of tools){assert.equal(r.status,'OK');assertToolResultIntegrity(r);}\nconsole.log(JSON.stringify({runId,original_request:input.payload.raw_request,failure:input.payload.failure,source_receipts:tools}));\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
