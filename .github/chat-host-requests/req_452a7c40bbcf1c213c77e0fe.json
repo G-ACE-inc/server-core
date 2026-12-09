@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/ed4752bcea70184cc96783449d4e3da396793ba8"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 - <<'PYCODE'\nimport json,pathlib,subprocess\nfor name in ['ai-mimo9b','ai-deepseek4b','ai-qwen38']:\n p=subprocess.run(['docker','inspect','--format','{{json .State.Health}}',name],capture_output=True,text=True)\n if p.returncode==0:\n  h=json.loads(p.stdout);print('health',name,h.get('Status'),[(l.get('ExitCode'),l.get('Output','')[:200]) for l in h.get('Log',[])[-2:]])\nfor lane in ['delivery-b70f97a-20261209/repair','delivery-0337860-20261209/research','delivery-8d7579c-20261209/scout']:\n p=pathlib.Path(lane);print('LANE',lane)\n for f in sorted(p.joinpath('runtime').rglob('*.json')):\n  if 'ai_invocation' not in f.name and 'tool_result' not in f.name:continue\n  try:d=json.loads(f.read_text()).get('payload',{})\n  except Exception:continue\n  if 'ai_invocation' in f.name:\n   if d.get('phase') in ['FAILED','COMPLETED','SUCCEEDED']:print(f.name,{k:d.get(k) for k in ['role','phase','code','failure_code','upstream_http_status','upstream_reported_code','upstream_token_budget','invocation_id']})\n  elif d.get('status')=='ERROR':print('tool_error',f.name,{k:d.get(k) for k in ['status','error_code','tool','error']})\n if lane.endswith('/repair'):\n  f=p/'run.cjs'\n  if f.exists():\n   for line in f.read_text().splitlines():\n    if any(s in line for s in ['createWorkflow','new RunAuthority','new RepoPolicy','new RuntimeEvidenceStore','new PatchService','startAnalysis','sandboxVerification','require(','process.env.DEBUG_AI_BENCHMARK_RUN_DIR']):print('script',line[:400])\n for f in [p/'result.json']:\n  if f.exists():\n   d=json.loads(f.read_text());print('result',d.get('checks'),list(d.keys()))\nPYCODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
