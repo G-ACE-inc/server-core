@@ -89,7 +89,46 @@ def event_destination(request, contract):
     return target["transport"]["destination_id"]
 
 
-def validate_result(result, request):
+def validate_stream_metadata(metadata, result):
+    """Validate authenticated Writer attestations without accepting raw preview as proof."""
+    if not isinstance(metadata, dict) or set(metadata) != {"stdout", "stderr"}:
+        raise GserverTargetError("GSERVER_STREAM_METADATA_INVALID")
+    for stream, item in metadata.items():
+        keys = {"chars", "bytes", "sha256", "source_bytes", "source_sha256", "source_truncated"}
+        if not isinstance(item, dict) or set(item) != keys:
+            raise GserverTargetError("GSERVER_STREAM_METADATA_INVALID")
+        if (any(type(item[k]) is not int or item[k] < 0 for k in ("chars", "bytes", "source_bytes"))
+                or not item["chars"] <= item["bytes"] <= 4 * item["chars"]
+                or not DIGEST.fullmatch(str(item["sha256"]))
+                or not DIGEST.fullmatch(str(item["source_sha256"]))
+                or item["sha256"] != result.get(stream + "_sha256")
+                or type(item["source_truncated"]) is not bool):
+            raise GserverTargetError("GSERVER_STREAM_METADATA_INVALID")
+        if item["bytes"] == 0 and item["sha256"] != hashlib.sha256(b"").hexdigest():
+            raise GserverTargetError("GSERVER_STREAM_METADATA_INVALID")
+        if not item["source_truncated"] and (item["source_bytes"] != item["bytes"] or item["source_sha256"] != item["sha256"]):
+            raise GserverTargetError("GSERVER_STREAM_METADATA_INVALID")
+    return metadata
+
+
+def writer_stream_metadata(result):
+    capture = result.get("output_capture")
+    if not isinstance(capture, dict) or set(capture) != {"stdout", "stderr"}:
+        raise GserverTargetError("GSERVER_STREAM_METADATA_INVALID")
+    metadata = {}
+    for stream in ("stdout", "stderr"):
+        item = capture[stream]
+        if not isinstance(item, dict):
+            raise GserverTargetError("GSERVER_STREAM_METADATA_INVALID")
+        value = result[stream]
+        raw = value.encode("utf-8")
+        metadata[stream] = {"chars": len(value), "bytes": len(raw),
+                            "sha256": hashlib.sha256(raw).hexdigest(),
+                            **{k: item.get(k) for k in ("source_bytes", "source_sha256", "source_truncated")}}
+    return validate_stream_metadata(metadata, result)
+
+
+def validate_result(result, request, *, metadata_only=False):
     if not isinstance(result, dict):
         raise GserverTargetError("GSERVER_RESULT_INVALID")
     if result.get("request_id") != request.get("id"):
@@ -114,15 +153,21 @@ def validate_result(result, request):
         if not DIGEST.fullmatch(str(result.get(key, ""))):
             raise GserverTargetError("GSERVER_RESULT_STREAM_HASH_INVALID")
         stream = result.get(key.removesuffix("_sha256"))
-        if not isinstance(stream, str) or hashlib.sha256(stream.encode()).hexdigest() != result[key]:
+        if not isinstance(stream, str) or (not metadata_only and hashlib.sha256(stream.encode()).hexdigest() != result[key]):
             raise GserverTargetError("GSERVER_RESULT_STREAM_HASH_MISMATCH")
+        if metadata_only and stream != "":
+            raise GserverTargetError("GSERVER_RESULT_PREVIEW_NOT_EMPTY")
+    if metadata_only:
+        validate_stream_metadata(result.get("target_stream_metadata"), result)
+    elif "output_capture" in result:
+        writer_stream_metadata(result)
     return result
 
 
 def sink_record(result, request):
     """Adapt verified target output to the existing shared Result Sink."""
     validate_result(result, request)
-    return {
+    record = {
         "schema": "gace.servercore-bounded-result.record/v1",
         "request_id": request["id"], "command_id": "host.command",
         "expected_sha": request["expected_sha"], "host_sha": result["host_sha"],
@@ -130,6 +175,12 @@ def sink_record(result, request):
         "stdout": result["stdout"], "stderr": result["stderr"], "duration_ms": 0,
         "target_evidence": {k: result[k] for k in EVIDENCE_KEYS},
     }
+    if "output_capture" in result:
+        # The authenticated sender derives metadata from the full protected ledger.
+        # Keep the existing HTTP body limit and private raw recovery contract.
+        record["target_stream_metadata"] = writer_stream_metadata(result)
+        record["stdout"] = record["stderr"] = ""
+    return record
 
 
 def durable_result(request_id, value, result_dir):
