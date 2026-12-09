@@ -717,6 +717,26 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertNotIn("reuse", plan["ready_actions"])
         self.assertNotIn("build prerequisite", plan["ready_actions"])
 
+    def test_method_choice_unready_alternatives_do_not_start_competing_preparation(self):
+        state, goal = self.method_routes()
+        for route in ("reuse", "configure"):
+            prep = route + " preparation"
+            state["remaining_actions"].append(prep)
+            goal["actions"][prep] = dict(goal["actions"]["build prerequisite"], resources=[prep])
+            goal["actions"][route]["depends_on"] = [prep]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["ready_actions"], ["verify UI"])
+        self.assertTrue(plan["replan_needed"])
+        self.assertEqual(plan["missing_requirements"], ["runtime", "ui"])
+        # Caller verifies the shorter complete route and updates only its mapping.
+        for route in ("reuse", "build"):
+            del goal["actions"][route]
+        revised = gate.plan_goal_actions(state, goal)
+        self.assertIn("configure preparation", revised["ready_actions"])
+        self.assertIn("verify UI", revised["ready_actions"])
+        self.assertNotIn("reuse preparation", revised["ready_actions"])
+        self.assertNotIn("build prerequisite", revised["ready_actions"])
+
     def test_method_choice_preserves_independent_required_work(self):
         state, goal = self.method_routes()
         goal["actions"]["configure"]["method_choice"]["unit"] = "different necessary effect"
