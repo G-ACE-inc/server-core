@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "446edf1692040dd20b76f37ca581b5f919e0a2f5",
+    "command": "python3 -B - <<'GACE_CU40_ADOPT'\nimport json,subprocess,time,re\nr='G-ACE-inc/server-core'; h='1e7c03466b0f39a27c324017fb89103461ed21c5'; base='aadc7441753ca33bec303e4094c735d94a8c64c3'\npaths={'docs/DESIGN_DELTA.md','docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md','docs/G_ACE_WORKSPACE.md','docs/STRUCTURE.md','scripts/github_project_chat_turn_gate.py','scripts/github_project_chat_turn_gate_test.py'}\ndef api(path,*args):\n    p=subprocess.run(['gh','api',path,*args],capture_output=True,text=True,timeout=12)\n    if p.returncode: raise RuntimeError('API_FAILED '+path+' '+str(p.returncode))\n    return json.loads(p.stdout)\np='repos/'+r; url=p+'/pulls/426'\nfor _ in range(4):\n    pr=api(url)\n    assert pr['head']['sha']==h and pr['base']['ref']=='main' and pr['state']=='open' and not pr['merged'] and pr['draft'] is True\n    if pr['mergeable'] is not None: break\n    time.sleep(1)\nassert pr['mergeable'] is True and not pr.get('requested_reviewers') and not pr.get('requested_teams') and api(url+'/reviews')==[], 'PR_REVIEW_OR_MERGE_STATE_CHANGED'\nassert 'SYSTEM_DOCUMENT_PATH=docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md' in pr['body'] and 'docs/G_ACE_WORKSPACE.md#6-development-routine' in pr['body']\nb=api(p+'/branches/main'); current=b['commit']['sha']\nassert b['protected'] is False and api(p+'/rules/branches/main')==[], 'BRANCH_RULES_PRESENT'\nc=api(p+'/compare/'+base+'...'+current)\nassert c['merge_base_commit']['sha']==base and not c['behind_by'] and len(c['files'])<300 and all(re.fullmatch(r'[.]github/chat-host-requests/req_[a-f0-9]{24}[.]json',f['filename']) and f['status']=='added' for f in c['files']), 'MAIN_SOURCE_CHANGED'\nassert {f['filename'] for f in api(p+'/compare/'+base+'...'+h)['files']}==paths, 'CU_SCOPE_CHANGED'\nrequired={'push':{48195508446,48195508317,48195508457},'pull_request':{48195680181,48195680193,48195680125}}\nfor event,ids in required.items():\n    runs=api(p+'/actions/runs?head_sha='+h+'&event='+event+'&per_page=100')['workflow_runs']\n    assert ids<={x['id'] for x in runs if x['head_sha']==h and x['event']==event and x['status']=='completed' and x['conclusion']=='success'}, 'EXACT_HEAD_CI_NOT_COMPLETE'\nassert api(p+'/branches/main')['commit']['sha']==current, 'MAIN_MOVED'\nprint('CU40_ADOPTION_PRECONDITIONS_PASS',flush=True)\nm=api(p+'/merges','--method','POST','-f','base=main','-f','head='+h,'-f','commit_message=Adopt exact CI-verified CU40 PR 426')\nassert isinstance(m.get('sha'),str) and re.fullmatch(r'[a-f0-9]{40}',m['sha'])\nprint('CU40_MERGE',m['sha'],flush=True)\nGACE_CU40_ADOPT\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
