@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib, subprocess, hashlib, json\nhome=pathlib.Path.home()\ndef git(root,*args):\n return subprocess.check_output(['git','-C',str(root),*args],stderr=subprocess.DEVNULL)\nfor root,sha,paths in [(home/'Project/Gserver/repository','422bca2963b80ac2d051263fa4c35d35d25b0965',['scripts/gserver_host_adapter.py','tests/test_gserver_host_adapter.py','scripts/gserver_terminal_host.py','deploy/gserver-terminal-host.service']),(home/'server-core','5ef20b73bc074bd3ab788083dc2ad1dc6132ed2f',['scripts/servercore_gserver_target.py'])]:\n assert git(root,'rev-parse','HEAD').decode().strip()==sha\n print(json.dumps({'root':str(root),'head':sha,'dirty':git(root,'status','--porcelain','--untracked-files=no').decode().splitlines()},sort_keys=True))\n for name in paths:\n  f=root/name\n  assert f.is_file() and not f.is_symlink()\n  print(json.dumps({'path':name,'sha256':hashlib.sha256(f.read_bytes()).hexdigest(),'diff':git(root,'diff','--no-ext-diff','--no-textconv','HEAD','--',name).decode()},sort_keys=True))\np=subprocess.run(['systemctl','--user','show','gserver-terminal-host.service','-p','ActiveState','-p','SubState','-p','MainPID','-p','CanReload','-p','KillMode','-p','Restart','-p','TimeoutStopUSec'],capture_output=True,text=True,check=True)\nprint(p.stdout,end='')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
