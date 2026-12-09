@@ -994,5 +994,81 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertNotIn("verify UI", plan["snapshot"]["outcomes"])
 
 
+    def test_incremental_projection_reuses_completed_prerequisite(self):
+        state, goal = self.state(), self.goal()
+        state["completed_actions"] = ["reuse fixture"]
+        state["remaining_actions"].remove("reuse fixture")
+        del goal["actions"]["reuse fixture"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["ready_actions"], ["implement", "verify UI", "verify API"])
+        self.assertNotIn("implement", plan["dependency_issues"])
+        state["completed_actions"] = []
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("UNMAPPED_DEPENDENCY:reuse fixture", plan["dependency_issues"]["implement"])
+        self.assertEqual(plan["ready_actions"], ["verify UI", "verify API"])
+
+    def test_incremental_mapping_does_not_reuse_completed_after_scope_change(self):
+        state, goal = self.state(), self.goal()
+        state["completed_actions"] = ["reuse fixture"]
+        state["remaining_actions"].remove("reuse fixture")
+        del goal["actions"]["reuse fixture"]
+        goal["scope"]["intent"] = "changed scope"
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertTrue(plan["scope_reprojection_required"])
+        self.assertEqual(plan["ready_actions"], [])
+        self.assertEqual(plan["dispatch_bindings"], {})
+
+    def test_completed_but_explicitly_out_of_scope_prerequisite_is_not_reused(self):
+        state, goal = self.state(), self.goal()
+        state["completed_actions"] = ["reuse fixture"]
+        goal["actions"]["reuse fixture"]["intent"] = "old intent"
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("OUT_OF_SCOPE_DEPENDENCY:reuse fixture", plan["dependency_issues"]["implement"])
+        self.assertNotIn("implement", plan["ready_actions"])
+
+    def test_mapped_diff_invalidates_only_affected_evidence(self):
+        state, goal = self.state(), self.goal()
+        goal["requirements"]["existing"]["dependency_paths"] = ["src/reviewer.py", "tests/reviewer/"]
+        goal["requirements"]["ui"] = dict(status="VERIFIED", evidence="UI receipt", revision="a",
+                                             dependency_paths=["src/ui.py", "tests/ui/"])
+        goal["previous"] = gate.plan_goal_actions(state, goal)["snapshot"]
+        goal["revision_changes"] = {"a": dict(target_revision="b", evidence="actual compare",
+                                                paths=["tests/reviewer/test_trace.py", "src/ui.py.bak"])}
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["caller_verified_requirements"], ["ui"])
+        self.assertIn("existing", plan["missing_requirements"])
+        self.assertIn("repeat green test", plan["ready_actions"])
+        self.assertNotIn("verify UI", plan["ready_actions"])
+        self.assertEqual(plan["progress"], "REGRESSION")
+        self.assertEqual(plan["evidence_review_required"]["existing"]["paths"],
+                         ["tests/reviewer/test_trace.py"])
+        self.assertNotIn("ui", plan["evidence_review_required"])
+
+    def test_changed_revision_with_missing_dependency_mapping_is_not_pass(self):
+        state, goal = self.state(), self.goal()
+        goal["revision_changes"] = {"a": dict(target_revision="b", evidence="actual compare",
+                                                paths=["src/changed.py"])}
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("existing", plan["missing_requirements"])
+        self.assertEqual(plan["evidence_review_required"]["existing"]["reason"],
+                         "DEPENDENCY_MAPPING_MISSING")
+        self.assertIn("verify API", plan["ready_actions"])
+        goal["revision_changes"]["a"]["paths"] = []
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("existing", plan["caller_verified_requirements"])
+        self.assertNotIn("repeat green test", plan["ready_actions"])
+
+    def test_invalid_comparison_does_not_invalidate_other_revision(self):
+        state, goal = self.state(), self.goal()
+        goal["requirements"]["existing"]["dependency_paths"] = ["src/reviewer.py"]
+        goal["requirements"]["ui"] = dict(status="VERIFIED", evidence="UI receipt", revision="c")
+        goal["revision_changes"] = {"a": dict(target_revision="b", paths=["src/reviewer.py"])}
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["evidence_review_required"]["existing"]["reason"],
+                         "REVISION_COMPARISON_UNVERIFIED")
+        self.assertIn("ui", plan["caller_verified_requirements"])
+        self.assertNotIn("verify UI", plan["ready_actions"])
+
+
 if __name__ == "__main__":
     unittest.main()
