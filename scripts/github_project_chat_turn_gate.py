@@ -715,7 +715,39 @@ def plan_goal_actions(state, goal, *, live=None):
             groups.setdefault(group, []).append(name)
     referenced = {dep for item in mapping.values() for dep in item["depends_on"]}
     deferred, shared_preparation = set(), set()
+    method_dependency_issues = {}
     method_replan_needed = False
+
+    def unresolved_route_dependencies(name):
+        # A runnable endpoint is not a viable route if any unresolved
+        # prerequisite is unavailable. Inspect the full mapped dependency
+        # path, not only the endpoint or its direct prerequisites.
+        closure, visiting = set(), set()
+        stack = [(name, False)]
+        while stack:
+            dep, leaving = stack.pop()
+            if leaving:
+                visiting.remove(dep)
+                closure.add(dep)
+                continue
+            if dep in dependency_completed or dep in closure:
+                continue
+            if dep in visiting:
+                return None, "DEPENDENCY_CYCLE"
+            if dep in stale_completed:
+                return None, "STALE_COMPLETED_DEPENDENCY:" + dep
+            if dep in excluded:
+                return None, "OUT_OF_SCOPE_DEPENDENCY:" + dep
+            if dep in blocked:
+                return None, "BLOCKED_DEPENDENCY:" + dep
+            if dep in stalled:
+                return None, "STALLED_DEPENDENCY:" + dep
+            if dep not in mapping or (dep not in runnable and dep not in pending):
+                return None, "UNMAPPED_DEPENDENCY:" + dep
+            visiting.add(dep)
+            stack.append((dep, True))
+            stack.extend((child, False) for child in mapping[dep]["depends_on"])
+        return closure - {name}, None
     if not identity_changed and not state_scope_changed:
         for names in groups.values():
             if len(names) < 2 or referenced.intersection(names):
@@ -737,16 +769,24 @@ def plan_goal_actions(state, goal, *, live=None):
             else:
                 # No equivalent endpoint is ready. Do not fan out competing
                 # private setup paths merely because their resources differ.
-                possible = [name for name in names if name in runnable
-                            and name not in stalled and name not in completed]
+                possible, unavailable = {}, {}
+                for name in names:
+                    if name not in runnable or name in stalled or name in completed:
+                        continue
+                    closure, issue = unresolved_route_dependencies(name)
+                    if issue is None:
+                        possible[name] = closure
+                    else:
+                        unavailable[name] = [issue]
                 if len(possible) == 1:
                     deferred.update(set(names) - set(possible))
                 else:
                     deferred.update(names)
                     method_replan_needed = True
                     if possible:
-                        shared_preparation.update(set.intersection(*(
-                            set(mapping[name]["depends_on"]) for name in possible)))
+                        shared_preparation.update(set.intersection(*possible.values()))
+                    else:
+                        method_dependency_issues.update(unavailable)
     # Backward closure from unmet acceptance, including reusable prerequisites.
     # Do not silently remove unmapped requirements or necessary actions.
     targets = {name for name, item in mapping.items()
@@ -763,7 +803,7 @@ def plan_goal_actions(state, goal, *, live=None):
                 frontier.append(dep)
     # Identify impossible prerequisites without letting an unrelated cycle
     # suppress independent work. Completed names from stale scope are not proof.
-    dependency_issues = {}
+    dependency_issues = dict(method_dependency_issues)
     for name in inventory:
         if name not in relevant or name not in mapping:
             continue

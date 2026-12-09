@@ -1376,3 +1376,9 @@ Preserve PR415–427, all original acceptance and nine rules. In adopted `plan_g
 - Baseline: adopted PR428, Workspace §6 / GPT CHAT Project Agent Design, existing Planner. Master authorization CU40-GOAL-DESIGN-PLAN-COMPLETION-20261209.
 - Change: make necessary design/plan corrections part of the existing native mapping→execution→evaluation cycle. Existing equivalent-method selector could expand all private prerequisites when no endpoint was ready; defer competing preparation, preserve shared prerequisites and independent work, retain a single remaining route. Actual route selection still uses verified plan/assets and existing authority. No new admission, registry, transport, external AI, product or service-side change.
 - Evidence: regression-only commit cdc0c062c08f0cfff9db50253e3150232c2bd0c2, guard Run 48211346100; final exact-head CI and PR readback remain the verification authority. Source and documentation change limited to this PR; rollback reverts that diff only. Technical acceptance is separate from native operational acceptance; original twelve and nine rules unchanged.
+
+## 2026-12-09 — CU40 unready equivalent-route feasibility
+
+- Baseline: PR429 adopted, existing Workspace §6/Planner. Master authorization CU40-NATIVE-EXECUTION-COMPLETION-20261209.
+- Change: compare complete unresolved dependency paths before deferring unready equivalent methods; keep the only feasible route and shared transitive preparation, preserve independent work. No admission, native service, scope or product change.
+- Evidence: regression-only e7f1f73ca5a8b19e43848d3befdc87cde5d60b83, guard 48215969338; final exact-head CI and readback remain required. Rollback reverts scoped diff only. Original twelve acceptance and nine rules unchanged; native behavior remains independently evaluated.
