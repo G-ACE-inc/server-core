@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib,os,subprocess,json,urllib.request,time\nhome=pathlib.Path.home()\nstate=home/'.local/state/gserver-terminal'\nassert state.stat().st_uid==os.getuid() and not state.is_symlink()\nservice='gserver-terminal-host.service'\ndef prop(k):return subprocess.check_output(['systemctl','--user','show',service,'-p',k,'--value'],text=True,timeout=5).strip()\ncg=prop('ControlGroup')\npid=int(prop('MainPID'))\nassert cg.startswith('/') and pid>1\nrecords=[]\nfor p in (state/'results').glob('req_*.json'):\n if p.is_symlink() or p.stat().st_uid!=os.getuid():raise RuntimeError('LEDGER_PATH_UNSAFE')\n try:\n  with p.open('r',encoding='utf-8') as f:rec=json.load(f)\n except (OSError,ValueError): records.append({'id':p.stem,'state':'UNREADABLE'});continue\n if rec.get('state')=='RUNNING' or rec.get('publication_pending') is True:\n  records.append({'id':p.stem,'state':rec.get('state'),'publication_pending':rec.get('publication_pending'),'age_s':int(time.time()-p.stat().st_mtime)})\npids=[int(x) for x in (pathlib.Path('/sys/fs/cgroup')/cg.lstrip('/')/'cgroup.procs').read_text().split()]\npnames=[]\nfor p in pids:\n try:\n  name=pathlib.Path('/proc',str(p),'comm').read_text().strip()\n  pnames.append({'pid':p,'name':name,'is_main':p==pid})\n except OSError:pass\nmarker=state/'reset-mode.json'\nblocked=[]\nif marker.is_file() and not marker.is_symlink() and marker.stat().st_uid==os.getuid() and marker.stat().st_mode&0o777==0o600:\n j=json.loads(marker.read_text())\n if j.get('schema')=='gace.gserver-terminal-request-blocklist/v1' and j.get('state')=='ACTIVE':blocked=j.get('blocked_request_ids',[])\nwith urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:8790/healthz',timeout=5) as resp:\n health=resp.status\nprint(json.dumps({'mainpid':pid,'health':health,'unsettled':records,'processes':pnames,'existing_reset_blocklist_matches':[x['id'] for x in records if x['id'] in blocked]},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
