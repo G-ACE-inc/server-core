@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib, subprocess, json, tempfile\nhome=pathlib.Path.home()\nroot=home/'Project/Gserver/repository'\nshared=home/'server-core'\nsha='6039803e0ceee9d66ef5cdbebd7d5890bc1eaa3e'\ndef git(root,*args): return subprocess.check_output(['git','-C',str(root),*args],stderr=subprocess.DEVNULL,text=True).strip()\ndef state(root): return {'head':git(root,'rev-parse','HEAD'),'branch':git(root,'branch','--show-current'),'tracked_dirty_count':len(git(root,'status','--porcelain','--untracked-files=no').splitlines())}\nassert git(root,'rev-parse','HEAD')=='422bca2963b80ac2d051263fa4c35d35d25b0965'\nassert git(root,'remote','get-url','origin').removesuffix('.git').endswith('seigo-gace/G-ACEserver')\nsubprocess.run(['git','-C',str(root),'fetch','--no-tags','origin','fix/cu40-gserver-live-full-output-20261209'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\nassert git(root,'rev-parse','FETCH_HEAD')==sha\nassert set(git(root,'diff','--name-only','HEAD',sha).splitlines())=={'scripts/gserver_host_adapter.py','tests/test_gserver_host_adapter.py'}\nwith tempfile.TemporaryDirectory(prefix='cu40-backport-') as td:\n p=pathlib.Path(td)\n for f,h in [('scripts/gserver_host_adapter.py','01d1e28e3f9725ec1cd1f29e06bbf2bc3077d2b9'),('tests/test_gserver_host_adapter.py','800a85497a6859bfbeb622284593e6c872b62ddb')]:\n  assert git(root,'rev-parse',sha+':'+f)==h\n  d=p/f; d.parent.mkdir(exist_ok=True);d.write_bytes(subprocess.check_output(['git','-C',str(root),'show',sha+':'+f]))\n subprocess.run(['python3','-B','-m','unittest','discover','-s','tests','-p','test_gserver_host_adapter.py','-q'],cwd=p,check=True)\nprint(json.dumps({'gserver':state(root),'gserver_shared_core':state(shared),'terminal_active':subprocess.run(['systemctl','--user','is-active','--quiet','gserver-terminal-host.service']).returncode==0,'backport_test':'PASS','backport_sha':sha},sort_keys=True),flush=True)\nPY\n",
+    "host_target": "gserver"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
