@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "not_applicable",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7548867728"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/webhook-gateway",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "5038386156fe0b45e35157bea95de38bddb67472",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os,subprocess,json,urllib.request,urllib.parse,urllib.error\nassert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()=='5038386156fe0b45e35157bea95de38bddb67472'\nassert not subprocess.check_output(['git','status','--porcelain'],text=True).strip()\nopener=urllib.request.build_opener(urllib.request.ProxyHandler({}))\nwith opener.open('http://127.0.0.1:7373/healthz',timeout=10) as r:\n assert r.status==200\n print('GATEWAY_HEALTH_HTTP=200',flush=True)\ntoken=os.environ.get('ADMIN_TOKEN')\n# Do not obtain, expose or substitute a service credential. The existing\n# documented operator context must already provide its authorized token.\nif not token:\n print('OPERATOR_CONTEXT_TOKEN_UNAVAILABLE_NO_ADMIN_REQUEST',flush=True)\n raise SystemExit(0)\nquery=urllib.parse.urlencode({'sourceId':'gace-devlog-relay','eventId':'9eac44b6d3c1708fdfc74fb95d0566394c84d1d6369c1abb9d8452b096d5c1c9'})\nreq=urllib.request.Request('http://127.0.0.1:7373/admin/events?'+query,headers={'x-admin-token':token})\ntry:\n with opener.open(req,timeout=10) as r:\n  data=json.loads(r.read(65536))\n  assert r.status==200\nexcept urllib.error.HTTPError as e:\n print('OPERATOR_ADMIN_HTTP_STATUS='+str(e.code),flush=True)\n raise SystemExit(0)\nevents=data.get('events')\nassert isinstance(events,list) and len(events)<=1\nfor e in events:\n assert e['source_id']=='gace-devlog-relay' and e['provider_event_id']=='9eac44b6d3c1708fdfc74fb95d0566394c84d1d6369c1abb9d8452b096d5c1c9'\n print(json.dumps(e,sort_keys=True))\nprint('EXACT_EVENT_COUNT='+str(len(events)),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
