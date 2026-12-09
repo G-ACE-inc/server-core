@@ -119,6 +119,39 @@ class SecretPatternGuardTests(unittest.TestCase):
                 query.replace(" WHERE ", " OR ")):
             self.assertEqual(guard.classify_grep_line(record(command)), "literal")
 
+    def test_canonical_compact_command_sql_aliases_only(self):
+        import json
+        prefix = ".github/chat-host-requests/req_" + "1"*24 + ".json:1:"
+        def pack(document):
+            return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
+        def record(document):
+            return prefix + pack(document)
+        query = ("SELECT COUNT(*) FROM campaign_entries t JOIN "
+                 "campaign_participant_sessions s ON "
+                 "s.session_digest=" "t.session_digest WHERE s.campaign_id=?")
+        for alias in ("o", "p", "r", "t"):
+            command = query.replace("t.session_digest", alias + ".session_digest")
+            good = {"bounded_host_request": {"command": command}}
+            self.assertEqual(guard.classify_grep_line(record(good)), "code")
+            self.assertEqual(guard.classify_grep_line(
+                prefix + '    "command": ' + json.dumps(command)), "code")
+            for document in (
+                    {"bounded_host_request": {"command": "echo ok"}, "note": command},
+                    {**good, "note": assignment("password", "synthetic", "_bad_value")},
+                    {"bounded_host_request": {"command": command + "; " +
+                        assignment("password", "synthetic", "_bad_value")}},
+                    {**good, "other": {"command": command}},
+                    {"command": command},
+                    {"bounded_host_request": {"command":
+                        command.replace(alias + ".session_digest", alias + ".session_digest_extra")}},
+                    {"bounded_host_request": {"command": command.replace(" WHERE ", " OR ")}}):
+                self.assertEqual(guard.classify_grep_line(record(document)), "literal")
+            duplicate = ('{"bounded_host_request":{"command":' + json.dumps(command)
+                         + ',"command":' + json.dumps(command) + '}}')
+            self.assertEqual(guard.classify_grep_line(prefix + duplicate), "literal")
+            self.assertEqual(guard.classify_grep_line(prefix + pack(good).replace(
+                '"command"', '"comm\\u0061nd"')), "literal")
+
     def test_current_tree_has_no_literal_hits(self):
         scan = subprocess.run(
             [

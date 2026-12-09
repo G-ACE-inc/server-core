@@ -13,6 +13,7 @@ Literal credentials, passphrases, hyphenated keys, and JWT-like dotted values
 remain failures. Unparseable input fails closed.
 """
 
+import json
 import re
 import sys
 
@@ -54,6 +55,28 @@ def is_code_expression(value, following):
 
 
 
+def compact_command_contains_match(content, match):
+    """Locate only the actual bounded command in canonical one-line JSON."""
+    try:
+        document = json.loads(content)
+        command = document["bounded_host_request"]["command"]
+        if not isinstance(command, str):
+            return False
+        # Canonical roundtrip rejects duplicate/escaped property names and
+        # ambiguous noncanonical encodings before locating the command field.
+        if content.strip() not in (
+                json.dumps(document, ensure_ascii=False, separators=(",", ":")),
+                json.dumps(document, ensure_ascii=True, separators=(",", ":"))):
+            return False
+        fields = list(re.finditer(r'(?<!\\)"command":("(?:[^"\\]|\\.)*")', content))
+        if len(fields) != 1 or json.loads(fields[0].group(1)) != command:
+            return False
+        start, end = fields[0].span(1)
+        return start < match.start() and match.end() < end
+    except (ValueError, TypeError, KeyError, RecursionError):
+        return False
+
+
 def known_host_request_expression(content, match):
     """Narrow false positives in serialized command JSON, not arbitrary literals.
 
@@ -63,7 +86,14 @@ def known_host_request_expression(content, match):
     """
     # Only the existing request command field, never generic JSON fields.
     if not re.match(r'^\s*"command"\s*:\s*"', content):
-        return False
+        # Compact requests are admitted only for the exact existing SQL
+        # false-positive contract below, never the other pretty-line exceptions.
+        if not compact_command_contains_match(content, match):
+            return False
+        return (match.group(0) in tuple("session_digest=" + alias + ".session_digest"
+                                       for alias in ("o", "p", "r", "t"))
+                and content[:match.start()].endswith("JOIN campaign_participant_sessions s ON s.")
+                and content[match.end():].startswith(" WHERE "))
     for name in ("add_special_tokens", "skip_special_tokens"):
         expression = name + "=" + name
         start = match.start() - (len(name) - len("tokens"))
@@ -82,8 +112,8 @@ def known_host_request_expression(content, match):
     # Fixed SQL join compares column references, not a session credential.
     # Match the exact table/aliases and WHERE boundary; continue scanning every
     # other match in this serialized command. No arbitrary SQL or value exemption.
-    if (match.group(0) in ("session_digest=" + "o.session_digest",
-                           "session_digest=" + "p.session_digest")
+    if (match.group(0) in tuple("session_digest=" + alias + ".session_digest"
+                               for alias in ("o", "p", "r", "t"))
             and content[:match.start()].endswith("JOIN campaign_participant_sessions s ON s.")
             and content[match.end():].startswith(" WHERE ")):
         return True
