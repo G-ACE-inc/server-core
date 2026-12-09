@@ -900,6 +900,42 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertEqual(plan["ready_actions"], ["verify UI"])
         self.assertEqual(plan["pending_actions"], {"configure":123})
 
+    def test_scoped_start_design_denial_keeps_independent_observations(self):
+        state, goal = self.state(), self.goal()
+        state.update(mutation_scope="design_changing", design_status="DESIGN_NOT_VERIFIED",
+                     design_adoption="UNKNOWN", implementation_context="adopted_main_implementation")
+        for name in ("verify UI", "verify API"):
+            goal["actions"][name]["effect"] = "observe"
+        # Design admission for the original mutation stays denied.
+        self.assertEqual(gate.evaluate(state), "START_DESIGN_NOT_VERIFIED_BLOCK")
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["ready_actions"], ["verify UI", "verify API"])
+        self.assertEqual(set(plan["dispatch_bindings"]), {"verify UI", "verify API"})
+        self.assertEqual(plan["missing_requirements"], ["runtime", "ui", "api", "other"])
+        self.assertTrue(plan["replan_needed"])
+        self.assertEqual(gate.next_agent_action(state), "RECHECK_CURRENT_AND_DESIGN")
+        # Only the read-only operation whose own dependencies are satisfied
+        # may proceed. A dependency on the denied mutation is not satisfied.
+        goal["actions"]["verify API"]["depends_on"] = ["implement"]
+        self.assertEqual(gate.plan_goal_actions(state, goal)["ready_actions"], ["verify UI"])
+
+    def test_scoped_design_denial_never_bypasses_rule_or_scope_admission(self):
+        state, goal = self.state(), self.goal()
+        state.update(mutation_scope="design_changing", design_status="DESIGN_DRIFT",
+                     design_adoption="ADOPTED_MAIN", implementation_context="adopted_main_implementation")
+        goal["actions"]["verify UI"]["effect"] = "observe"
+        for key, value in (("rule_plane_read", False), ("current_verified", False),
+                           ("purpose_cu_aligned", False), ("claimed_adopted_without_merge", True)):
+            with self.subTest(key=key):
+                self.assertEqual(gate.plan_goal_actions({**state, key:value}, goal)["ready_actions"], [])
+        self.assertEqual(gate.plan_goal_actions({**state, "scope":{"current":self.scope["current"], "intent":"other"}}, goal)["ready_actions"], [])
+        # Pending resources still prevent conflicting observations.
+        state["pending_actions"] = {"verify API":123}
+        goal["actions"]["verify API"]["resources"] = ["browser"]
+        state["pending_bindings"] = {"verify API":gate.pending_binding(goal, "verify API", 123)}
+        self.assertEqual(gate.plan_goal_actions(state, goal)["ready_actions"], [])
+        self.assertEqual(gate.plan_goal_actions(state, goal)["pending_actions"], {"verify API":123})
+
     def test_backward_goal_batch_preserves_inventory_and_omissions(self):
         from copy import deepcopy
         state, goal = self.state(), self.goal()
