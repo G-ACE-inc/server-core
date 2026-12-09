@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/333fc4fa8e50472d83c627937f13103373792914"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0a4173e95a110925f065eb6fca900bdf0a47b259",
+    "repo_sha": "0a4173e95a110925f065eb6fca900bdf0a47b259",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"\nsource=\"$base/w1-r4-v11-333fc4f-20261209/source\"\nrun=\"$base/w3-planner-v11-333fc4f-20261209\"\nhead=333fc4fa8e50472d83c627937f13103373792914\nname=independent-chat-20261128-debug-ai-1\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\ntest \"$(realpath -e \"$source\")\" = \"$source\"\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\nmkdir -p \"$run\"\ncs=\"/workspace/${source#\"$workspace\"/}\"; cr=\"/workspace/${run#\"$workspace\"/}\"\nif ! test -e \"$run/planner-real.cjs\"; then\n python3 -B - \"$base/r2-real-436faf7-20261209/scout-real.cjs\" \"$run/planner-real.cjs\" <<'PY'\nfrom pathlib import Path\nimport sys\ns=Path(sys.argv[1]).read_text()\na='createPersonalDevelopmentApi({aiCore,authority,repoPolicy:policy,workflow,develop:async()=>{throw Error(\"DIRECT_ROLE_PLANNER_INVOKED\");}})'\nassert s.count(a)==1\ns=s.replace(a,'createPersonalDevelopmentApi({aiCore,authority,repoPolicy:policy,workflow})')\nstart=s.index('  const original=JSON.parse')\nend=s.index('\\n }finally',start)\ns=s[:start]+'''  const origin=\"http://127.0.0.1:\"+server.address().port;\n  const cases=[\n    {capability:\"design\",id:\"dec09009-2026-4000-8000-00000000a301\",task:\"Design a read-only repository dependency inventory feature using the existing TypeScript language server and source/dependency tools. Preserve current API aliases, repo boundaries and evidence references. Provide requirements, responsibility and interface design, technology/reuse decision and acceptance checks. Design only; no implementation or tests.\"},\n    {capability:\"planning\",id:\"dec09009-2026-4000-8000-00000000a302\",task:\"Plan the development of a read-only repository dependency inventory feature using existing LSP and source/dependency tools. Provide independent work units, dependencies, reusable assets, acceptance IDs, verification and replanning conditions. Preserve current API aliases and boundaries. Plan only; no implementation or tests.\"}\n  ];\n  for(const c of cases){\n   const req={request_id:c.id,repo,request:JSON.stringify({capability:c.capability,task:c.task})};\n   fs.writeFileSync(path.join(root,c.capability+\"-request.json\"),JSON.stringify(req),{flag:\"wx\",mode:0o600});\n   async function post(route){const r=await fetch(origin+\"/v1/develop/\"+route,{method:\"POST\",headers:{\"content-type\":\"application/json\"},body:JSON.stringify(req)});if(!r.ok)throw Error(\"PLANNER_HTTP_\"+r.status);return r.json();}\n   const first=await post(\"start\");assert.equal(first.request_id,c.id);let out;\n   for(;;){out=await post(\"lookup\");if(out.state!==\"PLANNING\")break;await new Promise(r=>setTimeout(r,2000));}\n   const same=await post(\"lookup\");\n   const result={source_head:\"333fc4fa8e50472d83c627937f13103373792914\",capability:c.capability,request_identity:out.request_id===c.id&&same.request_id===c.id,source_unchanged:before===sourceTreeSnapshotId(repo,{requireGitMarker:false}),no_run:out.run_id===null,not_mission_complete:out.complete===false,receipt:out};\n   fs.writeFileSync(path.join(root,c.capability+\"-result.json\"),JSON.stringify(result,null,2),{flag:\"wx\",mode:0o600});\n   console.log(JSON.stringify({capability:c.capability,state:out.state,has_candidate:!!out.development?.candidate,source_unchanged:result.source_unchanged,no_run:result.no_run}));\n  }'''+s[end:]\nwith Path(sys.argv[2]).open('x') as f:f.write(s)\nPY\nfi\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/planner-real.cjs\"\nif ! test -e \"$run/started\"; then\n docker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");const p=new RepoPolicy();p.assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);p.assertRepo(process.cwd());'\n (set -C; printf '%s\\n' \"$head\" > \"$run/started\")\n docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$1\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"' sh \"$cr/planner-real.cjs\"\n printf 'W3_DESIGN_AND_PLANNING_ACTUAL_API_STARTED=%s\\n' \"$head\"\nfi\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
