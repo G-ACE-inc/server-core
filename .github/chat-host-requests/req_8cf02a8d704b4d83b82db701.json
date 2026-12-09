@@ -1,0 +1,44 @@
+{
+  "chat_decision_checkpoint": {
+    "cu_verified": true,
+    "current_verified": true,
+    "design_adoption": "ADOPTED_MAIN",
+    "design_status": "DESIGN_VERIFIED",
+    "implementation_context": "not_applicable",
+    "manifest_verified": true,
+    "mutation_scope": "read_only",
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "purpose_cu_aligned": true,
+    "purpose_verified": true,
+    "rule_full_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_plane_read": true,
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/40",
+      "intent": "CU40-ACTIVE-DELIVERY-CLOSURE-20261209"
+    },
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7559909219",
+    "remaining_actions": [
+      "settle actual adopted source effect and select outstanding operation"
+    ],
+    "independent_actions": [],
+    "completed_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "python3 -B - <<'CU40_SETTLE'\nimport os,sys,json,base64,zlib,hashlib,subprocess,tempfile,zipfile,re\nfrom pathlib import Path\nroot=Path('/home/gace/server-core/.worktrees/cu40-adopted-main-20261206')\nos.chdir(root);sys.path.insert(0,str(root/'scripts'))\ndef git(*args):\n    return subprocess.check_output(['git','-C',str(root),*args],text=True,timeout=5).strip()\nassert git('rev-parse','HEAD')=='343e547288bb705a0ab55f69b4d4a965835cee07'\nassert not git('status','--porcelain','--untracked-files=all')\nfor f,h in [('chat_cu_continuation.py','fce11582d72fd52191bc4089812b18030bf39ce5'),('github_project_chat_turn_gate.py','e682f1b84151827c9a366f8bfe9b618f08702fc0'),('chat_host_observation_gh_restore.py','52f2e5a5627d531ad221cd35fee8e3a308ec4bcb')]:\n    assert git('hash-object','scripts/'+f)==h\nfrom chat_cu_continuation import resume\nfrom chat_host_observation_gh_restore import restore,continuation_checkpoint\nfrom servercore_host_output_export import export_output\nraw=zlib.decompress(base64.b64decode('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'))\nassert hashlib.sha256(raw).hexdigest()=='551a7910295c607eb42c8a4b9318373837d4cf0c52995eb7c26c5f4e8c9a217f'\np=json.loads(raw);state=p['state'];goal=p['goal']\nrid='req_2ed914e2b4ce367bc81e2f6a';action='activate-adopted-cu40-advisory-source'\ncp=continuation_checkpoint(restore('G-ACE-inc/server-core',48361618636,rid),goal['scope']['current'])\nassert cp['source_sha']=='926cd1489fa2c991234dd66b3d2d97e179c06a41'\nwith tempfile.TemporaryDirectory(prefix='gace-cu40-settlement-') as td:\n    z=Path(td)/'original.zip';export_output(rid,z,result_dir=Path.home()/'.local/state/gserver-terminal/results',zipped=True)\n    with zipfile.ZipFile(z) as a:\n        stdout=a.read('stdout.txt');stderr=a.read('stderr.txt')\n        assert hashlib.sha256(stdout).hexdigest()=='ba5713ffd08932b46634738c94956523953b66838933830dc3b9775d9fb2399e'\n        assert hashlib.sha256(stderr).hexdigest()=='bdaf6a2f04dc4ee002f510d5eda8e42a99804ff6aa1e700ea9ca79ab783ba065'\n        assert re.fullmatch(rb'CU40_ADVISORY_SOURCE_ACTIVE 343e547288bb705a0ab55f69b4d4a965835cee07 before=[a-f0-9]{40}\\n',stdout)\n    goal['outcomes'][action]={'kind':'EVIDENCE_VERIFIED','fingerprint':'actual adopted source HEAD and three blobs independently verified in existing Gserver worktree','method':'activate-pinned-adopted-source','condition':'unchanged','evidence':'https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7559909219','revision':cp['source_sha']}\n    out=resume(cp,host_output_zip=z,turn_state=state,goal=goal)\nr=out['pending_reconciliation'];plan=r.get('goal_plan',{})\nprint(json.dumps({'settlement':r['settlement'],'pending_actions':r['turn_state']['pending_actions'],'ready_actions':plan.get('ready_actions'),'dispatch_bindings':plan.get('dispatch_bindings'),'missing_requirements':plan.get('missing_requirements'),'next_tool_action':r['next_tool_action']},sort_keys=True,separators=(',',':')),flush=True)\nCU40_SETTLE\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
