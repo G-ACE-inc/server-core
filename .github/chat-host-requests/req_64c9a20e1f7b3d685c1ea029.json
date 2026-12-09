@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "design_changing",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/daf51cc8a412bc9e3af23805f54dba9fbf0bfba7"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; run=\"$base/delivery-daf51cc-20261209\"; source=\"$run/source\"\nhead=daf51cc8a412bc9e3af23805f54dba9fbf0bfba7; name=independent-chat-20261128-debug-ai-1\n[ \"$(realpath -e \"$base\")\" = \"$base\" ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet f8743cf6e90d9e33887ca4bb78242b8b3bb255d4 \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$run\"; then mkdir \"$run\"; git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]; cs=\"/workspace/${source#\"$workspace\"/}\"\nold=\"$base/delivery-a280491-20261209/scout\"\nco=\"/workspace/$(realpath --relative-to=\"$workspace\" \"$old\")\"\ndocker exec -i -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" node - \"$co\" <<'NODE'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');\nconst {scoutSourceIssues}=require('./server/control/tool-loop.js'),{assertEvidenceRecord}=require('./server/control/evidence-registry.js');\nconst root=process.argv[2],id='run_mxfm484b_9771b21703';\nconst a=JSON.parse(fs.readFileSync(path.join(root,'result.json'),'utf8')),read=a.receipt.run_status.read_only_research;\nassert.equal(read.run_id,id);assert.equal(read.scouts[0].claims.length,5);\nconst recordFile=path.join(root,'runtime/durable/durable/workflow-data',id,'wd_ebdeb3a78525244b370d48f5.json'),raw=JSON.parse(fs.readFileSync(recordFile,'utf8'));\nconst ids=new Set(['EVI_1b0050b40645e6f993de4953','EVI_ab8dbaff96ec8673be4f2c9e','EVI_c0e9b42d8f84c6b7938cd62c']),records=new Map();\nfunction visit(x){if(!x||typeof x!=='object')return;if(ids.has(x.evidence_id)&&x.schema==='debugai.evidence-record/v1'){assertEvidenceRecord(x);records.set(x.evidence_id,x);}for(const v of Object.values(x))visit(v);}\nvisit(raw);assert.equal(records.size,3);\nconst obs=[{round:1,results:read.source_evidence.map(result=>({result}))}];\nconst issues=scoutSourceIssues(read.scouts[0],obs,null,null,[...records.values()]);\nconst indexes=[...new Set(issues.filter(i=>i.reason.startsWith('CLAIM_')).map(i=>i.claim_index))].sort();\nassert.deepEqual(indexes,[1,2,4]);\nconsole.log(JSON.stringify({original_run:id,old_claim_count:5,detected_wrong_citation_claims:indexes.map(i=>i+1),record_integrity:'PASS',regression:'PASS',new_model_run:false,qualification:false}));\nNODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
