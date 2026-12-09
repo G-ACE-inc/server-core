@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/ae1c43e31ee2d23b2ae215d8af7876989ee8444b"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\npython3 - <<'PY'\nimport json, pathlib, subprocess\nroot=pathlib.Path('/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs')\nfor lane in ['delivery-b70f97a-20261209/repair','delivery-b70f97a-20261209/design','delivery-0337860-20261209/research','delivery-8d7579c-20261209/scout','delivery-31c1665-20261209']:\n p=root/lane\n print('LANE',lane)\n for f in sorted(p.glob('**/run-state-v2/*.json')):\n  a=json.loads(f.read_text()); print(f.name,'keys',list(a))\n  def walk(x):\n   if isinstance(x,dict):\n    for k,v in x.items():\n     if k in ['state','status','generation','run_id','step','failure_code','error_code'] and isinstance(v,(str,int,bool)): print(k,v)\n     elif isinstance(v,(dict,list)): walk(v)\n   elif isinstance(x,list):\n    for v in x: walk(v)\n  walk(a)\n for n in ['exit','result.jsonl','stderr.log']:\n  f=p/n\n  if f.is_file(): print(n,f.read_text()[-12000:])\nfor name in ['ai-mimo9b','ai-deepseek4b','ai-qwen38','ai-dasd4b','ai-core-model-gate']:\n r=subprocess.run(['docker','inspect','--format','{{json .State}}',name],capture_output=True,text=True)\n if r.returncode: print(name,'inspect unavailable'); continue\n a=json.loads(r.stdout); print(name,{k:a.get(k) for k in ['Status','Running','OOMKilled','ExitCode','Pid']}); h=a.get('Health') or {}; print('health',h.get('Status'),[(x.get('ExitCode'),x.get('Output','')[-500:]) for x in h.get('Log',[])[-1:]])\n for args in [['inspect','--format','{{json .Config.Healthcheck}}',name],['top',name,'-eo','pid,comm']]:\n  r=subprocess.run(['docker',*args],capture_output=True,text=True); print(r.stdout[:1000])\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
