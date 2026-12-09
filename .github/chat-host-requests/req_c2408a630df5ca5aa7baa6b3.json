@@ -1,0 +1,42 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "not_applicable",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/438",
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/40",
+      "intent": "CU40-ACTIVE-DELIVERY-CLOSURE-20261209"
+    },
+    "remaining_actions": [
+      "ci-failure-gh-runtime-verification"
+    ],
+    "independent_actions": [],
+    "completed_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "command": "set -euo pipefail\numask 077\ncd /home/admin1/server-core\ntest \"$(git rev-parse HEAD)\" = c28bce68489049900ca54b93c42c5789b0cce9ba\ntmp=$(mktemp -d)\ntrap 'rm -rf -- \"$tmp\"' EXIT\npython3 -B - \"$tmp\" <<'CU40_SOURCE'\nimport base64, hashlib, json, subprocess, sys\nfrom pathlib import Path\nroot=Path(sys.argv[1]); expected='52f2e5a5627d531ad221cd35fee8e3a308ec4bcb'\np=subprocess.run(['gh','api','repos/G-ACE-inc/server-core/git/blobs/'+expected],capture_output=True,check=True)\ndoc=json.loads(p.stdout); assert doc['sha']==expected and doc['encoding']=='base64'\nraw=base64.b64decode(''.join(doc['content'].split()),validate=True)\nassert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\\0'+raw).hexdigest()==expected\ncompile(raw,'chat_host_observation_gh_restore.py','exec')\n(root/'chat_host_observation_gh_restore.py').write_bytes(raw)\nCU40_SOURCE\nPYTHONPATH=/home/admin1/server-core python3 -B \"$tmp/chat_host_observation_gh_restore.py\" --repository seigo-gace/debug-ai --run-id 48334310535 --ci-job-id 148410978519 --ci-source-sha f9f0c922d4ff038e8b2db8bab4ac3aaf35462274 --ci-artifact-name verify-log-48334310535 --ci-member verify.log --ci-log-output \"$tmp/verify.log\" > \"$tmp/proof.json\"\npython3 -B - \"$tmp\" <<'CU40_PROOF'\nimport hashlib,json,sys\nfrom pathlib import Path\nroot=Path(sys.argv[1]); p=json.loads((root/'proof.json').read_text()); log=root/'verify.log'\nassert p['diagnostic_log_verified'] is True and p['run_id']==48334310535 and p['run_attempt']==1 and p['job_id']==148410978519 and p['artifact_id']==16300890292\nassert p['zip_sha256']=='0e05f955b7f6bfdac9031462a38feb437f937789cd8410574fe8ed4993ee3ffb'\nassert p['log_bytes']==165559 and p['log_chars']==161227 and p['log_sha256']=='3e7dcb034259707422baeaef1f175fe3be6241dc092662affee1fc546a0443fb'\nassert log.stat().st_mode & 0o777==0o600 and hashlib.sha256(log.read_bytes()).hexdigest()==p['log_sha256']\nassert b'work-graph-execution.test.cjs:51:9' in log.read_bytes()\nprint('CU40_CI_ARTIFACT_FALLBACK_PASS; log_bytes=165559; attempt=1; no_product_mutation')\nCU40_PROOF\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
