@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/e8d0894f9196eeb8a2724c1416bea0037d856e5d"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ndocker exec -i -w /app \"$name\" node - <<'NODE'\nconst {spawn}=require('node:child_process'),{createInterface}=require('node:readline');\n(async()=>{\n const url='http://127.0.0.1:18787';\n for(const route of ['/health','/v1/develop/capabilities'])try{\n  const r=await fetch(url+route,{signal:AbortSignal.timeout(3000)}),v=await r.json();\n  console.log(JSON.stringify({route,status:r.status,ok:v.ok,product_name:v.product_name,profile:v.profile,direct_roles:v.direct_roles,capability_count:Object.keys(v.capability_contracts||{}).length}));\n }catch(e){console.log(JSON.stringify({route,error:e.name}));}\n const child=spawn(process.execPath,['bin/debugai-mcp.mjs'],{cwd:'/app',env:{...process.env,DEBUGAI_URL:url},stdio:['pipe','pipe','ignore']});\n const lines=createInterface({input:child.stdout}),pending=new Map();let seq=0;\n lines.on('line',line=>{try{const a=JSON.parse(line);pending.get(a.id)?.(a);}catch{}});\n function request(method,params){return new Promise((resolve,reject)=>{const id=++seq,t=setTimeout(()=>{pending.delete(id);reject(Error('MCP_TIMEOUT:'+method));},4000);pending.set(id,a=>{clearTimeout(t);pending.delete(id);a.error?reject(Error('MCP_RPC:'+a.error.code)):resolve(a.result);});child.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\\n');});}\n try{\n  const init=await request('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'lord-readback',version:'1'}});\n  child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\\n');\n  const list=await request('tools/list',{}),names=list.tools.map(x=>x.name);\n  console.log(JSON.stringify({mcp_initialize:!!init.protocolVersion,tool_count:names.length,develop:names.includes('debugai_develop'),approve_apply:names.some(x=>/approve|apply/i.test(x))}));\n  const h=await request('tools/call',{name:'debugai_health',arguments:{}}),v=JSON.parse(h.content.find(x=>x.type==='text').text);\n  console.log(JSON.stringify({mcp_health:!h.isError&&v.result?.ok===true,schema:v.schema}));\n }catch(e){console.log(JSON.stringify({mcp_error:e.message}));process.exitCode=1;}finally{lines.close();child.stdin.end();child.kill();}\n})().catch(e=>{console.error(e.name);process.exitCode=1;});\nNODE\npython3 -B - <<'PYCODE'\nimport json\nfrom pathlib import Path\np=Path('/home/admin1/.cursor/mcp.json')\nif p.is_file():\n a=json.loads(p.read_text()).get('mcpServers',{}).get('debugai',{})\n args=a.get('args',[])\n print('CURSOR_CONFIG',json.dumps({'entry_exists':bool(a),'docker_command':str(a.get('command','')).endswith('/docker'),'stdio_exec':'exec' in args and '-i' in args,'personal_endpoint':any('127.0.0.1:18787' in str(x) for x in args),'mcp_entry':any(str(x).endswith('debugai-mcp.mjs') for x in args)}))\nelse:print('CURSOR_CONFIG_MISSING')\nPYCODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
