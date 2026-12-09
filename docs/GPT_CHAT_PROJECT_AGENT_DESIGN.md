@@ -128,7 +128,7 @@ Masterの追加要件は **design-first**: 着手時・再開時・主要変更�
 ## 4. 正常・異常・中断時のAgent Loop
 1. **REHYDRATE**: Manifest→#17→Project Current→CU→採用設計/受入条件→最新Source/CI/Host/ZERO evidence。前回からの差分を読む。異なるCHAT/Workerでも同じ入力で同じCUを特定する。
 2. **PLAN**: 未完了受入条件を分解し、既存Toolで実行可能な最小の有意な作業群を選択する。Rule追記/診断だけを完成目的に格上げしない。ここで作業選択をMasterへ返さない。
-3. **ACT**: 登録Repoの正確なSHAと設計一致を確認し、既存GitHub APIまたは`host.command`/`dev.job`で実行。現行経路のみ使用。特定されたOwner/権限範囲は維持。
+3. **ACT**: Plannerが正式設計・計画・最新成果から選択した並列開発構成を、Generatorへの移行時にMasterへ着手前の途中報告として説明し、同一応答内で許可済みの実Tool操作へ直ちに接続する。具体的な適用条件・説明項目・変更時の扱いは唯一の実行手順であるWorkspace §6.2 Pre-start parallel development reviewに従う。登録Repoの正確なSHAと設計一致を確認し、既存GitHub APIまたは`host.command`/`dev.job`で実行。現行経路のみ使用。特定されたOwner/権限範囲は維持。
 4. **OBSERVE**: 完了をHTTP 202/送信成功/Sourceの存在だけで判定しない。request-idとCI/Host exit、結果本文または欠損なしArtifact、変更SHA、影響範囲を読む。出力部分欠損は`OUTPUT_PARTIAL`として扱い診断完了にしない。
 5. **DECIDE**: 受入条件に照らし、成功なら次の未完了条件へ、失敗なら原因仮説を検証して**別の具体的Tool actionへ遷移**。再試行に合理的な意味がない場合は同一エラーを反復せず調査手法を替える。故障した手段と独立している作業は継続。
 6. **VERIFY & PROMOTE**: 対象RepoのPR、exact-SHA CI、必要なら登録Host反映と稼働中consumer確認、関連ZERO event readback。製品要求の受入条件を満たした証拠を揃える。
@@ -145,7 +145,7 @@ Masterの追加要件は **design-first**: 着手時・再開時・主要変更�
 ## 6. 検証と段階的受入（偽の「完成」を防ぐ）
 A. **Source baseline**: 今日の既存コミット（例: `28ca07d`、`a4f6a52`、PR #238-245）を照合し、重複実装を避ける。変更箇所・owner/branchを特定。
 B. **Output roundtrip**: Unicodeを含む長いstdout/stderrについて、Host ledger→既存経路→Actions→CHATでbyte長/hash/終端・Unicode文字数を、独立した信頼できる期待値と照合。原始出力とredact後の保存値を区別し、観測metadataだけ・TXT/ZIP生成だけ・短出力Host PASSだけでは合格としない。§14.2参照。
-C. **Single-CU continuity**: 採用設計/受入条件を与えた一つの実Projectで、故意の失敗を含む2回以上の `ACT→OBSERVE→DECIDE→ACT` をMasterのコマンド手貼りなしで実行。`next_action`の表示だけでなく、前と異なる実Tool呼出、相関Run/Requestと再観測を記録する。§14.3参照。
+C. **Single-CU continuity**: 採用設計/受入条件を与えた一つの実Projectで、故意の失敗を含む2回以上の `ACT→OBSERVE→DECIDE→ACT` をMasterのコマンド手貼りなしで実行。`next_action`の表示だけでなく、前と異なる実Tool呼出、相関Run/Requestと再観測を記録する。Master確定（2026-12-10）：§6.2の着手前説明と同一応答内の実Tool投入、説明した工程・独立実働・再利用・完成目標と実績の照合、変更理由・後続操作を実CHATの証拠で評価する。説明だけ、文書採用、CI合格を行動改善・製品完成としない。既存正式12受入、9必須規則、所有者境界を維持し、新規Gate・計画台帳・実行主体を設けない。§14.3参照。
 D. **Cross-CHAT restore**: 別CHATにおいて、元の全文会話の再説明なしに同じCU、設計、次Action、失敗原因、直近証拠を復元し、有意な次操作を実行する。
 E. **End-to-end acceptance**: PR/CI成功だけでなく、必要なHost reflect/稼働consumer/回復、TGserver ZERO保存→検索のreadbackを同一CUに紐付ける。未接続Repoは明示的`NOT_QUALIFIED`。
 F. **No-regression**: 旧固定コマンドの使用、新規Token/MCP/Workflow/親兄弟ディレクトリ、他Owner編集、無限リトライ、未検証完了宣言を防ぐ。
