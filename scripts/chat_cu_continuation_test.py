@@ -832,7 +832,7 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(integrated["goal_plan"]["missing_requirements"], ["runtime","independent"])
 
     def test_verified_transport_does_not_override_current_failed_evaluation(self):
-        for kind in ("FAILURE", "REGRESSION"):
+        for kind in ("FAILURE", "REGRESSION", "NO_PROGRESS"):
             for original in (True, False):
                 with self.subTest(kind=kind, original=original):
                     state, goal = self.state(identifier=BASE["request_id"], original=original), self.goal()

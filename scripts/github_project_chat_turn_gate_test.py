@@ -658,6 +658,69 @@ class GoalPlanningTests(unittest.TestCase):
                              "verify UI":op(["ui"], [], ["browser"]),
                              "verify API":op(["api"], [], ["api"])})
 
+    def method_routes(self):
+        state, goal = self.state(), self.goal()
+        state["remaining_actions"] = ["build prerequisite", "build", "configure",
+                                      "reuse", "verify UI"]
+        goal["requirements"] = {"runtime":{"status":"MISSING"}, "ui":{"status":"MISSING"}}
+        template = goal["actions"]["verify UI"]
+        def op(reqs, deps, resource, route=None, basis=None):
+            item = dict(template, requirements=reqs, depends_on=deps, resources=[resource])
+            if route:
+                item["method_choice"] = dict(unit="runtime feature", route=route, basis=basis,
+                                             evidence="verified existing design and asset", revision="rev")
+            return item
+        goal["actions"] = {
+            "build prerequisite":op([], [], "setup"),
+            "build":op(["runtime"], ["build prerequisite"], "build", "IMPLEMENT", "custom generator"),
+            "configure":op(["runtime"], [], "config", "CONFIGURE", "existing connection"),
+            "reuse":op(["runtime"], [], "reuse", "REUSE", "existing module"),
+            "verify UI":op(["ui"], [], "browser")}
+        return state, goal
+
+    def test_method_choice_reuses_complete_asset_without_redundant_build(self):
+        state, goal = self.method_routes()
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("reuse", plan["ready_actions"])
+        self.assertIn("verify UI", plan["ready_actions"])
+        self.assertNotIn("configure", plan["ready_actions"])
+        self.assertNotIn("build prerequisite", plan["ready_actions"])
+        self.assertEqual(plan["missing_requirements"], ["runtime", "ui"])
+
+    def test_method_choice_retains_failure_across_local_retry_and_renamed_action(self):
+        state, goal = self.method_routes()
+        goal["outcomes"] = {"reuse":dict(kind="NO_PROGRESS", fingerprint="no functional effect",
+            method="reuse", condition="unchanged", evidence="functional test", revision="rev")}
+        first = gate.plan_goal_actions(state, goal)
+        self.assertIn("configure", first["ready_actions"])
+        self.assertNotIn("build prerequisite", first["ready_actions"])
+        goal["previous"] = first["snapshot"]
+        del goal["outcomes"]
+        state["remaining_actions"][3] = "another local patch"
+        item = goal["actions"].pop("reuse")
+        item["retry_context"] = dict(fingerprint="new patch", evidence="new commit", revision="rev2")
+        goal["actions"]["another local patch"] = item
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("another local patch", plan["stalled_actions"])
+        self.assertIn("configure", plan["ready_actions"])
+
+    def test_method_choice_preserves_independent_required_work(self):
+        state, goal = self.method_routes()
+        goal["actions"]["configure"]["method_choice"]["unit"] = "different necessary effect"
+        goal["actions"]["verify UI"]["depends_on"] = ["build"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("configure", plan["ready_actions"])
+        self.assertIn("build prerequisite", plan["ready_actions"])
+        self.assertIn("reuse", plan["ready_actions"])
+
+    def test_method_choice_does_not_duplicate_bound_pending_route(self):
+        state, goal = self.method_routes()
+        state["pending_actions"] = {"configure":123}
+        state["pending_bindings"] = {"configure":gate.pending_binding(goal,"configure",123)}
+        plan = gate.plan_goal_actions(state, goal, live={"configure":123})
+        self.assertEqual(plan["ready_actions"], ["verify UI"])
+        self.assertEqual(plan["pending_actions"], {"configure":123})
+
     def test_backward_goal_batch_preserves_inventory_and_omissions(self):
         from copy import deepcopy
         state, goal = self.state(), self.goal()
