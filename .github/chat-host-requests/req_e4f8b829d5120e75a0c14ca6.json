@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7537033645"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0a4173e95a110925f065eb6fca900bdf0a47b259",
+    "repo_sha": "0a4173e95a110925f065eb6fca900bdf0a47b259",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport json\nfor stage in ['w1-r4-v11-333fc4f-20261209','w3-planner-v11-333fc4f-20261209','r6-capability-2896c70-20261207','r6-direct-api-e1bbad9-20261207','r6-generation-refix-ef45a79-20261207','r6-generation-refix-f16a003-20261207','r6-e03-2109f3b-20261208']:\n p=Path(stage)\n if not p.exists():print(stage,'ABSENT');continue\n print(stage,'FILES',sorted(x.name for x in p.iterdir() if x.is_file()))\n if stage.startswith('w'):\n  print('EXIT',(p/'exit').read_text().strip() if (p/'exit').exists() else 'NOT_TERMINAL')\n  for f in (p/'runtime/durable/durable/run-state-v2').glob('*.json'):\n   a=json.loads(f.read_text());a=a.get('payload',a);print('STATE',json.dumps({k:a.get(k) for k in ('run_id','generation','job_status')}))\n  for f in sorted(p.glob('*result.json')):\n   print('RESULT',json.dumps(json.loads(f.read_text()),ensure_ascii=False)[:17000])\n else:\n  for f in sorted(p.glob('*result.json')):\n   a=json.loads(f.read_text());r=a.get('receipt') or {};v=r.get('run_status') or {};g=v.get('development_graph') or {};print('SAVED',json.dumps({'file':f.name,'keys':list(a),'checks':a.get('checks'),'qualified':a.get('qualified'),'state':r.get('state'),'run_id':r.get('run_id'),'graph_state':g.get('state')}))\n  if stage=='r6-e03-2109f3b-20261208':print('EXISTING_GENERATION_HARNESS',(p/'run.cjs').read_text())\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
