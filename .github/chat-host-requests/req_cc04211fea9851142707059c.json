@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/d2a72d0ffaf78a4ceb7b31ec26a650df99173970"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "12761f6c4d8ad50db4eed573d15c1f1fb7b1cfa6",
+    "repo_sha": "12761f6c4d8ad50db4eed573d15c1f1fb7b1cfa6",
+    "command": "set -eu\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_afe93036b35c813980701a64 --writer-ledger\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\nfor label,stage,relative in [('R7','r7-e03-d2a72d0-20261209','measurement/review-measurement-runtime'),('R2','r2-real-d2a72d0-20261209','runtime')]:\n p=Path(stage)\n print(label,'STARTED',(p/'started').read_text().strip() if (p/'started').is_file() else 'NO')\n print(label,'EXIT',(p/'exit').read_text().strip() if (p/'exit').is_file() else 'NOT_TERMINAL')\n root=p/relative;droot=root/'durable/durable'\n for f in (droot/'run-state-v2').glob('*.json'):\n  a=json.loads(f.read_text());a=a.get('payload',a)\n  print(label,'STATE',json.dumps({k:a.get(k) for k in ('run_id','generation','job_status')}))\n  man=json.loads((droot/'execution-manifest'/f\"{a['execution_ref']['manifest_id']}.json\").read_text());man=man.get('payload',man)\n  for k,ref in (man.get('workflow_input_refs') or {}).items():\n   if k.startswith('role_work_item_'):\n    w=json.loads((droot.parent/ref).read_text());w=w.get('payload',w);s=w.get('progress',{}).get('scout_recovery',{})\n    print(label,'CHECKPOINT',json.dumps({'revision':w.get('revision'),'status':w.get('status'),'claims':len(w.get('progress',{}).get('completed_claims',[])),'offset':s.get('offset'),'page_budget':s.get('page_budget'),'findings':len(s.get('findings',[]))}))\n  for q in sorted((root/a['run_id']).glob('*-ai_invocation.json'))[-2:]:\n   e=json.loads(q.read_text()).get('payload',{})\n   print(label,'INVOCATION',json.dumps({k:e.get(k) for k in ('phase','role','model','elapsed_ms','failure_code','upstream_http_status','upstream_reported_code')}))\n if (p/'exit').is_file() and (p/'result.json').is_file():\n  rr=json.loads((p/'result.json').read_bytes())\n  print(label,'TERMINAL',json.dumps(rr if label=='R7' else {k:rr.get(k) for k in ('source_head','checks','mechanically_qualified','error_code')}))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
