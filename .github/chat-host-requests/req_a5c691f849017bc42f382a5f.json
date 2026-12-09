@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7537033645"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0a4173e95a110925f065eb6fca900bdf0a47b259",
+    "repo_sha": "0a4173e95a110925f065eb6fca900bdf0a47b259",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport json\nfor name in [\"w1-r4-v11-333fc4f-20261209\",\"w2-e01-v11-333fc4f-20261209\",\"w3-planner-v11-333fc4f-20261209\"]:\n p=Path(name)\n print(name)\n if (p/\"exit\").exists(): print(\"EXIT\", (p/\"exit\").read_text().strip())\n else: print(\"EXIT NOT_TERMINAL\")\n for q in sorted((p/\"runtime\"/\"durable\").glob(\"**/state.json\")):\n  try:\n   v=json.loads(q.read_text()); print(\"STATE\",json.dumps({k:v.get(k) for k in (\"run_id\",\"generation\",\"job_status\")}))\n  except (ValueError,OSError): pass\n for q in sorted(p.glob(\"*result.json\")):\n  v=json.loads(q.read_text()); print(\"RESULT\",q.name,json.dumps({\"keys\":list(v),\"checks\":v.get(\"checks\"),\"qualified\":v.get(\"qualified\"),\"error_code\":v.get(\"error_code\"),\"state\":(v.get(\"receipt\") or {}).get(\"state\"),\"run_id\":(v.get(\"receipt\") or {}).get(\"run_id\")},ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
