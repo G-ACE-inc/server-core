@@ -410,6 +410,48 @@ def pending_binding(goal, action, identifier):
             "resources": list(item["resources"])}
 
 
+def _mapping_path(value, *, directory=False):
+    """Caller-projected repository-relative path; a trailing slash is a directory."""
+    if not isinstance(value, str) or not value or "\\" in value:
+        return False
+    path = value[:-1] if directory and value.endswith("/") else value
+    return all(part not in ("", ".", "..") for part in path.split("/"))
+
+
+def _evidence_review(item, changes):
+    """Use actual caller-read diff mappings; never infer proof from a locator.
+
+    No comparison supplied for this evidence revision retains the existing
+    caller-verification contract. A supplied comparison is not silently ignored.
+    Dependency paths come from the existing design/Tree/tests, not a new registry.
+    """
+    revision = item["revision"]
+    if revision not in changes:
+        return None
+    change = changes[revision]
+    target = change.get("target_revision") if isinstance(change, dict) else None
+    paths = change.get("paths") if isinstance(change, dict) else None
+    result = {"evidence_revision": revision, "target_revision": target}
+    if (not isinstance(target, str) or not target.strip()
+            or not isinstance(change.get("evidence"), str) or not change["evidence"].strip()
+            or not isinstance(paths, list) or not all(_mapping_path(p) for p in paths)
+            or (target == revision and paths)):
+        return {**result, "reason": "REVISION_COMPARISON_UNVERIFIED"}
+    if not paths:
+        return None
+    dependencies = item.get("dependency_paths")
+    if (not isinstance(dependencies, list) or not dependencies
+            or not all(_mapping_path(p, directory=True) for p in dependencies)):
+        return {**result, "reason": "DEPENDENCY_MAPPING_MISSING"}
+    affected = list(dict.fromkeys(
+        path for path in paths if any(
+            path == dep or (dep.endswith("/") and path.startswith(dep))
+            for dep in dependencies)))
+    if affected:
+        return {**result, "reason": "AFFECTED_DEPENDENCY", "paths": affected}
+    return None
+
+
 def plan_goal_actions(state, goal, *, live=None):
     """Advisory goal projection for CHAT, not an execution or admission gate.
 
@@ -427,10 +469,19 @@ def plan_goal_actions(state, goal, *, live=None):
     if any(not isinstance(key, str) or not key.strip() or not isinstance(value, dict)
            for key, value in requirements.items()):
         raise ValueError("GOAL_REQUIREMENTS_INVALID")
-    verified = [key for key, item in requirements.items()
-                if item.get("status") == "VERIFIED"
+    changes = goal.get("revision_changes", {})
+    if not isinstance(changes, dict):
+        raise ValueError("GOAL_REVISION_CHANGES_INVALID")
+    verified, evidence_review = [], {}
+    for key, item in requirements.items():
+        if (item.get("status") == "VERIFIED"
                 and isinstance(item.get("evidence"), str) and item["evidence"].strip()
-                and isinstance(item.get("revision"), str) and item["revision"].strip()]
+                and isinstance(item.get("revision"), str) and item["revision"].strip()):
+            review = _evidence_review(item, changes)
+            if review is None:
+                verified.append(key)
+            else:
+                evidence_review[key] = review
     missing = [key for key in requirements if key not in verified]
     if (not isinstance(state, dict) or not isinstance(state.get("phase"), str)
             or state["phase"] not in PHASES):
@@ -567,7 +618,10 @@ def plan_goal_actions(state, goal, *, live=None):
         deps = mapping[name]["depends_on"]
         issues = []
         for dep in deps:
-            if dep not in mapping:
+            # A caller-verified completed prerequisite in the same scope can
+            # be omitted from an incremental mapping. Explicit exclusions
+            # still win, and changed scope suppresses all ready advice below.
+            if dep not in mapping and dep not in completed:
                 issues.append("UNMAPPED_DEPENDENCY:" + dep)
             elif dep in excluded:
                 issues.append("OUT_OF_SCOPE_DEPENDENCY:" + dep)
@@ -669,6 +723,7 @@ def plan_goal_actions(state, goal, *, live=None):
         advice = "VERIFY_CU_ACCEPTANCE"
     return {"goal_identity": identity, "missing_requirements": missing,
             "caller_verified_requirements": verified, "unmapped_requirements": uncovered,
+            "evidence_review_required": evidence_review,
             "unmapped_actions": [x for x in runnable if x not in mapping],
             "ready_actions": selected,
             # Capture metadata at selection; attach the actual returned ID at

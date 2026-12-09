@@ -156,8 +156,9 @@ Secret / Token値をoperationsへ保存しない。
 ### GPT CHAT decision checkpoint implementation (CU #40)
 
 - `scripts/gace_project_current_recovery.py` / `scripts/gace_project_current_recovery_test.py`: read-only Project registration and owning Current recovery; exact selection/body evidence avoid duplicate reads; native Status mismatch advice uses already-fetched metadata; no dispatch grant or field-write expansion
-- `scripts/github_project_chat_turn_gate.py`: bounded START/FAILURE/STOP **supplied-receipt** evaluator; not native ChatGPT send interception
-- `scripts/github_project_chat_turn_gate_test.py`: positive/negative receipt regression; does not prove an actual CHAT turn continued
+- `docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md` / `docs/G_ACE_WORKSPACE.md` §6: CU40 adopted design and sole native execution routine; owning Current, product plan and existing Tree supply the incremental requirement/operation/evidence mapping.
+- `scripts/github_project_chat_turn_gate.py`: existing START/FAILURE/STOP supplied-receipt evaluator; `plan_goal_actions` maps full unmet acceptance to ready operations and dispatch bindings, reuses applicable completed prerequisites, and `_evidence_review` narrows supplied revision changes to affected requirement evidence. No native reply interception.
+- `scripts/github_project_chat_turn_gate_test.py`: positive/negative receipt, scope, dependency, incremental mapping and evidence-impact regression; does not prove an actual CHAT turn continued
 - `scripts/servercore_bounded_result_poll.py` / `scripts/servercore_bounded_result_poll_test.py`: request-correlated Host-result wait, bounded backoff and logical lookup/wait diagnostics; existing verify workflow runs regression tests
 - `scripts/servercore_contabo_terminal_recover.py` / `tests/servercore_contabo_terminal_recover_test.py`: local-only one-shot Contabo source fast-forward through the existing guarded source-reflect utility and restart/readback of only the result-sink user service; not a new Host ingress or a substitute for E2E result-publication proof.
 - `scripts/servercore_result_local_lookup.py` / `tests/servercore_result_local_lookup_test.py`: local read-only existing Result Sink UNIX query by request ID; returns correlation metadata only, no new socket/service/auth or replay, and does not yet replace remote Actions/Issue transport.
