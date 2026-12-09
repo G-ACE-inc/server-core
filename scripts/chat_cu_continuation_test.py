@@ -831,6 +831,58 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(integrated["next_tool_action"], "VERIFY_CU_ACCEPTANCE")
         self.assertEqual(integrated["goal_plan"]["missing_requirements"], ["runtime","independent"])
 
+
+    def test_verified_original_effect_releases_slot_and_refills_dependents(self):
+        state, goal = self.state(identifier=BASE["request_id"], original=True), self.goal()
+        # This is an original operation, not a recovery task.
+        state["independent_actions"] = ["verify other"]
+        self.bind(state, goal)
+        verdict = {"kind":"EVIDENCE_VERIFIED", "fingerprint":"independently verified operation effect",
+                   "method":"collect result", "condition":"unchanged",
+                   "evidence":BASE["next_tool_target"], "revision":BASE["source_sha"]}
+        goal["outcomes"] = {"collect result":verdict}
+        result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        self.assertEqual(result["settlement"], "EFFECT_VERIFIED")
+        self.assertEqual(result["turn_state"]["pending_actions"], {})
+        self.assertEqual(result["turn_state"]["pending_bindings"], {})
+        self.assertEqual(result["turn_state"]["completed_actions"], ["collect result"])
+        self.assertEqual(result["turn_state"]["remaining_actions"], state["remaining_actions"])
+        self.assertEqual(result["goal_plan"]["ready_actions"], ["original acceptance", "verify other"])
+        self.assertEqual(set(result["goal_plan"]["dispatch_bindings"]), {"original acceptance", "verify other"})
+        self.assertEqual(result["goal_plan"]["snapshot"]["outcomes"]["collect result"], verdict)
+        self.assertEqual(result["goal_plan"]["missing_requirements"], ["runtime","independent"])
+        self.assertEqual(result["next_tool_action"], "original acceptance")
+        self.assertNotIn("mission_acceptance_verified", result["turn_state"])
+
+    def test_unassessed_original_receipt_refills_without_claiming_effect(self):
+        state, goal = self.state(identifier=BASE["request_id"], original=True), self.goal()
+        self.bind(state, goal)
+        result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        self.assertEqual(result["settlement"], "AWAIT_ACCEPTANCE")
+        self.assertEqual(result["receipt_next_action"], "VERIFY_CU_ACCEPTANCE")
+        self.assertEqual(result["next_tool_action"], "verify other")
+        self.assertEqual(result["goal_plan"]["ready_actions"], ["verify other"])
+        self.assertEqual(result["turn_state"]["pending_actions"], state["pending_actions"])
+        self.assertNotIn("collect result", result["goal_plan"]["snapshot"]["outcomes"])
+
+    def test_positive_evaluation_requires_matching_current_effect_not_transport(self):
+        for change in ({"revision":"e"*40}, {"method":"old method"},
+                       {"condition":"old condition"}, {"evidence":""},
+                       {"fingerprint":"AWAIT_ACCEPTANCE:READY_FOR_ACCEPTANCE_VERIFICATION"}):
+            with self.subTest(change=change):
+                state, goal = self.state(identifier=BASE["request_id"], original=True), self.goal()
+                self.bind(state, goal)
+                verdict = {"kind":"EVIDENCE_VERIFIED", "fingerprint":"verified effect",
+                           "method":"collect result", "condition":"unchanged",
+                           "evidence":BASE["next_tool_target"], "revision":BASE["source_sha"]}
+                verdict.update(change)
+                goal["outcomes"] = {"collect result":verdict}
+                result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+                self.assertEqual(result["settlement"], "AWAIT_ACCEPTANCE")
+                self.assertEqual(result["turn_state"]["completed_actions"], [])
+                # An invalid projection is retained for correction, not accepted.
+                self.assertEqual(result["turn_state"]["pending_actions"], state["pending_actions"])
+
     def test_verified_transport_does_not_override_current_failed_evaluation(self):
         for kind in ("FAILURE", "REGRESSION", "NO_PROGRESS"):
             for original in (True, False):
