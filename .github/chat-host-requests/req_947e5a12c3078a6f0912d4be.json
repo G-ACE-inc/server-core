@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set -eu\ncd /home/gace/server-core/.worktrees/cu40-adopted-main-20261206\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_947e5a12c3078a6f0912d4bd --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\npython3 -B - <<'PY'\nimport os,pwd,pathlib,subprocess,json,shutil\nexe=shutil.which('wsl.exe') or '/mnt/c/Windows/System32/wsl.exe'\ndistro=os.environ.get('WSL_DISTRO_NAME','')\nuser=pwd.getpwuid(os.getuid()).pw_name\nif not pathlib.Path(exe).is_file() or not distro:\n print('INDEPENDENT_EXISTING_WSL_ROUTE_UNAVAILABLE')\nelse:\n code=\"import os,pathlib,json,subprocess;print(json.dumps({'uid':os.getuid(),'cgroup':pathlib.Path('/proc/self/cgroup').read_text(),'service_active':subprocess.run(['systemctl','--user','is-active','--quiet','gserver-terminal-host.service']).returncode==0}))\"\n try:\n  p=subprocess.run([exe,'-d',distro,'-u',user,'--','python3','-B','-c',code],capture_output=True,text=True,timeout=15)\n  info=json.loads(p.stdout) if p.returncode==0 else {}\n  ok=info.get('uid')==os.getuid() and 'gserver-terminal-host.service' not in info.get('cgroup','gserver-terminal-host.service') and info.get('service_active') is True\n  print(json.dumps({'independent_same_owner_wsl_route':ok,'exit':p.returncode},sort_keys=True))\n except (OSError,ValueError,subprocess.TimeoutExpired):\n  print('INDEPENDENT_EXISTING_WSL_ROUTE_UNVERIFIED')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
