@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib, subprocess, tempfile\nroot=pathlib.Path.home()/\"Project/Gserver/repository\"\nbranch=\"fix/cu40-gserver-full-output-20261209\"\nsha=\"036e2ba592464569f3db23a0fa8a9f4701d80749\"\ndef git(*args):\n return subprocess.check_output([\"git\",\"-C\",str(root),*args],stderr=subprocess.DEVNULL).strip()\nassert git(\"remote\",\"get-url\",\"origin\").decode().rstrip(\".git\").endswith(\"seigo-gace/G-ACEserver\")\nprint(\"LIVE_HEAD\",git(\"rev-parse\",\"HEAD\").decode(),flush=True)\nprint(\"LIVE_DIRTY_COUNT\",len(git(\"status\",\"--porcelain\").splitlines()),flush=True)\nsubprocess.run([\"git\",\"-C\",str(root),\"fetch\",\"--no-tags\",\"origin\",branch],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\nassert git(\"rev-parse\",\"FETCH_HEAD\").decode()==sha\nwith tempfile.TemporaryDirectory(prefix=\"cu40-gserver-test-\") as d:\n p=pathlib.Path(d)\n for path, blob in [(\"scripts/gserver_host_adapter.py\",\"db0739bcc8b605f64e31474ca0a27f26f7a110ef\"),(\"tests/test_gserver_host_adapter.py\",\"0a33fd6efad37fda912a081edfbbb12597eabeda\")]:\n  data=subprocess.check_output([\"git\",\"-C\",str(root),\"show\",sha+\":\"+path]); assert git(\"rev-parse\",sha+\":\"+path).decode()==blob\n  dst=p/path;dst.parent.mkdir(exist_ok=True);dst.write_bytes(data)\n subprocess.run([\"python3\",\"-B\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\",\"-p\",\"test_gserver_host_adapter.py\",\"-v\"],cwd=p,check=True)\n print(\"CANDIDATE\",sha,\"PASS\",flush=True)\nPY\n",
+    "host_target": "gserver"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
