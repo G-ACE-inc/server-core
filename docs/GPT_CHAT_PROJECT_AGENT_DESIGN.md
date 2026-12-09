@@ -95,6 +95,10 @@ Evidence requirements remain the original 12 criteria and nine rules. Compare ac
 ## 1. 開発目的・完成の姿
 通常のGPTアプリCHATから、既存のGitHub Project/Repository/Actionsとserver-coreの共通Hostターミナルを介し、Cursor、Codex、IDE内Agentのように**登録済みProjectの開発Change Unit (CU)を継続遂行**する。Rule記述だけで継続を期待するのでなく、実際の状態保存・結果観測・再判断・再実行の連鎖を組み立てる。Masterは要求・製品上の採否を行い、通常のコマンド・実装・テスト・CI・マージの技術判断はCHATへ委任する。
 
+CU40の最上位の目的は、通常GPT CHATを用いてMasterの依頼製品を全要求・必要機能・品質・安全性を維持したまま、効率的かつ確実に実用完成へ導くこと。設計、計画、GitHub、ServerTerminal、マッピング、並列実働、資産再利用、工期、CI、証拠、復旧、Agent Loop／Rule Planeはその手段であり、必要な既存機能と全12受入・9規則を保持する。基盤の追加改善は実用完成への具体的寄与又は既存受入上の必要性から選択し、関係しない追加改善を完成作業と混同しない。
+
+既存Goal/Planner/Generator/Evaluatorと継続処理をそのまま利用し、利用者の要求→入力・操作→既存資産・内部処理→実装・接続→正しい結果→実利用経路→受入を既存マッピング上で結ぶ。必要な内部責務をまとめた利用目的単位を優先し、依存、資源、品質、権限を保持する。実測した残作業・待ち・依存から完成時間を左右する経路を短縮し、同一条件を満たす資産再利用や構成・接続を比較して実行する。Evaluatorは実利用までの不足をPlannerへ返し、実行結果で評価する。具体手順は既存Workspace §6のみ。新規Gate、台帳、専用Vertical Slice基盤、固定工程、必須method_choice、サービス側制御は設けない。
+
 Masterの追加要件は **design-first**: 着手時・再開時・主要変更前・完了判定時に採用済み設計revisionと受入条件へ照合し、脱線を検出すること。設計を読んだという自己申告は合格条件にならない。
 
 これはCodex/Cursorのソースを取り込むプロジェクトではない。公開されているAgent Loop / Tool contract / Observation / Context management / Recoveryの**動作設計を研究し、既存G-ACE部品で独自に再現**する。既存機能を優先し、新たなAgentプロセス・MCP・Token・Workflow・無関係なRepo/worktreeを増設しない。
