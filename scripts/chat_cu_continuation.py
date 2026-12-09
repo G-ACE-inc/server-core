@@ -236,6 +236,7 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             result["goal_plan_error"] = plan_error
         elif plan_before is not None:
             result["goal_plan"] = {**plan_before, "ready_actions": [], "dispatch_bindings": {},
+                                   "reopen_completed_actions": [],
                                    "pending_actions": dict(state["pending_actions"]),
                                    "progress": "UNKNOWN", "next_action": "REPLAN_GOAL_ACTIONS",
                                    "replan_needed": True}
@@ -284,6 +285,10 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             result["receipt_only"] = True
         else:
             result["goal_plan"] = plan
+            # Reopen only scoped observations; original evidence is retained.
+            if plan["reopen_completed_actions"]:
+                state["completed_actions"] = [name for name in state.get("completed_actions", [])
+                                              if name not in plan["reopen_completed_actions"]]
             ready = plan["ready_actions"]
             result["next_independent_action"] = ready[0] if ready else None
             if functional_repair:
