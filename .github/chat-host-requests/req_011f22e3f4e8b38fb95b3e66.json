@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7537033645"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "fd3b42f961cd3cb88f1696b352b9ad688242cb1b",
+    "repo_sha": "fd3b42f961cd3cb88f1696b352b9ad688242cb1b",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\np=Path('w2-e01-v11-333fc4f-20261209');rid='run_mxfgw3gn_a357b8574a';cid='patch_71cf12dfd908ed1c4ed5935a'\nfor f in p.rglob(cid+'.json'):\n d=json.loads(f.read_text());print('CANDIDATE',str(f),json.dumps({k:d.get(k) for k in ('id','candidate_hash','repo','operations','preconditions','verification_plan','requirement_binding')},ensure_ascii=False))\nfor folder in p.rglob(rid):\n if not folder.is_dir():continue\n for f in folder.glob('*.json'):\n  try:d=json.loads(f.read_text())\n  except ValueError:continue\n  if d.get('type') in ('candidate_verification','patch_candidate','execution_failure') or d.get('kind') in ('candidate_verification','patch_candidate','execution_failure'):\n   print('EVIDENCE',f.name,json.dumps(d,ensure_ascii=False))\nfor f in p.glob('*.cjs'):\n print('HARNESS',f.name)\n for l in f.read_text().splitlines():\n  if any(k in l for k in ['RuntimeEvidence','runtimeRoot','Sandbox','candidate','public','independent','fixture','require(']): print(l[:1600])\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
