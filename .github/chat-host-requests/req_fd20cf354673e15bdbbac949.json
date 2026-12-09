@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/d2a72d0ffaf78a4ceb7b31ec26a650df99173970"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "12761f6c4d8ad50db4eed573d15c1f1fb7b1cfa6",
+    "repo_sha": "12761f6c4d8ad50db4eed573d15c1f1fb7b1cfa6",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/r2-real-d2a72d0-20261209/runtime\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nrid='run_mxfe3ode_afc91953ad';d=Path('durable/durable');a=json.loads((d/'run-state-v2'/f'{rid}.json').read_text());a=a.get('payload',a);m=json.loads((d/'execution-manifest'/f\"{a['execution_ref']['manifest_id']}.json\").read_text());m=m.get('payload',m)\nfor k,ref in m.get('workflow_input_refs',{}).items():\n if not k.startswith('role_limit_'):continue\n w=json.loads((d.parent/ref).read_text());w=w.get('payload',w);w=w.get('payload',w);state=w.get('state') or {};print('STAGE',w.get('reason'),w.get('tool_recovery_exhausted'),list(state))\n for o in state.get('observations',[]):\n  for item in o.get('results',[]):\n   r=item.get('result',{});data=r.get('data');cov=r.get('integrity',{}).get('search_coverage',{});print('OBS',json.dumps({'tool':r.get('tool'),'id':r.get('evidence_id'),'status':r.get('status'),'bytes':len(json.dumps(r)),'query':cov.get('query'),'inspected_paths':len(cov.get('inspected_paths',[])),'coverage_bytes':len(json.dumps(cov)),'hits':[{k:x.get(k) for k in ('path','match_offset_chars')} for x in data] if isinstance(data,list) else None,'path':data.get('path') if isinstance(data,dict) else None,'source_chars':len(data.get('content','')) if isinstance(data,dict) else None}))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
