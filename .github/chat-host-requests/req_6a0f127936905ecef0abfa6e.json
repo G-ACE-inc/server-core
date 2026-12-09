@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/1ab64113babffc1f6a4c992115393f8fd330b60b"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport pathlib,json\nfor lane in ['delivery-8d7579c-20261209/scout','delivery-ae1c43e-20261209/research','delivery-b70f97a-20261209/repair','delivery-0337860-20261209/research','delivery-b70f97a-20261209/design']:\n p=pathlib.Path(lane);print('LANE',lane)\n for sf in p.glob('**/run-state-v2/*.json'):\n  a=json.loads(sf.read_text())['payload']; mid=a.get('execution_ref',{}).get('manifest_id');print('STATE',a.get('run_id'),a.get('generation'),a.get('job_status'),mid)\n  root=sf.parent.parent.parent\n  for mf in root.rglob(str(mid)+'.json'):\n   m=json.loads(mf.read_text()).get('payload',{});refs=m.get('workflow_input_refs',{});print('MANIFEST',m.get('workflow_cursor'),list(refs),list(m.get('policy_refs',{})))\n   for key,ref in refs.items():\n    if not (key.startswith('role_limit_') or key.startswith('role_work_item_') or key in ['last_execution_failure','scout_input_context','read_only_research_result']):continue\n    q=root/ref\n    if not q.is_file():q=sf.parent.parent/ref\n    if not q.is_file():print('MISSING',key);continue\n    r=json.loads(q.read_text()).get('payload',{}); b=r.get('payload',r); print('RECORD',key,b.get('reason'),b.get('status'),b.get('revision'),list(b.keys()))\n    if key.startswith('role_work_item_'):print('PROGRESS',list(b.get('progress',{})),{k:b.get('progress',{}).get('scout_recovery',{}).get(k) for k in ['cursor','offset','page_budget']})\n    if key.startswith('role_limit_'):\n     for o in (b.get('state') or {}).get('observations',[]):\n      for i in o.get('results',[]):\n       x=i.get('result',{});print('TOOL',i.get('request'),x.get('status'),x.get('error_code'),x.get('acquisition_diagnostic'))\n    if key=='last_execution_failure':print('FAILURE',b)\n    if key=='read_only_research_result': print('RESEARCH',json.dumps(b,ensure_ascii=False)[:12000])\n for f in [p/'exit',p/'stderr.log',p/'result.jsonl']:\n  if f.is_file():print(f.name,f.read_text()[-12000:])\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
