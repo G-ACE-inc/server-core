@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/fab440c047038af5a72b753b0ff5388c440a7bed"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "repo_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'ENDPY'\nimport json\nfrom pathlib import Path\nfor label,stage,runtime,rid in [('R7','r7-e03-88d5b07-20261209','r7-e03-88d5b07-20261209/measurement/review-measurement-runtime','run_mxfcc7rh_c97b24b179'),('R2','r2-resume-b5be10e-20261209','r2-real-fcad0b9-20261208/runtime','run_mxebawfl_ab2932180b')]:\n    p=Path(stage); root=Path(runtime); droot=root/'durable/durable'\n    print(label,'EXIT',(p/'exit').read_text().strip() if (p/'exit').is_file() else 'NOT_TERMINAL')\n    f=droot/'run-state-v2'/f'{rid}.json'\n    if f.is_file():\n        d=json.loads(f.read_text());d=d.get('payload',d)\n        print(label,'STATE',json.dumps({k:d.get(k) for k in ('run_id','generation','job_status')}))\n        m=json.loads((droot/'execution-manifest'/f\"{d['execution_ref']['manifest_id']}.json\").read_text());m=m.get('payload',m)\n        for k,ref in (m.get('workflow_input_refs') or {}).items():\n            if k.startswith('role_work_item_'):\n                w=json.loads((droot.parent/ref).read_text());w=w.get('payload',w);s=w.get('progress',{}).get('scout_recovery',{})\n                print(label,'CHECKPOINT',json.dumps({'revision':w.get('revision'),'status':w.get('status'),'claims':len(w.get('progress',{}).get('completed_claims',[])),'cursor':s.get('cursor'),'offset':s.get('offset'),'page_budget':s.get('page_budget'),'findings':len(s.get('findings',[])),'pending':len(s.get('pending',[]))}))\n    for f2 in sorted((root/rid).glob('*-ai_invocation.json'))[-2:]:\n        e=json.loads(f2.read_text());q=e.get('payload',{});print(label,'INVOCATION',json.dumps({k:q.get(k) for k in ('phase','role','model','elapsed_ms','failure_code','upstream_http_status','upstream_reported_code','completion_kind','timeout_class','queue_wait_ms')}))\nENDPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
