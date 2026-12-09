@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7537033645"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "fd3b42f961cd3cb88f1696b352b9ad688242cb1b",
+    "repo_sha": "fd3b42f961cd3cb88f1696b352b9ad688242cb1b",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfor name in ['w1-r4-v11-333fc4f-20261209','w2-e01-v11-333fc4f-20261209','w3-planner-v11-333fc4f-20261209']:\n p=Path(name); print(name,'EXIT',(p/'exit').read_text().strip() if (p/'exit').exists() else 'NOT_TERMINAL')\n for q in sorted(p.glob('*result.json')):\n  try: v=json.loads(q.read_text())\n  except ValueError as e: print('RESULT_NOT_SINGLE_JSON',q.name,str(e));continue\n  r=v.get('receipt') or {}; a=r.get('run_status') or {}; print(q.name,json.dumps({'source_head':v.get('source_head'),'checks':v.get('checks'),'state':r.get('state'),'error':r.get('error_code'),'development':r.get('development'),'run_id':r.get('run_id'),'durable':a.get('durable'),'research':a.get('read_only_research'),'graph':a.get('development_graph')},ensure_ascii=False))\n for f in (p/'runtime/durable/durable/run-state-v2').glob('*.json'):\n  a=json.loads(f.read_text());a=a.get('payload',a);print('STATE',json.dumps({k:a.get(k) for k in ('run_id','generation','job_status')}))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
