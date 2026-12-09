@@ -1,0 +1,71 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main_implementation",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7549152225",
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/40",
+      "intent": "CU40-ACTIVE-DELIVERY-CLOSURE-20261209"
+    },
+    "remaining_actions": [
+      "gserver-drained-activation",
+      "tgserver-ingest-boundary",
+      "lord-new-evidence",
+      "gateway-operator-correlation",
+      "original-approval-provenance",
+      "gserver-exact-roundtrip",
+      "evaluate-and-replenish"
+    ],
+    "independent_actions": [],
+    "completed_actions": [],
+    "blocked_actions": {
+      "gateway-operator-correlation": "Existing operator context unavailable; no authentication bypass",
+      "original-approval-provenance": "No new provenance locator"
+    },
+    "pending_actions": {
+      "gserver-drained-activation": "req_65c0412f0a2e4dba9814a3c3"
+    },
+    "pending_bindings": {
+      "gserver-drained-activation": {
+        "id": "req_65c0412f0a2e4dba9814a3c3",
+        "goal_identity": "50054f85a81be507737dd4bbec1bb55d5f8dd099530d182b3a60c234f7612dcc",
+        "action_identity": "09e4ba24891a9566a4ca91d54580c54787841f2ad3740e0e4dbbae2771283ef8",
+        "condition": "unchanged",
+        "method": "gserver-drained-activation",
+        "resources": [
+          "service:gserver-terminal",
+          "data:gserver-terminal/results",
+          "repo:g-ace-inc/server-core"
+        ]
+      }
+    }
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set -eu\npython3 -B - <<'CU40_ACTIVATE'\nimport os,subprocess,pathlib,shutil,sys,hashlib\nsys.path.insert(0,str(pathlib.Path.home()/'server-core/.worktrees/cu40-adopted-main-20261206/scripts'))\nfrom chat_host_command_prepare import python_command, validate_command\nsource=\"import os,sys,subprocess,pathlib,hashlib,json,time,fcntl,stat,urllib.request\\nhome=pathlib.Path.home()\\nstate=home/'.local/state/gserver-terminal'\\nrid='req_65c0412f0a2e4dba9814a3c3'\\nservice='gserver-terminal-host.service'\\nchecks={home/'Project/Gserver/repository/scripts/gserver_host_adapter.py':'5e92c6328ca92eb7b3a4866029dcb2f9aa319ca353c8735322551fee89d8fd54',home/'Project/Gserver/repository/tests/test_gserver_host_adapter.py':'100ac320530d59d8df6959c29e29c8292f47f77e21e5d98d8d45956ffce90d8c',home/'server-core/scripts/servercore_gserver_target.py':'681a08b5b0b3fdb4fe7b46057951e5cce5dec0f1f77854712253668cc7921f8f'}\\ndef verify():\\n for path,digest in checks.items():\\n  assert path.is_file() and not path.is_symlink() and hashlib.sha256(path.read_bytes()).hexdigest()==digest,'LIVE_SOURCE_CHANGED'\\ndef prop(name):\\n return subprocess.check_output(['systemctl','--user','show',service,'-p',name,'--value'],text=True,timeout=8).strip()\\ndef safe_record(path):\\n assert path.is_file() and not path.is_symlink() and path.stat().st_uid==os.getuid(),'LEDGER_UNSAFE'\\n with path.open('r',encoding='utf-8') as f:return json.load(f)\\nassert os.geteuid()!=0 and state.stat().st_uid==os.getuid() and not state.is_symlink()\\nverify()\\ncg=prop('ControlGroup')\\nown=pathlib.Path('/proc/self/cgroup').read_text()\\nassert cg.startswith('/') and cg not in own,'INDEPENDENT_MAINTENANCE_SCOPE_REQUIRED'\\nold=int(prop('MainPID'));assert old>1 and prop('ActiveState')=='active'\\nassert '/home/gace/Project/Gserver/repository/scripts/gserver_terminal_host.py' in prop('ExecStart')\\nlock=state/'writer.lock'\\nassert lock.is_file() and not lock.is_symlink() and lock.stat().st_uid==os.getuid()\\n# Use the existing global writer lock. No running command or publication is\\n# interrupted. A busy or unresolved Host fails closed without restart.\\ndeadline=time.monotonic()+55\\nfd=os.open(lock,os.O_WRONLY|os.O_NOFOLLOW)\\ntry:\\n while time.monotonic()<deadline:\\n  try: fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\\n  except BlockingIOError:\\n   time.sleep(.5);continue\\n  try:\\n   own_record=safe_record(state/'results'/(rid+'.json'))\\n   records=[p for p in (state/'results').glob('req_*.json')]\\n   counts={'running':0,'publication_pending':0}\\n   for path in records:\\n    rec=safe_record(path)\\n    counts['running']+=rec.get('state')=='RUNNING'\\n    counts['publication_pending']+=rec.get('publication_pending') is True\\n   current=own_record.get('state')=='COMPLETED' and own_record.get('publication_pending') is False\\n   pids={int(x) for x in (pathlib.Path('/sys/fs/cgroup')/cg.lstrip('/')/'cgroup.procs').read_text().split()}\\n   if current and not any(counts.values()) and pids=={old}:\\n    verify()\\n    assert int(prop('MainPID'))==old and prop('ActiveState')=='active'\\n    print('CU40_DRAINED_RESTART_ADMITTED ledger='+str(len(records)),flush=True)\\n    subprocess.run(['systemctl','--user','restart',service],check=True,timeout=25)\\n    assert prop('ActiveState')=='active' and int(prop('MainPID')) not in (0,old)\\n    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))\\n    for _ in range(20):\\n     try:\\n      with opener.open('http://127.0.0.1:8790/health',timeout=1) as res:\\n       if res.status==200:break\\n     except OSError:pass\\n     time.sleep(.3)\\n    else:raise RuntimeError('POST_RESTART_HEALTH_UNVERIFIED')\\n    verify()\\n    print('CU40_GSERVER_DRAINED_RESTART_PASS',flush=True)\\n    sys.exit(0)\\n  finally:\\n   fcntl.flock(fd,fcntl.LOCK_UN)\\n  time.sleep(.5)\\n print('CU40_RESTART_NOT_PERFORMED_UNSETTLED_OR_BUSY',flush=True)\\n raise SystemExit(3)\\nfinally:\\n os.close(fd)\\n\"\nprepared=python_command(source)\nevidence=validate_command(prepared)\nassert evidence['shell_syntax_checked'] is True\nassert os.geteuid()!=0\nassert shutil.which('systemd-run')\nassert subprocess.run(['systemctl','--user','is-active','--quiet','gserver-terminal-host.service']).returncode==0\n# Temporary one-shot command in the existing user's service manager, not a\n# persistent service/timer, no credential, registry, configuration or privilege change.\nsubprocess.run(['systemd-run','--user','--collect','--quiet','--unit=gace-cu40-terminal-drained-maintenance','--property=Type=oneshot','--property=TimeoutStartSec=105s','/usr/bin/python3','-B','-c',source],check=True,timeout=10)\nprint('CU40_EXISTING_GENERATOR_CHECK='+evidence['command_sha256'],flush=True)\nprint('CU40_TRANSIENT_MAINTENANCE_SUBMITTED=gace-cu40-terminal-drained-maintenance',flush=True)\nCU40_ACTIVATE\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
