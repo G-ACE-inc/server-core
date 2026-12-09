@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_design_aligned": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/commit/dd80110ef00c02a1241ae6e1ad4ffbb380306132"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "df352677ebd32d768a5878723e89f325d2ac6dd3",
+    "repo_sha": "df352677ebd32d768a5878723e89f325d2ac6dd3",
+    "command": "python3 -B - <<'GACE_CU40_OUTPUT'\nimport sys\nfor name, stream in ((\"stdout\",sys.stdout.buffer),(\"stderr\",sys.stderr.buffer)):\n    for i in range(65536):\n        stream.write((f\"CU40 {name} {i:06d} \\u65e5\\u672c\\u8a9e \\u6f22\\u5b57 \\U0001f642 \\u3042\\u3044\\u3046\\u3048\\u304a\\n\").encode(\"utf-8\"))\n    stream.write((f\"CU40 {name} END\\n\").encode(\"utf-8\"))\n    stream.flush()\nGACE_CU40_OUTPUT\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
