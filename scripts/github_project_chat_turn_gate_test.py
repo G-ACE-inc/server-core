@@ -895,6 +895,33 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertEqual(gate.plan_goal_actions(state, goal, live={"verify UI":"123"})["progress"], "NO_PROGRESS")
         self.assertEqual(gate.plan_goal_actions(state, goal, live={"verify UI":123})["progress"], "VERIFIED_WAIT")
 
+    def test_unmapped_acceptance_requires_replan_before_all_blocked_advice(self):
+        state, goal = self.state(), self.goal()
+        state.update(phase="STOP", stop_reason="ALL_ACTIONS_BLOCKED",
+                     stop_evidence=self.scope["current"],
+                     same_cu_actions_reviewed=True,
+                     runnable_actions_inventory_verified=True,
+                     next_action_decision="NO_RUNNABLE_ACTIONS",
+                     remaining_actions=["verify API"], independent_actions=[],
+                     blocked_actions={"verify API":"observed provider outage"})
+        goal["requirements"] = {"api":{"status":"MISSING"}, "ui":{"status":"MISSING"}}
+        goal["actions"] = {"verify API":goal["actions"]["verify API"]}
+        # A legacy receipt checks its supplied inventory, not the full goal.
+        self.assertEqual(gate.evaluate(state), "PASS")
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["unmapped_requirements"], ["ui"])
+        self.assertTrue(plan["replan_needed"])
+        self.assertEqual(plan["next_action"], "REPLAN_GOAL_ACTIONS")
+        # An explicitly mapped, genuinely blocked obligation can still be
+        # handed back with evidence. No dispatch or authority is invented.
+        state["remaining_actions"].append("verify UI")
+        state["blocked_actions"]["verify UI"] = "observed browser outage"
+        goal["actions"]["verify UI"] = self.goal()["actions"]["verify UI"]
+        self.assertEqual(gate.plan_goal_actions(state, goal)["next_action"],
+                         "REPORT_BLOCKER_WITH_EVIDENCE")
+        state.update(stop_reason="MASTER_INTERRUPT", stop_evidence="Master said stop")
+        self.assertEqual(gate.plan_goal_actions(state, goal)["next_action"], "AWAIT_MASTER")
+
     def test_missing_evidence_and_master_interrupt(self):
         state, goal = self.state(), self.goal()
         goal["requirements"]["existing"].pop("revision")
