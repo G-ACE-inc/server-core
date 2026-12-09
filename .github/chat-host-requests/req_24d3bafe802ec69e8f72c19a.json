@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/31c166517b757c928bf5e0d7669e09f1a9cd2a0f"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 - <<'PYCODE'\nimport json,pathlib,subprocess\nfor name in ['ai-mimo9b','ai-deepseek4b','ai-qwen38']:\n p=subprocess.run(['docker','inspect','--format','{{json .State.Health}}',name],capture_output=True,text=True)\n if p.returncode==0:\n  h=json.loads(p.stdout);print('health',name,h.get('Status'),[(l.get('ExitCode'),l.get('Output','')[-300:]) for l in h.get('Log',[])[-1:]])\nfor lane in ['delivery-0337860-20261209/research','delivery-8d7579c-20261209/review','delivery-b70f97a-20261209/design']:\n p=pathlib.Path(lane);print('LANE',lane)\n for f in sorted(p.joinpath('runtime/durable/durable/run-state-v2').glob('*.json')):\n  a=json.loads(f.read_text()).get('payload',{});print('state',a.get('job_status'),a.get('generation'))\n  m=p/'runtime/durable/durable/execution-manifest'/ (a.get('execution_ref',{}).get('manifest_id','')+'.json')\n  if not m.exists():continue\n  b=json.loads(m.read_text()).get('payload',{})\n  for k,v in b.get('workflow_input_refs',{}).items():\n   if not v or not (k.startswith('role_limit_') or k.startswith('graph_task_') or k=='read_only_research_result'):continue\n   q=p/'runtime/durable'/v\n   if not q.exists():continue\n   d=json.loads(q.read_text()).get('payload',{}).get('payload',{})\n   if k.startswith('role_limit_'):\n    for o in (d.get('state') or {}).get('observations',[]):\n     for r in o.get('results',[]):\n      x=r.get('result',{});print('tool',k,r.get('request',{}).get('tool'),x.get('status'),x.get('error_code'),str(x.get('data',{}))[:300])\n   elif k=='read_only_research_result':print('R4',str(d)[:3500])\n   else:print('graph',k,d.get('status'),d.get('code'))\n for f in [p/'exit',p/'result.json']:\n  if f.exists():\n   if f.name=='exit':print('exit',f.read_text().strip())\n   else:\n    d=json.loads(f.read_text());print('checks',d.get('checks'))\np=pathlib.Path('delivery-31c1665-20261209')\nfor f in ['exit','result.jsonl','stderr.log']:\n q=p/f\n if q.exists(): print('recovery',f,q.read_text()[-2500:])\nPYCODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
