@@ -1402,3 +1402,9 @@ Preserve PR415–427, all original acceptance and nine rules. In adopted `plan_g
 - Master authorization CU40-ACTUAL-EXECUTION-RECOVERY-20261209; preserve PR415–432 and full original acceptance, nine rules, owner and admission.
 - Existing selector chose an equivalent route before accounting for already-dispatched resources, then filtered that route from the batch, losing a free alternative. Regression-only 95c2e27a897075d9815c5a1fa8fa026cf9f325ed, guard 48222090331: 87 previous tests PASS, one new failure (configure missing).
 - Reuse the same existing pending-resource admission for dependency-ready equivalent selection and final batch. Preserve matching bound active routes, original dispatch-time resources, unknown-resource protection, no redundant preparation, independent work and full acceptance. No new gate, schema, service or product mutation. Rollback scoped source/test/doc diff only. Native application and actual delivery improvement require separate evidence.
+
+
+## 2026-12-09 — CU40 incomplete mapping must not become all-blocked advice
+
+- Master continuation under CU40-ACTUAL-EXECUTION-RECOVERY-20261209; preserve PR415–433 and original acceptance/authority. Existing legacy STOP receipt validates its supplied inventory; the scoped planner detected uncovered acceptance but still returned REPORT_BLOCKER_WITH_EVIDENCE. Red regression-only 1e93718e3d8240e85d0aa1ce57558830750e367c, guard 48223713999: existing 88 tests pass, one new failure.
+- Existing scoped next_action now returns REPLAN_GOAL_ACTIONS when all-blocked receipt advice conflicts with uncovered obligations. Keep valid fully mapped blocker advice, explicit Master interruption, Master-only decisions, legacy receipt evaluation and all existing admission unchanged. No new gate, metadata, service, product mutation or native reply interception. Rollback scoped source/test/doc diff. Does not establish causality for earlier native CHAT termination.

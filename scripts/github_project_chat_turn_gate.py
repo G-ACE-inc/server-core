@@ -911,6 +911,11 @@ def plan_goal_actions(state, goal, *, live=None):
         advice = "REPLAN_GOAL_ACTIONS"
     elif selected:
         advice = selected[0]
+    elif legacy_status == "REPORT_BLOCKER_WITH_EVIDENCE" and uncovered:
+        # A valid legacy STOP receipt covers only its supplied inventory.
+        # An uncovered acceptance obligation is not evidence of a blocker.
+        # Reproject the missing work before advising an all-blocked report.
+        advice = "REPLAN_GOAL_ACTIONS"
     elif legacy_status in ("RECHECK_CURRENT", "RECHECK_CURRENT_AND_DESIGN",
                            "INSPECT_FAILURE_EVIDENCE", "RECHECK_STOP_EVIDENCE",
                            "AWAIT_MASTER_DECISION", "REPORT_BLOCKER_WITH_EVIDENCE"):
