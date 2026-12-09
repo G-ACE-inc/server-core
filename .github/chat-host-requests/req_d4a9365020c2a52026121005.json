@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7568755597"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "9d55ab73bb2c127c3c12760f51503a8a5ca6183d",
+    "repo_sha": "9d55ab73bb2c127c3c12760f51503a8a5ca6183d",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; name=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\np=\"/workspace/${base#\"$workspace\"/}\"; source=\"$p/delivery-d627a36-20261210/source\"\ndocker exec -i -w \"$source\" -e NODE_PATH=/app/node_modules \"$name\" node - \"$p\" \"$source\" <<'JS'\nconst fs=require('node:fs'),path=require('node:path');const base=process.argv[2];\nfor(const lane of ['delivery-d4a9365-20261210/scout-alternate','delivery-3f451d4-20261210/research-corrected','delivery-d4a9365-review-20261210','delivery-d4a9365-design-20261210']){\nconst dir=path.join(base,lane),files={};for(const n of ['started','exit','measurement-input.json','measurement-progress.json','measurement-result.json','stderr.txt','stderr.log','result.jsonl','result.json']){const f=path.join(dir,n);if(!fs.existsSync(f))continue;const raw=fs.readFileSync(f,'utf8');if(n==='result.jsonl')files[n]=raw.split('\\n').filter(Boolean).map(l=>{try{return JSON.parse(l)}catch{return {unparsed_bytes:l.length}}}).slice(-5);else if(n.endsWith('.json')){try{const v=JSON.parse(raw);files[n]=n==='measurement-progress.json'?{calls:v.calls,status:v.status,progress:v.progress}:v}catch{files[n]={invalid_json:true}}}else files[n]=raw.trim().slice(0,1600);}\nconsole.log(JSON.stringify({lane,files}));}\nJS\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
