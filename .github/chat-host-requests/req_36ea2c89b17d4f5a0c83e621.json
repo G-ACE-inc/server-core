@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/13b7c851edc1aefac7d8d7d3493ad98c53810e07"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PYCODE'\nimport json\nfrom pathlib import Path\nfor loc in ['delivery-b70f97a-20261209/repair','delivery-b70f97a-20261209/design','delivery-8d7579c-20261209/scout','delivery-8d7579c-20261209/review','r2-resume-b5be10e-20261209']:\n p=Path(loc);print('LANE',loc,'FILES',sorted(x.name for x in p.iterdir()) if p.is_dir() else [])\n for f in p.glob('runtime/durable/durable/run-state-v2/*.json'):\n  a=json.loads(f.read_text());a=a.get('payload',a);print('STATE',json.dumps({k:a.get(k) for k in ('run_id','generation','job_status','last_execution_error','step_cursor')},ensure_ascii=False)[:2500])\n if (p/'exit').is_file():print('EXIT',(p/'exit').read_text().strip())\n for f in [p/'result.json',p/'result.jsonl']:\n  if not f.is_file():continue\n  for l in (f.read_text().splitlines() if f.suffix=='.jsonl' else [f.read_text()]):\n   a=json.loads(l);r=a.get('receipt',{});st=r.get('run_status',{});print('RESULT',json.dumps({'keys':list(a),'checks':a.get('checks'),'state':r.get('state'),'run_id':r.get('run_id'),'research':st.get('read_only_research'),'graph':st.get('development_graph')},ensure_ascii=False)[:15000])\nprint('RECOVERY_ASSETS',[str(x) for x in Path('.').glob('delivery-13b7c85*')])\nPYCODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
