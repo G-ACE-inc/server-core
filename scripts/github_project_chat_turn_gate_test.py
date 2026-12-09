@@ -687,6 +687,32 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertNotIn("build prerequisite", plan["ready_actions"])
         self.assertEqual(plan["missing_requirements"], ["runtime", "ui"])
 
+    def test_method_choice_does_not_defer_free_route_for_occupied_resource(self):
+        state, goal = self.method_routes()
+        # An independently dispatched operation holds the preferred reuse
+        # resource, but a caller-verified equivalent configuration is free.
+        name = "existing observation"
+        state["independent_actions"].append(name)
+        goal["actions"][name] = dict(goal["actions"]["verify UI"],
+                                     requirements=[], resources=["reuse"], effect="observe")
+        state["pending_actions"] = {name: 123}
+        state["pending_bindings"] = {name: gate.pending_binding(goal, name, 123)}
+        plan = gate.plan_goal_actions(state, goal, live={name: 123})
+        self.assertCountEqual(plan["ready_actions"], ["configure", "verify UI"])
+        self.assertEqual(plan["pending_actions"], {name: 123})
+        self.assertEqual(plan["missing_requirements"], ["runtime", "ui"])
+        self.assertNotIn("build prerequisite", plan["ready_actions"])
+        # Preserve dispatch-time resources even if a later projection changes.
+        goal["actions"][name]["resources"] = ["different"]
+        self.assertCountEqual(gate.plan_goal_actions(state, goal)["ready_actions"],
+                              ["configure", "verify UI"])
+        # When the independent operation settles, prefer reuse as before.
+        state["pending_actions"] = {}
+        state["pending_bindings"] = {}
+        state["completed_actions"] = [name]
+        self.assertCountEqual(gate.plan_goal_actions(state, goal)["ready_actions"],
+                              ["reuse", "verify UI"])
+
     def test_method_choice_retains_failure_across_local_retry_and_renamed_action(self):
         state, goal = self.method_routes()
         goal["outcomes"] = {"reuse":dict(kind="NO_PROGRESS", fingerprint="no functional effect",
