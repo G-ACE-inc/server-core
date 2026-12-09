@@ -704,6 +704,19 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertIn("another local patch", plan["stalled_actions"])
         self.assertIn("configure", plan["ready_actions"])
 
+    def test_method_choice_does_not_prefer_excluded_completed_dependency(self):
+        # PR426: an explicitly excluded completed prerequisite is not reusable.
+        # PR427: choose a verified equivalent route only when it is viable.
+        state, goal = self.method_routes()
+        state["completed_actions"] = ["build prerequisite"]
+        goal["actions"]["build prerequisite"]["intent"] = "superseded scope"
+        goal["actions"]["reuse"]["depends_on"] = ["build prerequisite"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertIn("configure", plan["ready_actions"])
+        self.assertIn("verify UI", plan["ready_actions"])
+        self.assertNotIn("reuse", plan["ready_actions"])
+        self.assertNotIn("build prerequisite", plan["ready_actions"])
+
     def test_method_choice_preserves_independent_required_work(self):
         state, goal = self.method_routes()
         goal["actions"]["configure"]["method_choice"]["unit"] = "different necessary effect"
