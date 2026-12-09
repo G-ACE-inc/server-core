@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "not_applicable",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7549313951"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "command": "set -eu\npython3 -B - <<'CU40_CONT'\nimport json,sys,tempfile,pathlib,zipfile,hashlib\nsys.path.insert(0,'scripts')\nfrom servercore_host_output_export import export_output\nfrom chat_host_observation_gh_restore import restore,continuation_checkpoint\nfrom chat_cu_continuation import resume\nimport github_project_chat_turn_gate as gate\nwith tempfile.TemporaryDirectory(prefix='cu40-real-continuation-') as td:\n d=pathlib.Path(td)\n p=d/'planner.zip';export_output('req_65c0412f0a2e4dba9814a3c1',p,zipped=True)\n with zipfile.ZipFile(p) as z:raw=z.read('stdout.txt')\n assert hashlib.sha256(raw).hexdigest()=='3196d6dba99d528387a64bbbabd744d4b46af921984a4cb2d2b9d83d56260eb8'\n plan=json.loads(raw)\n state=plan['state'];goal=plan['goal'];goal['previous']=plan['snapshot']\n # The verified Planner output was serialized with sorted keys. Restore the exact original requirement priority from its ordered missing list.\n assert set(plan['remaining'])==set(goal['requirements'])\n goal['requirements']={k:goal['requirements'][k] for k in plan['remaining']}\n assert gate._goal_identity(goal)==plan['snapshot']['goal_identity']\n state['pending_actions']={'gserver-drained-activation':'req_65c0412f0a2e4dba9814a3c3','tgserver-ingest-boundary':'req_65c0412f0a2e4dba9814a3c4'}\n state['pending_bindings']={name:dict(plan['bindings'][name],id=rid) for name,rid in state['pending_actions'].items()}\n state['completed_actions']=['lord-new-evidence']\n goal['outcomes']={'lord-new-evidence':{'kind':'EVIDENCE_VERIFIED','method':'lord-new-evidence','fingerprint':'new seven commits and exact HEAD CI5/5, draft, not product accepted','evidence':'https://github.com/seigo-gace/debug-ai/pull/115','revision':'165247bb9db379cc04488e35c07459658335fb4c'}}\n rid=state['pending_actions']['tgserver-ingest-boundary']\n z=d/'tg.zip';export_output(rid,z,zipped=True)\n with zipfile.ZipFile(z) as arc: data=arc.read('stdout.txt')\n assert hashlib.sha256(data).hexdigest()=='d52abe5f150414b931cf7fbd7cf117026f3ddfe4fd4098ed5f404a00c8d93e2f'\n assert b'EXACT_CANONICAL_INGEST_CLAIM=DONE_RAW_DELIVERY_REQUIRED' in data and b'350444' in data\n cp=continuation_checkpoint(restore('G-ACE-inc/server-core',48289914094,rid),'https://github.com/G-ACE-inc/server-core/issues/40')\n out=resume(cp,host_output_zip=z,turn_state=state,goal=goal)\n rec=out['pending_reconciliation']\n assert rec['receipt_only'] is False and rec['pending_id']==rid and rec['settlement']=='AWAIT_ACCEPTANCE',json.dumps({'receipt_only':rec.get('receipt_only'),'settlement':rec.get('settlement'),'goal_plan_error':rec.get('goal_plan_error'),'observation':out.get('observation')})\n # Native evaluator has independently inspected actual central Reader artifact\n # 16275248436 and the exact original event hit; settle only this observation.\n state=rec['turn_state']\n state['pending_actions'].pop('tgserver-ingest-boundary',None)\n state['pending_bindings'].pop('tgserver-ingest-boundary',None)\n state['completed_actions'].append('tgserver-ingest-boundary')\n goal['outcomes']['tgserver-ingest-boundary']={'kind':'EVIDENCE_VERIFIED','method':'tgserver-ingest-boundary','fingerprint':'exact original canonical done and P008 central Reader exact hit Telegram message 350444; Gateway internal and direct raw still missing','evidence':'https://github.com/seigo-gace/TGserver/issues/144#issuecomment-7549332681','revision':cp['source_sha']}\n plan=gate.plan_goal_actions(state,goal)\n assert plan['goal_identity']=='50054f85a81be507737dd4bbec1bb55d5f8dd099530d182b3a60c234f7612dcc'\n print(json.dumps({'continuation_settlement':rec['settlement'],'receipt_only':rec['receipt_only'],'goal_identity':plan['goal_identity'],'state':state,'goal':goal,'ready':plan['ready_actions'],'bindings':plan['dispatch_bindings'],'snapshot':plan['snapshot'],'missing':plan['missing_requirements']},sort_keys=False))\nCU40_CONT\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
