@@ -791,7 +791,7 @@ class GoalPlanningTests(unittest.TestCase):
             goal["actions"][route]["depends_on"] = [prep]
             goal["actions"][prep] = dict(template, depends_on=["shared root"], resources=[prep])
         goal["actions"]["build prerequisite"]["depends_on"] = ["shared root"]
-        goal["actions"]["shared root"] = dict(template, resources=["common"])
+        goal["actions"]["shared root"] = dict(template, depends_on=[], resources=["common"])
         plan = gate.plan_goal_actions(state, goal)
         self.assertCountEqual(plan["ready_actions"], ["shared root", "verify UI"])
         self.assertTrue(plan["replan_needed"])
