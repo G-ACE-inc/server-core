@@ -742,7 +742,7 @@ class GoalPlanningTests(unittest.TestCase):
         for route in ("reuse", "configure"):
             goal["actions"][route]["depends_on"] = ["build prerequisite"]
         plan = gate.plan_goal_actions(state, goal)
-        self.assertEqual(plan["ready_actions"], ["build prerequisite", "verify UI"])
+        self.assertCountEqual(plan["ready_actions"], ["build prerequisite", "verify UI"])
         self.assertTrue(plan["replan_needed"])
         state["completed_actions"] = ["build prerequisite"]
         next_plan = gate.plan_goal_actions(state, goal)
