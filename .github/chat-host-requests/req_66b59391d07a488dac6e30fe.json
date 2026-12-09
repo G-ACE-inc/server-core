@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/82b7541b39bde87c12c0708607b29c8f3c2ccd84"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nlanes=['delivery-b70f97a-20261209/repair','delivery-b70f97a-20261209/design','delivery-8d7579c-20261209/scout','delivery-8d7579c-20261209/review']\nfor lane in lanes:\n p=Path(lane); d=p/'runtime/durable'\n print('LANE',lane)\n for f in sorted((d/'durable/run-state-v2').glob('*.json')):\n  s=json.loads(f.read_text()).get('payload',{})\n  print('STATE',json.dumps({k:s.get(k) for k in ('run_id','generation','state','job_status','execution_epoch','last_execution_error')}))\n  m=sorted((d/'durable/execution-manifest').glob('*.json'),key=lambda x:x.stat().st_mtime)\n  if not m:continue\n  a=json.loads(m[-1].read_text()).get('payload',{}); refs=a.get('workflow_input_refs',{})\n  print('CURSOR',json.dumps(a.get('workflow_cursor')),'REFS',list(refs))\n  for k,v in refs.items():\n   if not k.startswith(('role_limit_','last_execution_failure')):continue\n   q=d/v\n   if not q.is_file():continue\n   obj=json.loads(q.read_text()); b=obj.get('payload',{}); b=b.get('payload',b) if isinstance(b,dict) else {}\n   st=b.get('state') or {}\n   print('RECORD',json.dumps({'key':k,'fields':list(b),'reason':b.get('reason'),'exhausted':b.get('tool_recovery_exhausted'),'observations':len(st.get('observations',[])),'calls':st.get('total_calls'),'code':b.get('code'),'retryable':b.get('retryable')}))\n for n in ['result.json','result.json.tmp','stderr.log','exit_code','exit_code.txt']:\n  f=p/n\n  if f.is_file():\n   print('FILE',n,f.stat().st_size)\n   if n.startswith('exit_code'):print(f.read_text()[:32])\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
