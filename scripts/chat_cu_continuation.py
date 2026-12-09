@@ -303,6 +303,12 @@ def _reconcile_pending_turn(context, continuation, goal=None):
                         and not ready):
                     advice = "POLL_EXISTING_RUN"
                 result["next_tool_action"] = advice
+            elif ready and settlement in ("REPAIR_REQUIRED", "RESULT_UNRESOLVED"):
+                # Receipt investigation stays separately actionable under
+                # receipt_next_action. Do not let it overwrite the scoped
+                # Planner's independent, resource-admitted next operation.
+                # Preserve pending/blocked identities and original acceptance.
+                result["next_tool_action"] = plan["next_action"]
             else:
                 result["next_tool_action"] = next_result
 

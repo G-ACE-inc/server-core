@@ -1382,3 +1382,9 @@ Preserve PR415–427, all original acceptance and nine rules. In adopted `plan_g
 - Baseline: PR429 adopted, existing Workspace §6/Planner. Master authorization CU40-NATIVE-EXECUTION-COMPLETION-20261209.
 - Change: compare complete unresolved dependency paths before deferring unready equivalent methods; keep the only feasible route and shared transitive preparation, preserve independent work. No admission, native service, scope or product change.
 - Evidence: regression-only e7f1f73ca5a8b19e43848d3befdc87cde5d60b83, guard 48215969338; final exact-head CI and readback remain required. Rollback reverts scoped diff only. Original twelve acceptance and nine rules unchanged; native behavior remains independently evaluated.
+
+## 2026-12-09 — CU40 scoped resume independent-operation connection
+
+- Baseline: PR430 adopted; existing Workspace §6 Generator and Planner/receipt contracts unchanged. Master continuation after PR430, retaining CU40-NATIVE-EXECUTION-COMPLETION-20261209 and all original acceptance.
+- Reproduced in test-only 6a379c0e29b9798f375db981d7d2f24c6e5663f1 / guard 48217833107: three valid scoped receipt subcases (confirmed stale Host revision, unrelated CI failure, original payload not recovered) returned receipt investigation as next_tool_action even with a separate independently ready Planner operation; old 74 continuation tests passed. No proof that this caused the actual DQ CHAT interruption.
+- Correct the existing reconciliation output only: when scoped REPAIR_REQUIRED/RESULT_UNRESOLVED has ready work, next_tool_action follows the Planner and receipt_next_action retains required recovery; without ready work original investigation remains primary. Preserve exact ID, scope, resources, blocked/pending states, full acceptance, legacy behavior and explicit AWAIT_ACCEPTANCE. No native reply interceptor, new gate or product change. Rollback is scoped diff revert. Exact HEAD CI and adoption/Host evidence required.

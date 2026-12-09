@@ -1011,6 +1011,14 @@ class PendingResumeTests(unittest.TestCase):
                     self.assertEqual(updated["pending_actions"], state["pending_actions"])
                     self.assertEqual(updated["pending_bindings"], state["pending_bindings"])
                 self.assertEqual(integrated["next_tool_action"], "verify other")
+                # With no independent ready operation, the original receipt
+                # investigation is still the primary actionable advice.
+                goal["actions"]["verify other"]["depends_on"] = ["original acceptance"]
+                with patch.object(continuation, "paginated_list", return_value=jobs):
+                    fallback = resume(cp, api=api, turn_state=state, goal=goal)["pending_reconciliation"]
+                self.assertIsNone(fallback["next_independent_action"])
+                self.assertEqual(fallback["next_tool_action"], integrated["receipt_next_action"])
+                self.assertEqual(fallback["turn_state"], updated)
 
     def test_unrelated_failed_ci_does_not_release_unresolved_host(self):
         state = self.legacy_state(original=True)
