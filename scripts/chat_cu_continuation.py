@@ -170,12 +170,13 @@ def _reconcile_pending_turn(context, continuation, goal=None):
     # A successful Host transport is not a successful functional evaluation.
     # Only the existing current action's evidence-backed evaluator verdict,
     # tied to the actual dispatched method/condition and original Run revision,
-    # can reject this terminal receipt. Do not infer rejection from old scope,
+    # can reject this terminal receipt or establish no functional progress.
+    # Do not infer rejection from old scope,
     # an unverified observation or an unrelated Run revision. The caller still
     # verifies the product's actual revision/effect independently.
     verdict = goal.get("outcomes", {}).get(action) if applicable and goal is not None else None
     evaluation_failed = (isinstance(verdict, dict)
-                         and verdict.get("kind") in ("FAILURE", "REGRESSION")
+                         and verdict.get("kind") in ("FAILURE", "REGRESSION", "NO_PROGRESS")
                          and verdict.get("method") == binding["method"]
                          and verdict.get("condition", "unchanged") == binding["condition"]
                          and isinstance(continuation.get("source_sha"), str)

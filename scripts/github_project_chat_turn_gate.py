@@ -400,6 +400,40 @@ def _condition(item):
     return context["fingerprint"]
 
 
+# Compare only caller-verified, explicitly substitutable methods. These are
+# development choices, not new admission rules or proof of asset suitability.
+_METHOD_ROUTES = ("REUSE", "CONFIGURE", "PUBLIC_ASSET", "TOOL", "IMPLEMENT")
+
+
+def _method_choice(item):
+    choice = item.get("method_choice")
+    if choice is None:
+        return None
+    if (not isinstance(choice, dict) or choice.get("route") not in _METHOD_ROUTES
+            or not all(isinstance(choice.get(k), str) and choice[k].strip()
+                       for k in ("unit", "basis", "evidence", "revision"))
+            or not item["requirements"]):
+        raise ValueError("GOAL_METHOD_CHOICE_INVALID")
+    return choice
+
+
+def _method_group(item):
+    choice = _method_choice(item)
+    if choice is None:
+        return None
+    return (choice["unit"], tuple(sorted(set(item["requirements"]))),
+            item.get("owner_current"), item.get("intent"), item.get("effect"))
+
+
+def _method_key(item):
+    group = _method_group(item)
+    if group is None:
+        return None
+    choice = item["method_choice"]
+    # JSON-compatible key persists in the existing failed-method snapshot.
+    return [group[0], list(group[1]), *group[2:], choice["route"], choice["basis"]]
+
+
 def pending_binding(goal, action, identifier):
     """Capture alongside pending_actions at dispatch; never rebuild at resume."""
     item = goal["actions"][action]
@@ -525,6 +559,7 @@ def plan_goal_actions(state, goal, *, live=None):
                 or not item.get("method", name).strip()):
             raise ValueError("GOAL_ACTION_MAPPING_INVALID")
         _condition(item)
+        _method_choice(item)
     scope = goal.get("scope")
     current_pattern = r"https://github\.com/[^/\s]+/[^/\s]+/issues/[1-9][0-9]*"
     def current_ref(value):
@@ -608,9 +643,25 @@ def plan_goal_actions(state, goal, *, live=None):
             records = failed.setdefault(name, [])
             if not any((old["method"], old.get("condition", "unchanged")) == pair
                        for old in records):
-                records.append(deepcopy(item))
+                record = deepcopy(item)
+                # Attribute only a fresh, matching method/condition observation.
+                # Historical failures already retain their original choice.
+                mapped = mapping.get(name)
+                if (source is outcomes and name in goal.get("outcomes", {})
+                        and mapped is not None and pair ==
+                        (mapped.get("method", name), _condition(mapped))):
+                    key = _method_key(mapped)
+                    if key is not None:
+                        record["method_key"] = key
+                records.append(record)
+    # A local retry fingerprint or renamed action is not a different
+    # development approach. The caller must verify a genuinely changed
+    # basis (or select a different route) rather than relabel an attempt.
+    failed_keys = [old["method_key"] for records in failed.values() for old in records
+                   if "method_key" in old]
     stalled = {name for name, item in mapping.items()
-               if any((old["method"], old.get("condition", "unchanged")) ==
+               if (_method_key(item) is not None and _method_key(item) in failed_keys)
+               or any((old["method"], old.get("condition", "unchanged")) ==
                       (item.get("method", name), _condition(item))
                       for old in failed.get(name, []))}
     # A completed operation is historical fact, not necessarily a reusable
@@ -650,11 +701,40 @@ def plan_goal_actions(state, goal, *, live=None):
         else:
             reopened = []
     dependency_completed = completed - stale_completed
+    # Only explicitly equivalent endpoints with identical requirement coverage,
+    # scope and effect are alternative routes. An operation required by
+    # another action is NOT a dispensable alternative. Select a viable ready
+    # route before expanding prerequisites of a redundant implementation.
+    groups = {}
+    for name, item in mapping.items():
+        group = _method_group(item)
+        if group is not None and name not in excluded and set(item["requirements"]) & set(missing):
+            groups.setdefault(group, []).append(name)
+    referenced = {dep for item in mapping.values() for dep in item["depends_on"]}
+    deferred = set()
+    if not identity_changed and not state_scope_changed:
+        for names in groups.values():
+            if len(names) < 2 or referenced.intersection(names):
+                continue
+            active = [name for name in names if name in pending
+                      and state.get("pending_bindings", {}).get(name) ==
+                      pending_binding(goal, name, pending[name])]
+            if active:
+                deferred.update(set(names) - set(active))
+                continue
+            viable = [name for name in names if name in runnable and name not in stalled
+                      and name not in completed
+                      and set(mapping[name]["depends_on"]) <= dependency_completed]
+            if viable:
+                winner = min(viable, key=lambda name: (
+                    _METHOD_ROUTES.index(mapping[name]["method_choice"]["route"]),
+                    inventory.index(name)))
+                deferred.update(set(names) - {winner})
     # Backward closure from unmet acceptance, including reusable prerequisites.
-    # Do not silently remove unmapped requirements or actions.
+    # Do not silently remove unmapped requirements or necessary actions.
     targets = {name for name, item in mapping.items()
                if set(item["requirements"]) & set(missing) and name not in completed
-               and name not in excluded}
+               and name not in excluded and name not in deferred}
     relevant = set(targets)
     frontier = list(targets)
     while frontier:
@@ -800,6 +880,7 @@ def plan_goal_actions(state, goal, *, live=None):
             "scope_reprojection_required": state_scope_changed,
             "out_of_scope_actions": [name for name in inventory if name in excluded],
             "stalled_actions": [name for name in inventory if name in stalled],
+            "deferred_method_alternatives": [name for name in inventory if name in deferred],
             "dependency_issues": dependency_issues,
             "unknown_pending_resources": unknown_pending,
             "completion_claim": "REQUIRES_ACTUAL_ACCEPTANCE_AUDIT"}
