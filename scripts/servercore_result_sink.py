@@ -177,6 +177,7 @@ def accept_record(value, *, result_dir=None, now=None):
                 if (any(existing.get(key) != value.get(key) for key in identity)
                         or existing.get("stdout") != stdout
                         or existing.get("stderr") != stderr
+                        or (("target_stream_metadata" in value) != ("source_truncated" in existing.get("target_stream_metadata", {}).get("stdout", {})))
                         or ("target_stream_metadata" in value and existing.get("target_stream_metadata") != value["target_stream_metadata"])):
                     raise SinkError("TARGET_RESULT_REPLAY_CONFLICT")
             # Legacy unbound receipts retain first-terminal-wins semantics.
