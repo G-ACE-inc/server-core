@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib,subprocess,hashlib,json,urllib.request\ndef prop(service,name):\n return subprocess.run(['systemctl','--user','show',service,'-p',name,'--value'],capture_output=True,text=True,timeout=8).stdout.strip()\nunit='gace-cu40-terminal-drained-maintenance.service'\nservice='gserver-terminal-host.service'\np=subprocess.run(['journalctl','--user','-u',unit,'--no-pager','-o','cat','-n','40'],capture_output=True,text=True,timeout=10)\nmarkers=[line for line in p.stdout.splitlines() if line.startswith(('CU40_DRAINED_RESTART_ADMITTED','CU40_GSERVER_DRAINED_RESTART_PASS','CU40_RESTART_NOT_PERFORMED_'))]\nif not markers and 'Traceback' in p.stdout:markers=['MAINTENANCE_EXCEPTION']\nprint(json.dumps({'maintenance_markers':markers,'maintenance_state':prop(unit,'ActiveState'),'maintenance_result':prop(unit,'Result'),'terminal_active':prop(service,'ActiveState'),'terminal_pid':prop(service,'MainPID')},sort_keys=True))\nwith urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:8790/health',timeout=5) as res:\n print('TERMINAL_HEALTH_HTTP='+str(res.status))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
