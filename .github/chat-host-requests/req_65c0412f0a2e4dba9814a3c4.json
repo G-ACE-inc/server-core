@@ -1,0 +1,69 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "not_applicable",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7549152225",
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/40",
+      "intent": "CU40-ACTIVE-DELIVERY-CLOSURE-20261209"
+    },
+    "remaining_actions": [
+      "gserver-drained-activation",
+      "tgserver-ingest-boundary",
+      "lord-new-evidence",
+      "gateway-operator-correlation",
+      "original-approval-provenance",
+      "gserver-exact-roundtrip",
+      "evaluate-and-replenish"
+    ],
+    "independent_actions": [],
+    "completed_actions": [],
+    "blocked_actions": {
+      "gateway-operator-correlation": "Existing operator context unavailable; no authentication bypass",
+      "original-approval-provenance": "No new provenance locator"
+    },
+    "pending_actions": {
+      "tgserver-ingest-boundary": "req_65c0412f0a2e4dba9814a3c4"
+    },
+    "pending_bindings": {
+      "tgserver-ingest-boundary": {
+        "id": "req_65c0412f0a2e4dba9814a3c4",
+        "goal_identity": "50054f85a81be507737dd4bbec1bb55d5f8dd099530d182b3a60c234f7612dcc",
+        "action_identity": "a8a25203c20887931253d3b87ad8d064a32b1fe36fc22253740dff94b0d6e0ad",
+        "condition": "unchanged",
+        "method": "tgserver-ingest-boundary",
+        "resources": [
+          "service:tgserver-zero",
+          "data:tgserver-zero-index"
+        ]
+      }
+    }
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/TGserver",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "56bdcb7e1ff360f16cf0528704af72e4415d48d6",
+    "command": "set -eu\npython3 -B - <<'CU40_TG'\nimport json,subprocess,urllib.request,urllib.error,socket,re\nevent='9eac44b6d3c1708fdfc74fb95d0566394c84d1d6369c1abb9d8452b096d5c1c9'\nassert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()=='56bdcb7e1ff360f16cf0528704af72e4415d48d6'\nassert subprocess.check_output(['git','remote','get-url','origin'],text=True).strip().removesuffix('.git').endswith('seigo-gace/TGserver')\nopener=urllib.request.build_opener(urllib.request.ProxyHandler({}))\nwith opener.open('http://127.0.0.1:3000/health',timeout=8) as resp:\n info=json.loads(resp.read(65536));assert resp.status==200 and info.get('status')=='ok'\n print('TGSERVER_RUNTIME_HEALTH=PASS',flush=True)\n# Source-owned compose exposes the existing Redis only on loopback.\n# Query the exact canonical claim key; do not read any payload, other keys, or credentials.\nkey=('gace:development:event:v1:'+event).encode()\ntry:\n with socket.create_connection(('127.0.0.1',6379),timeout=5) as sock:\n  sock.settimeout(5)\n  def redis(*args):\n   msg=b'*'+str(len(args)).encode()+b'\\r\\n'\n   for value in args:msg+=b'$'+str(len(value)).encode()+b'\\r\\n'+value+b'\\r\\n'\n   sock.sendall(msg)\n   with sock.makefile('rb') as stream:\n    head=stream.readline(256)\n    if head==b'$-1\\r\\n':return None\n    if head.startswith(b'-'):return 'ACCESS_DENIED_OR_COMMAND_ERROR'\n    if head.startswith(b':'):return int(head[1:])\n    assert head.startswith(b'$')\n    size=int(head[1:]);assert 0<=size<=256\n    data=stream.read(size+2);assert data[-2:]==b'\\r\\n'\n    return data[:-2]\n  result=redis(b'GET',key)\n  if result is None:\n   print('EXACT_CANONICAL_INGEST_CLAIM=ABSENT_OR_EXPIRED',flush=True)\n  elif isinstance(result,str):\n   print('EXACT_CANONICAL_INGEST_CLAIM=ACCESS_UNAVAILABLE',flush=True)\n  elif re.fullmatch(rb'done:[0-9a-f]{64}',result):\n   print('EXACT_CANONICAL_INGEST_CLAIM=DONE_RAW_DELIVERY_REQUIRED',flush=True)\n  elif re.fullmatch(rb'pending:[0-9a-f]{64}:[0-9a-f-]{36}',result):\n   print('EXACT_CANONICAL_INGEST_CLAIM=PENDING',flush=True)\n  else: print('EXACT_CANONICAL_INGEST_CLAIM=UNKNOWN_FORMAT',flush=True)\nexcept (OSError,AssertionError,ValueError):\n print('EXACT_CANONICAL_INGEST_CLAIM=READ_UNVERIFIED',flush=True)\n# The owner-local read is a different boundary from the prior centralized\n# Reader zero-hit. Return only exact-match correlation metadata, never logs.\ndata=json.dumps({'query':event,'limit':20}).encode()\nreq=urllib.request.Request('http://127.0.0.1:3000/search',data=data,headers={'Content-Type':'application/json'},method='POST')\nwith opener.open(req,timeout=10) as res:\n body=json.loads(res.read(2*1024*1024));assert res.status==200\n hits=body.get('hits',body.get('results',[]))\n assert isinstance(hits,list)\n exact=[]\n for h in hits:\n  if not isinstance(h,dict):continue\n  raw=h.get('message')\n  try: value=json.loads(raw) if isinstance(raw,str) else {}\n  except ValueError:value={}\n  ev=value.get('gace_development_event',{}) if isinstance(value,dict) else {}\n  if ev.get('event_id')==event or h.get('event_id')==event:\n   exact.append({k:h.get(k) for k in ['id','project_id','ingested_at','telegram_message_id','telegram_correlation_scope'] if k in h})\n print(json.dumps({'index_exact_matches':exact,'query_hits':len(hits),'coverage_proven':False},sort_keys=True),flush=True)\nCU40_TG\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
