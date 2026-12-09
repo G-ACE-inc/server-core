@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib, subprocess, json\nhome=pathlib.Path.home()\ndef git(p,*a): return subprocess.check_output(['git','-C',str(p),*a],text=True,stderr=subprocess.DEVNULL).strip()\ndef audit(p, targets):\n dirty=set(git(p,'diff','--name-only').splitlines()) | set(git(p,'diff','--cached','--name-only').splitlines())\n return {'head':git(p,'rev-parse','HEAD'),'dirty_count':len(dirty),'target_overlap':sorted(dirty & set(targets))}\nprint(json.dumps({'gserver':audit(home/'Project/Gserver/repository',['scripts/gserver_host_adapter.py','tests/test_gserver_host_adapter.py','scripts/gserver_terminal_host.py','deploy/gserver-terminal-host.service']),'shared':audit(home/'server-core',['scripts/servercore_gserver_target.py','scripts/servercore_result_sink.py','scripts/servercore_host_output_export.py'])},sort_keys=True))\nremote=\"cd /home/admin1/server-core && python3 -B scripts/servercore_contabo_terminal_recover.py --preflight\"\np=subprocess.run(['/mnt/c/Windows/System32/OpenSSH/ssh.exe','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=10','contabo',remote],capture_output=True,text=True,timeout=30)\ntry:\n result=json.loads(p.stdout)\n print(json.dumps({'contabo_preflight':result},sort_keys=True))\nexcept (ValueError,TypeError):\n print(json.dumps({'contabo_preflight_exit':p.returncode,'structured_output':False}))\nPY\n",
+    "host_target": "gserver"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
