@@ -1408,3 +1408,9 @@ Preserve PR415–427, all original acceptance and nine rules. In adopted `plan_g
 
 - Master continuation under CU40-ACTUAL-EXECUTION-RECOVERY-20261209; preserve PR415–433 and original acceptance/authority. Existing legacy STOP receipt validates its supplied inventory; the scoped planner detected uncovered acceptance but still returned REPORT_BLOCKER_WITH_EVIDENCE. Red regression-only 1e93718e3d8240e85d0aa1ce57558830750e367c, guard 48223713999: existing 88 tests pass, one new failure.
 - Existing scoped next_action now returns REPLAN_GOAL_ACTIONS when all-blocked receipt advice conflicts with uncovered obligations. Keep valid fully mapped blocker advice, explicit Master interruption, Master-only decisions, legacy receipt evaluation and all existing admission unchanged. No new gate, metadata, service, product mutation or native reply interception. Rollback scoped source/test/doc diff. Does not establish causality for earlier native CHAT termination.
+
+
+## 2026-12-09 — CU40 same-batch equivalent route selection
+
+- Master authorization CU40-INTEGRATED-DELIVERY-COMPLETION-20261209; preserve PR415–434 and original acceptance/authority. Red regression-only 7d290c2806889293ad9d84a1a84f154000c0ad13, guard 48225206610: prior 89 tests pass; two new cases fail, losing free configure after higher-priority verify UI, including cross-group conflict.
+- Retain ready equivalent route candidates until existing priority-slot resource allocation; choose only receipt-eligible resource-admitted ready alternative, and update existing deferred set. Preserve bound pending route, no redundant preparation, priority, full acceptance and existing scope. No new gate, schema, service, external driver or product mutation. Rollback scoped source/test/doc diff. Real delivery and measured elapsed-time benefit require independent evidence.
