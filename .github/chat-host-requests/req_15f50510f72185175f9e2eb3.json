@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "design_changing",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/b70f97acb7c39ba80a109601e407cccd2a119c02"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; run=\"$base/delivery-b70f97a-20261209\"; source=\"$run/source\"\nhead=b70f97acb7c39ba80a109601e407cccd2a119c02; name=independent-chat-20261128-debug-ai-1\n[ \"$(realpath -e \"$base\")\" = \"$base\" ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet f8743cf6e90d9e33887ca4bb78242b8b3bb255d4 \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$run\"; then mkdir \"$run\"; git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]; cs=\"/workspace/${source#\"$workspace\"/}\"\nif ! test -f \"$source/build/native/debugai-durable-lock.node\"; then docker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'; fi\ndocker exec -w \"$cs\" \"$name\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");const p=JSON.parse(fs.readFileSync(\"build/native/debugai-durable-lock.provenance.json\",\"utf8\"));const hash=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");assert.equal(p.node,process.version);assert.equal(p.platform,process.platform);assert.equal(p.arch,process.arch);for(const f of [\"orchestrator/contracts.js\",\"scripts/build-durable-native.cjs\",\"server/native/durable-lock.c\"])assert.equal(hash(f),p.source_sha256[f]);assert.equal(hash(\"build/native/debugai-durable-lock.node\"),p.output.sha256);console.log(\"NATIVE_PROVENANCE_PASS\");'\npython3 -B - \"$base\" \"$run\" \"$head\" <<'PYCODE'\nimport pathlib,sys,json\nbase,run=map(pathlib.Path,sys.argv[1:3]);head=sys.argv[3]\nlanes=[('repair','delivery-821dd2e-20261209','821dd2e37667f182ec5f99c934cc565f12787d18','e192','f192'),('design','delivery-2c26171-20261209','2c2617115ee961e031cd0c19a60c6c4d1b864941','d193','e193')]\nfor lane,old_dir,old_head,old_id,new_id in lanes:\n old=base/old_dir/lane;p=run/lane;p.mkdir(exist_ok=True)\n assert (old/'exit').read_text().strip()=='1'\n text=(old/'run.cjs').read_text()\n for a,b in [(old_head,head),(old_id+'\"',new_id+'\"')]:\n  assert text.count(a)==1,(lane,a,text.count(a));text=text.replace(a,b)\n f=p/'run.cjs'\n if f.exists():assert f.read_text()==text\n else:f.write_text(text)\nPYCODE\nfor lane in repair design; do\np=\"$run/$lane\"; cr=\"/workspace/${p#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/run.cjs\"\nfor f in server/control/invocation-compiler.js server/control/tool-loop.js server/workflow.js server/command-module/index.js server/adapters/command-model-gate.js; do docker exec -w \"$cs\" \"$name\" node --check \"$f\"; done\nif ! test -e \"$p/started\"; then\n docker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");const p=new RepoPolicy();p.assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);p.assertRepo(process.cwd());'\n (set -C; printf '%s\\n' \"$head\" > \"$p/started\")\n docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$1\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"' sh \"$cr/run.cjs\"\nfi\nprintf 'STARTED_%s=%s\\n' \"$lane\" \"$head\"\ndone\nfind \"$base\" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | grep -Ei '(^r2-|scout|review|^r7-)' | sort | tail -50 || true\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
