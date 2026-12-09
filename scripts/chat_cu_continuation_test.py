@@ -1187,5 +1187,122 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(result["next_tool_action"], "REPLAN_GOAL_ACTIONS")
 
 
+
+class OrdinaryCiArtifactRecoveryTests(unittest.TestCase):
+    """A CI failure is diagnostic evidence, not a common Host receipt."""
+    def setUp(self):
+        import zipfile
+        self.reader = __import__("scripts.chat_host_observation_gh_restore", fromlist=["verify_ci_failure_artifact"])
+        self.repo, self.run_id, self.job_id, self.sha = "example/product", 123, 456, "a" * 40
+        self.info = {"id":123, "head_sha":self.sha, "repository":{"id":9,"full_name":self.repo},
+                     "status":"completed","conclusion":"failure","run_attempt":2}
+        self.job = {"id":456,"run_id":123,"head_sha":self.sha,"run_attempt":2,
+                    "status":"completed","conclusion":"failure",
+                    "started_at":"2026-12-09T15:17:01Z","completed_at":"2026-12-09T15:18:26Z"}
+        self.raw = ("test 日本語🙂\n" * 14000 + "AssertionError: false !== true\n").encode()
+        self.buffer = io.BytesIO()
+        with zipfile.ZipFile(self.buffer, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("verify.log", self.raw)
+        self.zip_bytes = self.buffer.getvalue()
+        self.artifact = {"id":789,"name":"verify-log-123","expired":False,
+                         "created_at":"2026-12-09T15:18:22Z","updated_at":"2026-12-09T15:18:22Z",
+                         "size_in_bytes":len(self.zip_bytes),
+                         "digest":"sha256:"+hashlib.sha256(self.zip_bytes).hexdigest(),
+                         "workflow_run":{"id":123,"head_sha":self.sha,"repository_id":9}}
+
+    def verify(self, path, *, output=None, info=None, job=None, artifact=None):
+        return self.reader.verify_ci_failure_artifact(
+            self.repo, self.run_id, self.sha, self.job_id, "verify-log-123", "verify.log",
+            self.info if info is None else info, self.job if job is None else job,
+            self.artifact if artifact is None else artifact, path, output=output)
+
+    def test_complete_failure_log_private_output_and_actual_digests(self):
+        with tempfile.TemporaryDirectory() as d:
+            archive, out = Path(d,"artifact.zip"), Path(d,"verify.log")
+            archive.write_bytes(self.zip_bytes)
+            proof = self.verify(archive, output=out)
+            self.assertEqual(out.read_bytes(), self.raw)
+            self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(proof["log_sha256"], hashlib.sha256(self.raw).hexdigest())
+            self.assertEqual(proof["log_chars"], len(self.raw.decode()))
+            self.assertEqual(proof["log_bytes"], len(self.raw))
+            self.assertTrue(proof["diagnostic_log_verified"])
+            self.assertNotIn("mission_acceptance_verified", proof)
+            with self.assertRaises(FileExistsError):
+                self.verify(archive, output=out)
+            self.assertEqual(out.read_bytes(), self.raw)
+
+    def test_reject_wrong_attempt_old_artifact_expired_or_corrupt_without_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            archive, out = Path(d,"artifact.zip"), Path(d,"verify.log")
+            archive.write_bytes(self.zip_bytes)
+            cases = [
+                ({"info":{**self.info,"run_attempt":3}}, "CI_FAILURE_JOB_PROVENANCE_MISMATCH"),
+                ({"artifact":{**self.artifact,"created_at":"2026-12-09T14:00:00Z"}},
+                 "CI_ARTIFACT_OUTSIDE_FAILED_JOB"),
+                ({"artifact":{**self.artifact,"expired":True}}, "CI_FAILURE_ARTIFACT_PROVENANCE_MISMATCH"),
+                ({"artifact":{**self.artifact,"digest":"sha256:"+"0"*64}}, "CI_ARTIFACT_DIGEST_MISMATCH"),
+                ({"job":{**self.job,"run_id":999}}, "CI_FAILURE_JOB_PROVENANCE_MISMATCH"),
+                ({"artifact":{**self.artifact,"workflow_run":{**self.artifact["workflow_run"],"repository_id":8}}},
+                 "CI_FAILURE_ARTIFACT_PROVENANCE_MISMATCH"),
+            ]
+            for kwargs, code in cases:
+                with self.subTest(code=code), self.assertRaisesRegex(ValueError, code):
+                    self.verify(archive, output=out, **kwargs)
+                self.assertFalse(out.exists())
+
+    def test_existing_gh_route_reads_only_correlated_failure_artifact(self):
+        import subprocess
+        calls = []
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            path = cmd[2]
+            if path.endswith("/zip"):
+                kwargs["stdout"].write(self.zip_bytes)
+                return subprocess.CompletedProcess(cmd, 0)
+            if "/artifacts?" in path:
+                value = {"total_count":1,"artifacts":[self.artifact]}
+            elif path.endswith("/jobs/456"):
+                value = self.job
+            elif path.endswith("/runs/123"):
+                value = self.info
+            else:
+                self.fail(path)
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(value))
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d,"verify.log")
+            proof = self.reader.recover_ci_failure_artifact(
+                self.repo, self.run_id, self.sha, self.job_id, self.artifact["name"],
+                "verify.log", out, run=fake_run)
+            self.assertEqual(out.read_bytes(), self.raw)
+            self.assertEqual(proof["artifact_id"], 789)
+            self.assertEqual([call[2] for call in calls], [
+                "repos/example/product/actions/runs/123", "repos/example/product/actions/jobs/456",
+                "repos/example/product/actions/runs/123/artifacts?per_page=100",
+                "repos/example/product/actions/artifacts/789/zip"])
+            self.assertTrue(all(call[:2]==["gh","api"] for call in calls))
+
+    def test_reject_duplicate_artifact_before_download(self):
+        import subprocess
+        def fake_run(cmd, **kwargs):
+            path = cmd[2]
+            if "/artifacts?" in path:
+                value = {"total_count":2,"artifacts":[self.artifact,{**self.artifact,"id":790}]}
+            elif path.endswith("/jobs/456"):
+                value = self.job
+            elif path.endswith("/runs/123"):
+                value = self.info
+            else:
+                self.fail("unexpected download")
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(value))
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d,"verify.log")
+            with self.assertRaisesRegex(ValueError,"CI_ARTIFACT_UNAVAILABLE_OR_AMBIGUOUS"):
+                self.reader.recover_ci_failure_artifact(
+                    self.repo,self.run_id,self.sha,self.job_id,self.artifact["name"],"verify.log",
+                    out,run=fake_run)
+            self.assertFalse(out.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
