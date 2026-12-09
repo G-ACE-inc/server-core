@@ -1,0 +1,42 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "not_applicable",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/40#issuecomment-7558160897",
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/40",
+      "intent": "CU40-ACTIVE-DELIVERY-CLOSURE-20261209"
+    },
+    "remaining_actions": [
+      "evaluate-accepted-cutover-and-reproject"
+    ],
+    "independent_actions": [],
+    "completed_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "command": "set -eu\npython3 -B - <<'CU40_REPROJECT'\nimport sys,json,hashlib\nfrom pathlib import Path\nsys.path.insert(0,'scripts')\nimport github_project_chat_turn_gate as gate\nfrom servercore_host_output_export import load_record\nrid='req_65c0412f0a2e4dba9814a3d1'\nraw=load_record(rid,Path('/home/admin1/logs/servercore-service-deploy'))['stdout'].encode('utf-8')\nassert hashlib.sha256(raw).hexdigest()=='bf492cb887668de01326e9882a543950dcbd8eb2b5fcd1da468894cfca7f550c'\np=json.loads(raw.decode().splitlines()[-1]); state=p['state']; goal=p['goal']; goal['previous']=p['snapshot']\nidentity=gate._goal_identity(goal); assert identity=='50054f85a81be507737dd4bbec1bb55d5f8dd099530d182b3a60c234f7612dcc'\nassert state['pending_actions']['evaluate-and-replenish']==rid\nstate['pending_actions'].pop('evaluate-and-replenish');state['pending_bindings'].pop('evaluate-and-replenish')\nstate['blocked_actions'].pop('gserver-drained-activation')\nfor name in ('evaluate-and-replenish','gserver-drained-activation','gserver-exact-roundtrip'):\n if name not in state['completed_actions']:state['completed_actions'].append(name)\nproof='https://github.com/G-ACE-inc/server-core/issues/40#issuecomment-7558160897'\nrevision='81b726fd396d5b25539686888370ec63bd07795d'\ngoal['requirements']['gserver-full-output']={'status':'VERIFIED','evidence':proof,'revision':revision}\nfor name,method in [('gserver-drained-activation','nonblocking-owner-scope-safe-cutover'),('gserver-exact-roundtrip','gserver-exact-roundtrip')]:\n goal['actions'][name]['method']=method\n goal['outcomes'][name]={'kind':'EVIDENCE_VERIFIED','fingerprint':'Master accepted safe cutover and original full-stream fixture on both hosts','method':method,'evidence':proof,'revision':revision}\nstate['source_evidence']=proof\nscope=goal['scope']\ndef op(name,owner,req,resources):\n state['remaining_actions'].append(name)\n goal['actions'][name]={'owner_current':owner,'intent':scope['intent'],'requirements':req,'depends_on':[],'resources':resources,'effect':'observe','reuse':True}\nop('telegram-owner-contract-check','https://github.com/seigo-gace/GateApp-Bot/issues/7',['canonical-downstream'],['repo:seigo-gace/GateApp-Bot'])\nop('lord-regression-contract-observation','https://github.com/seigo-gace/debug-ai/issues/41',['product-delivery','native-parallel','comparable-time','master-interventions'],['repo:seigo-gace/debug-ai'])\nop('chat-origin-evidence','https://github.com/G-ACE-inc/server-core/issues/40',['chat-attribution','continuation'],['browser:origin'])\nstate['blocked_actions']['chat-origin-evidence']='Browser connector requires unavailable originating browser context; no session control'\nassert gate._goal_identity(goal)==identity\nplan=gate.plan_goal_actions(state,goal)\nassert set(plan['ready_actions'])=={'telegram-owner-contract-check','lord-regression-contract-observation'}, plan['ready_actions']\nassert 'gserver-full-output' not in plan['missing_requirements']\nassert len(plan['missing_requirements'])==8 and not plan['goal_identity_changed']\nassert 'gserver-drained-activation' in plan['snapshot']['failed_methods']\nprint('CU40_REAL_PROJECTION_PASS: '+','.join(plan['ready_actions'])+'; remaining='+str(len(plan['missing_requirements'])),flush=True)\nprint(json.dumps({'identity':plan['goal_identity'],'ready':plan['ready_actions'],'bindings':plan['dispatch_bindings'],'missing':plan['missing_requirements'],'blocked':plan['blocked_actions']},ensure_ascii=False),flush=True)\nCU40_REPROJECT\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
