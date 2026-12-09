@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/d902f5152f0c1ba882e72bf636251a9415de6e20"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ndocker exec -i \"$name\" node - <<'NODE'\nconst fs=require('node:fs');\nconst lanes=['delivery-b70f97a-20261209/repair','delivery-b70f97a-20261209/design','delivery-8d7579c-20261209/scout','delivery-8d7579c-20261209/review'];\nfor(const pid of fs.readdirSync('/proc').filter(x=>/^\\d+$/.test(x))){\n try{const args=fs.readFileSync('/proc/'+pid+'/cmdline','utf8').split('\\0');const match=lanes.find(l=>args.some(a=>a.endsWith(l+'/run.cjs')));\n if(match)console.log(JSON.stringify({lane:match,pid:Number(pid),process:fs.readFileSync('/proc/'+pid+'/comm','utf8').trim()}));}catch{}\n}\nNODE\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PYCODE'\nimport json\nfrom pathlib import Path\np=Path('delivery-8d7579c-20261209/scout/runtime/durable/durable')\ns=json.loads((p/'run-state-v2/run_mxfpo6db_26b912fd5d.json').read_text())\nprint('STATE_KEYS',list(s))\ndef payload(a):return a.get('payload',a)\ns=payload(s)\nprint('STATE',json.dumps({k:s.get(k) for k in ('generation','manifest_ref','execution_epoch','job_status','state')}))\nm=sorted((p/'execution-manifest').glob('*.json'),key=lambda x:x.stat().st_mtime)[-1]\na=payload(json.loads(m.read_text()));refs=a.get('workflow_input_refs',{})\nprint('MANIFEST',json.dumps({'cursor':a.get('workflow_cursor'),'refs':list(refs),'policy_keys':list(a.get('policy_refs',{}))}))\nfor k,v in refs.items():\n if not k.startswith(('role_limit_','role_work_item_')):continue\n f=p.parent/v\n if not f.is_file():continue\n b=payload(json.loads(f.read_text()));st=b.get('state') or {};pr=b.get('progress') or {};r=pr.get('scout_recovery') or {}\n print('CHECKPOINT',json.dumps({'key':k,'revision':b.get('revision'),'reason':b.get('reason'),'exhausted':b.get('tool_recovery_exhausted'),'observations':len(st.get('observations',[])),'calls':st.get('total_calls'),'cursor':r.get('cursor'),'offset':r.get('offset'),'findings':len(r.get('findings',[])),'binding':b.get('binding')}))\nPYCODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
