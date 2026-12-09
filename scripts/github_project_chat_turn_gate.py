@@ -949,6 +949,10 @@ def plan_goal_actions(state, goal, *, live=None):
         advice = "REPLAN_GOAL_ACTIONS"
     elif selected:
         advice = selected[0]
+    elif design_limited and pending:
+        # Design denial applies to new mutation, not observation of a
+        # previously dispatched result. Keep the original ID for readback.
+        advice = "RECOVER_PENDING_RESULTS"
     elif legacy_status == "REPORT_BLOCKER_WITH_EVIDENCE" and uncovered:
         # A valid legacy STOP receipt covers only its supplied inventory.
         # An uncovered acceptance obligation is not evidence of a blocker.

@@ -936,6 +936,36 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertEqual(gate.plan_goal_actions(state, goal)["ready_actions"], [])
         self.assertEqual(gate.plan_goal_actions(state, goal)["pending_actions"], {"verify API":123})
 
+    def test_scoped_start_design_denial_recovers_pending_when_no_observation_ready(self):
+        state, goal = self.state(), self.goal()
+        state.update(mutation_scope="design_changing", design_status="DESIGN_NOT_VERIFIED",
+                     design_adoption="UNKNOWN", implementation_context="adopted_main_implementation")
+        goal["actions"]["verify UI"]["effect"] = "observe"
+        goal["actions"]["verify API"]["resources"] = ["browser"]
+        state["pending_actions"] = {"verify API":123}
+        state["pending_bindings"] = {"verify API":gate.pending_binding(goal, "verify API", 123)}
+        # A previously dispatched operation can be observed without admitting
+        # any new design-changing mutation, even when the only other read
+        # conflicts with its bound resource.
+        self.assertEqual(gate.evaluate(state), "START_DESIGN_NOT_VERIFIED_BLOCK")
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["ready_actions"], [])
+        self.assertEqual(plan["dispatch_bindings"], {})
+        self.assertEqual(plan["pending_actions"], {"verify API":123})
+        self.assertTrue(plan["replan_needed"])
+        self.assertEqual(plan["next_action"], "RECOVER_PENDING_RESULTS")
+        self.assertEqual(gate.next_agent_action(state), "RECHECK_CURRENT_AND_DESIGN")
+        # Invalid entry and stale scope still get no scoped recovery advice.
+        for key, value in (("rule_plane_read", False), ("current_verified", False),
+                           ("purpose_cu_aligned", False), ("claimed_adopted_without_merge", True)):
+            with self.subTest(key=key):
+                denied = gate.plan_goal_actions({**state, key:value}, goal)
+                self.assertEqual(denied["next_action"], "RECHECK_CURRENT_AND_DESIGN")
+                self.assertEqual(denied["ready_actions"], [])
+        stale = gate.plan_goal_actions({**state, "scope":dict(self.scope, intent="other")}, goal)
+        self.assertEqual(stale["next_action"], "REPLAN_GOAL_ACTIONS")
+        self.assertEqual(stale["ready_actions"], [])
+
     def test_backward_goal_batch_preserves_inventory_and_omissions(self):
         from copy import deepcopy
         state, goal = self.state(), self.goal()
