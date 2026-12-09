@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/b70f97acb7c39ba80a109601e407cccd2a119c02"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\nif [ \"$(docker inspect --format '{{.State.Running}}' astera-v8-evidence-search 2>/dev/null || true)\" = true ]; then\n  docker exec astera-v8-evidence-search node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\");const path=process.env.ASTERA_EVIDENCE_PROVIDER_CONFIG;if(!path)throw Error(\"CONFIG_NOT_SET\");const raw=fs.readFileSync(path);const p=JSON.parse(raw);console.log(JSON.stringify({sha256:crypto.createHash(\"sha256\").update(raw).digest(\"hex\"),providers:(p.providers||[]).map(x=>({id:x.provider_id,type:x.type,enabled:x.enabled===true,hosts:(x.allowed_hosts||[]).filter(h=>typeof h===\"string\"&&/^[a-z0-9.-]+$/i.test(h))})),node_official_route:(p.providers||[]).some(x=>x.enabled===true&&(x.allowed_hosts||[]).some(h=>/(^|\\.)nodejs\\.org$/i.test(h)))}));'\nelse printf '%s\\n' EVIDENCE_SERVICE_NOT_RUNNING_ON_THIS_HOST; fi\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
