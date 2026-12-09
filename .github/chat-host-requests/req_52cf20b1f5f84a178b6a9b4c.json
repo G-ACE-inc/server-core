@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7537033645"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0a4173e95a110925f065eb6fca900bdf0a47b259",
+    "repo_sha": "0a4173e95a110925f065eb6fca900bdf0a47b259",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nfor stage,files in [('r7-r5-r4-r3-reuse-08a8223-20261207',['r3-result.json','r4-result.json','r5-result.json','r7-result.json']),('r6-capability-2896c70-20261207',['result.json']),('r6-debug-retry-bf18474-20261207',['result.json']),('r6-e02-2109f3b-20261208',['result.json']),('r7-review-r1-c06c586-20261207',['result.json'])]:\n p=Path(stage)\n for name in files:\n  q=p/name\n  if not q.is_file():continue\n  a=json.loads(q.read_text());print(stage,name,'KEYS',list(a))\n  r=a.get('receipt',a.get('result',{}));r=r if isinstance(r,dict) else {};v=r.get('run_status',{});d=v.get('durable',{});research=v.get('read_only_research') or {};diag=v.get('diagnosis_result') or {};g=v.get('development_graph') or {}\n  print('SUMMARY',json.dumps({'source_head':a.get('source_head'),'checks':a.get('checks'),'qualified':a.get('qualified'),'state':r.get('state'),'run_id':r.get('run_id'),'job_status':d.get('job_status'),'last_error':d.get('last_execution_error'),'research':research.get('research'),'evidence_gap':research.get('evidence_gap'),'source_status':research.get('source_result_status'),'scouts':research.get('scouts'),'diagnosis':{k:diag.get(k) for k in ('state','local_hypothesis_review','diagnoser','deterministic_verification')},'graph_state':g.get('state')},ensure_ascii=False)[:12000])\n  if not v:print('DETAIL',json.dumps(a,ensure_ascii=False)[:7000])\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
