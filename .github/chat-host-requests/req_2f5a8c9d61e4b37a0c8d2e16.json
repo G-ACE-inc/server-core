@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/9064ba109035db9df43073eba21ba49bbb2d0f9c"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PYCODE'\nimport json\nfrom pathlib import Path\nfor name in ['delivery-b70f97a-20261209/repair','delivery-b70f97a-20261209/design','delivery-8d7579c-20261209/scout','delivery-8d7579c-20261209/review']:\n p=Path(name);print('LANE',name,'STARTED',(p/'started').read_text().strip() if (p/'started').exists() else None,'EXIT',(p/'exit').read_text().strip() if (p/'exit').exists() else None)\n f=p/'result.json'\n if f.is_file() and f.stat().st_size:\n  a=json.loads(f.read_text());r=a.get('receipt',{});st=r.get('run_status',{});d=st.get('durable',{});print('RESULT',json.dumps({'head':a.get('source_head'),'checks':a.get('checks'),'state':r.get('state'),'run_id':r.get('run_id'),'failure':d.get('last_execution_failure'),'research':st.get('read_only_research'),'graph':st.get('development_graph'),'verification':st.get('read_only_verification')},ensure_ascii=False)[:30000])\n for f in p.glob('runtime/durable/durable/run-state-v2/*.json'):\n  a=json.loads(f.read_text());a=a.get('payload',a);print('STATE',json.dumps({k:a.get(k) for k in ('run_id','generation','job_status','last_execution_error')}))\n for rd in (p/'runtime').glob('run_*'):\n  for f in sorted(rd.glob('*.json')):\n   if 'llm_invocation' in f.name:\n    a=json.loads(f.read_text());a=a.get('payload',a) or {};print('INFERENCE',json.dumps({k:a.get(k) for k in ('role','model','phase','status','completion_kind','telemetry','failure_code','elapsed_ms')}))\nprint('EXISTING_DIRECT_USE_ASSETS',[p.name for p in Path('.').iterdir() if p.is_dir() and any(x in p.name.lower() for x in ('mcp','cursor','e10','e11','personal-api'))][-40:])\nPYCODE\ndocker ps --format '{{.Names}} {{.Status}}' | grep -Ei 'mimo|deepseek|qwen|ai-core|debug-ai|astera-v8-evidence' | head -25 || true\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
