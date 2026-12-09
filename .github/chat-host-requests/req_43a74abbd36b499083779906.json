@@ -1,0 +1,43 @@
+{
+  "chat_decision_checkpoint": {
+    "cu_verified": true,
+    "current_verified": true,
+    "design_adoption": "ADOPTED_MAIN",
+    "design_status": "DESIGN_VERIFIED",
+    "implementation_context": "not_applicable",
+    "manifest_verified": true,
+    "mutation_scope": "routine_fix",
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "purpose_cu_aligned": true,
+    "purpose_verified": true,
+    "rule_full_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_plane_read": true,
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/40",
+      "intent": "CU40-ACTIVE-DELIVERY-CLOSURE-20261209"
+    },
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7560041310",
+    "remaining_actions": [
+      "activate-contabo-adopted-cu40-source"
+    ],
+    "independent_actions": [],
+    "completed_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "command": "python3 -B - <<'CU40_CONTABO'\nimport json, os, re, subprocess, sys\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core')\nos.chdir(root);sys.path.insert(0,str(root/'scripts'))\nfrom servercore_contabo_terminal_recover import checked_local_root, maintenance_preflight, require_source_authority\nchecked_local_root(root)\ndef git(*args):\n    return subprocess.check_output(['git','-c','core.hooksPath=/dev/null','-C',str(root),*args],text=True,stderr=subprocess.PIPE,timeout=25).strip()\nbefore='c28bce68489049900ca54b93c42c5789b0cce9ba';adopted='343e547288bb705a0ab55f69b4d4a965835cee07'\nassert git('rev-parse','HEAD')==before\npre=maintenance_preflight(root=root)\nassert pre['source_scope']=='REFLECT_REGISTERED_NOT_ADMITTED',pre['source_scope']\nassert pre['host_head']==before\nassert not pre['tracked_worktree_dirty'], 'TRACKED_WORKTREE_DIRTY_USE_EXISTING_OWNER_RECONCILIATION'\ngit('fetch','--no-tags','origin','refs/heads/main')\ntarget=git('rev-parse','FETCH_HEAD')\nassert git('rev-parse',target+'^')=='7aafe7161257cedf52f9705b60b8d2d1e01601a0'\nassert git('diff','--name-only',target+'^',target)=='.github/chat-host-requests/req_43a74abbd36b499083779906.json'\nassert git('merge-base',adopted,target)==adopted and git('merge-base',before,target)==before\nallowed={'docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md','docs/G_ACE_WORKSPACE.md','scripts/chat_cu_continuation.py','scripts/chat_cu_continuation_test.py','scripts/chat_host_observation_gh_restore.py','scripts/github_project_chat_turn_gate.py','scripts/github_project_chat_turn_gate_test.py'}\nchanged=git('diff','--name-only',before,target).splitlines()\nassert all(x in allowed or re.fullmatch(r'\\.github/chat-host-requests/req_[a-f0-9]{24}\\.json',x) for x in changed), 'UNREVIEWED_SOURCE_DELTA'\nrequire_source_authority(target,root=root)\np=subprocess.run([sys.executable,'-B','scripts/servercore_source_reflect.py','--expected-before',before,'--target-sha',target],cwd=root,capture_output=True,text=True,timeout=70)\nresult=json.loads(p.stdout)\nassert p.returncode==0 and result.get('state')=='SOURCE_REFLECT_PASS',result.get('failure_class','SOURCE_REFLECT_FAILED')\nassert git('rev-parse','HEAD')==target and not git('status','--porcelain','--untracked-files=no')\nfor name,expected in [('chat_cu_continuation.py','fce11582d72fd52191bc4089812b18030bf39ce5'),('github_project_chat_turn_gate.py','e682f1b84151827c9a366f8bfe9b618f08702fc0'),('chat_host_observation_gh_restore.py','52f2e5a5627d531ad221cd35fee8e3a308ec4bcb')]:\n    assert git('hash-object','scripts/'+name)==expected\nprint(json.dumps({'state':'CU40_CONTABO_ADVISORY_SOURCE_ACTIVE','before':before,'after':target,'runtime_restart':False},sort_keys=True,separators=(',',':')),flush=True)\nCU40_CONTABO\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
