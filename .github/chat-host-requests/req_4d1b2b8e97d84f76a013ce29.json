@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7562719168"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "b0289cbb9a81c7197ed6af2b51fb7696b3443cca",
+    "repo_sha": "b0289cbb9a81c7197ed6af2b51fb7696b3443cca",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json,pathlib\np=pathlib.Path('delivery-2beaf13-20261210/research-saved')\nfor n in ('started','exit','measurement-input.json','measurement-progress.json','measurement-result.json','stderr.txt'):\n f=p/n\n if not f.is_file(): continue\n if n in ('started','exit'): print('R4',n,f.read_text().strip())\n elif n.endswith('.json'):\n  d=json.loads(f.read_text()); print('R4',n,{k:d[k] for k in ('head','runId','original_role_binding_match','model','calls','duration_ms','status','reason') if k in d},'progress_cursor',d.get('progress',{}).get('research_recovery',{}).get('cursor'),'result_status',(d.get('result') or {}).get('research_status'))\n elif n=='stderr.txt':\n  s=f.read_text().strip()\n  if s:\n   try:\n    d=json.loads(s.splitlines()[-1]); print('R4',n,{k:d[k] for k in ('code','http_status','upstream_reported_code','token_budget') if k in d})\n   except (ValueError,TypeError): print('R4',n,'NON_JSON_ERROR',len(s))\np=pathlib.Path('delivery-31c1665-20261209')\nfor n in ('exit','result.jsonl','stderr.log'):\n f=p/n\n if not f.is_file(): print('W2',n,'ABSENT'); continue\n s=f.read_text().strip()\n if n=='exit': print('W2',n,s)\n elif n=='result.jsonl':\n  for line in s.splitlines()[-12:]:\n   try:\n    d=json.loads(line); print('W2',n,{k:d[k] for k in ('phase','status','runId','run_id','generation','reason','code','job_status','error_code','exit_code') if k in d},'keys',list(d))\n   except ValueError: print('W2','NON_JSON',len(line))\n else: print('W2',n,'bytes',len(s),'known_errors',[k for k in ('OBSERVATION_DEADLINE','RUN_NOT_RECOVERABLE','WORKFLOW_STAGE_INPUT_BINDING_MISMATCH','MODEL_PROVIDER_TIMEOUT') if k in s])\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
