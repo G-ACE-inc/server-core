@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "not_applicable",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/40#issuecomment-7548404851"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess,pathlib,sys,hashlib\nroot=pathlib.Path('/home/admin1/server-core')\nsys.path.insert(0,str(root/'scripts'))\nfrom servercore_source_reflect_admission import require_reflect,load_registry\nfrom servercore_service_deploy_admission import require_registered,verify_checkout_layout,verify_compose_files\nregistry=load_registry()\nfor repo,target in [('seigo-gace/webhook-gateway','5038386156fe0b45e35157bea95de38bddb67472'),('seigo-gace/TGserver','34cf31466ec922cf9bacefea7865d9a6529a32e5')]:\n try:\n  a=require_reflect(registry,repo,'main',target)\n  p=a['root']\n  def git(*args): return subprocess.check_output(['git','-C',str(p),*args],stderr=subprocess.DEVNULL,text=True).strip()\n  origin=git('remote','get-url','origin')\n  assert origin in a['allowed_origins']\n  out={'repository':repo,'head':git('rev-parse','HEAD'),'branch':git('branch','--show-current'),'dirty_count':len(git('status','--porcelain').splitlines()),'target':target,'reflect_registered':True}\n  if repo.endswith('webhook-gateway'):\n   d=require_registered(registry,repo,target,'api')\n   verify_checkout_layout(d)\n   verify_compose_files(d)\n   out['compose_digest_verified']=True\n  print(json.dumps(out,sort_keys=True))\n except Exception as e:\n  print(json.dumps({'repository':repo,'preflight_error_type':type(e).__name__,'code':str(e) if type(e).__name__=='AdmissionError' else 'READ_FAILED'},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
