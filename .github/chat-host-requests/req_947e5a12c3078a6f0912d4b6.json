@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "not_applicable",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7548486441"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib, subprocess, hashlib, json\nfor repo,folder,old,target in [('webhook-gateway','/home/admin1/projects/webhook-gateway','fd7e6eb02cab190d25095aadc8ee854057b0d6a8','5038386156fe0b45e35157bea95de38bddb67472'),('TGserver','/home/admin1/projects/TGserver','56bdcb7e1ff360f16cf0528704af72e4415d48d6','34cf31466ec922cf9bacefea7865d9a6529a32e5')]:\n root=pathlib.Path(folder)\n def git(*args): return subprocess.check_output(['git','-C',str(root),*args],stderr=subprocess.DEVNULL)\n assert git('rev-parse','HEAD').decode().strip()==old\n assert git('remote','get-url','origin').decode().strip().removesuffix('.git').endswith('seigo-gace/'+repo)\n subprocess.run(['git','-C',str(root),'fetch','--no-tags','origin','refs/heads/main'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',target,'FETCH_HEAD'],check=True)\n changed=set(git('diff','--name-only',old,target).decode().splitlines())\n tracked=set(git('diff','--name-only','HEAD').decode().splitlines())\n status=git('status','--porcelain').decode().splitlines()\n print(json.dumps({'repo':repo,'head':old,'target':target,'status':status,'target_changed':sorted(changed),'overlap':sorted(changed&tracked)},sort_keys=True))\n for name in sorted(tracked&changed):\n  p=root/name\n  if p.is_file() and not p.is_symlink():\n   current=p.read_bytes()\n   remote=subprocess.run(['git','-C',str(root),'show',target+':'+name],capture_output=True)\n   print(json.dumps({'path':name,'local_sha256':hashlib.sha256(current).hexdigest(),'equals_adopted':remote.returncode==0 and current==remote.stdout},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
