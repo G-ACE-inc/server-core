@@ -708,6 +708,25 @@ def plan_goal_actions(state, goal, *, live=None):
     # scope and effect are alternative routes. An operation required by
     # another action is NOT a dispensable alternative. Select a viable ready
     # route before expanding prerequisites of a redundant implementation.
+    occupied = set()
+    unknown_pending = False
+    for name in pending:
+        binding = state.get("pending_bindings", {}).get(name)
+        resources = (binding["resources"] if binding is not None
+                     else mapping.get(name, {}).get("resources", []))
+        if not resources:
+            unknown_pending = True
+        occupied.update(resources)
+    def resource_admitted(name, occupied, selected):
+        resources = set(mapping[name]["resources"])
+        # Preserve dispatch-time resource declarations and the existing
+        # conservative behavior for unknown pending or unscoped work.
+        if unknown_pending and mapping[name]["effect"] != "observe":
+            return False
+        if not resources:
+            return not pending and not selected
+        return occupied.isdisjoint(resources)
+
     groups = {}
     for name, item in mapping.items():
         group = _method_group(item)
@@ -762,7 +781,10 @@ def plan_goal_actions(state, goal, *, live=None):
                       and name not in completed
                       and set(mapping[name]["depends_on"]) <= dependency_completed]
             if viable:
-                winner = min(viable, key=lambda name: (
+                # Do not suppress a free equivalent route merely because
+                # a more preferred route's resource is already occupied.
+                available = [name for name in viable if resource_admitted(name, occupied, [])]
+                winner = min(available or viable, key=lambda name: (
                     _METHOD_ROUTES.index(mapping[name]["method_choice"]["route"]),
                     inventory.index(name)))
                 deferred.update(set(names) - {winner})
@@ -857,31 +879,15 @@ def plan_goal_actions(state, goal, *, live=None):
         return (not bool(downstream), mapping[name].get("reuse") is not True,
                 next((i for i, k in enumerate(missing) if k in linked), len(missing)),
                 inventory.index(name))
-    occupied = set()
-    unknown_pending = False
-    for name in pending:
-        binding = state.get("pending_bindings", {}).get(name)
-        resources = (binding["resources"] if binding is not None
-                     else mapping.get(name, {}).get("resources", []))
-        if not resources:
-            unknown_pending = True
-        occupied.update(resources)
     selected = []
     for name in sorted(eligible, key=priority):
         resources = set(mapping[name]["resources"])
-        # An unlocated pending mutation cannot establish disjoint writes.
-        # Bounded read-only observation remains possible; it is not acceptance
-        # of mutable state without the caller's actual revision check.
-        if unknown_pending and mapping[name]["effect"] != "observe":
+        if not resource_admitted(name, occupied, selected):
             continue
+        selected.append(name)
         if not resources:
-            if not pending and not selected:
-                selected.append(name)
-                break
-            continue
-        if occupied.isdisjoint(resources):
-            selected.append(name)
-            occupied.update(resources)
+            break
+        occupied.update(resources)
         if len(selected) >= 5:
             break
     # Freeze nested structured observations: a caller may update its current

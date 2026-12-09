@@ -1395,3 +1395,10 @@ Preserve PR415–427, all original acceptance and nine rules. In adopted `plan_g
 - Master authorization: CU40-PURPOSE-DRIVEN-PRODUCT-DELIVERY-20261209. Retain PR415–431, all original twelve acceptance, nine rules, existing admission and owner boundaries.
 - Existing §6 already covers mapping, reuse, delay-based method change, independent execution, negative evaluation and recovery. The design objective and native selection/evaluation did not explicitly bind a usable user outcome end to end or state the delivery purpose as the criterion for CU40 improvement. Clarify the existing design §1 and native §6 only: user operation through correct real usage result, meaningful implementation unit, actual remaining dependency path and distinct functional/product acceptance. No additional gate, schema, registry, service, product mutation or helper requirement.
 - Source/CI and actual native product delivery remain separate; the approved numbered twelve-condition original remains unrecovered. Contabo full-output evidence retained; Gserver adapter limit remains provider-owned. Rollback: revert the scoped documentation diff. Exact-head CI, readback and native operational evaluation remain required.
+
+
+## 2026-12-09 — CU40 resource-aware equivalent method selection
+
+- Master authorization CU40-ACTUAL-EXECUTION-RECOVERY-20261209; preserve PR415–432 and full original acceptance, nine rules, owner and admission.
+- Existing selector chose an equivalent route before accounting for already-dispatched resources, then filtered that route from the batch, losing a free alternative. Regression-only 95c2e27a897075d9815c5a1fa8fa026cf9f325ed, guard 48222090331: 87 previous tests PASS, one new failure (configure missing).
+- Reuse the same existing pending-resource admission for dependency-ready equivalent selection and final batch. Preserve matching bound active routes, original dispatch-time resources, unknown-resource protection, no redundant preparation, independent work and full acceptance. No new gate, schema, service or product mutation. Rollback scoped source/test/doc diff only. Native application and actual delivery improvement require separate evidence.
