@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess\np=subprocess.run(['/mnt/c/Windows/System32/OpenSSH/ssh.exe','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=10','contabo','bash -s'],input=\"set -eu\\ncd /home/admin1/server-core\\ntest \\\"$(git rev-parse HEAD)\\\" = c28bce68489049900ca54b93c42c5789b0cce9ba\\ntest \\\"$(git hash-object scripts/servercore_result_sink.py)\\\" = 91fab57216e69ec33cdccc66f3644f15a8fcb734\\ntest -z \\\"$(git status --porcelain --untracked-files=no)\\\"\\ntest \\\"$(id -u)\\\" = \\\"$(stat -c %u /home/admin1/server-core)\\\"\\nsystemctl --user is-active --quiet gace-servercore-result-sink.service\\nsystemctl --user show -p ExecStart --value gace-servercore-result-sink.service | grep -q '/home/admin1/server-core/scripts/servercore_result_sink.py'\\nsystemctl --user restart gace-servercore-result-sink.service\\nsystemctl --user is-active --quiet gace-servercore-result-sink.service\\ntest -S /run/gace/servercore-result.sock\\nprintf '%s\\\\n' 'CONTABO_RESULT_SINK_ACTIVE_ADOPTED_BLOB_VERIFIED'\\n\",text=True,capture_output=True,timeout=45)\nprint(p.stdout,end='')\nif p.returncode: print('CONTABO_SINK_ACTIVATION_EXIT',p.returncode)\nraise SystemExit(p.returncode)\nPY\n",
+    "host_target": "gserver"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
