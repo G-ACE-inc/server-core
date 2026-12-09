@@ -714,7 +714,8 @@ def plan_goal_actions(state, goal, *, live=None):
         if group is not None and name not in excluded and set(item["requirements"]) & set(missing):
             groups.setdefault(group, []).append(name)
     referenced = {dep for item in mapping.values() for dep in item["depends_on"]}
-    deferred = set()
+    deferred, shared_preparation = set(), set()
+    method_replan_needed = False
     if not identity_changed and not state_scope_changed:
         for names in groups.values():
             if len(names) < 2 or referenced.intersection(names):
@@ -733,11 +734,25 @@ def plan_goal_actions(state, goal, *, live=None):
                     _METHOD_ROUTES.index(mapping[name]["method_choice"]["route"]),
                     inventory.index(name)))
                 deferred.update(set(names) - {winner})
+            else:
+                # No equivalent endpoint is ready. Do not fan out competing
+                # private setup paths merely because their resources differ.
+                possible = [name for name in names if name in runnable
+                            and name not in stalled and name not in completed]
+                if len(possible) == 1:
+                    deferred.update(set(names) - set(possible))
+                else:
+                    deferred.update(names)
+                    method_replan_needed = True
+                    if possible:
+                        shared_preparation.update(set.intersection(*(
+                            set(mapping[name]["depends_on"]) for name in possible)))
     # Backward closure from unmet acceptance, including reusable prerequisites.
     # Do not silently remove unmapped requirements or necessary actions.
     targets = {name for name, item in mapping.items()
                if set(item["requirements"]) & set(missing) and name not in completed
                and name not in excluded and name not in deferred}
+    targets.update(shared_preparation - dependency_completed - excluded)
     relevant = set(targets)
     frontier = list(targets)
     while frontier:
@@ -877,7 +892,8 @@ def plan_goal_actions(state, goal, *, live=None):
             "legacy_next_action": legacy_status,
             "next_action": advice,
             "replan_needed": bool(identity_changed or state_scope_changed or uncovered or (excluded & relevant)
-                                  or dependency_issues or stalled or (missing and not selected and not pending)
+                                  or dependency_issues or stalled or method_replan_needed
+                                  or (missing and not selected and not pending)
                                   or (missing and progress in ("NO_PROGRESS", "FAILURE", "REGRESSION"))),
             "goal_identity_changed": identity_changed,
             "scope_reprojection_required": state_scope_changed,
