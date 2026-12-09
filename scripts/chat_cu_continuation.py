@@ -175,8 +175,7 @@ def _reconcile_pending_turn(context, continuation, goal=None):
     # an unverified observation or an unrelated Run revision. The caller still
     # verifies the product's actual revision/effect independently.
     verdict = goal.get("outcomes", {}).get(action) if applicable and goal is not None else None
-    evaluation_failed = (isinstance(verdict, dict)
-                         and verdict.get("kind") in ("FAILURE", "REGRESSION", "NO_PROGRESS")
+    evaluation_matches = (isinstance(verdict, dict)
                          and verdict.get("method") == binding["method"]
                          and verdict.get("condition", "unchanged") == binding["condition"]
                          and isinstance(continuation.get("source_sha"), str)
@@ -184,6 +183,16 @@ def _reconcile_pending_turn(context, continuation, goal=None):
                          and verdict.get("revision") == continuation["source_sha"]
                          and isinstance(verdict.get("evidence"), str)
                          and bool(verdict["evidence"].strip()))
+    evaluation_failed = (evaluation_matches
+                         and verdict.get("kind") in ("FAILURE", "REGRESSION", "NO_PROGRESS"))
+    # A caller-verified operation effect is not the helper's old synthetic
+    # AWAIT_ACCEPTANCE transport observation. Never promote that old snapshot
+    # (or an uncorrelated verdict) to a completed original operation.
+    evaluation_verified = (evaluation_matches
+                           and verdict.get("kind") == "EVIDENCE_VERIFIED"
+                           and isinstance(verdict.get("fingerprint"), str)
+                           and not verdict["fingerprint"].startswith("AWAIT_ACCEPTANCE:")
+                           and gate.evidence_locator(verdict.get("evidence")))
     functional_repair = False
     settlement = "RESULT_UNRESOLVED"
     if observation == "RUN_NOT_FINISHED":
@@ -199,9 +208,19 @@ def _reconcile_pending_turn(context, continuation, goal=None):
             retire_pending()
             functional_repair = True
             settlement = "REPAIR_REQUIRED"
+        elif evaluation_verified:
+            # The exact original operation has been independently evaluated.
+            # Free its own slot, not the Mission: requirements are separately
+            # audited and dependent work remains subject to the current plan.
+            retire_pending()
+            state.setdefault("completed_actions", []).append(action)
+            if state["phase"] == "FAILURE" and action in state.get("independent_actions", []):
+                state["next_action"] = action
+                state["next_action_evidence"] = verdict["evidence"]
+            settlement = "EFFECT_VERIFIED"
         # Only an independent recovery operation, not an original acceptance,
         # can be completed by collecting verified output alone.
-        if (not functional_repair and applicable and state["phase"] == "FAILURE" and action in state.get("independent_actions", [])
+        if (settlement == "AWAIT_ACCEPTANCE" and applicable and state["phase"] == "FAILURE" and action in state.get("independent_actions", [])
                 and action not in state.get("remaining_actions", [])):
             retire_pending()
             state.setdefault("completed_actions", []).append(action)
@@ -264,14 +283,19 @@ def _reconcile_pending_turn(context, continuation, goal=None):
         try:
             from copy import deepcopy
             projection = deepcopy(goal)
+            # An old/unmatched positive verdict is not new evidence for this
+            # receipt. Preserve previous snapshots as history, but do not
+            # promote the caller's unmatched fresh verdict into this result.
+            if (settlement == "AWAIT_ACCEPTANCE" and isinstance(verdict, dict)
+                    and verdict.get("kind") == "EVIDENCE_VERIFIED"):
+                projection["outcomes"].pop(action, None)
             if (isinstance(projection, dict)
                     and isinstance(projection.get("outcomes", {}), dict)
                     and isinstance(projection.get("actions"), dict)
                     and isinstance(projection["actions"].get(action), dict)
                     and not functional_repair
-                    and settlement in ("RECOVERY_COMPLETED", "AWAIT_ACCEPTANCE", "REPAIR_REQUIRED")):
+                    and settlement in ("RECOVERY_COMPLETED", "REPAIR_REQUIRED")):
                 kind = {"RECOVERY_COMPLETED": "BLOCKER_RESOLVED",
-                        "AWAIT_ACCEPTANCE": "EVIDENCE_VERIFIED",
                         "REPAIR_REQUIRED": "FAILURE"}[settlement]
                 projection.setdefault("outcomes", {})[action] = {
                     "kind": kind, "fingerprint": settlement + ":" + observation,
@@ -297,13 +321,13 @@ def _reconcile_pending_turn(context, continuation, goal=None):
                 # independent work or replan the failed functional operation;
                 # never re-poll this already verified terminal receipt.
                 result["next_tool_action"] = (ready[0] if ready else "REPLAN_GOAL_ACTIONS")
-            elif settlement in ("IN_FLIGHT", "RECOVERY_COMPLETED"):
+            elif settlement in ("IN_FLIGHT", "RECOVERY_COMPLETED", "EFFECT_VERIFIED"):
                 advice = plan["next_action"]
                 if (settlement == "IN_FLIGHT" and advice == "RECOVER_PENDING_RESULTS"
                         and not ready):
                     advice = "POLL_EXISTING_RUN"
                 result["next_tool_action"] = advice
-            elif ready and settlement in ("REPAIR_REQUIRED", "RESULT_UNRESOLVED"):
+            elif ready and settlement in ("REPAIR_REQUIRED", "RESULT_UNRESOLVED", "AWAIT_ACCEPTANCE"):
                 # Receipt investigation stays separately actionable under
                 # receipt_next_action. Do not let it overwrite the scoped
                 # Planner's independent, resource-admitted next operation.
