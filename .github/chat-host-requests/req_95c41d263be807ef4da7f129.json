@@ -23,11 +23,9 @@
     "repository": "G-ACE-inc/server-core",
     "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
     "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
-    "command": "set -eu\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_15f50510f72185175f9e2eb3 --writer-ledger\n",
+    "command": "set -eu\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_72b1dc84a09e536fc21a8b69 --writer-ledger\n",
     "parallel_resources": [
       "service:debug-ai-personal-build"
     ]
-  },
-  "request_id": "req_95c41d263be807ef4da7f129",
-  "command": "set -eu\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_72b1dc84a09e536fc21a8b69 --writer-ledger\n"
+  }
 }
