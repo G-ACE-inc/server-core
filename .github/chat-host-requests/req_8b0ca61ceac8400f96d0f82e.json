@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/82b7541b39bde87c12c0708607b29c8f3c2ccd84"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/delivery-b70f97a-20261209/repair\npython3 -B - <<'PY'\nimport json\nfrom pathlib import Path\nd=Path('runtime/durable')\nm=sorted((d/'durable/execution-manifest').glob('*.json'),key=lambda x:x.stat().st_mtime)[-1]\na=json.loads(m.read_text())['payload'];f=d/a['workflow_input_refs']['development_graph_result']\nb=json.loads(f.read_text())['payload'];b=b.get('payload',b)\nfor t in b.get('graph_results',[]):\n v=t.get('result') or {}; ver=v.get('verification') or {}\n print('TASK',json.dumps({'id':t['task_id'],'status':t['status'],'candidate_id':v.get('candidate_id'),'initial_candidate_id':v.get('initial_candidate_id'),'candidate_hash':v.get('candidate_hash'),'files':v.get('files'),'refix_history':v.get('refix_history'),'verification_status':ver.get('status'),'checks':[{k:c.get(k) for k in ['check_id','type','name','status','executed','exit_code','timed_out','patch_candidate_id','patch_candidate_hash']} for c in ver.get('checks',[])]},ensure_ascii=False))\nr=json.loads(Path('result.json').read_text())\nprint('HARNESS_FIELDS',list(r))\nfor k in ('acceptance','assertions','qualification','passed','pass','holdout','checks','candidate_checks','oracle','errors','failures'):\n if k in r:print('HARNESS',k,json.dumps(r[k],ensure_ascii=False)[:4000])\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
