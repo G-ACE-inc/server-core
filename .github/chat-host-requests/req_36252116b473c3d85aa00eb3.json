@@ -1,0 +1,44 @@
+{
+  "chat_decision_checkpoint": {
+    "cu_verified": true,
+    "current_verified": true,
+    "design_adoption": "ADOPTED_MAIN",
+    "design_status": "DESIGN_VERIFIED",
+    "implementation_context": "not_applicable",
+    "manifest_verified": true,
+    "mutation_scope": "routine_fix",
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "purpose_cu_aligned": true,
+    "purpose_verified": true,
+    "rule_full_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_plane_read": true,
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/40",
+      "intent": "CU40-ACTIVE-DELIVERY-CLOSURE-20261209"
+    },
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/440",
+    "remaining_actions": [
+      "activate-adopted-pr440-gserver"
+    ],
+    "independent_actions": [],
+    "completed_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "python3 -B - <<'CU40_APPLY'\nimport json, subprocess\nfrom pathlib import Path\nroot=Path('/home/gace/server-core/.worktrees/cu40-adopted-main-20261206')\ntarget='e874beac176566ea8e286d57cc2f4862aa512664'\nprior='343e547288bb705a0ab55f69b4d4a965835cee07'\ndef git(*args):\n    return subprocess.check_output(['git','-c','core.hooksPath=/dev/null','-C',str(root),*args],text=True,timeout=25).strip()\nassert root.resolve()==root and root.is_dir()\nassert git('rev-parse','--show-toplevel')==str(root)\nassert git('remote','get-url','origin') in ('https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git','https://github.com/G-ACE-inc/server-core')\nassert not git('status','--porcelain','--untracked-files=all')\nassert not git('branch','--show-current')\nbefore=git('rev-parse','HEAD')\nassert before in (prior,target), 'DEDICATED_WORKTREE_CHANGED'\ngit('fetch','--no-tags','origin','refs/heads/main')\nassert git('merge-base',target,'FETCH_HEAD')==target\nassert git('merge-base',before,target)==before\nif before!=target:\n    git('checkout','--detach',target)\nassert git('rev-parse','HEAD')==target\nassert not git('status','--porcelain','--untracked-files=all')\nfor name,expected in {\"scripts/github_project_chat_turn_gate.py\":\"39a660ec01fe68106c6e0805e612fdd9f2591781\",\"scripts/github_project_chat_turn_gate_test.py\":\"d535d74a6b39397d3ce5b54e5363487f7bc2699c\",\"scripts/servercore_secret_pattern_guard.py\":\"7fe7fac46a5fd6385eeed4ed058ea571cc659f7b\",\"tests/servercore_secret_pattern_guard_test.py\":\"a259f45cf10910c6b9fab7e9587a840d571e0000\"}.items():\n    assert git('hash-object',name)==expected\nprint(json.dumps({'state':'CU40_PR440_GSERVER_ACTIVE','before':before,'after':target,'runtime_restart':False},sort_keys=True,separators=(',',':')),flush=True)\nCU40_APPLY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
