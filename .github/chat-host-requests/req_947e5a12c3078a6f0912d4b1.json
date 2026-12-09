@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib, subprocess, tempfile, json, hashlib, os\nhome=pathlib.Path.home()\ndef git(root,*args):\n return subprocess.check_output(['git','-C',str(root),*args],stderr=subprocess.DEVNULL)\ndef audit(root,old,ref,target,paths,expected_origin):\n assert git(root,'rev-parse','HEAD').decode().strip()==old\n assert git(root,'remote','get-url','origin').decode().strip().removesuffix('.git').endswith(expected_origin)\n subprocess.run(['git','-C',str(root),'fetch','--no-tags','origin',ref],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\n subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',target,'FETCH_HEAD'],check=True)\n result=[]\n for name in paths:\n  path=root/name\n  assert path.is_file() and not path.is_symlink()\n  prior=git(root,'show',old+':'+name); local=path.read_bytes(); incoming=git(root,'show',target+':'+name)\n  with tempfile.TemporaryDirectory(prefix='cu40-merge-audit-') as td:\n   t=pathlib.Path(td)\n   for f,d in [('local',local),('base',prior),('adopted',incoming)]: (t/f).write_bytes(d)\n   merge=subprocess.run(['git','merge-file','-p',str(t/'local'),str(t/'base'),str(t/'adopted')],capture_output=True)\n   result.append({'path':name,'local_sha256':hashlib.sha256(local).hexdigest(),'base_sha256':hashlib.sha256(prior).hexdigest(),'incoming_sha256':hashlib.sha256(incoming).hexdigest(),'merge_exit':merge.returncode,'merged_sha256':hashlib.sha256(merge.stdout).hexdigest(),'merged_bytes':len(merge.stdout),'local_equals_incoming':local==incoming})\n print(json.dumps({'root':str(root),'head':old,'target':target,'files':result},sort_keys=True))\naudit(home/'Project/Gserver/repository','422bca2963b80ac2d051263fa4c35d35d25b0965','refs/heads/chat/gserver-terminal-reuse-20261112','6eafb2d571433a50e5e82432d9b2b270209e74d6',['scripts/gserver_host_adapter.py','tests/test_gserver_host_adapter.py'],'seigo-gace/G-ACEserver')\naudit(home/'server-core','5ef20b73bc074bd3ab788083dc2ad1dc6132ed2f','refs/heads/main','a7b50c382be234d404a54706b1edfb6c843b789a',['scripts/servercore_gserver_target.py'],'G-ACE-inc/server-core')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
