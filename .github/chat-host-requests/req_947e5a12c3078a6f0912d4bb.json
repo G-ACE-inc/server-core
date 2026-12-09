@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_adoption": "ADOPTED_MAIN",
+    "design_status": "DESIGN_VERIFIED",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main_implementation",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/webhook-gateway/pull/37"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os, sys, stat, hashlib, pathlib, subprocess, json\nroot=pathlib.Path('/home/admin1/server-core')\nsys.path.insert(0,str(root/'scripts'))\nfrom servercore_source_reflect_admission import require_reflect,load_registry\nfrom servercore_source_reflect import reflect\nfrom servercore_service_deploy_admission import require_registered,verify_checkout_layout,verify_compose_files,inspect_host\nfrom servercore_registered_service_deploy import deploy\nrepo='seigo-gace/webhook-gateway'\nbefore='fd7e6eb02cab190d25095aadc8ee854057b0d6a8'\ntarget='5038386156fe0b45e35157bea95de38bddb67472'\nregistry=load_registry()\na=require_reflect(registry,repo,'main',target)\nd=require_registered(registry,repo,target,'api')\np=verify_checkout_layout(d)\nassert p==a['root']\nverify_compose_files(d)\ndef git(*args):\n return subprocess.check_output(['git','-C',str(p),*args],stderr=subprocess.DEVNULL,text=True).strip()\nassert git('rev-parse','HEAD')==before and git('branch','--show-current')=='main'\nassert git('remote','get-url','origin') in a['allowed_origins']\nsubprocess.run(['git','-C',str(p),'fetch','--no-tags','origin','refs/heads/main'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)\nassert git('rev-parse','FETCH_HEAD')==target\nsubprocess.run(['git','-C',str(p),'merge-base','--is-ancestor',before,target],check=True)\nassert set(git('diff','--name-only',before,target).splitlines())=={'docs/OPERATIONS.md','src/system/api-system.ts','test/integration/api-error-boundary.integration.test.ts'}\nname='.env.gserver-terminal-before-20261105'\nassert git('status','--porcelain')=='?? '+name\nassert subprocess.run(['git','-C',str(p),'grep','-q','-F','--',name],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==1\nassert (p/'.env').is_file()\nsrc=p/name\nst=src.lstat()\nassert stat.S_ISREG(st.st_mode) and st.st_uid==os.geteuid() and not src.is_symlink()\ndef digest(path):\n with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()\nactive_digest=digest(p/'.env')\nbackup_root=pathlib.Path.home()/'.local/state/gace-cu40-backups'\nbackup_root.mkdir(mode=0o700,parents=True,exist_ok=True)\nbst=backup_root.lstat()\nassert stat.S_ISDIR(bst.st_mode) and not backup_root.is_symlink() and bst.st_uid==os.geteuid() and not (bst.st_mode&0o077)\ndst=backup_root/('gateway-'+name)\nassert not dst.exists() and not dst.is_symlink() and src.stat().st_dev==backup_root.stat().st_dev\nold_digest=digest(src)\nos.rename(src,dst)\nassert digest(dst)==old_digest and stat.S_IMODE(dst.stat().st_mode)==stat.S_IMODE(st.st_mode) and digest(p/'.env')==active_digest\nprint('GATEWAY_EXISTING_BACKUP_PRESERVED=PASS',flush=True)\nassert not git('status','--porcelain')\nresult=reflect(p,before,target,branch=a['branch'],allowed_origins=a['allowed_origins'])\nprint(json.dumps(result,sort_keys=True),flush=True)\nassert git('rev-parse','HEAD')==target and not git('status','--porcelain')\nassert digest(p/'.env')==active_digest\ninspect_host(registry,repo,target,'api')\nprint(json.dumps(deploy(registry,repo,target,'api',apply=False),sort_keys=True),flush=True)\nresult=deploy(registry,repo,target,'api',apply=True)\nassert result.get('state')=='SERVICE_DEPLOY_RUNTIME_RUNNING' and result.get('source_sha')==target\nassert digest(p/'.env')==active_digest\nprint(json.dumps(result,sort_keys=True),flush=True)\nprint('GATEWAY_ADOPTED_API_ACTIVATED=PASS',flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
