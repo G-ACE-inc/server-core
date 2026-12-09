@@ -876,6 +876,24 @@ def plan_goal_actions(state, goal, *, live=None):
     # Existing receipt boundary remains unchanged. The goal advice cannot
     # override explicit interruption or a required receipt/admission review.
     receipt_status, candidates = _receipt_decision(state)
+    # §6 limits a missing or drifting design baseline to the affected
+    # mutation. Only scoped advisory observations may use the independently
+    # revalidated read-only entry; the original START admission stays denied.
+    # Never waive an invalid entry, false adoption, scope or identity mismatch.
+    design_limited = (
+        state["phase"] == "START"
+        and receipt_status == "RECHECK_CURRENT_AND_DESIGN"
+        and not identity_changed and not state_scope_changed
+        and state.get("mutation_scope") in ("design_changing", "routine_fix")
+        and evaluate(state) in (
+            "START_DESIGN_NOT_FOUND_BLOCK", "START_DESIGN_NOT_VERIFIED_BLOCK",
+            "START_DESIGN_DRIFT_BLOCK", "START_DESIGN_STATUS_BLOCK",
+            "START_DESIGN_NOT_ADOPTED_BLOCK", "START_SOURCE_DESIGN_MISMATCH",
+            "START_DESIGN_BASELINE_UNKNOWN_FOR_FIX")
+        and evaluate({**state, "mutation_scope": "read_only"}) == "PASS")
+    if design_limited:
+        candidates = [name for name in runnable if name in mapping
+                      and mapping[name]["effect"] == "observe"]
     eligible = [name for name in candidates if ready(name)]
     # Prefer work that unblocks another needed operation; then reusable
     # assets; then Master requirement ordering. No numeric quality score.
@@ -924,7 +942,7 @@ def plan_goal_actions(state, goal, *, live=None):
         for name, item in mapping.items())]
     # One operational choice for CLI and continuation. Receipt-only status
     # never falls back to a raw inventory operation or certifies acceptance.
-    legacy_status = None if candidates else receipt_status
+    legacy_status = receipt_status if design_limited or not candidates else None
     if legacy_status == "AWAIT_MASTER":
         advice = legacy_status
     elif identity_changed or state_scope_changed:
@@ -962,7 +980,7 @@ def plan_goal_actions(state, goal, *, live=None):
             "snapshot": snapshot, "receipt_status": receipt_status,
             "legacy_next_action": legacy_status,
             "next_action": advice,
-            "replan_needed": bool(identity_changed or state_scope_changed or uncovered or (excluded & relevant)
+            "replan_needed": bool(design_limited or identity_changed or state_scope_changed or uncovered or (excluded & relevant)
                                   or dependency_issues or stalled or method_replan_needed
                                   or (missing and not selected and not pending)
                                   or (missing and progress in ("NO_PROGRESS", "FAILURE", "REGRESSION"))),
