@@ -757,6 +757,46 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertIn("build prerequisite", plan["ready_actions"])
         self.assertIn("verify UI", plan["ready_actions"])
 
+    def test_method_choice_unready_route_excludes_impossible_dependency_paths(self):
+        for defect in ("unmapped", "blocked", "excluded", "cycle", "stalled"):
+            with self.subTest(defect=defect):
+                state, goal = self.method_routes()
+                goal["actions"]["configure"]["depends_on"] = ["missing setup"]
+                goal["actions"]["reuse"]["depends_on"] = ["bad setup"]
+                state["remaining_actions"].extend(["bad setup", "nested setup"])
+                template = goal["actions"]["build prerequisite"]
+                goal["actions"]["bad setup"] = dict(template, depends_on=["nested setup"])
+                goal["actions"]["nested setup"] = dict(template, resources=["nested"])
+                if defect == "unmapped":
+                    del goal["actions"]["nested setup"]
+                elif defect == "blocked":
+                    state["blocked_actions"] = {"nested setup": "verified unavailable"}
+                elif defect == "excluded":
+                    goal["actions"]["nested setup"]["intent"] = "old scope"
+                elif defect == "cycle":
+                    goal["actions"]["nested setup"]["depends_on"] = ["bad setup"]
+                else:
+                    goal["outcomes"] = {"nested setup": dict(kind="FAILURE",
+                        fingerprint="same failure", method="nested setup", evidence="verified result",
+                        revision="rev")}
+                plan = gate.plan_goal_actions(state, goal)
+                self.assertCountEqual(plan["ready_actions"], ["build prerequisite", "verify UI"])
+                self.assertEqual(plan["missing_requirements"], ["runtime", "ui"])
+
+    def test_method_choice_keeps_transitive_shared_preparation_without_private_setup(self):
+        state, goal = self.method_routes()
+        template = goal["actions"]["build prerequisite"]
+        state["remaining_actions"].extend(["reuse preparation", "configure preparation", "shared root"])
+        for route, prep in (("reuse", "reuse preparation"), ("configure", "configure preparation")):
+            goal["actions"][route]["depends_on"] = [prep]
+            goal["actions"][prep] = dict(template, depends_on=["shared root"], resources=[prep])
+        goal["actions"]["build prerequisite"]["depends_on"] = ["shared root"]
+        goal["actions"]["shared root"] = dict(template, resources=["common"])
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertCountEqual(plan["ready_actions"], ["shared root", "verify UI"])
+        self.assertTrue(plan["replan_needed"])
+        self.assertCountEqual(plan["deferred_method_alternatives"], ["reuse", "configure", "build"])
+
     def test_method_choice_preserves_independent_required_work(self):
         state, goal = self.method_routes()
         goal["actions"]["configure"]["method_choice"]["unit"] = "different necessary effect"
