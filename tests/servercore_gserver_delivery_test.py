@@ -296,6 +296,21 @@ class DeliveryTests(unittest.TestCase):
         with self.assertRaises(sink.SinkError):
             sink.accept_record(tampered, result_dir=self.root / "sink")
 
+    def test_empty_result_cannot_downgrade_receipt_format(self):
+        result = self.execute(self.request, self.root)
+        for name in ("stdout", "stderr"):
+            result[name] = ""
+            result[name+"_sha256"] = hashlib.sha256(b"").hexdigest()
+        legacy = target.sink_record(result, self.request)
+        result["output_capture"] = {
+            name: {"source_bytes": 0, "source_sha256": result[name+"_sha256"],
+                   "source_truncated": False} for name in ("stdout", "stderr")}
+        modern = target.sink_record(result, self.request)
+        for first, second, folder in ((legacy, modern, "legacy"), (modern, legacy, "modern")):
+            sink.accept_record(first, result_dir=self.root/folder)
+            with self.assertRaisesRegex(sink.SinkError, "TARGET_RESULT_REPLAY_CONFLICT"):
+                sink.accept_record(second, result_dir=self.root/folder)
+
     def test_partial_writer_kept_but_not_exported_as_complete(self):
         from servercore_host_output_export import export_output
         def execute(req, root):
