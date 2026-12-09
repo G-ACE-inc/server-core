@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/165247bb9db379cc04488e35c07459658335fb4c"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; run=\"$base/delivery-fc6ad2e-20261209\"; source=\"$run/source\"; name=independent-chat-20261128-debug-ai-1\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = \"fc6ad2e492f589c45046a85dbf99a4fe05759003\" ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\np=\"$run/independent-review\"; mkdir -p \"$p\"; cs=\"/workspace/${source#\"$workspace\"/}\"; cr=\"/workspace/${p#\"$workspace\"/}\"\nif ! test -e \"$p/run.cjs\"; then\n (set -C; cat > \"$p/run.cjs\" <<'JS'\n\"use strict\";\nconst fs=require(\"node:fs\"),path=require(\"node:path\"),assert=require(\"node:assert/strict\");\nconst load=p=>require(path.resolve(process.cwd(),p));\nconst {RepoPolicy}=load(\"server/repo-policy.js\"),{createPersonalReviewerBenchmarkAdapter}=load(\"server/control/local-reviewer-benchmark.js\"),{runRoleWithReadOnlyTools}=load(\"server/control/tool-loop.js\"),{registerEvidenceList,evidenceIds}=load(\"server/control/evidence-registry.js\"),{assertToolResultIntegrity}=load(\"server/control/read-only-tool-runtime.js\");\nasync function main(){\n const policy=new RepoPolicy(),root=policy.assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);\n const parent=path.dirname(root),research=policy.assertRepo(path.join(parent,\"research\"));\n const d=JSON.parse(fs.readFileSync(path.join(research,\"result.json\"),\"utf8\")),req=JSON.parse(fs.readFileSync(path.join(research,\"request.json\"),\"utf8\"));\n const v=d.receipt.run_status.read_only_research;\n assert.equal(d.receipt.run_id,\"run_mxg0jfie_2f90b91d93\");\n assert.equal(req.request_id,d.receipt.request_id);\n assert.equal(v.research.research_status,\"SUPPORTED\");\n const originals=v.result_evidence.filter(r=>r.tool===\"authority.github.read\");\n assert.equal(originals.length,3);for(const r of originals)assertToolResultIntegrity(r);\n const records=registerEvidenceList(\"LOCAL_RUNTIME\",originals.map(r=>({kind:\"actual_retrieved_primary_source\",value:{original_evidence_id:r.evidence_id,source_ref:r.data.source_ref,version:r.data.version,excerpt:r.data.excerpt,range:{offset_chars:r.data.offset_chars,next_offset_chars:r.data.next_offset_chars},content_sha256:r.data.content_sha256}})));\n const ids=evidenceIds(records),aiCore=createPersonalReviewerBenchmarkAdapter();\n const out=await runRoleWithReadOnlyTools({aiCore,role:\"local_reviewer\",system:\"Independent source-only review. Evaluate each requirement against the retrieved versioned original text, the exact candidate answer and explicit unknowns. Do not infer content outside the excerpts. Return canonical review verdict and decision with evidence-bound claims; PASS only if the full original request is answered and every material factual statement is supported. Do not claim tests ran or apply anything.\",user:JSON.stringify({requirement:req.request,actual_answer:v.research,verification_evidence:records}),baseEvidenceIds:ids,strictEvidenceRefs:true});\n console.log(JSON.stringify({authority:\"INDEPENDENT_REVIEW_OF_EXISTING_R4_RESULT\",prior_run:d.receipt.run_id,prior_evidence_ids:originals.map(r=>r.evidence_id),review:out.validated_output,telemetry:out.tool_loop?.telemetry},null,2));\n}\nmain().catch(e=>{console.log(JSON.stringify({error_code:String(e.code||e.message).split(\":\")[0]}));process.exitCode=1;});\nJS\n )\nfi\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/run.cjs\"\ndocker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");const p=new RepoPolicy();p.assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);p.assertRepo(process.cwd());'\nif ! test -e \"$p/started\"; then\n (set -C; printf '%s\\n' 'fc6ad2e492f589c45046a85dbf99a4fe05759003' > \"$p/started\")\n docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" sh -c 'node \"$1\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"' sh \"$cr/run.cjs\"\nfi\nprintf 'R4_INDEPENDENT_SOURCE_REVIEW_STARTED\\n'\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
