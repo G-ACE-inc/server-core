@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/1e15c5a685303e1a5c413a4afcab10733d8fe866"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "29a59ced2e2872c3030ecc3edad000ffe9ae7918",
+    "repo_sha": "29a59ced2e2872c3030ecc3edad000ffe9ae7918",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PYCODE'\nimport json,pathlib\nlanes=['delivery-a2c14b6-20261210/research','delivery-8d7579c-20261209/scout','delivery-b70f97a-20261209/repair']\ndef read(f):\n v=json.loads(f.read_text());return v.get('payload',v)\nfor lane in lanes:\n p=pathlib.Path(lane)\n for f in sorted(p.rglob('run-state-v2/*.json')):\n  s=read(f);root=f.parent.parent.parent.resolve();mid=s['execution_ref']['manifest_id'];assert pathlib.Path(mid).name==mid\n  m=read(root/'durable/execution-manifest'/f'{mid}.json');refs=m.get('workflow_input_refs',{});pol=m.get('policy_refs',{})\n  def record(ref):\n   q=(root/ref).resolve();assert q.is_relative_to(root);return read(q)\n  failure=record(refs['last_execution_failure']) if 'last_execution_failure' in refs else {}\n  failure=failure.get('payload',failure)\n  print(json.dumps({'lane':lane,'generation':s['generation'],'status':s['job_status'],'budget':failure.get('upstream_token_budget'),'failure_code':failure.get('code'),'refs':list(refs),'pins':{k:{a:b for a,b in v.items() if a in ['method','work_item_key','checkpoint_ref','from_generation','work_item_revision','stage_index','input_digest']} for k,v in pol.items() if 'recovery' in k and isinstance(v,dict)}},ensure_ascii=False))\n  for key,ref in refs.items():\n   if not key.startswith('role_limit_'):continue\n   v=record(ref);v=v.get('payload',v);state=v.get('state') or {};obs=state.get('observations') or []\n   print(json.dumps({'lane':lane,'key':key,'ref':ref,'reason':v.get('reason'),'exhausted':v.get('tool_recovery_exhausted'),'capacity':v.get('capacity_receipt'),'obs_bytes':len(json.dumps(obs).encode()),'records':[{'tool':i.get('result',{}).get('tool'),'status':i.get('result',{}).get('status'),'bytes':len(json.dumps(i.get('result',{})).encode())} for o in obs for i in o.get('results',[])]},ensure_ascii=False))\nPYCODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
