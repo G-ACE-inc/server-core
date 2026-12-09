@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/754594944dc9c09d64653af114dbd97b1f005827"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "9d55ab73bb2c127c3c12760f51503a8a5ca6183d",
+    "repo_sha": "9d55ab73bb2c127c3c12760f51503a8a5ca6183d",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; source=\"$base/delivery-7545949-20261210/source\"; name=independent-chat-20261128-debug-ai-1\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = 754594944dc9c09d64653af114dbd97b1f005827 ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\ndocker exec -i -e NODE_PATH=/app/node_modules \"$name\" node - \"/workspace/${base#\"$workspace\"/}\" \"/workspace/${source#\"$workspace\"/}\" <<'NODE'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');\nconst base=process.argv[2],source=process.argv[3];\nconst {decodeEnvelope}=require(path.join(source,'orchestrator/durable-primitives.js'));\nconst {contentHash}=require(path.join(source,'orchestrator/durable-contracts.js'));\nconst {loadDurableWorkflowStage}=require(path.join(source,'server/control/durable-workflow-stage.js'));\nconst runId='run_mxfp4sd7_e3eb4f5eb3';\nfunction find(dir,name){const result=[];for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isSymbolicLink())continue;const p=path.join(dir,e.name);if(e.isDirectory())result.push(...find(p,name));else if(e.name===name)result.push(p);}return result;}\nconst old=path.join(base,'delivery-b70f97a-20261209','repair');\nconst states=find(old,runId+'.json').filter(p=>path.basename(path.dirname(p))==='run-state-v2');assert.equal(states.length,1);\nconst root=fs.realpathSync(path.resolve(path.dirname(states[0]),'../..'));\nconst read=(ref,opts={})=>{const p=fs.realpathSync(path.resolve(root,ref));assert.ok(p.startsWith(root+path.sep));return decodeEnvelope(fs.readFileSync(p),{expectedSchema:opts.expectedSchema??null});};\nconst state=decodeEnvelope(fs.readFileSync(states[0])),m=read('durable/execution-manifest/'+state.execution_ref.manifest_id+'.json'),refs=m.workflow_input_refs,pin=m.policy_refs.graph_review_recovery;\nconst stage=(ref,key)=>loadDurableWorkflowStage({authority:{readDurableRecord:read},recordPath:ref,expectedKey:key});\nconst rows=Object.entries(pin.prior_refs).map(([key,ref])=>{const original=stage(ref,key),current=stage(refs[key],key);const {binding:ob,...orig}=original.payload,{binding:cb,...cur}=current.payload;return {key,original_status:orig.status,current_status:cur.status,original_binding:ob,current_binding:cb,same_except_binding:contentHash(orig)===contentHash(cur),same_ref:ref===refs[key],record_run_matches:original.record.run_id===runId&&current.record.run_id===runId};});\nconsole.log(JSON.stringify({kind:'W2_PIN_DIAGNOSTIC',runId,generation:state.generation,status:state.job_status,cursor:m.workflow_cursor,failure:stage(refs.last_execution_failure,'last_execution_failure').payload.code,pin_review_task:pin.review_task,pin_checkpoint_unchanged:refs[pin.stage_index]===pin.checkpoint_ref,artifact_binding:pin.artifact_binding,rows}));\nfor(const lane of ['delivery-7545949-20261210/scout-proof','delivery-7545949-20261210/research-corrected','delivery-0034ec1-review-20261210','delivery-0034ec1-review-20261210/measurement']){\n const dir=path.join(base,lane),files={};for(const n of ['started','exit','measurement-input.json','measurement-progress.json','measurement-result.json','stderr.txt','stderr.log','result.jsonl','stdout.txt','result.json']){const f=path.join(dir,n);if(!fs.existsSync(f))continue;const b=fs.readFileSync(f,'utf8');if(n==='measurement-progress.json'){const p=JSON.parse(b);files[n]={calls:p.calls,status:p.status};}else if(n==='measurement-result.json'||n==='measurement-input.json'||n==='result.json')files[n]=JSON.parse(b);else if(n==='result.jsonl')files[n]=b.trim().split('\\n').filter(Boolean).map(x=>{try{return JSON.parse(x)}catch{return {invalid:true}}}).slice(-2);else files[n]=b.trim().slice(0,4000);}\n console.log(JSON.stringify({lane,exists:fs.existsSync(dir),files}));\n}\nNODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
