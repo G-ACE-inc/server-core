@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/165247bb9db379cc04488e35c07459658335fb4c"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport pathlib,json\nbase=pathlib.Path('delivery-fc6ad2e-20261209')\nfor lane in ('research','diagnostic'):\n p=base/lane\n print('LANE',lane)\n for f in sorted(p.glob('*exit')):print(f.name,f.read_text())\n for f in sorted(p.glob('*stderr.log')):print(f.name,f.read_text()[-2000:])\n for f in sorted(p.glob('*result.json')): print('RESULT',f.name,f.read_text()[:36000])\n for f in p.glob('**/run-state-v2/*.json'):\n  a=json.loads(f.read_text())['payload'];print('STATE',{k:a.get(k) for k in ('run_id','generation','job_status','last_execution_error')})\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
