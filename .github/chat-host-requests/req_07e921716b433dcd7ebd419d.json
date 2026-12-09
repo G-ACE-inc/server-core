@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/477e5f8d8366b416ba49a2a055bb0face13aaa45"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "repo_sha": "44d59d2d6029f263acc3401d055d8625029e816b",
+    "command": "set -eu\ncd /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203\ntarget=477e5f8d8366b416ba49a2a055bb0face13aaa45\ngit cat-file -e \"$target^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$target\"\ngit merge-base --is-ancestor 8d6026c71495b71408f04ab0c79cc782c8401763 \"$target\"\nd=$(mktemp -d)\ntrap 'rm -rf \"$d\"' EXIT\ngit archive \"$target\" runtime tests/test_model_gate.py | tar -x -C \"$d\"\n[ \"$(git hash-object \"$d/runtime/model_gate.py\")\" = \"$(git rev-parse \"$target:runtime/model_gate.py\")\" ]\n[ \"$(git hash-object \"$d/tests/test_model_gate.py\")\" = \"$(git rev-parse \"$target:tests/test_model_gate.py\")\" ]\nimage=$(docker inspect ai-core-model-gate --format '{{.Image}}')\ntimeout 30 docker run --rm --pull never --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32m --cap-drop ALL --security-opt no-new-privileges --memory 256m --cpus 1 -v \"$d:/src:ro\" -w /src --entrypoint python3 \"$image\" -B -m unittest discover -s tests -p test_model_gate.py -k test_upstream_header_timeout_distinct_from_send_timeout -v\n[ \"$(docker inspect ai-core-model-gate --format '{{.Image}}')\" = \"$image\" ]\nprintf 'AI_CORE_GATE_REGRESSION_PASS=%s\\nLIVE_GATE_UNCHANGED=YES\\n' \"$target\"\n",
+    "parallel_resources": [
+      "service:ai-core-candidate-build",
+      "repo:seigo-gace/ai-core"
+    ]
+  }
+}
