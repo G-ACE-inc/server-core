@@ -1,0 +1,34 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_design_aligned": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7548266259"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "repo_sha": "5aab9e121db203836eb95d6ba5fd0b005d41f8e9",
+    "command": "python3 -B - <<'CU40_REFLECT'\nimport os,sys,subprocess,re\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core')\nold='5aab9e121db203836eb95d6ba5fd0b005d41f8e9'\nadopted='a7b50c382be234d404a54706b1edfb6c843b789a'\nblobs={\"docs/DESIGN_DELTA.md\":\"f19f07ba8df5b0c5f1ae41d925f8ee7a858b8d52\",\"docs/GPT_CHAT_PROJECT_AGENT_DESIGN.md\":\"4f9c098002dce8830c74407c6b86037bdd5f6f0a\",\"docs/G_ACE_WORKSPACE.md\":\"f250dbc594d35d128db77acfad29fc63e2a45f46\",\"scripts/servercore_gserver_target.py\":\"fe20235536a9ee418ef7380130256b906f96393f\",\"scripts/servercore_host_output_export.py\":\"7cb71ad871db1c5ba3b72b6f91791e2d9923b115\",\"scripts/servercore_result_sink.py\":\"91fab57216e69ec33cdccc66f3644f15a8fcb734\",\"tests/servercore_gserver_delivery_test.py\":\"f06f9f5b75e373b49baba5258dae3a3cf3033d41\"}\ninert={\".github/chat-host-requests/req_4bc0b715fbe22e63e527ad2.json\":\"5db4b8679a6fc7c2b30f551a8a46d0cbe0068bf5\",\".github/chat-host-requests/req_549acdc3c7a14d17b4f6302.json\":\"3db08f542de07063cb0e28ebe96163227ef9eac2\",\".github/chat-host-requests/req_8fa0e47d60d2221b0d8ae42.json\":\"2cec4ffa543e99b0b5bf854dfd0bd1b1fdc1a501\"}\n# Historical invalid request paths already on adopted main; exact blobs only.\n# The actual request selector and admission regex remain unchanged.\nblobs.update(inert)\nos.chdir(root)\ndef git(*args): return subprocess.check_output(['git',*args],text=True).strip()\nassert git('rev-parse','--show-toplevel')==str(root) and git('rev-parse','HEAD')==old,'ROOT_OR_BASE_CHANGED'\nassert not git('status','--porcelain','--untracked-files=no'),'TRACKED_WORKTREE_DIRTY'\nassert git('branch','--show-current')=='main'\nassert git('remote','get-url','origin') in ('https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git')\nsubprocess.run(['git','fetch','--no-tags','origin','refs/heads/main'],check=True)\ntarget=git('rev-parse','FETCH_HEAD')\nfor a,b in [(old,adopted),(adopted,target)]: subprocess.run(['git','merge-base','--is-ancestor',a,b],check=True)\nassert all(p in blobs or re.fullmatch(r'[.]github/chat-host-requests/req_[a-f0-9]{24}[.]json',p) for p in git('diff','--name-only',old,target).splitlines()),'UNRELATED_SOURCE_CHANGED'\nassert all(git('rev-parse',target+':'+p)==v for p,v in blobs.items()),'BLOB_MISMATCH'\nsys.path.insert(0,str(root/'scripts'))\nfrom servercore_contabo_terminal_recover import require_source_authority\nrequire_source_authority(target)\nsubprocess.run([sys.executable,'-B','scripts/servercore_source_reflect.py','--expected-before',old,'--target-sha',target],check=True)\nassert git('rev-parse','HEAD')==target and all(git('hash-object',p)==v for p,v in blobs.items())\nprint('CU40_REFLECTED Contabo',target,'BLOBS_MATCH',len(blobs),flush=True)\nCU40_REFLECT\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
