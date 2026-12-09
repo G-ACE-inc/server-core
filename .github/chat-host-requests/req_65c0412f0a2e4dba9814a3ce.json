@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport pathlib,os,json,subprocess,time\np=pathlib.Path('/proc/825686')\ndef proc_stat(p):\n s=(p/'stat').read_text();parts=s[s.rindex(')')+2:].split()\n return {'state':parts[0],'ppid':int(parts[1]),'start_ticks':int(parts[19])}\nif not p.exists():print('PERSISTENT_PROCESS_EXITED')\nelse:\n st=proc_stat(p);st['same_uid']=p.stat().st_uid==os.getuid()\n st['age_s']=int(float(pathlib.Path('/proc/uptime').read_text().split()[0])-st['start_ticks']/os.sysconf('SC_CLK_TCK'))\n st['same_service']='gserver-terminal-host.service' in (p/'cgroup').read_text()\n try:\n  cwd=(p/'cwd').resolve()\n  home=pathlib.Path.home()\n  st['cwd_owner']='gserver-repository' if cwd==home/'Project/Gserver/repository' else 'server-core' if cwd==home/'server-core' else 'other'\n except OSError:st['cwd_owner']='unverified'\n # Only classify the known program basename against reviewed source, never emit argv.\n args=(p/'cmdline').read_bytes().split(b'\\x00')\n st['program_is_terminal']=any(a.endswith(b'/gserver_terminal_host.py') for a in args)\n st['program_is_private_artifact_publisher']=any(a.endswith(b'/servercore_host_output_private_artifact_publish.py') or a==b'scripts/servercore_host_output_private_artifact_publish.py' for a in args)\n st['children_count']=len((p/'task/825686/children').read_text().split())\n print(json.dumps(st,sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
