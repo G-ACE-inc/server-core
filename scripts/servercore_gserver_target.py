@@ -120,7 +120,9 @@ def writer_stream_metadata(result):
         item = capture[stream]
         if not isinstance(item, dict):
             raise GserverTargetError("GSERVER_STREAM_METADATA_INVALID")
-        value = result[stream]
+        value = result.get(stream)
+        if not isinstance(value, str):
+            raise GserverTargetError("GSERVER_STREAM_METADATA_INVALID")
         raw = value.encode("utf-8")
         metadata[stream] = {"chars": len(value), "bytes": len(raw),
                             "sha256": hashlib.sha256(raw).hexdigest(),
