@@ -1,0 +1,33 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "design_changing",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/aaa52c3785f7c6517a842dcb7b810bae3b44796f",
+    "implementation_context": "proposed_pr_staging"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "685348f9ba45c4a64931123aeeba75f121b35f9e",
+    "repo_sha": "685348f9ba45c4a64931123aeeba75f121b35f9e",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nold=\"$base/r6-e03-2109f3b-20261208\"\nprior=\"$base/r7-source-alt-aaa52c-20261209\"\nsource=\"$prior/source\"\nrun=\"$prior/synthesis\"\nhead=aaa52c3785f7c6517a842dcb7b810bae3b44796f\nname=independent-chat-20261128-debug-ai-1\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]\n[ \"$(cat \"$prior/exit\")\" = 0 ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"; case \"$prior\" in \"$workspace\"/*) ;; *) exit 1;; esac\nmkdir -p \"$run\"\npython3 -B - \"$prior\" \"$run\" <<'PY'\nimport sys, pathlib\nprior,run=map(pathlib.Path,sys.argv[1:]);s=(prior/'source-capability.cjs').read_text()\na=' const receipt=await invoke(prompt,{previousProgress:{}});assert.equal(calls.length,0);assert.equal(receipt.status,\"CONTINUE\");\\n const source=await invoke(prompt,{previousProgress:receipt.progress});'\nb=''' const prior=JSON.parse(fs.readFileSync(process.argv[4],\"utf8\"));\n assert.equal(prior.authority,\"ALTERNATE_SOURCE_SEMANTIC_MEASUREMENT_ONLY\");assert.equal(prior.source_head,process.argv[3]);assert.equal(prior.model,model);assert.equal(prior.source.status,\"CONTINUE\");\n const receipt=prior.source;assert.equal(digest(JSON.stringify(receipt.progress)),\"c86a9968064b7581a9d0dde71be9366d856acacd6479619f01d6915c45bbf248\");assert.deepEqual(new Set(receipt.progress.review_scope.completed.map(x=>x.evidence_id)),new Set(ids));\n const source=await invoke(prompt,{previousProgress:receipt.progress});'''\nassert s.count(a)==1\ns=s.replace(a,b)\np=run/'synthesis.cjs'\nif p.exists(): assert p.read_text()==s\nelse:p.write_text(s)\nPY\ncs=\"/workspace/${source#\"$workspace\"/}\"; oldin=\"/workspace/${old#\"$workspace\"/}\"; priorin=\"/workspace/${prior#\"$workspace\"/}\"; runin=\"/workspace/${run#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check \"$runin/synthesis.cjs\"\nif ! test -e \"$run/started\"; then\n (set -C; printf '%s\\n' \"$head\" > \"$run/started\")\n docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" sh -c 'node \"$1/synthesis.cjs\" \"$2\" \"$3\" \"$4/result.json\" > \"$1/result.json.tmp\" 2> \"$1/stderr.log\"; rc=$?; mv \"$1/result.json.tmp\" \"$1/result.json\"; printf \"%s\\n\" \"$rc\" > \"$1/exit\"' sh \"$runin\" \"$oldin\" \"$head\" \"$priorin\"\nfi\nprintf 'SAVED_REVIEW_SYNTHESIS_STARTED=%s\\n' \"$head\"\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build",
+      "service:debug-ai-personal-request",
+      "service:ai-core-gate"
+    ]
+  }
+}
