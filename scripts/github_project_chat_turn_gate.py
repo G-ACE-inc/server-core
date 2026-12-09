@@ -734,6 +734,7 @@ def plan_goal_actions(state, goal, *, live=None):
             groups.setdefault(group, []).append(name)
     referenced = {dep for item in mapping.values() for dep in item["depends_on"]}
     deferred, shared_preparation = set(), set()
+    ready_routes = {}
     method_dependency_issues = {}
     method_replan_needed = False
 
@@ -784,9 +785,13 @@ def plan_goal_actions(state, goal, *, live=None):
                 # Do not suppress a free equivalent route merely because
                 # a more preferred route's resource is already occupied.
                 available = [name for name in viable if resource_admitted(name, occupied, [])]
-                winner = min(available or viable, key=lambda name: (
+                ranked = sorted(viable, key=lambda name: (
                     _METHOD_ROUTES.index(mapping[name]["method_choice"]["route"]),
                     inventory.index(name)))
+                winner = next((name for name in ranked if name in available), ranked[0])
+                # Keep dependency-ready alternatives until the actual batch
+                # has allocated higher-priority operations' resources.
+                ready_routes[winner] = ranked
                 deferred.update(set(names) - {winner})
             else:
                 # No equivalent endpoint is ready. Do not fan out competing
@@ -880,10 +885,15 @@ def plan_goal_actions(state, goal, *, live=None):
                 next((i for i, k in enumerate(missing) if k in linked), len(missing)),
                 inventory.index(name))
     selected = []
-    for name in sorted(eligible, key=priority):
-        resources = set(mapping[name]["resources"])
-        if not resource_admitted(name, occupied, selected):
+    for representative in sorted(eligible, key=priority):
+        name = next((route for route in ready_routes.get(representative, [representative])
+                     if route in candidates and resource_admitted(route, occupied, selected)), None)
+        if name is None:
             continue
+        if name != representative:
+            deferred.add(representative)
+            deferred.discard(name)
+        resources = set(mapping[name]["resources"])
         selected.append(name)
         if not resources:
             break
