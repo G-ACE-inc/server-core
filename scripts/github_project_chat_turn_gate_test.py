@@ -797,6 +797,19 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertTrue(plan["replan_needed"])
         self.assertCountEqual(plan["deferred_method_alternatives"], ["reuse", "configure", "build"])
 
+    def test_method_choice_keeps_feasible_reopened_observation(self):
+        state, goal = self.method_routes()
+        state["completed_actions"] = ["build prerequisite"]
+        item = goal["actions"]["build prerequisite"]
+        item["effect"] = "observe"
+        item["retry_context"] = dict(fingerprint="changed input", evidence="actual diff", revision="rev2")
+        for route in ("reuse", "configure"):
+            goal["actions"][route]["depends_on"] = ["unmapped setup"]
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertEqual(plan["reopen_completed_actions"], ["build prerequisite"])
+        self.assertCountEqual(plan["ready_actions"], ["build prerequisite", "verify UI"])
+        self.assertEqual(state["completed_actions"], ["build prerequisite"])
+
     def test_method_choice_preserves_independent_required_work(self):
         state, goal = self.method_routes()
         goal["actions"]["configure"]["method_choice"]["unit"] = "different necessary effect"

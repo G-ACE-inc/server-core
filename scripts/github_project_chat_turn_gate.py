@@ -734,7 +734,7 @@ def plan_goal_actions(state, goal, *, live=None):
                 continue
             if dep in visiting:
                 return None, "DEPENDENCY_CYCLE"
-            if dep in stale_completed:
+            if dep in completed and dep in stale_completed:
                 return None, "STALE_COMPLETED_DEPENDENCY:" + dep
             if dep in excluded:
                 return None, "OUT_OF_SCOPE_DEPENDENCY:" + dep
