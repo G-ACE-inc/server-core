@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/abebda0c9ebfb38d9b17aca83112abdce4214bae"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "repo_sha": "c28bce68489049900ca54b93c42c5789b0cce9ba",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport pathlib,json\nfor lane in ['delivery-f39bed0-20261209/research','delivery-b70f97a-20261209/repair','delivery-b70f97a-20261209/design','r7-r5-r4-r3-reuse-08a8223-20261207']:\n p=pathlib.Path(lane);print('LANE',lane)\n for sf in p.glob('**/run-state-v2/*.json'):\n  a=json.loads(sf.read_text())['payload']; print('STATE',a.get('run_id'),a.get('generation'),a.get('job_status'))\n for f in [p/'exit',p/'stderr.log',p/'result.json',p/'result.json.tmp',p/'r3-exit',p/'r5-exit']:\n  if not f.is_file():continue\n  if f.name.endswith('.json') and f.stat().st_size:\n   j=json.loads(f.read_text());r=j.get('receipt',{});s=r.get('run_status',{});o=s.get('read_only_research') or s.get('read_only_research_result') or {};g=s.get('development_graph') or {}\n   print('RESULT',json.dumps({'checks':j.get('checks'),'source_head':j.get('source_head'),'state':r.get('state'),'run':r.get('run_id'),'research':o.get('research'),'evidence_status':o.get('evidence_status'),'graph_state':g.get('state'),'graph_results':[(x.get('task_id'),x.get('status'),x.get('code')) for x in g.get('graph_results',[])]},ensure_ascii=False)[:16000])\n  elif f.name!='result.json.tmp':print(f.name,f.read_text()[-3000:])\nfor name in ['delivery-31c1665-20261209/exit','delivery-31c1665-20261209/stderr.log','delivery-31c1665-20261209/result.jsonl']:\n p=pathlib.Path(name)\n if p.is_file():print('REVIEWER',name,p.read_text()[-4000:])\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
