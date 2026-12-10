@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5275e2165a3c84a0f72678150c8c6a806d08ad89"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\nroot=/home/admin1/projects/debug-ai/.worktrees/lord-cursor-completion-20261210/artifacts/lord-runs/r4-298118f/full\npython3 -B - \"$root\" <<'PY'\nimport pathlib,json,hashlib,sys\nroot=pathlib.Path(sys.argv[1]).resolve(strict=True)\nrun_id='run_mxh4a6pg_1748f7769d'\nprint(json.dumps({'saved_run':run_id,'entries':[{'name':p.name,'type':'dir' if p.is_dir() else 'file','bytes':p.stat().st_size if p.is_file() else None} for p in sorted(root.iterdir()) if not p.is_symlink()]}))\nfor p in sorted(root.glob('*.json')):\n    if p.is_symlink() or not p.is_file() or not any(x in p.name.lower() for x in ('result','receipt','final')): continue\n    raw=p.read_bytes(); data=json.loads(raw)\n    if run_id.encode() not in raw: continue\n    print(json.dumps({'name':p.name,'sha256':hashlib.sha256(raw).hexdigest(),'bytes':len(raw),'result':data},ensure_ascii=False,separators=(',',':')))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
