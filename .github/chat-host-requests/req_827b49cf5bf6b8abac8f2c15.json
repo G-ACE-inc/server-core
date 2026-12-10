@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/b208944b282013073df1fd65daa0ea23653f54e3"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - \"$base\" <<'PY'\nimport sys,pathlib,json,hashlib\nbase=pathlib.Path(sys.argv[1])\nfor lane,rel,expected,files in [\n ('R4','delivery-a2e54dc-20261210/r4','a2e54dc5251ed97e5d5c953b511a0e9d571d69d1',['exit','request.json','run/result.json']),\n ('W2','delivery-87594b8-20261210/repair','87594b82d0f59479e199befae71c2b36cdd6344b',['exit','result.jsonl']),\n ('R7','r7-baseline-7344840-20261211/baseline','12528f11-a0c2-410f-af8c-1c1a3d980934',['exit','result.json']),\n ('R2','delivery-b208944-20261211/scout-proof','b208944b282013073df1fd65daa0ea23653f54e3',['exit','measurement-result.json','stderr.txt'])]:\n root=base/rel\n assert (root/'started').read_text().strip()==expected\n row={'lane':lane,'started':expected,'terminal':(root/'exit').is_file(),'files':{}}\n for f in files:\n  p=root/f\n  if not p.is_file() or p.is_symlink():continue\n  if f!='exit' and not row['terminal']:continue\n  raw=p.read_bytes()\n  if len(raw)>262144:raise ValueError('UNEXPECTED_SIZE')\n  row['files'][f]={'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest(),'text':raw.decode(errors='replace')}\n print(json.dumps(row,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
