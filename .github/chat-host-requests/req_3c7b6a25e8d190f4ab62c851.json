@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main_implementation",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/astera_v8/pull/47"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\ncd /home/admin1/projects/astera_v8\ntest \"$(git rev-parse HEAD)\" = c1704ea8a2e51023fcf965870aa980b5ef7640e8\ndocker exec -i astera-v8-evidence-search node - <<'JS'\nconst C=require('./src/evidence-search/api/client');\n(async()=>{\n const c=new C({timeoutMs:22000});\n const id='cu45-independent-general-'+Date.now();\n const claim='JavaScript is a single-threaded language';\n const r=await c.collect({request_id:id,question:claim,domain_lens:{id:'G29'},conditions:[{condition_id:'js-threading',class:'CORE',field:'text',operator:'CONTAINS',expected_value:claim}],deadline_ms:18000,maximum_results:24},{callerId:'deployment-cu45',requestId:id});\n const a=r.collection.assessment,web=r.collection.candidates.filter(x=>x.source_class==='FREE_GENERAL_WEB');\n console.log(JSON.stringify({id,collection:r.collection.status,decision_authority:a.decision_authority,assessment:a,web:web.map(x=>({candidate_id:x.candidate_id,url:x.canonical_locator.url,excerpt:x.excerpt,hash:x.content_hash,trace:x.retrieval_trace})),query_execution:r.query_execution,route:r.route_execution}));\n const accepted=web.filter(x=>a.accepted_candidate_ids.includes(x.candidate_id));\n if(accepted.length<2||!a.conditions.some(x=>x.condition_id==='js-threading'&&x.independent_pairs?.length)){console.error('GENERAL_INDEPENDENT_AGREEMENT_NOT_ESTABLISHED');process.exitCode=1;}\n else console.log('GENERAL_INDEPENDENT_AGREEMENT_LIVE_PASS');\n})().catch(e=>{console.error(e.code||e.message);process.exitCode=1});\nJS\n",
+    "parallel_resources": [
+      "service:astera-v8-evidence-search"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
