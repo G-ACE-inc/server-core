@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-gserver-isolated-candidate-placement-live"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 - <<'GACE_PY_2c795d76e82953a5'\nimport json, pathlib, os, subprocess\nroot=pathlib.Path('/home/gace/server-core'); parent=root/'.worktrees'; target=parent/'cu445'; sha='77b7806fa8d7f89029a0dd0ac7a5ccf9f0ab1289'; branch='feat/cu445-next-agent-loop'; remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','PYTHONDONTWRITEBYTECODE':'1'}\ndef run(args, timeout=8):\n    p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env,check=False)\n    if p.returncode: raise RuntimeError('COMMAND_FAILED:'+str(p.returncode)+':'+args[0])\n    return p.stdout.strip()\nassert run(['id','-un'])=='gace' and root.resolve()==root and root.is_dir()\nassert run(['git','-C',str(root),'rev-parse','--show-toplevel'])==str(root)\nassert run(['git','-C',str(root),'config','--get','remote.origin.url']) in (remote,'https://github.com/G-ACE-inc/server-core','git@github.com:G-ACE-inc/server-core.git')\nassert not parent.is_symlink() and not target.exists() and not target.is_symlink()\nold=run(['git','-C',str(root),'rev-parse','HEAD']);dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nassert old=='5ef20b73bc074bd3ab788083dc2ad1dc6132ed2f'\nassert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==sha\nparent.mkdir(exist_ok=True);assert parent.resolve()==parent and parent.is_dir()\n# Create only the unused candidate path. No shared git metadata and no cleanup of unrelated paths on failure.\nrun(['git','clone','--depth','1','--no-tags','--single-branch','--branch',branch,remote,str(target)],24)\nassert target.resolve()==target and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nassert run(['git','-C',str(target),'rev-parse','HEAD'])==sha\nassert run(['git','-C',str(target),'config','--get','remote.origin.url'])==remote\nassert run(['git','-C',str(target),'symbolic-ref','--short','HEAD'])==branch\nassert run(['git','-C',str(target),'status','--porcelain','--untracked-files=no'])==''\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==old and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==dirty\nprint(json.dumps({'placement':'ISOLATED_CANDIDATE_CHECKOUT_CREATED','head':sha,'branch':branch,'path':str(target),'canonical_parent_head':old,'canonical_parent_unchanged':True,'candidate_git_metadata_independent':True,'owner_user':'gace','protected_writer_admitted':False},sort_keys=True))\nGACE_PY_2c795d76e82953a5\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
