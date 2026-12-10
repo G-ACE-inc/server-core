@@ -70,6 +70,8 @@ def validate_contract(contract):
         "repository": "G-ACE-inc/server-core",
         "issue_number": 10,
         "dedupe_window_comments": 100,
+        "successor_issue_numbers": [448],
+        "dispatch_comment_ceiling": 2400,
     }:
         fail("CONTRACT_RESULT_SINK_INVALID")
     return contract

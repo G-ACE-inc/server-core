@@ -4,3 +4,4 @@
 !scripts/
 !scripts/github_project_control.py
 !scripts/github_project_internal_receiver.py
+!scripts/servercore_result_target.py
