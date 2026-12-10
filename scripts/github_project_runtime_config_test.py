@@ -15,6 +15,7 @@ def main():
     ignore = (ROOT / "Dockerfile.project-control.dockerignore").read_text(encoding="utf-8")
 
     require(dockerfile, "RUN apk add --no-cache ca-certificates github-cli", "dockerfile")
+    require(dockerfile, "COPY scripts/servercore_result_target.py /app/scripts/servercore_result_target.py", "dockerfile")
     require(dockerfile, "USER 65532:65532", "dockerfile")
     require(dockerfile, "GH_CONFIG_DIR=/run/gh", "dockerfile")
     require(dockerfile, 'ENTRYPOINT ["python3", "/app/scripts/github_project_internal_receiver.py"]', "dockerfile")
@@ -45,6 +46,7 @@ def main():
         "!operations/github-project-control.json",
         "!scripts/github_project_control.py",
         "!scripts/github_project_internal_receiver.py",
+        "!scripts/servercore_result_target.py",
     ):
         require(ignore, expected, "dockerignore")
 

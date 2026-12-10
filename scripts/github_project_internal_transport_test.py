@@ -36,6 +36,8 @@ CONTRACT = {
             "repository": "G-ACE-inc/server-core",
             "issue_number": 10,
             "dedupe_window_comments": 100,
+            "successor_issue_numbers": [448],
+            "dispatch_comment_ceiling": 2400,
         }
     },
 }
@@ -172,29 +174,64 @@ class InternalTransportTests(unittest.TestCase):
             server.shutdown(); server.server_close(); thread.join(timeout=2)
 
     def test_result_comment_is_bounded_and_deduplicated(self):
-        calls=[]
-        def fake_gh(args,_contract):
+        calls = []
+        posted = []
+        def fake_gh(args, _contract):
             calls.append(args)
-            if args[:2]==["api","graphql"]:
-                return json.dumps({"data":{"repository":{"issue":{"comments":{"nodes":[]}}}}})
-            return json.dumps({"id":1})
-        result={"REQUEST_ID":request_payload()["id"],"READBACK":"CI_PASS","MUTATION_PERFORMED":"YES"}
-        state=receiver.publish_result_comment(request_payload(),result,CONTRACT,gh_fn=fake_gh)
-        self.assertEqual(state,"PUBLISHED")
-        self.assertEqual(len(calls),2)
-        posted=next(arg for arg in calls[1] if arg.startswith("body="))
-        self.assertIn("PROJECT_CONTROL_EXECUTION: PASS",posted)
-        self.assertIn(request_payload()["id"],posted)
-        self.assertNotIn("delivery-secret",posted)
+            if "-f" in args:
+                body = next(v[5:] for v in args if v.startswith("body="))
+                self.assertIn("/issues/448/comments", args[1])
+                posted.append(body)
+                return json.dumps({"id": 1, "body": body})
+            if "/comments?" in args[1]:
+                return json.dumps([])
+            return json.dumps({"comments": 2500 if args[1].endswith("/10") else 0,
+                               "state": "open", "locked": False})
+        request = request_payload()
+        result = {"REQUEST_ID": request["id"], "READBACK": "CI_PASS", "MUTATION_PERFORMED": "YES"}
+        self.assertEqual(receiver.publish_result_comment(request, result, CONTRACT, gh_fn=fake_gh),
+                         "PUBLISHED")
+        self.assertEqual(len(posted), 1)
+        self.assertIn("PROJECT_CONTROL_EXECUTION: PASS", posted[0])
+        self.assertIn(request["id"], posted[0])
+        self.assertNotIn("delivery-secret", posted[0])
 
-        marker=f"<!-- gace-project-control-result:{request_payload()['id']} -->"
+        # Receipt beyond the old 100-comment window in the original Issue.
         calls.clear()
-        def already_gh(args,_contract):
+        def already_gh(args, _contract):
             calls.append(args)
-            return json.dumps({"data":{"repository":{"issue":{"comments":{"nodes":[{"body":marker}]}}}}})
-        state=receiver.publish_result_comment(request_payload(),result,CONTRACT,gh_fn=already_gh)
-        self.assertEqual(state,"ALREADY_PUBLISHED")
-        self.assertEqual(len(calls),1)
+            if "/issues/10/comments?" in args[1] and args[1].endswith("page=1"):
+                return json.dumps([{"body": "unrelated"}] * 100)
+            if "/issues/10/comments?" in args[1] and args[1].endswith("page=2"):
+                return json.dumps([{"body": posted[0]}])
+            if "/issues/448/comments?" in args[1]:
+                return json.dumps([])
+            self.fail("unexpected effect or capacity lookup")
+        self.assertEqual(receiver.publish_result_comment(request, result, CONTRACT, gh_fn=already_gh),
+                         "ALREADY_PUBLISHED")
+        self.assertEqual(len(calls), 3)
+
+    def test_full_pool_fails_closed(self):
+        def fake_gh(args, _contract):
+            self.assertNotIn("-f", args)
+            if "/comments?" in args[1]:
+                return json.dumps([])
+            return json.dumps({"comments": 2500, "state": "open", "locked": False})
+        with self.assertRaisesRegex(receiver.ReceiverError, "RESULT_TARGET_POOL_EXHAUSTED"):
+            receiver.select_result_target(CONTRACT, gh_fn=fake_gh)
+
+    def test_incomplete_history_fails_closed(self):
+        def fake_gh(args, _contract):
+            return json.dumps([{"body": "unrelated"}] * 100)
+        with self.assertRaisesRegex(receiver.ReceiverError, "RESULT_SINK_READBACK_INCOMPLETE"):
+            receiver.find_result_comment(request_payload(), CONTRACT, gh_fn=fake_gh)
+
+    def test_conflicting_original_receipt_fails_closed(self):
+        marker = receiver.result_marker(request_payload())
+        def fake_gh(args, _contract):
+            return json.dumps([{"body": marker}] if "/issues/10/" in args[1] else [])
+        with self.assertRaisesRegex(receiver.ReceiverError, "RESULT_SINK_ORIGINAL_RECEIPT_MISMATCH"):
+            receiver.find_result_comment(request_payload(), CONTRACT, gh_fn=fake_gh)
 
     def test_receiver_maps_operational_failure_to_retryable_status(self):
         def fake_execute(_request,_contract):

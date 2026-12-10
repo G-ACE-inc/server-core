@@ -3,12 +3,17 @@ import argparse
 import base64
 import binascii
 import hashlib
+import fcntl
 import hmac
 import json
 import os
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
+
+from servercore_result_target import (candidate_targets, select_available_target,
+                                      ResultTargetError, GITHUB_COMMENT_LIMIT)
 
 from github_project_control import (
     ControlError,
@@ -26,15 +31,8 @@ HEALTH_PATH = "/healthz"
 EXPECTED_DESTINATION = "server-core-project-control"
 MAX_BODY_BYTES = 16_384
 DEFAULT_TOLERANCE_SECONDS = 300
-RESULT_COMMENTS_QUERY = """query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    issue(number: $number) {
-      comments(last: 100) {
-        nodes { body }
-      }
-    }
-  }
-}"""
+# Use the existing Terminal target selector, but retain the separate Project
+# Control result marker and the owner-adopted target pool.
 
 
 class ReceiverError(RuntimeError):
@@ -128,34 +126,79 @@ def execution_status(code):
     return 500
 
 
-def publish_result_comment(request, result, contract, *, gh_fn=gh_run):
-    sink = contract["internal_event_transport"]["result_sink"]
-    repository = sink["repository"]
-    owner, name = repository.split("/", 1)
-    issue_number = int(sink["issue_number"])
-    marker = f"<!-- gace-project-control-result:{request['id']} -->"
-    raw = gh_fn(
-        [
-            "api", "graphql",
-            "-f", "query=" + RESULT_COMMENTS_QUERY,
-            "-f", "owner=" + owner,
-            "-f", "name=" + name,
-            "-F", "number=" + str(issue_number),
-        ],
-        contract,
-    )
-    data = parse_json(raw, "RESULT_SINK_READBACK_JSON_INVALID")
-    try:
-        nodes = data["data"]["repository"]["issue"]["comments"]["nodes"]
-    except Exception:
-        fail("RESULT_SINK_READBACK_INVALID", 503)
-    if not isinstance(nodes, list):
-        fail("RESULT_SINK_READBACK_INVALID", 503)
-    if any(isinstance(node, dict) and marker in str(node.get("body") or "") for node in nodes):
-        return "ALREADY_PUBLISHED"
+def result_marker(request):
+    return f"<!-- gace-project-control-result:{request['id']} -->"
 
+
+def find_result_comment(request, contract, *, gh_fn=gh_run):
+    """Read every page of the registered result pool before absence is inferred."""
+    sink = contract["internal_event_transport"]["result_sink"]
+    marker = result_marker(request)
+    matches = []
+    size = sink["dedupe_window_comments"]
+    for target in candidate_targets(sink):
+        path = f"repos/{target['repository']}/issues/{target['issue_number']}/comments"
+        for page in range(1, GITHUB_COMMENT_LIMIT // size + 2):
+            raw = gh_fn(["api", f"{path}?per_page={size}&page={page}"], contract)
+            rows = parse_json(raw, "RESULT_SINK_READBACK_JSON_INVALID")
+            if not isinstance(rows, list) or len(rows) > size:
+                fail("RESULT_SINK_READBACK_INVALID", 503)
+            for row in rows:
+                if not isinstance(row, dict) or not isinstance(row.get("body"), str):
+                    fail("RESULT_SINK_READBACK_INVALID", 503)
+                body = row["body"]
+                if marker in body.splitlines():
+                    matches.append(body)
+            if len(rows) < size:
+                break
+        else:
+            fail("RESULT_SINK_READBACK_INCOMPLETE", 503)
+    if len(matches) > 1:
+        fail("RESULT_SINK_DUPLICATE_MARKER", 503)
+    if not matches:
+        return None
+    lines = matches[0].splitlines()
+    expected = [
+        "- PROJECT_CONTROL_EXECUTION: PASS",
+        f"- REQUEST_ID: {request['id']}",
+        f"- ITEM_URL: {request['item_url']}",
+        f"- FIELD: {request['field']}",
+        f"- VALUE: {request['value']}",
+        f"- READBACK: {request['value']}",
+    ]
+    mutation = [v for v in ("YES", "NO") if f"- MUTATION_PERFORMED: {v}" in lines]
+    if not all(line in lines for line in expected) or len(mutation) != 1:
+        fail("RESULT_SINK_ORIGINAL_RECEIPT_MISMATCH", 503)
+    return {"REQUEST_ID": request["id"], "READBACK": request["value"],
+            "MUTATION_PERFORMED": mutation[0]}
+
+
+def select_result_target(contract, *, gh_fn=gh_run):
+    """Reuse Terminal capacity and writable-target checks with the existing gh identity."""
+    def runner(args, **_kwargs):
+        if args[0] != "gh":
+            fail("RESULT_SINK_COMMAND_INVALID", 503)
+        return SimpleNamespace(returncode=0, stdout=gh_fn(args[1:], contract))
+    try:
+        return select_available_target(
+            contract["internal_event_transport"]["result_sink"], runner=runner)
+    except ResultTargetError as exc:
+        fail(str(exc), 503)
+
+
+def publish_result_comment(request, result, contract, *, gh_fn=gh_run, prepared_target=None):
+    if prepared_target is None:
+        if find_result_comment(request, contract, gh_fn=gh_fn):
+            return "ALREADY_PUBLISHED"
+        prepared_target = select_result_target(contract, gh_fn=gh_fn)
+    if prepared_target not in candidate_targets(contract["internal_event_transport"]["result_sink"]):
+        fail("RESULT_SINK_TARGET_INVALID", 503)
+    repository = prepared_target["repository"]
+    issue_number = prepared_target["issue_number"]
+    if result.get("REQUEST_ID") != request["id"] or result.get("READBACK") != request["value"]:
+        fail("RESULT_SINK_RESULT_MISMATCH", 503)
     body = "\n".join([
-        marker,
+        result_marker(request),
         "G-ACE Project control execution completed.",
         "",
         f"- REQUEST_ID: {request['id']}",
@@ -167,11 +210,35 @@ def publish_result_comment(request, result, contract, *, gh_fn=gh_run):
         f"- MUTATION_PERFORMED: {result.get('MUTATION_PERFORMED')}",
         "- RUNTIME_EVIDENCE: receiver execution + exact Project field readback",
     ])
-    gh_fn(
+    raw = gh_fn(
         ["api", f"repos/{repository}/issues/{issue_number}/comments", "-f", "body=" + body],
         contract,
     )
+    posted = parse_json(raw, "RESULT_SINK_POST_READBACK_INVALID")
+    if not isinstance(posted, dict) or type(posted.get("id")) is not int or posted.get("body") != body:
+        fail("RESULT_SINK_POST_READBACK_INVALID", 503)
     return "PUBLISHED"
+
+
+def execute_and_publish(request, contract, execute_fn):
+    """Use the existing owner-local lock for preflight, effect, and result publication."""
+    lock_path = Path(os.environ.get(
+        "GACE_PROJECT_CONTROL_LOCK",
+        str(Path.home() / ".cache" / "gace" / "github-project-control.lock"),
+    ))
+    lock_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with lock_path.open("a+", encoding="utf-8") as lock_file:
+        try:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            fail("PROJECT_CONTROL_BUSY", 503)
+        previous = find_result_comment(request, contract)
+        if previous is not None:
+            return previous, "ALREADY_PUBLISHED"
+        # A full/unknown pool must not cause an effect with no result target.
+        target = select_result_target(contract)
+        result = execute_fn(request, contract)
+        return result, publish_result_comment(request, result, contract, prepared_target=target)
 
 
 def make_handler(
@@ -227,8 +294,11 @@ def make_handler(
                 ))
                 verify_delivery(headers, body, secret=secret, now=now_fn(), tolerance_seconds=tolerance)
                 request = parse_request_body(body, contract)
-                result = execute_fn(request, contract)
-                evidence = publish_fn(request, result, contract)
+                if publish_fn is publish_result_comment:
+                    result, evidence = execute_and_publish(request, contract, execute_fn)
+                else:
+                    result = execute_fn(request, contract)
+                    evidence = publish_fn(request, result, contract)
                 self.send_json(
                     200,
                     {
