@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/236ab0f9eb7b2ab554b0e925742336d1e71f2503"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\npython3 -B - \"$base\" <<'PY'\nimport pathlib,sys,json,hashlib\nroot=pathlib.Path(sys.argv[1])\nfor lane,rel in [('w3-revision','delivery-e9fe616-w3-revision-20261211'),('r4-correction','delivery-e9fe616-r4-grounded-20261211'),('w2-review','delivery-8665c2c-w2-w3-20261211/w2'),('r2-proof','delivery-e9fe616-20261211/scout-proof')]:\n d=root/rel; row={'lane':lane,'exists':d.is_dir(),'terminal':(d/'exit').is_file(),'files':{}}\n for name in ('started','exit','input-binding.json','revision-input.json','design.json','planning.json','result.json','measurement-input.json','measurement-progress.json','measurement-result.json','stderr.txt'):\n  f=d/name\n  if f.is_file() and not f.is_symlink():\n   b=f.read_bytes();row['files'][name]={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest(),'text':b.decode('utf-8',errors='replace') if name in ('exit','design.json','planning.json','result.json','measurement-result.json','stderr.txt') else None}\n print(json.dumps(row,ensure_ascii=False))\nPY\nsource=\"$base/delivery-e9fe616-20261211/source\"; test \"$(git -C \"$source\" rev-parse HEAD)\" = e9fe616900f3c6def056a811dd7af7594c287362\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"\ncs=\"/workspace/${source#\"$workspace\"/}\"; cb=\"/workspace/${base#\"$workspace\"/}\"\ndocker exec -i -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" node - \"$cb\" <<'JS'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');\nconst base=process.argv[2],id='run_mxfpo6db_26b912fd5d';\nconst {decodeEnvelope}=require('./orchestrator/durable-primitives.js');\nconst {loadDurableAnalysisInput}=require('./server/control/durable-workflow-input.js');\nconst {loadDurableWorkflowStage}=require('./server/control/durable-workflow-stage.js');\nfunction find(dir,n){const a=[];for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isSymbolicLink())continue;const p=path.join(dir,e.name);if(e.isDirectory())a.push(...find(p,n));else if(e.name===n)a.push(p);}return a;}\nconst hits=find(path.join(base,'delivery-8d7579c-20261209/scout'),id+'.json').filter(p=>path.basename(path.dirname(p))==='run-state-v2');assert.equal(hits.length,1);\nconst root=fs.realpathSync(path.resolve(path.dirname(hits[0]),'../..'));\nconst read=(ref,opts={})=>{const p=fs.realpathSync(path.resolve(root,ref));assert.ok(p.startsWith(root+path.sep));return decodeEnvelope(fs.readFileSync(p),{expectedSchema:opts.expectedSchema??null});};\nconst state=decodeEnvelope(fs.readFileSync(hits[0]));assert.equal(state.generation,26);\nconst manifest=read('durable/execution-manifest/'+state.execution_ref.manifest_id+'.json'),refs=manifest.workflow_input_refs,authority={readDurableRecord:read};\nconst input=loadDurableAnalysisInput({authority,recordPath:refs.analysis_input});assert.equal(input.record.run_id,id);\nconst pin=manifest.policy_refs.personal_scout_checkpoint_recovery;assert.equal(pin.checkpoint_ref,refs[pin.work_item_key]);\nconst stage=loadDurableWorkflowStage({authority,recordPath:pin.checkpoint_ref,expectedKey:pin.work_item_key}).payload;\nconsole.log(JSON.stringify({lane:'r2-original',run_id:id,generation:state.generation,original_task:input.payload.raw_request,input_digest:input.record.payload_digest,source_proof_issues:stage.source_proof_issues??null,source_revision:manifest.snapshot_refs.repository_snapshot_id}));\nJS\n",
+    "parallel_resources": [
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
