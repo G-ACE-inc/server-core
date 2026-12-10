@@ -16,7 +16,7 @@ class ResultTargetTests(unittest.TestCase):
         self.assertEqual(value["repository"], target.OWNER)
         self.assertEqual(value["issue_number"], 376)
         self.assertEqual(value["dispatch_comment_ceiling"], 2400)
-        self.assertEqual([x["issue_number"] for x in target.candidate_targets(value)], [376, 380])
+        self.assertEqual([x["issue_number"] for x in target.candidate_targets(value)], [376, 380, 446])
 
     def test_invalid_target_denied(self):
         value = target.load_target().copy()
@@ -70,6 +70,15 @@ class ResultTargetTests(unittest.TestCase):
                 "comments": 2400 if issue == 376 else 0, "locked": False, "state": "open"}))
         self.assertEqual(target.select_available_target(value, runner=response)["issue_number"], 380)
         self.assertEqual(calls, [376, 380])
+        calls.clear()
+        def both_full(args, **_kwargs):
+            issue = int(args[-1].rsplit("/", 1)[1])
+            calls.append(issue)
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 2400 if issue in (376, 380) else 0,
+                "locked": False, "state": "open"}))
+        self.assertEqual(target.select_available_target(value, runner=both_full)["issue_number"], 446)
+        self.assertEqual(calls, [376, 380, 446])
         def unavailable(args, **_kwargs):
             self.assertTrue(args[-1].endswith("/376"))
             return SimpleNamespace(returncode=1, stdout="")
