@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7574278174"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "6de52a47607abb64299df8bc9ddd47aebf554bf3",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\nprintf '=== CURRENT NONSECRET AUTH AND ENGINE STATE ===\\n'\nif sudo -n true 2>/dev/null; then printf 'ROOT_NONINTERACTIVE=AVAILABLE\\n'; else printf 'ROOT_NONINTERACTIVE=UNAVAILABLE\\n'; fi\npython3 -B \"$HOME/.local/state/gserver/f01-preparation/d8028398bdf79bd3d7f3f3068947eb3119bcd994/install_gserver_engine_recovery.py\"\nsystemctl show containerd.service docker.service -p Id -p ActiveState -p ActiveEnterTimestamp -p ExecMainStartTimestamp\nprintf '=== OWNER SESSION AND TASK STATUS ===\\n'\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoLogo -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; $identity=[Security.Principal.WindowsIdentity]::GetCurrent(); $admin=(New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator); \"WINDOWS_ADMIN=\"+$admin; $task=@(Get-ScheduledTask -TaskName \"Gserver-F01-Boot\" -TaskPath \"\\\" -ErrorAction SilentlyContinue); \"BOOT_TASK_PRESENT=\"+($task.Count -eq 1); if($task.Count -eq 1){ \"BOOT_TASK_ENABLED=\"+$task[0].Settings.Enabled; \"BOOT_TASK_LOGON_TYPE=\"+$task[0].Principal.LogonType }; \"HISTORY_ENABLED=\"+(Get-WinEvent -ListLog \"Microsoft-Windows-TaskScheduler/Operational\").IsEnabled; $setup=@(Get-CimInstance Win32_Process -Filter \"Name = ''powershell.exe''\" | Where-Object { $_.CommandLine -match \"f01_owner_setup\\.ps1\" -and $_.ProcessId -ne $PID }); \"OWNER_SETUP_ACTIVE=\"+($setup.Count -gt 0); \"WSL_REGISTERED_OWNER=\"+(@(Get-ChildItem -LiteralPath \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\" | ForEach-Object {Get-ItemProperty -LiteralPath $_.PSPath} | Where-Object {$_.DistributionName -ceq \"Ubuntu\"}).Count -eq 1)'\nprintf '=== LIVE HEALTH ===\\n'\nsystemctl is-active --quiet containerd.service docker.service\ncurl -fsS --max-time 5 http://127.0.0.1:18765/health\nprintf '\\n'\n"
+  }
+}
