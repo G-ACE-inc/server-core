@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-gserver-native-cli-existing-private-dir"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 - <<'GACE_PY_bdb16ea9c064def7'\nimport json, pathlib, subprocess, os, tempfile\nroot=pathlib.Path('/home/gace/server-core/.worktrees/cu445');sha='77b7806fa8d7f89029a0dd0ac7a5ccf9f0ab1289';env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','GH_PROMPT_DISABLED':'1','GIT_OPTIONAL_LOCKS':'0'}\nassert root.resolve()==root and (root/'.git').is_dir()\np=subprocess.run(['git','-C',str(root),'rev-parse','HEAD'],capture_output=True,text=True,timeout=5,env=env,check=True);assert p.stdout.strip()==sha\nwith tempfile.TemporaryDirectory(prefix='cu445-native-read-') as t:\n base=pathlib.Path(t);(base/'isolated').mkdir(mode=0o700);f=base/'current.json';f.write_text(json.dumps({'mutation_owner':'GPT_CHAT','change_unit':'CU445'}));cmd=['python3','-B',str(root/'scripts/cu40_next_cli.py'),'--isolated-dir',str(base/'isolated'),'--source-root',str(root),'--manifest',str(root/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','--input',str(f),'read-project-current'];p=subprocess.run(cmd,cwd=root,env=env,capture_output=True,text=True,timeout=24,check=False)\n # No private Project body or credential is emitted. Report actual CLI failure category or only public-safe admission flags.\n try:\n  out=json.loads(p.stdout); info={'cli_exit':p.returncode,'error':out.get('error'), 'kind':out.get('kind'), 'dispatch_authorized':out.get('dispatch_authorized',False),'atomic_writer_verified':out.get('atomic_writer_verified',False)}\n except (ValueError,TypeError):info={'cli_exit':p.returncode,'output_format':'NON_JSON','stderr_present':bool(p.stderr)}\n print(json.dumps({'candidate_sha':sha,'operation':'read-project-current','result':info,'formal_acceptance':False},sort_keys=True))\nGACE_PY_bdb16ea9c064def7\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
