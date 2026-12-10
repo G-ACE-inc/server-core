@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/e9fe616900f3c6def056a811dd7af7594c287362"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nsource=\"$base/delivery-e9fe616-20261211/source\"\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = e9fe616900f3c6def056a811dd7af7594c287362\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"\ncs=\"/workspace/${source#\"$workspace\"/}\"\n# Apply the earlier actual R4 primary-source finding on targeted native tests.\ndocker exec -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" node --test --test-name-pattern='navigation-assisted Scout repair' server/tests/scout-source-proof-acquire.test.cjs\n",
+    "parallel_resources": [
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
