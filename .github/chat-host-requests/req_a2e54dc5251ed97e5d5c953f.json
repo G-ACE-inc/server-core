@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/a2e54dc5251ed97e5d5c953b511a0e9d571d69d1"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\nroot=/home/admin1/projects/debug-ai\nprior=\"$root/.worktrees/independent-chat-20261128\"; cursor=\"$root/.worktrees/lord-cursor-completion-20261210\"; name=independent-chat-20261128-debug-ai-1\nhead=a2e54dc5251ed97e5d5c953b511a0e9d571d69d1; base=\"$prior/artifacts/benchmark-runs\"; run=\"$base/delivery-a2e54dc-20261210\"; source=\"$run/source\"\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$run\" in \"$workspace\"/*) ;; *) exit 71;; esac\ncs=\"/workspace/${source#\"$workspace\"/}\"\nif ! test -f \"$source/build/native/debugai-durable-lock.node\"; then docker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'; fi\ndocker exec -w \"$cs\" \"$name\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");const p=JSON.parse(fs.readFileSync(\"build/native/debugai-durable-lock.provenance.json\",\"utf8\"));const hash=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");assert.equal(p.node,process.version);assert.equal(p.platform,process.platform);assert.equal(p.arch,process.arch);for(const f of [\"orchestrator/contracts.js\",\"scripts/build-durable-native.cjs\",\"server/native/durable-lock.c\"])assert.equal(hash(f),p.source_sha256[f]);assert.equal(hash(\"build/native/debugai-durable-lock.node\"),p.output.sha256);console.log(\"NATIVE_PROVENANCE_PASS\");'\nold=\"$cursor/artifacts/lord-runs/r4-298118f/full\"\ntest -f \"$old/exit\"; test -f \"$old/run/result.json\"; test -f \"$old/request.json\"\nharness=/home/admin1/tmp/lord-cursor-20261210/direct-role-real.cjs\ntest \"$(sha256sum \"$harness\" | cut -d ' ' -f1)\" = a3689a55ada7ba0b21bb06b287896295fed464cc4a9e98a224e9ca662187f0f8\nif docker top \"$name\" -eo comm,args | grep -E '[n]ode .*direct-role-real\\.cjs|[n]ode scripts/review-saved-r4\\.cjs' >/dev/null; then echo R4_DEFERRED_ACTIVE_BENCHMARK; else\nout=\"$run/r4\"; if ! test -e \"$out/started\"; then\nmkdir -p \"$out/run\"\ncp \"$harness\" \"$out/direct-role-real.cjs\"\npython3 -B - \"$old/request.json\" \"$out/request.json\" <<'PY'\nimport json,sys,uuid,hashlib\nraw=open(sys.argv[1],'rb').read(); d=json.loads(raw)\nassert d['role']=='researcher' and isinstance(d['request'],str) and d['request'].strip()\nd['request_id']=str(uuid.uuid4())\nwith open(sys.argv[2],'x') as f: json.dump(d,f,ensure_ascii=False)\nprint('R4_ORIGINAL_REQUEST_SHA256='+hashlib.sha256(raw).hexdigest())\nprint('R4_REQUEST_ID='+d['request_id'])\nPY\nco=\"/workspace/${out#\"$workspace\"/}\"\n(set -C; printf '%s\\n' \"$head\" > \"$out/started\")\ndocker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$co/run\" -e DEBUG_AI_SOURCE_HEAD=\"$head\" \"$name\" sh -c 'node \"$1/direct-role-real.cjs\" \"$1/request.json\" > \"$1/stdout.txt\" 2> \"$1/stderr.txt\"; rc=$?; printf \"%s\\n\" \"$rc\" > \"$1/exit\"' sh \"$co\"\nfi\nprintf 'R4_ACTUAL_API_STARTED=%s\\n' \"$head\"\nfi\nprintf 'R2_SAVED_INPUTS\\n'\nfor p in \"$base/delivery-8d7579c-20261209/scout\" \"$base/r2-real-436faf7-20261209\" \"$base/delivery-d4a9365-20261210/scout-alternate\"; do if test -d \"$p\"; then find \"$p\" -maxdepth 1 -type f -printf '%p\\n' | head -15; fi; done\nprintf 'E03_SAVED_ORIGINAL\\n'\nfind \"$base\" -maxdepth 4 -name result.json -type f -print0 | xargs -0 -r sha256sum | grep '^0ac2d829ca3c74939e1623fc52e3cf35dd22a2c6a9435912d8be6e953a91d423 ' || true\nprintf 'DASD_SAVED_PROBES\\n'\nfind \"$cursor\" -maxdepth 4 -path '*/dasd-probe/*' -type f -printf '%P\\n' | head -20",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
