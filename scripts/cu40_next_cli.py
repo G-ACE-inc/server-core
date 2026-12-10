@@ -33,7 +33,17 @@ def native_work_view(result):
     Freecode and normal CHAT can use it without deriving candidate identity
     or mistaking AI_REQUIRED for a completed effect.
     """
-    if not isinstance(result,dict) or result.get('schema_version')!='cu40-next.status.v1':return result
+    if not isinstance(result,dict):return result
+    # Manual preparation returns the durable packet and a nested status. Keep
+    # both; a prepared packet is never evidence of an authorized or sent effect.
+    if result.get('schema_version')!='cu40-next.status.v1':
+        status=result.get('status');prepared=result.get('prepared_host')
+        if isinstance(status,dict) and status.get('schema_version')=='cu40-next.status.v1' and isinstance(prepared,dict):
+            return {**result,'status':native_work_view(status),'prepared_host_instruction':{
+                'request_id':prepared['request_id'],'path':prepared['path'],'request_sha256':prepared['request_sha256'],
+                'dispatch_authorized':False,'next_step':'READ_EXISTING_REQUEST_OR_OWNER_ADMITTED_CREATE_ONLY',
+                'instruction':'Use exact saved packet through the existing authorized connector. Read back the unique request path first. If it exists, recover the same commit and run; if absent, create only with actual admission. Unknown outcome is not permission to resend.'}}
+        return result
     rev=result['snapshot_revision'];work=[]
     if result['phase']=='ACTIVE':
         for p in result.get('next_packet',[]):
@@ -44,17 +54,23 @@ def native_work_view(result):
             if not claimed:
                 entry.update(stage='CLAIM_BEFORE_WORK',cli_args=['--expected-revision',str(rev),'--action',action,'claim-gpt'])
             else:
+                entry['candidate_identity']={k:p[k] for k in ('operation_id','goal_identity','action_digest')}
                 host=mapping.get('verification_route')=='prepared_host_receipt'
-                entry.update(stage='RECOVER_ORIGINAL_HOST_RESULT' if host and action in result.get('host_progress',{}) else ('PREPARE_HOST_BEFORE_SEND' if host else 'EXECUTE_MAPPED_WORK'),
-                    candidate_identity={k:p[k] for k in ('operation_id','goal_identity','action_digest')},
-                    submit_cli_args=['--expected-revision',str(rev),'--action',action,'submit'],
-                    input_required='Actual candidate JSON containing identity and verifier-specific result; pass --input <file>.',
-                    after_submit='Existing CLI runs advance automatically; consume returned next work in this turn. Refresh revision if a worker advanced it.')
-                if host:entry['host_safety']='Use original request ID and readback; never resend unknown effects. If unprepared, use existing prepare-host with exact mapped source.'
+                progress=result.get('host_progress',{}).get(action) if host else None
+                if host and not progress:
+                    entry.update(stage='PREPARE_HOST_BEFORE_SEND',cli_args=['--expected-revision',str(rev),'--action',action,'prepare-host'],input_required='Pass --input <file> with the exact mapped source; preparation is not admission.')
+                elif host and progress.get('stage')=='PREPARED_ONLY':
+                    entry.update(stage='ADVANCE_AUTHORIZED_HOST',cli_args=['--expected-revision',str(rev),'advance'],host_request_id=progress['request_id'],input_required='Use existing installed owner-authorized sender through advance. Never submit an unstarted effect or use a manual sender to bypass admission.')
+                else:
+                    entry.update(stage='RECOVER_ORIGINAL_HOST_RESULT' if host else 'EXECUTE_MAPPED_WORK',
+                        submit_cli_args=['--expected-revision',str(rev),'--action',action,'submit'],
+                        input_required='Actual candidate JSON containing identity and verifier-specific result; pass --input <file>.',
+                        after_submit='Existing CLI runs advance automatically; consume returned next work in this turn. Refresh revision if a worker advanced it.')
+                    if host:entry.update(host_request_id=progress['request_id'],host_safety='Use original request ID and readback; never resend unknown effects. Only the exact original commit/run may be submitted.')
             work.append(entry)
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
         'next_step':'EXECUTE_MAPPED_WORK' if work else ('CONTINUE_EXISTING_RUNTIME' if result.get('disposition')=='READY' else result.get('disposition')),
-        'batch_submit_cli_args':['--expected-revision',str(rev),'submit-batch'] if sum('candidate_identity' in x for x in work)>1 else None,
+        'batch_submit_cli_args':['--expected-revision',str(rev),'submit-batch'] if sum('submit_cli_args' in x for x in work)>1 else None,
         'completion_is_verified':result.get('verified_complete') is True}}
 
 

@@ -49,6 +49,22 @@ class CandidateNativeContractTests(unittest.TestCase):
             payload={**packet['candidate_identity'],'result':{'fixture':'candidate CI'}};f=path/'candidate.json';f.write_text(json.dumps(payload))
             state=execute_operation(rt,SimpleNamespace(operation='submit',expected_revision=state['snapshot_revision'],action='gpt',input=str(f)),{})
             snap=store.load();self.assertEqual(snap['observations']['gpt']['id'],packet['operation_id']);self.assertEqual(effects,[snap['observations']['next']['id']]);self.assertFalse(state['native_work']['completion_is_verified'])
+    def test_host_native_stage_never_treats_preparation_as_execution(self):
+        from cu40_next_cli import native_work_view
+        from copy import deepcopy
+        def packet(name,route):
+            return {'action':name,'operation_id':'next-'+name,'claim_required':False,'mapping':{'verification_route':route},'resources':[name],'expected_tests':[],'goal_identity':'g','action_digest':'d'}
+        original={'schema_version':'cu40-next.status.v1','snapshot_revision':17,'goal_identity':'g','phase':'ACTIVE','disposition':'AI_REQUIRED','verified_complete':False,'next_packet':[packet('host','prepared_host_receipt'),packet('gpt','other')],'host_progress':{}}
+        def verify(stage):
+            v=native_work_view(original)['native_work'];h=v['work'][0];self.assertEqual(h['stage'],stage);self.assertFalse(h['execution_is_observed']);return v,h
+        v,h=verify('PREPARE_HOST_BEFORE_SEND');self.assertEqual(h['cli_args'][-1],'prepare-host');self.assertNotIn('submit_cli_args',h);self.assertIsNone(v['batch_submit_cli_args'])
+        original['host_progress']['host']={'stage':'PREPARED_ONLY','request_id':'req-original'}
+        v,h=verify('ADVANCE_AUTHORIZED_HOST');self.assertEqual(h['cli_args'][-1],'advance');self.assertNotIn('submit_cli_args',h);self.assertIsNone(v['batch_submit_cli_args'])
+        original['host_progress']['host']['stage']='SEND_INTENT_PERSISTED'
+        v,h=verify('RECOVER_ORIGINAL_HOST_RESULT');self.assertEqual(h['host_request_id'],'req-original');self.assertEqual(h['submit_cli_args'][-1],'submit')
+        p={'request_id':'req-original','path':'.github/chat-host-requests/req-original.json','request_sha256':'hash','dispatch_authorized':False}
+        prepared=native_work_view({'status':deepcopy(original),'prepared_host':p});self.assertEqual(prepared['prepared_host'],p);self.assertFalse(prepared['prepared_host_instruction']['dispatch_authorized']);self.assertEqual(prepared['status']['native_work']['work'][0]['stage'],'RECOVER_ORIGINAL_HOST_RESULT');self.assertIn('Unknown outcome',prepared['prepared_host_instruction']['instruction'])
+
     def test_completed_skip_is_not_positive_coverage(self):
         from cu40_next_adapters import verified_skip_count
         log='test_one (suite.Test.test_one) ... skipped missing input\n\nRan 1 test in 0.001s\n\nOK (skipped=1)\n'
