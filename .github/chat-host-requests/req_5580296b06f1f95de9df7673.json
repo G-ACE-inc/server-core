@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T07-pr449-project-control-owner-recovery"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "service:contabo-project-control"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport os,grp,pwd,json,subprocess,pathlib,shlex,hashlib,urllib.parse\nroot=pathlib.Path('/home/admin1/server-core');head='0571bb26ef6a01c2cc88bfda8acc2f241478abe8';target='server-core-project-control';compose=root/'docker-compose.project-control.yml';envroot=pathlib.Path('/home/admin1/projects/webhook-gateway/.env')\nresult={'owner_ssh_authenticated':False,'state':'NOT_APPLIED','mutation_performed':False,'generic_deploy_admission_used':False,'registry_changed':False}\ndef stop(code):\n result['state']=code;print(json.dumps(result,sort_keys=True));raise SystemExit(0)\ndef run(args,timeout=10):\n try:\n  p=subprocess.run(args,cwd=root,capture_output=True,text=True,timeout=timeout,check=False);return p.returncode,p.stdout.strip()\n except subprocess.TimeoutExpired:return 124,''\n except OSError:return 99,''\nu=pwd.getpwuid(os.geteuid()).pw_name\nif u!='admin1' or root.resolve()!=root or root.stat().st_uid!=os.geteuid():stop('OWNER_AUTHORITY_UNVERIFIED')\nresult['owner_ssh_authenticated']=True\nif run(['git','rev-parse','HEAD'])!=(0,head) or run(['git','status','--porcelain','--untracked-files=no'])!=(0,''):stop('SOURCE_PIN_OR_DIRTY_CONFLICT')\nfor file,blob in [('Dockerfile.project-control','267225d3864c569d629f4383c26b8e48a07f50b0'),('Dockerfile.project-control.dockerignore','f98a04c31fd60e0883de99c4610884a24858add9'),('docker-compose.project-control.yml','3241e1a14c84b0a7ee925f2093c35abc12d0294c'),('operations/github-project-control.json','83942bb746f9c5482a56ccf427aec94fae19f7ef'),('scripts/github_project_control.py','97016ac275d5fc19f74b89b9815d5e2459a49b26'),('scripts/github_project_internal_receiver.py','e4b19fcf999de7fed5557703abfdc5f1b7ac087a'),('scripts/servercore_result_target.py','e1e128046d0df98accac95745eca67ebba9920aa')]:\n if run(['git','hash-object',file])!=(0,blob):stop('SOURCE_BLOB_CONFLICT')\nresult['source_head']=head;result['source_blobs_verified']=True\ng=grp.getgrnam('docker')\nif g.gr_gid not in os.getgrouplist(u,pwd.getpwnam(u).pw_gid):stop('OWNER_DOCKER_GROUP_UNAVAILABLE')\ndef docker(args,timeout=10):return run(['sg','docker','-c',shlex.join(['docker',*args])],timeout)\ndef comp(args,timeout=10):return docker(['compose','-f',str(compose),*args],timeout)\nrc,out=comp(['config','--format','json']);result['compose_config_resolved']=rc==0\nif rc!=0:stop('EXISTING_PROJECT_CONTROL_COMPOSE_CONFIG_UNRESOLVED')\ntry:cfg=json.loads(out);project=cfg['name'];svc=cfg['services'][target]\nexcept (ValueError,KeyError,TypeError):stop('EXISTING_COMPOSE_IDENTITY_UNKNOWN')\nif not isinstance(project,str) or not project or svc.get('read_only') is not True or svc.get('ports') or str(svc.get('build',{}).get('dockerfile'))!='Dockerfile.project-control':stop('PROJECT_CONTROL_TOPOLOGY_MISMATCH')\nvol=svc.get('volumes',[]);mounts={v.get('target'):v for v in vol if isinstance(v,dict)}\nif set(mounts)!={'/run/gh','/run/secrets/project-control-delivery'} or any(v.get('type')!='bind' or v.get('read_only') is not True or not isinstance(v.get('source'),str) for v in mounts.values()):stop('EXISTING_CREDENTIAL_MOUNTS_UNVERIFIED')\nif not pathlib.Path(mounts['/run/gh']['source']).is_dir() or not pathlib.Path(mounts['/run/secrets/project-control-delivery']['source']).is_file():stop('EXISTING_CREDENTIAL_MOUNT_MISSING')\nresult['existing_credential_mounts_present']=True\nrc,ids=docker(['ps','-a','--filter','label=com.docker.compose.project='+project,'--format','{{.ID}}']);known=[]\nif rc!=0:stop('COMPOSE_PROJECT_READBACK_FAILED')\nfor i in ids.splitlines():\n rc,identity=docker(['inspect','--format','{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}',i]);\n if rc==0 and identity.startswith(str(root)+'|'+str(compose)+'|'):known.append(i)\nresult['existing_exact_compose_project_containers']=len(known)\nif not known:stop('EXISTING_OWNER_COMPOSE_DEPLOYMENT_IDENTITY_UNVERIFIED')\nrc,found=docker(['ps','-a','--filter','name=server-core-project-control','--format','{{.ID}}']);\nif rc!=0 or found:stop('EXISTING_SERVICE_NOT_ABSENT_OR_READBACK_FAILED')\nrc,net=docker(['network','inspect','gace-internal','--format','{{json .Containers}}']);\nif rc!=0:stop('EXISTING_INTERNAL_NETWORK_UNAVAILABLE')\ntry:members=[v['Name'] for v in json.loads(net).values()]\nexcept (TypeError,ValueError,KeyError):stop('EXISTING_NETWORK_MEMBERS_UNKNOWN')\nif not any(n.startswith('webhook-gateway-') for n in members):stop('EXISTING_GATEWAY_NETWORK_UNVERIFIED')\nif not envroot.is_file():stop('EXISTING_GATEWAY_CONFIG_MISSING')\nkeys={}\nfor line in envroot.read_text().splitlines():\n k,sep,v=line.partition('=')\n if sep and k in ('DEST_SERVER_CORE_PROJECT_CONTROL_URL','OUTBOUND_SERVER_CORE_PROJECT_CONTROL_SECRET'):keys[k]=v.strip().strip('\"').strip(\"'\")\ntry:url=urllib.parse.urlsplit(keys.get('DEST_SERVER_CORE_PROJECT_CONTROL_URL',''));valid=(url.scheme=='http' and url.hostname==target and url.port==8788 and url.path=='/internal/github-project-control')\nexcept ValueError:valid=False\nif not valid or not keys.get('OUTBOUND_SERVER_CORE_PROJECT_CONTROL_SECRET'):stop('EXISTING_GATEWAY_DESTINATION_UNVERIFIED')\nresult['existing_gateway_destination_verified']=True\n# Only the explicitly requested existing service in its independently verified owner deployment; never expand the generic deploy registry.\nrc,_=comp(['build',target],40);result['build_exit']=rc\nif rc!=0:stop('PROJECT_CONTROL_IMAGE_BUILD_UNKNOWN' if rc==124 else 'PROJECT_CONTROL_IMAGE_BUILD_FAILED')\nresult['mutation_performed']=True;rc,_=comp(['up','--detach','--no-build','--no-deps',target],20);result['up_exit']=rc\nif rc!=0:stop('PROJECT_CONTROL_START_UNKNOWN' if rc==124 else 'PROJECT_CONTROL_START_FAILED')\nrc,cid=comp(['ps','--quiet',target]);\nif rc!=0 or len(cid.splitlines())!=1:stop('PROJECT_CONTROL_CONTAINER_READBACK_UNKNOWN')\nrc,actual=docker(['inspect','--format','{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}',cid]);result['runtime_state']=actual if rc==0 else 'UNKNOWN'\nif any(docker(['inspect','--format','{{.Id}}',i])[0]!=0 for i in known):stop('EXISTING_OTHER_SERVICE_READBACK_CONFLICT')\nresult['state']='PROJECT_CONTROL_OWNER_RESTORED' if actual=='running|healthy' else 'PROJECT_CONTROL_STARTED_HEALTH_PENDING';print(json.dumps(result,sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
