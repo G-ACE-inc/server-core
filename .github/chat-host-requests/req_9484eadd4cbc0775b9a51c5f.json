@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7571942883"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "a794b7e6186e160fd3365a5ddb478615a1bdea91",
+    "repo_sha": "a794b7e6186e160fd3365a5ddb478615a1bdea91",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; src=\"$base/delivery-5341cb9-20261210/source\"; name=independent-chat-20261128-debug-ai-1\n[ \"$(git -C \"$src\" rev-parse HEAD)\" = 5341cb9593d54b12c99c5dc93779e27fdfdf9c07 ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\nfor f in exit stderr.txt stdout.txt measurement-input.json measurement-progress.json measurement-result.json; do\n d=\"$base/delivery-908d3c9-20261210/research-corrected\"; if test -f \"$d/$f\"; then printf 'R4_FILE=%s\\n' \"$f\"; sha256sum \"$d/$f\"; cat \"$d/$f\"; printf '\\n'; fi\ndone\ndocker exec -i -e NODE_PATH=/app/node_modules \"$name\" node - \"/workspace/${base#\"$workspace\"/}\" \"/workspace/${src#\"$workspace\"/}\" <<'NODE'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');\nconst base=process.argv[2],src=process.argv[3],runId='run_mxfpo6db_26b912fd5d';\nconst {decodeEnvelope}=require(path.join(src,'orchestrator/durable-primitives.js'));\nconst {loadDurableWorkflowStage}=require(path.join(src,'server/control/durable-workflow-stage.js'));\nconst {loadDurableAnalysisInput}=require(path.join(src,'server/control/durable-workflow-input.js'));\nconst {assertToolResultIntegrity}=require(path.join(src,'server/control/read-only-tool-runtime.js'));\nfunction find(dir,name){const out=[];for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isSymbolicLink())continue;const p=path.join(dir,e.name);if(e.isDirectory())out.push(...find(p,name));else if(e.name===name)out.push(p);}return out;}\nconst old=path.join(base,'delivery-8d7579c-20261209','scout'),states=find(old,runId+'.json').filter(p=>path.basename(path.dirname(p))==='run-state-v2');assert.equal(states.length,1);\nconst root=fs.realpathSync(path.resolve(path.dirname(states[0]),'../..'));\nconst read=(ref,opts={})=>{const p=fs.realpathSync(path.resolve(root,ref));assert.ok(p.startsWith(root+path.sep));return decodeEnvelope(fs.readFileSync(p),{expectedSchema:opts.expectedSchema??null});};\nconst state=decodeEnvelope(fs.readFileSync(states[0]));assert.equal(state.generation,26);assert.equal(state.job_status,'BLOCKED');\nconst manifest=read('durable/execution-manifest/'+state.execution_ref.manifest_id+'.json'),refs=manifest.workflow_input_refs,pin=manifest.policy_refs.personal_scout_checkpoint_recovery;\nconst authority={readDurableRecord:read},input=loadDurableAnalysisInput({authority,recordPath:refs.analysis_input});assert.equal(input.record.payload_digest,pin.input_digest);assert.equal(pin.checkpoint_ref,refs[pin.work_item_key]);\nconst stage=loadDurableWorkflowStage({authority,recordPath:pin.checkpoint_ref,expectedKey:pin.work_item_key}).payload;assert.equal(stage.binding.slice(0,40),pin.work_item_key.slice(11));\nconst tools=stage.state.observations.flatMap(o=>o.results.map(i=>i.result));assert.equal(tools.length,9);\nconst rows=tools.map(r=>{assertToolResultIntegrity(r);return r.tool==='source.read'?{tool:r.tool,evidence_id:r.evidence_id,integrity:r.integrity,data:r.data}:{tool:r.tool,evidence_id:r.evidence_id,integrity:{result_sha256:r.integrity.result_sha256},data:r.data};});\nconsole.log(JSON.stringify({kind:'R2_SAVED_OBSERVATIONS',run_id:runId,input_digest:input.record.payload_digest,original_request:input.payload.raw_request,generation:state.generation,rows}));\nassert.equal(decodeEnvelope(fs.readFileSync(states[0])).generation,state.generation);\nNODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
