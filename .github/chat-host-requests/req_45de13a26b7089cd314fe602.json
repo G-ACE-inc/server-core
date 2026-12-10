@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7598914627"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport pathlib,json,hashlib\nroot=pathlib.Path.cwd()/'artifacts/benchmark-runs'\nfor lane,rel in [('w2','delivery-e9fe616-w2-cache-20261211'),('w3','delivery-e9fe616-w3-compact-20261211')]:\n d=root/rel; row={'lane':lane,'exists':d.is_dir(),'terminal':(d/'exit').is_file(),'files':{}}\n for n in ('started','exit','input-binding.json','result.json','design.json','gate-diagnostics.json','baseline_no_cache.json','stderr.txt'):\n  f=d/n\n  if f.is_file() and not f.is_symlink():\n   b=f.read_bytes();row['files'][n]={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest(),'text':b.decode('utf-8',errors='replace') if n not in ('input-binding.json','started') else None}\n print(json.dumps(row,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
