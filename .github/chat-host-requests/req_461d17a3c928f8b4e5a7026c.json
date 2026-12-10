@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/pull/42"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "6de52a47607abb64299df8bc9ddd47aebf554bf3",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -u\nprintf '=== ENGINE SETTINGS ===\\n'\nsystemctl show containerd.service docker.service -p Id -p Type -p ActiveState -p Restart -p RestartUSec -p TimeoutStartUSec -p StartLimitIntervalUSec -p DropInPaths\nprintf '=== CONTAINERD CONFIG AND PACKAGE (SELECTED NONSECRET FIELDS) ===\\n'\ncontainerd --version\ndocker --version\nfor f in /etc/containerd/config.toml /etc/systemd/system/containerd.service.d/*.conf; do if test -r \"$f\"; then grep -E '^[[:space:]]*(version|root|state|timeout|Restart|RestartSec|TimeoutStartSec|StartLimitIntervalSec|io\\.containerd\\.timeout\\.bolt\\.open)[[:space:]]*=' \"$f\" || true; fi; done\nprintf '=== HOST AND CONTAINER STORAGE ===\\n'\nfindmnt --json --mountpoint /mnt/g --output TARGET,SOURCE,FSTYPE\ndocker --host unix:///var/run/docker.sock inspect gace-gserver-gserver-1 --format '{{range .Mounts}}{{if eq .Destination \"/mnt/g\"}}{{.Type}}|{{.Source}}|{{.Destination}}|{{.RW}}|{{.Propagation}}{{end}}{{end}}'\ndocker --host unix:///var/run/docker.sock exec gace-gserver-gserver-1 python3 -c 'from pathlib import Path; print(\"\\n\".join(l for l in Path(\"/proc/self/mountinfo\").read_text().splitlines() if l.split()[4]==\"/mnt/g\"))'\nprintf '=== BOOT ORIGIN TIME ===\\n'\nsystemd-analyze time\nprintf '=== PRIVILEGE ===\\n'\nif sudo -n true 2>/dev/null; then printf 'ROOT_READ_ONLY_AVAILABLE=YES\\n'; sudo -n stat --format='BOLT_DB_BYTES=%s' /var/lib/containerd/io.containerd.metadata.v1.bolt/meta.db; else printf 'ROOT_READ_ONLY_AVAILABLE=NO\\n'; fi\nprintf '=== CURRENT HEALTH ===\\n'\nsystemctl is-active docker.service containerd.service\ncurl -fsS --max-time 5 http://127.0.0.1:18765/health\nprintf '\\n=== END ===\\n'"
+  }
+}
