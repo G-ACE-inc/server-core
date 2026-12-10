@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "command": "python3 -B - <<'PY'\nimport json, pathlib, urllib.request, urllib.error, shutil\nfrom urllib.parse import urlparse\nhome=pathlib.Path.home()\nprint('MCP_CLIENTS',json.dumps({x:bool(shutil.which(x)) for x in ('node','npm','npx','curl','codex','cursor','cloudflared')}))\nfor p in (home/'.cursor/mcp.json',):\n    try:\n        obj=json.loads(p.read_text()).get('mcpServers',{})\n        s=obj.get('cloudflare-api',{})\n        print('MCP_CONFIG',json.dumps({'exists':True,'registered':bool(s),'official_url':s.get('url')=='https://mcp.cloudflare.com/mcp','has_auth':any(k in s for k in ('auth','headers','env'))}))\n    except Exception as e: print('MCP_CONFIG',type(e).__name__)\ntry:\n    req=urllib.request.Request('https://mcp.cloudflare.com/mcp',data=json.dumps({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'gace-connectivity-probe','version':'1'}}}).encode(),headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream'})\n    with urllib.request.urlopen(req,timeout=10) as r: print('MCP_NETWORK_HTTP',r.status)\nexcept urllib.error.HTTPError as e: print('MCP_NETWORK_HTTP',e.code)\nexcept Exception as e: print('MCP_NETWORK_ERROR',type(e).__name__)\np=pathlib.Path('/home/admin1/.config/libral-vault/internal-token')\nif not p.is_file():\n    print('VAULT_AUTH_FILE_UNAVAILABLE')\nelse:\n    try:\n        auth=p.read_text().strip()\n        body={'secret_id':'cf-account-api','consumer':'g-ace-workspace','url':'https://api.cloudflare.com/client/v4/accounts','method':'GET','secret_header':'authorization','secret_prefix':'Bearer '}\n        req=urllib.request.Request('http://127.0.0.1:8791/internal/v1/actions/http',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+auth})\n        with urllib.request.urlopen(req,timeout=15) as r:\n            obj=json.load(r)\n            print('VAULT_HTTP',r.status,'RESPONSE_KEYS',','.join(sorted(obj.keys())))\n            def inspect(o,depth=0):\n                if depth>4:return\n                if isinstance(o,dict):\n                    for k,v in o.items():\n                        if k in ('success','status','statusCode','status_code') and isinstance(v,(bool,int)): print('PROVIDER_FIELD',k,v)\n                        elif k=='result' and isinstance(v,list): print('PROVIDER_RESULT_COUNT',len(v))\n                        elif k in ('body','result','data','response'):\n                            if isinstance(v,str):\n                                try: inspect(json.loads(v),depth+1)\n                                except Exception: pass\n                            else: inspect(v,depth+1)\n            inspect(obj)\n    except urllib.error.HTTPError as e: print('VAULT_HTTP_ERROR',e.code)\n    except Exception as e: print('VAULT_ERROR',type(e).__name__)\nPY\n",
+    "parallel_resources": [
+      "service:cloudflare-connectivity-probe"
+    ]
+  }
+}
