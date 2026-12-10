@@ -5,6 +5,7 @@ Checks the actual Git checkout and pinned source, not an authority grant.
 import json, pathlib, subprocess, sys, unittest
 HERE=pathlib.Path(__file__).resolve().parent
 ROOT=HERE.parent
+sys.path.insert(0,str(ROOT))
 sys.path.insert(0,str(HERE))
 from cu40_next_installed import candidate_revision
 from cu40_next_adapters import verify_adopted_manifest_authority,verify_adopted_source_tree
