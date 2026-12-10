@@ -670,6 +670,14 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
         report={'operation_id':intent['id'],'action_digest':digest(action),'source':current,'rows':rows,'selected_tests':suite, 'scope':'LOCAL_IMPACT_ANALYSIS_NOT_FORMAL_ACCEPTANCE'}
         data=json.dumps(report,sort_keys=True,ensure_ascii=False).encode();ref=publish(intent,'impact.json',data)
         return Observation('OBSERVED',ref,digest(current),'ACTUAL_LOCAL_EVIDENCE_IMPACT_ANALYSIS',impact_projection(report,ref))
+    def selected_suite(action,report):
+        full=report.get('selected_tests',[])
+        shard=action.get('test_shard',full)
+        if (not isinstance(full,list) or not isinstance(shard,list) or not shard
+                or any(not isinstance(n,str) for n in full+shard)
+                or len(set(shard))!=len(shard) or not set(shard)<=set(full)<=allowed):
+            raise ValueError('LOCAL_TARGETED_SHARD_UNADMITTED')
+        return shard
     def targeted(action,intent):
         snap=read_snapshot(); observations=snap['observations']; parents=action.get('depends_on',[])
         impacts=[observations[n] for n in parents if observations.get(n,{}).get('detail','').removeprefix('READ_REOBSERVED:')=='ACTUAL_LOCAL_EVIDENCE_IMPACT_ANALYSIS']
@@ -677,8 +685,8 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
         report=impacts[0].get('progress',{});before=source()
         if report.get('source')!=before:return Observation('UNKNOWN',detail='LOCAL_IMPACT_SOURCE_CHANGED_REPLAN_REQUIRED')
         if any(r['classification']=='UNKNOWN' for r in report.get('rows',[])):return Observation('UNKNOWN',detail='LOCAL_HISTORICAL_EVIDENCE_UNRESOLVED')
-        suite=report.get('selected_tests',[])
-        if not suite or not set(suite)<=allowed:return Observation('UNKNOWN',detail='LOCAL_TARGETED_SUITE_UNADMITTED')
+        try:suite=selected_suite(action,report)
+        except ValueError:return Observation('UNKNOWN',detail='LOCAL_TARGETED_SUITE_UNADMITTED')
         deadline=intent.get('io_deadline_monotonic',time.monotonic()+30); budget=deadline-time.monotonic()
         if budget<=0:return Observation('UNKNOWN',detail='LOCAL_TEST_BUDGET_EXHAUSTED')
         start=time.monotonic()
@@ -713,7 +721,40 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
         if skipped:return verified_failure(action,intent,ref,digest(before),'LOCAL_TARGETED_TESTS_SKIPPED:'+str(skipped),category='VERIFIED_OBSERVATION_FAILED')
         if not match or int(match.group(1))<=0 or ' ... skipped ' in log or not re.search(r'(?m)^OK$',log):return Observation('UNKNOWN',ref,digest(before),'LOCAL_TARGETED_TEST_COVERAGE_UNVERIFIED')
         return Observation('OBSERVED',ref,digest(before),'ACTUAL_LOCAL_TARGETED_REGRESSION_PASS_NOT_FORMAL_ACCEPTANCE',proof)
+    def shard_correlation(action,intent):
+        snapshot=read_snapshot(); observations=snapshot['observations']; before=source()
+        parents=action.get('depends_on',[])
+        if not isinstance(parents,list) or len(parents)<2 or len(set(parents))!=len(parents):raise ValueError('SHARD_PARENT_MAPPING_INVALID')
+        mapped=snapshot['goal']['actions']; intents=snapshot['intents']; tested=[]; coverage=set(); impact_id=None; total=0
+        for name in parents:
+            obs=observations[name]; a=mapped[name]; i=intents[name]
+            if (a.get('runtime_route')!='local_targeted_tests' or 'test_shard' not in a or obs.get('kind')!='OBSERVED'
+                    or obs.get('id')!=i.get('id') or i.get('payload_digest')!=digest(a)):
+                raise ValueError('SHARD_PARENT_NOT_VERIFIED')
+            recovered=recover_record(a,i,'tests-proof.json'); proof=obs.get('progress',{})
+            if (recovered.kind!='OBSERVED' or recovered.evidence!=obs.get('evidence') or recovered.progress!=proof
+                    or proof.get('source')!=before or proof.get('exit')!=0):raise ValueError('SHARD_ORIGINAL_MISMATCH')
+            if impact_id is None:impact_id=proof['impact_operation_id']
+            if impact_id!=proof['impact_operation_id'] or coverage.intersection(proof['suite']):raise ValueError('SHARD_OVERLAP_OR_IMPACT_MISMATCH')
+            coverage.update(proof['suite']); total+=proof['tests_run']; tested.append({'operation_id':i['id'],'log':obs['evidence'],'suite':proof['suite'],'tests_run':proof['tests_run']})
+        impacts=[(n,v) for n,v in observations.items() if v.get('id')==impact_id and v.get('kind')=='OBSERVED']
+        if len(impacts)!=1:raise ValueError('SHARD_IMPACT_UNAVAILABLE')
+        n,impact_record=impacts[0]; report=impact_record['progress']; recovered=recover_record(mapped[n],intents[n],'impact.json')
+        if (recovered.kind!='OBSERVED' or recovered.evidence!=impact_record['evidence'] or recovered.progress!=report
+                or report.get('source')!=before or coverage!=set(report['selected_tests'])):raise ValueError('SHARD_COVERAGE_OR_IMPACT_MISMATCH')
+        rows=[];unresolved=[]
+        for row in report['rows']:
+            classification=row['classification']
+            status='REUSED_UNCHANGED' if classification=='REUSABLE' else ('REVALIDATED_LOCAL' if classification in ('REVIEW_REQUIRED','DEPENDENCY_APPLICABILITY_UNKNOWN') and row.get('suite') and all(any(t==parent or t.startswith(parent+'.') for parent in coverage) for t in row['suite']) else 'UNRESOLVED')
+            if status=='UNRESOLVED':unresolved.append(row['action'])
+            rows.append({'action':row['action'],'original_operation_id':row['operation_id'],'original_classification':classification,'current_applicability':status})
+        return {'scope':'LOCAL_REVALIDATION_NOT_FORMAL_ACCEPTANCE','source':before,'operation_id':intent['id'],'action_digest':digest(action),'impact_operation_id':impact_id,'test_shards':tested,'tests_run':total,'rows':rows,'unresolved_actions':unresolved}
     def correlate(action,intent):
+        if action.get('sharded_revalidation') is True:
+            try:final=shard_correlation(action,intent)
+            except (OSError,ValueError,KeyError,TypeError):return Observation('UNKNOWN',detail='LOCAL_SHARD_CORRELATION_UNVERIFIED')
+            ref=publish(intent,'revalidation.json',json.dumps(final,sort_keys=True,ensure_ascii=False).encode())
+            return Observation('UNKNOWN' if final['unresolved_actions'] else 'OBSERVED',ref,digest(final['source']),'LOCAL_REVALIDATION_UNRESOLVED' if final['unresolved_actions'] else 'ACTUAL_LOCAL_EVIDENCE_REVALIDATION_CORRELATED',final)
         snapshot=read_snapshot();observations=snapshot['observations'];parents=action.get('depends_on',[])
         tests=[observations[n] for n in parents if observations.get(n,{}).get('detail','').removeprefix('READ_REOBSERVED:')=='ACTUAL_LOCAL_TARGETED_REGRESSION_PASS_NOT_FORMAL_ACCEPTANCE']
         if len(tests)!=1:return Observation('UNKNOWN',detail='LOCAL_REVALIDATION_TEST_RECEIPT_UNAVAILABLE')
@@ -767,7 +808,7 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
                 parents=[read_snapshot()['observations'].get(n,{}) for n in action.get('depends_on',[])]
                 impacts=[v for v in parents if v.get('kind')=='OBSERVED' and v.get('detail','').removeprefix('READ_REOBSERVED:')=='ACTUAL_LOCAL_EVIDENCE_IMPACT_ANALYSIS']
                 if (len(impacts)!=1 or impacts[0].get('progress',{}).get('source')!=before
-                        or impacts[0].get('progress',{}).get('selected_tests')!=proof.get('suite')
+                        or selected_suite(action,impacts[0].get('progress',{}))!=proof.get('suite')
                         or proof.get('dispatch_attempted') is not False or not set(proof.get('suite',[]))<=allowed):raise ValueError('PREFLIGHT_RECEIPT_INVALID')
                 category=proof.get('diagnostic_category')
                 if category in ('SYNTAX_ERROR','CLI_SELECTOR_UNVERIFIED','PRE_SEND_INPUT_OR_EVIDENCE_INVALID'):
@@ -782,7 +823,7 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
                 impacts=[v for v in parents if v.get('id')==proof.get('impact_operation_id') and v.get('kind')=='OBSERVED']
                 if (proof.get('timed_out') is not True or proof.get('log')!=ref or not proof.get('suite') or not set(proof['suite'])<=allowed
                         or len(impacts)!=1 or impacts[0].get('progress',{}).get('source')!=proof.get('source')
-                        or impacts[0].get('progress',{}).get('selected_tests')!=proof['suite']):raise ValueError('TIMEOUT_RECEIPT_INVALID')
+                        or selected_suite(action,impacts[0].get('progress',{}))!=proof['suite']):raise ValueError('TIMEOUT_RECEIPT_INVALID')
                 return Observation('UNKNOWN',ref,digest(proof['source']),'LOCAL_TARGETED_TEST_TIMEOUT',proof)
             elif kind=='tests-proof.json':
                 log=out/(identifier+'-tests.txt')
@@ -790,7 +831,7 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
                 rawlog=log.read_bytes();ref='isolated-sha256:'+hashlib.sha256(rawlog).hexdigest(); text=rawlog.decode('utf-8',errors='replace'); match=re.search(r'Ran (\d+) tests? in ',text)
                 parents=[read_snapshot()['observations'].get(n,{}) for n in action.get('depends_on',[])]
                 impacts=[v for v in parents if v.get('id')==proof.get('impact_operation_id') and v.get('kind')=='OBSERVED']
-                if len(impacts)!=1 or impacts[0].get('progress',{}).get('source')!=proof.get('source') or impacts[0].get('progress',{}).get('selected_tests')!=proof.get('suite'):raise ValueError('TEST_IMPACT_BINDING_INVALID')
+                if len(impacts)!=1 or impacts[0].get('progress',{}).get('source')!=proof.get('source') or selected_suite(action,impacts[0].get('progress',{}))!=proof.get('suite'):raise ValueError('TEST_IMPACT_BINDING_INVALID')
                 if proof.get('log')!=ref or type(proof.get('exit')) is not int or not set(proof.get('suite',[]))<=allowed or (int(match.group(1)) if match else None)!=proof.get('tests_run'):raise ValueError('TEST_RECEIPT_INVALID')
                 skipped=verified_skip_count(text) if proof['exit']==0 else 0
                 if historical:
@@ -809,6 +850,9 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
                 detail='ACTUAL_LOCAL_TARGETED_REGRESSION_PASS_NOT_FORMAL_ACCEPTANCE'
             else:
                 if proof.get('scope')!='LOCAL_REVALIDATION_NOT_FORMAL_ACCEPTANCE' or proof.get('unresolved_actions'):raise ValueError('CORRELATION_RECEIPT_INVALID')
+                if action.get('sharded_revalidation') is True:
+                    if shard_correlation(action,intent)!=proof:raise ValueError('SHARD_CORRELATION_RECEIPT_INVALID')
+                    return Observation('OBSERVED',ref,digest(before),'ACTUAL_LOCAL_EVIDENCE_REVALIDATION_CORRELATED',proof)
                 snap=read_snapshot(); tests=[snap['observations'].get(n,{}) for n in action.get('depends_on',[])]
                 tests=[v for v in tests if v.get('id')==proof.get('test_operation_id') and v.get('kind')=='OBSERVED']
                 impacts=[v for v in snap['observations'].values() if v.get('id')==proof.get('impact_operation_id') and v.get('kind')=='OBSERVED']
