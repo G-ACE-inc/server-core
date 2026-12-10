@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-gserver-existing-owner-readback"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 - <<'GACE_PY_ce2aca85b8ee0301'\nimport json, pathlib, re, subprocess\nroot=pathlib.Path('/home/gace/server-core')\nowner='seigo-gace'\ndef run(args,timeout=20):\n    return subprocess.run(args,capture_output=True,text=True,timeout=timeout,check=False)\nidentity=run(['gh','api','user','--jq','.login'])\nauth=run(['gh','auth','status','--hostname','github.com'])\nscopes=set()\nfor line in (auth.stdout+'\\n'+auth.stderr).splitlines():\n    if 'Token scopes:' in line:\n        scopes.update(re.findall(r\"[A-Za-z0-9_:-]+\",line.split('Token scopes:',1)[1]))\ninfo={'owner_identity_verified':identity.returncode==0 and identity.stdout.strip()==owner,'project_read_scope_present':bool(scopes & {'read:project','project'}),'project_read_attempted':False}\npath=root/'scripts/gace_project_current_recovery.py'\nif info['owner_identity_verified'] and info['project_read_scope_present'] and path.is_file():\n    blob=run(['git','hash-object',str(path)])\n    info['adopted_reader_blob_verified']=blob.returncode==0 and blob.stdout.strip()=='aa1f1c9a1f83a02bcf19f63c2c2e29474f6f8af7'\n    if info['adopted_reader_blob_verified']:\n        info['project_read_attempted']=True\n        r=run(['python3','-B',str(path),'--project-id','PVT_kwHODOQFoM4BEJII','--issue-url','https://github.com/G-ACE-inc/server-core/issues/445'],60)\n        info['project_reader_exit']=r.returncode\n        if r.returncode==0:\n            data=json.loads(r.stdout)\n            info['project_id']=data.get('project_id')\n            info['items']=data.get('issue_items')\n        else:\n            info['project_reader_result']='UNVERIFIED'\nprint(json.dumps(info,sort_keys=True))\nGACE_PY_ce2aca85b8ee0301\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
