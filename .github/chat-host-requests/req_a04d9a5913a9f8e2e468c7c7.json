@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/e9fe616900f3c6def056a811dd7af7594c287362"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\numask 077\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nhead=e9fe616900f3c6def056a811dd7af7594c287362\nsource=\"$base/delivery-e9fe616-20261211/source\"\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"\nout=\"$base/delivery-e9fe616-w3-revision-20261211\"\ncase \"$out\" in \"$workspace\"/*) ;; *) exit 71;; esac\nif test -f \"$out/started\"; then echo EXISTING_W3_REVISION; exit 0; fi\ntest ! -e \"$out/revision-input.json\"\npython3 -B - \"$out/w3-revision.cjs\" <<'PY'\nimport pathlib,sys\np=pathlib.Path(sys.argv[1]); assert p.is_file() and not p.is_symlink()\ns=p.read_text(); old='const f=\"server/control/read-only-tool-runtime-base.js\",full=readText(repo,f,'; new='const f=\"orchestrator/context-core.js\",full=readText(repo,f,'\nassert s.count(old)==1 and 'saved_w3_revision_e9fe616' in s and 'f70cdef9018f3416385bb2c45f4b652119d236ea05415be1ceb580c3bc392d18' in s\ns=s.replace(old,new)\nanchor='const priorRecord=makeEvidenceRecord('\nassert s.count(anchor)==1\nextra='''const mapFile=\"server/control/read-only-tool-runtime-base.js\",mapFull=readText(repo,mapFile,{maxChars:1024*1024});assert.equal(mapFull.truncated,false);\nconst mapOff=mapFull.content.indexOf(\"function localDependencyMap\");assert.ok(mapOff>=0);\nconst mapNext=mapFull.content.indexOf(\"\\\\nfunction \",mapOff+1);assert.ok(mapNext>mapOff);\nconst mapSpan=readText(repo,mapFile,{maxChars:mapNext-mapOff,offsetChars:mapOff});assert.equal(mapSpan.sha256,mapFull.sha256);\nconst mapRecord=makeEvidenceRecord(\"LOCAL_RUNTIME\",{kind:\"source_excerpt\",value:mapSpan});add.push(mapRecord.evidence_id);evidence.push({evidence_id:mapRecord.evidence_id,observation:JSON.stringify(mapRecord)});\n'''\ns=s.replace(anchor,extra+anchor)\nold='evidence:[...saved.packet.evidence,{evidence_id:record.evidence_id,observation:JSON.stringify(record)},'\nassert s.count(old)==1\ns=s.replace(old,'evidence:[...evidence,')\nwith p.with_suffix('.corrected.cjs').open('x') as f:f.write(s)\nPY\ncs=\"/workspace/${source#\"$workspace\"/}\"; co=\"/workspace/${out#\"$workspace\"/}\"; cb=\"/workspace/${base#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check \"$co/w3-revision.corrected.cjs\"\ntest ! -e \"$out/started\"; test ! -e \"$out/revision-input.json\"\nmv \"$out/w3-revision.corrected.cjs\" \"$out/w3-revision.cjs\"\ndocker exec -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" node \"$co/w3-revision.cjs\" \"$cb\" \"$co\" prepare\nif ! test -f \"$base/delivery-e9fe616-20261211/scout-proof/exit\"; then echo DEEPSEEK_SLOT_OCCUPIED_BY_R2; exit 0; fi\ndocker top \"$name\" -eo pid,args > \"$out/process-check.txt\"\nhead -n1 \"$out/process-check.txt\" | grep -Eq 'PID.*(COMMAND|ARGS)'\nif grep -Eq '[n]ode .*([r]eview-saved-|[r]un\\.cjs|[m]easure[^ ]*\\.cjs|[h]arness[^ ]*\\.cjs|[w]3-revision\\.cjs)' \"$out/process-check.txt\"; then echo OTHER_MODEL_WORK_ACTIVE; exit 0; fi\n(set -C; printf '%s\\n' \"$head\" > \"$out/started\")\ndocker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" sh -c 'node \"$1/w3-revision.cjs\" \"$2\" \"$1\" execute > \"$1/stdout.txt\" 2> \"$1/stderr.txt\"; rc=$?; printf \"%s\\n\" \"$rc\" > \"$1/exit\"' sh \"$co\" \"$cb\"\necho W3_TARGETED_REVISION_STARTED\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
