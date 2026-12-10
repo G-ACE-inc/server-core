@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7579992956"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - \"$base\" <<'PY'\nimport sys,pathlib,json,hashlib\nbase=pathlib.Path(sys.argv[1]).resolve()\nfor lane,rel in [('R2','delivery-5275e21-20261210/scout-proof'),('R4','delivery-a2e54dc-20261210/r4'),('R7','r7-baseline-7344840-20261211/baseline'),('W2','delivery-87594b8-20261210/repair'),('W3','delivery-67755b8-20261210/design')]:\n root=base/rel\n item={'lane':lane,'exists':root.is_dir(),'files':{}}\n for f in ['started','exit','measurement-result.json','measurement-input.json','measurement-progress.json','result.json','stderr.txt','stderr.log','run/result.json','result.jsonl']:\n  p=root/f\n  if not p.is_file() or p.is_symlink():continue\n  raw=p.read_bytes()\n  info={'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}\n  if f in ('started','exit'):info['value']=raw.decode().strip()\n  if f.endswith('measurement-result.json') or f.endswith('result.json'):\n   try:\n    x=json.loads(raw)\n    info['result']={k:x.get(k) for k in ('status','state','qualified','calls','duration_ms','source_proof_issues','reason','result','checks','source_head','runId','source_reacquisition_count') if k in x}\n   except ValueError:pass\n  if f=='measurement-progress.json':\n   try:\n    x=json.loads(raw);info['progress']={k:x.get(k) for k in ('calls','status')}\n   except ValueError:pass\n  if f.startswith('stderr') and len(raw)<500:\n   info['error']=raw.decode(errors='replace')\n  item['files'][f]=info\n print(json.dumps(item,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
