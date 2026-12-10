@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5275e2165a3c84a0f72678150c8c6a806d08ad89"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "python3 - <<'LORD_IDE_CHECK'\nimport json, pathlib\npaths={'cursor_remote':pathlib.Path('/home/admin1/.cursor/mcp.json'),'vscode_remote_user':pathlib.Path('/home/admin1/.vscode-server/data/User/mcp.json')}\nfor name,p in paths.items():\n    out={'location':name,'exists':p.is_file()}\n    if out['exists']:\n        try:\n            data=json.loads(p.read_text()); servers=data.get('mcpServers',data.get('servers',{})); out['server_count']=len(servers)\n            entries=[(k,v) for k,v in servers.items() if 'debugai' in k.lower() or 'lord' in k.lower() or 'debug-ai' in k.lower()]\n            out['lord_or_debugai_entries']=len(entries)\n            out['personal_target']=any('18787' in json.dumps(v) or 'independent-chat-20261128-debug-ai-1' in json.dumps(v) for _,v in entries)\n            out['ordinary_target']=any('debug-ai-debug-ai-1' in json.dumps(v) for _,v in entries)\n        except (ValueError,OSError,TypeError,AttributeError): out['readable_json']=False\n    print(json.dumps(out,separators=(',',':')))\nLORD_IDE_CHECK\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
