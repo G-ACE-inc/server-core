@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17-gserver-owner-placement-preflight-rev536"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 - <<'GACE_PY_4189f53c070e42d5'\nimport json,os,subprocess,pathlib\nroot=pathlib.Path('/home/gace/server-core'); candidate=root/'.worktrees/cu445'\ndef run(argv):\n    try:\n        p=subprocess.run(argv,timeout=5,text=True,capture_output=True,check=False,env={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GH_PROMPT_DISABLED':'1'})\n        return p.returncode,p.stdout.strip()\n    except (OSError,subprocess.TimeoutExpired):return 99,''\nhead=run(['git','-C',str(root),'rev-parse','HEAD']);origin=run(['git','-C',str(root),'config','--get','remote.origin.url']);dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\ninfo={'owner_user':run(['id','-un'])[1],'canonical_root':root.is_dir() and root.resolve()==root,'head':head[1] if head[0]==0 else None,'origin_matches':origin[0]==0 and origin[1] in ('https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git','https://github.com/G-ACE-inc/server-core'),'tracked_dirty_count':len(dirty[1].splitlines()) if dirty[0]==0 else None,'candidate_exists':candidate.exists(),'candidate_path_is_symlink':candidate.is_symlink(),'worktrees_parent_is_symlink':candidate.parent.is_symlink(),'candidate_parent_writable':os.access(candidate.parent if candidate.parent.is_dir() else root,os.W_OK),'candidate_head':run(['git','-C',str(candidate),'rev-parse','HEAD'])[1] if candidate.is_dir() else None,'candidate_runtime_present':(candidate/'scripts/cu40_next_cli.py').is_file()}\nprint(json.dumps(info,sort_keys=True))\nGACE_PY_4189f53c070e42d5\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
