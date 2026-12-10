@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/issues/9"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "6de52a47607abb64299df8bc9ddd47aebf554bf3",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -u\nprintf '=== FIRST CONTAINERD ATTEMPT ===\\n'\njournalctl -b -u containerd.service --no-pager -o short-monotonic 2>&1 | head -n 100\nprintf '=== SYSTEMD BOOT TIMES ===\\n'\nsystemd-analyze time 2>&1\nsystemd-analyze critical-chain docker.service 2>&1\nprintf '=== COLD START DROPIN ===\\n'\nsystemctl show containerd.service docker.service -p Id -p FragmentPath -p DropInPaths -p Type -p ExecStartPre -p TimeoutStartUSec -p Restart -p RestartUSec -p StartLimitIntervalUSec\nprintf '=== DISK AND KERNEL ===\\n'\nfindmnt -n -o FSTYPE,TARGET --target /var/lib/containerd\nfindmnt -n -o FSTYPE,TARGET --target /var/lib/docker\ndf -h /var/lib/containerd /var/lib/docker\njournalctl -b -k --no-pager -o short-monotonic 2>&1 | grep -Ei 'I/O error|blk_update|EXT4-fs error|hung task|blocked for more than|out of memory|oom-kill|reset.*disk' | head -n 30 || true\nprintf '=== DRAFT IDENTITY AND DIFFERENCES ===\\n'\ncd /home/gace/Project/Gserver/repository || exit 20\nfor f in scripts/windows_f01_boot_keepalive.ps1 scripts/windows_f01_boot_readonly.ps1 scripts/install_gserver_engine_recovery.py scripts/f01_reboot_acceptance.py tests/test_windows_f01_boot_keepalive.py tests/test_windows_f01_boot_contract.py tests/test_gserver_engine_recovery.py tests/test_f01_reboot_acceptance.py; do\n if test -f \"$f\"; then printf '%s ' \"$f\"; git hash-object \"$f\"; fi\ndone\ngit diff HEAD -- scripts/f01_reboot_acceptance.py scripts/windows_f01_boot_readonly.ps1 tests/test_f01_reboot_acceptance.py tests/test_windows_f01_boot_contract.py\nprintf '=== WINDOWS EVENT LOG AVAILABILITY ===\\n'\n/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoLogo -NoProfile -NonInteractive -Command '$logs=@(Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | Where-Object {$_.LogName -match \"Lxss|WSL|TaskScheduler|Sysmon\"}); $logs | Select-Object LogName,IsEnabled,RecordCount | Format-Table -AutoSize; $b=(Get-CimInstance Win32_OperatingSystem).LastBootUpTime; Get-WinEvent -FilterHashtable @{LogName=\"System\";StartTime=$b} -ErrorAction SilentlyContinue | Where-Object {$_.ProviderName -match \"disk|Ntfs|storahci|stornvme|volmgr\"} | Select-Object -First 30 TimeCreated,ProviderName,Id,LevelDisplayName | Format-Table -AutoSize' 2>&1\nprintf '=== END ===\\n'\n"
+  }
+}
