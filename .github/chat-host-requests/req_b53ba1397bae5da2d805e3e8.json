@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17-contabo-placement-readonly"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_f2d245f45946831a'\nimport json, os, pathlib, shutil, subprocess, sys\nroot=pathlib.Path('/home/admin1/server-core')\nbase='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60'\ndef git(*args):\n    r=subprocess.run(['git','-C',str(root),*args],capture_output=True,text=True,timeout=5,env={**os.environ,'GIT_OPTIONAL_LOCKS':'0'})\n    return r.returncode,r.stdout.strip()\ninfo={'repository_path_exists':root.is_dir(),'python_version':list(sys.version_info[:3]),'git_available':bool(shutil.which('git')),'gh_available':bool(shutil.which('gh')),'docker_available':bool(shutil.which('docker'))}\nif root.is_dir() and info['git_available']:\n    info['exact_checkout_root']=git('rev-parse','--show-toplevel')==(0,str(root))\n    rc,head=git('rev-parse','HEAD');info['head']=head if rc==0 else None\n    info['baseline_object_present']=git('cat-file','-e',base+'^{commit}')[0]==0\n    info['candidate_entry_present']=(root/'scripts/cu40_next_cli.py').is_file()\n    info['candidate_manifest_present']=(root/'operations/cu40-next-adopted-source-manifest.json').is_file()\nprint(json.dumps(info,sort_keys=True))\nGACE_PY_f2d245f45946831a\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
