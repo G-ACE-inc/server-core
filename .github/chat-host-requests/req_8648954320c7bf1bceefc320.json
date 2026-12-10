@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main_implementation",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/astera_v8/pull/48"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/astera_v8",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "c1704ea8a2e51023fcf965870aa980b5ef7640e8",
+    "command": "set -eu\ncd /home/admin1/projects/astera_v8\npython3 -B - <<'PY'\nimport subprocess as sp, pathlib, tempfile, time, shutil, hashlib, json, sys\nbase='c1704ea8a2e51023fcf965870aa980b5ef7640e8'\nsha='a6077d29b7e18198dd48b6cd7049483bf7c28d17'\nsvc='astera-v8-evidence-search'\nroot=pathlib.Path.cwd()\ndef out(*a,t=8): return sp.check_output(a,timeout=t,text=True).strip()\ndef run(*a,t=8,**kw): sp.run(a,check=True,timeout=t,**kw)\ndef log(*a): print(*a,flush=True)\nassert out('git','rev-parse','HEAD')==base\nrun('git','diff','--quiet');run('git','diff','--cached','--quiet')\nassert out('git','ls-remote','origin','refs/heads/main').split()[0]==sha\nrun('git','fetch','--no-tags','origin','main',t=12)\nassert out('git','rev-parse',sha+'^{tree}')=='3912ea31c6a43eac9163d2f2703e26249ba19024'\nrun('git','diff','--quiet',base,sha,'--','Dockerfile','docker-compose.yml','package.json')\nold=out('docker','inspect','--format','{{.Image}}',svc)\nassert old=='sha256:1c6f06bc0f073de9584e13fa4dec15bcc541726a9a8c85925bf60211eccb5d01'\noldtag=out('docker','inspect','--format','{{.Config.Image}}',svc)\ncore=out('docker','inspect','--format','{{.Id}}','astera-v8')\nev=out('docker','inspect','--format','{{.Id}}','astera-v8-evaluator')\nrollback='astera-v8-evidence-rollback:cu45-a6077d29'\nnew='astera-v8-evidence-release:cu45-a6077d29'\nstart=time.monotonic()\nstage=pathlib.Path(tempfile.mkdtemp(prefix='astera-cu45-deploy-'))\nstage.chmod(0o755)\nchanged=False\ntry:\n    archive=sp.check_output(['git','archive',sha],timeout=8)\n    run('tar','-xf','-','-C',str(stage),input=archive,t=8)\n    run('docker','tag',old,rollback)\n    (stage/'Dockerfile.deploy').write_text('FROM '+rollback+'\\nCOPY --chown=ubuntu:ubuntu package.json start.js STRUCTURE.md README.md .env.example /app/\\nCOPY --chown=ubuntu:ubuntu src /app/src\\nCOPY --chown=ubuntu:ubuntu config /app/config\\nCOPY --chown=ubuntu:ubuntu docs /app/docs\\nCOPY --chown=ubuntu:ubuntu scripts /app/scripts\\nCOPY --chown=ubuntu:ubuntu test /app/test\\nLABEL org.opencontainers.image.revision='+sha+'\\n')\n    run('docker','build','--network','none','--pull=false','-f',str(stage/'Dockerfile.deploy'),'-t',new,str(stage),t=18,stdout=sp.DEVNULL)\n    log('IMAGE_BUILD_PASS')\n    run('docker','run','--rm','--network','none','--read-only','--tmpfs','/tmp:rw,nosuid,nodev,size=64m',new,'node','--test','test/evidence-search-general-web-provider.test.js','test/evidence-search-source-assessment.test.js','test/evidence-search-truthful-state.test.js','test/evidence-search-api.test.js',t=15,stdout=sp.DEVNULL)\n    log('ISOLATED_REGRESSION_PASS')\n    assert time.monotonic()-start<38\n    run('git','merge','--ff-only',sha)\n    run('docker','compose','config','--quiet')\n    backup=pathlib.Path(tempfile.mkdtemp(prefix='astera-v8-cu45-backup-',dir='/home/admin1'));backup.chmod(0o700)\n    (backup/'rollback.txt').write_text('\\n'.join([base,sha,old,oldtag])+'\\n')\n    run('docker','tag',new,oldtag)\n    changed=True\n    run('docker','compose','stop','-t','3',svc,t=8)\n    with (backup/'evidence-data.tar.gz').open('wb') as f: run('docker','run','--rm','--network','none','--user','0:0','--entrypoint','tar','-v','astera_v8_astera-data:/data:ro',old,'-C','/data','-czf','-','.',stdout=f,t=8)\n    run('tar','-tzf',str(backup/'evidence-data.tar.gz'),stdout=sp.DEVNULL)\n    log('BACKUP_OK',out('sha256sum',str(backup/'evidence-data.tar.gz')).split()[0])\n    run('docker','compose','up','-d','--no-deps','--no-build','--force-recreate',svc,t=10)\n    for port in [7373,7374,7376]:\n        for attempt in range(6):\n            p=sp.run(['curl','-fsS','--max-time','1','http://127.0.0.1:'+str(port)+'/healthz'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)\n            if p.returncode==0: break\n            time.sleep(.5)\n        assert p.returncode==0\n        log('HEALTH',port,200)\n    assert core==out('docker','inspect','--format','{{.Id}}','astera-v8')\n    assert ev==out('docker','inspect','--format','{{.Id}}','astera-v8-evaluator')\n    assert out('docker','inspect','--format','{{.Image}}',svc)==out('docker','image','inspect','--format','{{.Id}}',new)\n    paths=out('git','diff','--name-only',base,sha,'--','src','config').splitlines()\n    for p in paths:\n        expected=hashlib.sha256(sp.check_output(['git','show',sha+':'+p])).hexdigest()\n        actual=out('docker','exec',svc,'sha256sum','/app/'+p).split()[0]\n        assert actual==expected,p\n    log('RUNTIME_CHANGED_FILES_SHA256_PASS',len(paths))\n    changed=False\n    log('DEPLOYED_SHA='+sha,'IMAGE='+out('docker','inspect','--format','{{.Image}}',svc))\nfinally:\n    if changed:\n        log('ROLLBACK_START')\n        run('docker','tag',old,oldtag)\n        run('docker','compose','up','-d','--no-deps','--no-build','--force-recreate',svc,t=15)\n        log('ROLLBACK_CONTAINER_RESTORED')\n    shutil.rmtree(stage)\nPY\n",
+    "parallel_resources": [
+      "service:astera-v8-evidence-search"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
