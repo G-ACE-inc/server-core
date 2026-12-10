@@ -1,0 +1,1025 @@
+"""Read-only adapters for the existing CU40 Python implementation.
+
+No untrusted command string, external AI, host write, or new permission.
+The production Current CAS/dispatch adapter is deliberately not represented as
+available until actual Project registration and persistence are verified.
+"""
+import re
+from cu40_next_runtime import Observation, Route, verified_failure, digest
+
+SHA = re.compile(r'[0-9a-f]{40}\Z')
+REPO = 'G-ACE-inc/server-core'
+
+
+def adopted_components():
+    # Load from the existing source tree. Never download/execute code on demand.
+    from scripts.github_project_chat_turn_gate import plan_goal_actions, evaluate
+    from scripts.chat_cu_continuation import api_read, discover_common_host_run, resume
+    return plan_goal_actions, evaluate, api_read, discover_common_host_run, resume
+
+
+def observation_routes(api_read, discover_common_host_run):
+    def source_read(action, intent):
+        sha=action.get('source_revision')
+        if not isinstance(sha,str) or not SHA.fullmatch(sha):
+            return Observation('FAILED',detail='SOURCE_REVISION_INVALID')
+        raw=api_read(f'repos/{REPO}/commits/{sha}')
+        if raw.get('sha') != sha:
+            return Observation('UNKNOWN',detail='SOURCE_SHA_UNCONFIRMED')
+        return Observation('OBSERVED',f'https://github.com/{REPO}/commit/{sha}',sha)
+
+    def run_discovery(action, intent):
+        sha=action.get('source_revision')
+        if not isinstance(sha,str) or not SHA.fullmatch(sha):
+            return Observation('FAILED',detail='SOURCE_REVISION_INVALID')
+        record=discover_common_host_run(REPO,sha,api=api_read)
+        if (record.get('observation') != 'EXISTING_COMMON_HOST_RUN_FOUND'
+                or record.get('source_sha')!=sha or record.get('repository')!=REPO):
+            return Observation('UNKNOWN',detail='ORIGINAL_RUN_UNCONFIRMED')
+        return Observation('OBSERVED',record['evidence_url'],sha,detail='RUN_LOCATED_NOT_ACCEPTANCE')
+
+    return {'source_read':Route(source_read,recover=source_read),'run_discovery':Route(run_discovery,recover=run_discovery)}
+
+
+def existing_continuation(checkpoint, turn_state, goal, *, resume, api_read, owner_current, **evidence_options):
+    """Recover exact existing receipt using the adopted routine; no resend."""
+    if (checkpoint.get('repository') != REPO or checkpoint.get('cu_issue_url')!=owner_current
+            or goal.get('scope',{}).get('current')!=owner_current or turn_state.get('scope')!=goal.get('scope')):
+        raise ValueError('REPOSITORY_OR_CURRENT_SCOPE_MISMATCH')
+    return resume(checkpoint,api=api_read,turn_state=turn_state,goal=goal,**evidence_options)
+
+
+def isolated_source_routes(root, manifest, revision):
+    """Local-only actual byte observation of the approved pinned source.
+
+    Explicit allowlist supplied by the isolated test harness. Never executes
+    source, writes files, or treats a verified blob as product acceptance.
+    """
+    from hashlib import sha1
+    from pathlib import Path
+    base=Path(root).resolve(strict=True)
+    allowed=dict(manifest)
+    if not SHA.fullmatch(revision): raise ValueError('PIN_INVALID')
+    def verify_blob(action,intent):
+        name=action.get('source_path')
+        if name not in allowed or action.get('source_revision')!=revision:
+            return verified_failure(action,intent,'isolated-manifest:'+digest(allowed),revision,'BLOB_NOT_ALLOWLISTED',category='INPUT_REJECTED')
+        path=base/name
+        resolved=path.resolve(strict=True)
+        if not resolved.is_relative_to(base) or resolved!=path or not resolved.is_file():
+            return verified_failure(action,intent,'isolated-manifest:'+digest(allowed),revision,'BLOB_PATH_INVALID',category='INPUT_REJECTED')
+        data=resolved.read_bytes()
+        blob=sha1(b'blob '+str(len(data)).encode()+b'\x00'+data).hexdigest()
+        if blob!=allowed[name]: return verified_failure(action,intent,'isolated-blob:'+digest({'path':name,'actual':blob,'expected':allowed[name]}),revision,'BLOB_SHA_MISMATCH',category='VERIFIED_OBSERVATION_FAILED')
+        return Observation('OBSERVED',f'https://github.com/{REPO}/blob/{revision}/{name}',
+                           revision,detail='git-blob:'+blob)
+    return {'isolated_blob_read':Route(verify_blob,recover=verify_blob)}
+
+
+def command_syntax_evidence(command):
+    """Reuse author-side validation, never send or execute the command."""
+    from scripts.chat_host_command_prepare import validate_command
+    result=validate_command(command)
+    if result.get('syntax_only') is not True or result.get('dispatch_authorized') is not False:
+        raise ValueError('UNEXPECTED_COMMAND_VALIDATION_CONTRACT')
+    return result
+
+
+def isolated_verifiers(root, manifest, revision):
+    """Independent verification of the mapped file, never a candidate's PASS flag."""
+    route=isolated_source_routes(root,manifest,revision)['isolated_blob_read']
+    def verify(action,intent,candidate):
+        if not isinstance(candidate,dict) or candidate.get('actual_path')!=action.get('source_path'):
+            return verified_failure(action,intent,'isolated-candidate:'+digest(candidate),revision,'CANDIDATE_TARGET_MISMATCH',category='INPUT_REJECTED')
+        return route.run(action,intent)
+    return {'isolated_blob':verify}
+
+
+def isolated_acceptance_verifiers(root, manifest, revision, requirements):
+    """Trusted fixture configuration only; actual blobs re-read for every audit.
+
+    This is not a product/old-12 acceptance verifier. The configuration must
+    name exact expected pinned paths; a goal/candidate cannot pick them.
+    """
+    route=isolated_source_routes(root,manifest,revision)['isolated_blob_read']
+    result={}
+    for key, paths in requirements.items():
+        if not isinstance(paths,list) or not paths or any(path not in manifest for path in paths):
+            raise ValueError('FIXTURE_ACCEPTANCE_MAPPING_INVALID')
+        def verifier(requirement,state,paths=tuple(paths)):
+            from cu40_next_runtime import digest
+            observed=[route.run({'source_path':path,'source_revision':revision},{}) for path in paths]
+            if any(o.kind!='OBSERVED' for o in observed): return Observation('FAILED',detail='FIXTURE_BLOB_ACCEPTANCE_FAILED')
+            return Observation('OBSERVED',observed[0].evidence,revision,'FIXTURE_ONLY:'+digest([o.detail for o in observed]))
+        result[key]=verifier
+    return result
+
+
+def bounded_gh_runner(deadline):
+    """Reuse gh-backed adopted readback; bound each child by the same deadline."""
+    import subprocess,time
+    def run(argv, **kwargs):
+        if (not isinstance(argv,list) or argv[:2]!=['gh','api'] or len(argv)!=3
+                or not isinstance(argv[2],str) or not argv[2].startswith('repos/')):
+            raise ValueError('READ_ONLY_GH_ROUTE_REQUIRED')
+        remaining=deadline-time.monotonic()
+        if remaining<=0: raise TimeoutError('READBACK_BUDGET_EXHAUSTED')
+        kwargs['timeout']=min(remaining,kwargs.get('timeout',remaining))
+        return subprocess.run(argv,**kwargs)
+    return run
+
+
+def verify_adopted_manifest_authority(manifest):
+    from cu40_next_runtime import digest
+    required={k:manifest[k] for k in ('owner_current','source_revision','blobs')}
+    if digest(required)!='c635ddce858d95b22b3a70660d06377e13a82e2462babe3b8ad68f3358b30cd8':
+        raise ValueError('ADOPTED_MANIFEST_AUTHORITY_MISMATCH')
+    return required
+
+
+def verify_adopted_source_tree(root,manifest):
+    """Verify pinned import tree before invoking adopted code, not after import."""
+    from pathlib import Path
+    from hashlib import sha1
+    base=Path(root).resolve(strict=True)
+    required={'scripts/github_project_chat_turn_gate.py','scripts/work_routine_design_entry_gate.py',
+              'scripts/chat_cu_continuation.py','scripts/chat_host_observation_gh_restore.py',
+              'scripts/chat_host_observation_artifact_readback.py','scripts/servercore_host_output_artifact_assemble.py',
+              'scripts/servercore_terminal_late_receipt.py','scripts/servercore_bounded_result_poll.py',
+              'scripts/servercore_host_output_private_artifact_publish.py','scripts/servercore_host_output_cipher_inbox.py',
+              'scripts/servercore_host_output_gateway_relay.py','scripts/servercore_host_output_export.py',
+              'scripts/chat_host_command_prepare.py'}
+    if not required<=set(manifest): raise ValueError('PINNED_IMPORT_MANIFEST_INCOMPLETE')
+    if (base/'scripts/__init__.py').exists(): raise ValueError('UNEXPECTED_PACKAGE_INITIALIZER')
+    for name,blob in manifest.items():
+        path=base/name
+        if not isinstance(name,str) or not isinstance(blob,str) or not SHA.fullmatch(blob) or not path.is_file() or path.resolve()!=path or not path.is_relative_to(base):
+            raise ValueError('PINNED_SOURCE_PATH_INVALID')
+        data=path.read_bytes()
+        actual=sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+        if actual!=blob: raise ValueError('PINNED_SOURCE_DIGEST_MISMATCH')
+    return base
+
+
+def existing_host_receipt_route(api_read, restore_read, private_read, resume, *, contabo_writer_read=None):
+    """Observe an *existing* request through adopted artifact and continuation readers.
+
+    Never executes or settles the original mutation. This action's result is
+    only evidence that a correlated original receipt was read and verified.
+    Caller binds exact request commit/blob/Run and owner intent in its mapping.
+    """
+    import base64,json
+    from hashlib import sha1,sha256
+    from cu40_next_runtime import digest
+    from scripts.chat_host_observation_gh_restore import continuation_checkpoint
+    def observe(action,intent):
+        rid=action.get('request_id'); rev=action.get('source_revision'); blob=action.get('request_blob'); run_id=action.get('run_id'); owner=action.get('owner_current')
+        if (action.get('effect')!='observe' or not isinstance(rid,str) or not re.fullmatch(r'req_[a-f0-9]{24}',rid)
+                or not isinstance(rev,str) or not SHA.fullmatch(rev) or not isinstance(blob,str) or not SHA.fullmatch(blob)
+                or type(run_id) is not int or run_id<=0 or not isinstance(owner,str)):
+            return Observation('FAILED',detail='ORIGINAL_RECEIPT_MAPPING_INVALID')
+        path='.github/chat-host-requests/'+rid+'.json'
+        commit=api_read(f'repos/{REPO}/commits/{rev}',intent)
+        if commit.get('sha')!=rev or len([x for x in commit.get('files',[]) if x.get('filename')==path and x.get('sha')==blob and x.get('status')=='added'])!=1:
+            return Observation('UNKNOWN',detail='ORIGINAL_REQUEST_COMMIT_UNCONFIRMED')
+        if action.get('require_host_success') and len(commit.get('files',[]))!=1:
+            return Observation('FAILED',detail='PREPARED_REQUEST_COMMIT_NOT_ISOLATED')
+        record=api_read(f'repos/{REPO}/git/blobs/{blob}',intent)
+        if record.get('sha')!=blob or record.get('encoding')!='base64': return Observation('UNKNOWN',detail='ORIGINAL_REQUEST_BLOB_UNCONFIRMED')
+        raw=base64.b64decode(''.join(record['content'].split()),validate=True)
+        if sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=blob: return Observation('FAILED',detail='ORIGINAL_REQUEST_BLOB_MISMATCH')
+        if action.get('expected_request_sha256') and sha256(raw).hexdigest()!=action['expected_request_sha256']:
+            return Observation('FAILED',detail='PREPARED_REQUEST_BYTES_MISMATCH')
+        request=json.loads(raw)
+        scope=request.get('chat_decision_checkpoint',{}).get('scope')
+        if scope!={'current':owner,'intent':action.get('intent')}: return Observation('FAILED',detail='ORIGINAL_REQUEST_SCOPE_MISMATCH')
+        recovered=restore_read(REPO,run_id,rid,intent)
+        if recovered.get('source_sha')!=rev or recovered.get('request_id')!=rid or recovered.get('repository')!=REPO or recovered.get('run_id')!=run_id:
+            return Observation('UNKNOWN',detail='ORIGINAL_OBSERVATION_MISMATCH')
+        if action.get('require_host_success'):
+            target=recovered.get('target_evidence');bounded=request['bounded_host_request']; streams=recovered.get('stream_metadata') or {}
+            if bounded.get('host_target')=='gserver':
+                if (not isinstance(target,dict) or target.get('host_target')!='gserver' or target.get('repository')!=bounded['repository']
+                        or target.get('dispatcher_sha')!=rev or recovered.get('expected_sha')!=rev
+                        or not SHA.fullmatch(str(target.get('repo_sha',''))) or target.get('repo_sha')!=recovered.get('host_sha')
+                        or target.get('command_sha256')!=action.get('expected_command_sha256')
+                        or any(target.get(k+'_sha256')!=streams.get(k,{}).get('sha256') for k in ('stdout','stderr'))):
+                    return Observation('UNKNOWN',detail='PREPARED_TARGET_EVIDENCE_UNVERIFIED')
+            elif bounded.get('host_target') is None:
+                # Contabo's public receipt identifies the dispatcher, not the
+                # target repo or command. Require original Writer ledger proof.
+                if contabo_writer_read is None:return Observation('UNKNOWN',detail='CONTABO_WRITER_READBACK_REQUIRED')
+                try: ledger=contabo_writer_read(rid,intent)
+                except Exception:return Observation('UNKNOWN',detail='CONTABO_WRITER_READBACK_UNAVAILABLE')
+                from scripts.chatgpt_isolated_request_select import prepare_data
+                selected=prepare_data(request)['bounded_host_request']['command']
+                if sha256(selected.encode()).hexdigest()!=action.get('expected_command_sha256'):
+                    return Observation('UNKNOWN',detail='CONTABO_SELECTED_COMMAND_UNVERIFIED')
+                if not verify_contabo_writer(ledger,bounded,recovered,{**action,'expected_selected_command_bytes':len(selected.encode())},rev,rid):
+                    return Observation('UNKNOWN',detail='CONTABO_WRITER_EVIDENCE_UNVERIFIED')
+            else:return Observation('UNKNOWN',detail='UNKNOWN_HOST_TARGET')
+        checkpoint=continuation_checkpoint(recovered,owner)
+        read=lambda path:api_read(path,intent)
+        expected=recovered.get('stream_metadata')
+        if recovered.get('result_verified') is not True:
+            diagnostic=resume(checkpoint,api=read)
+            late=diagnostic.get('late_host_receipt')
+            if not late: return Observation('UNKNOWN',detail='ORIGINAL_RECEIPT_UNRESOLVED')
+            expected=late.get('stream_metadata')
+        if not expected: return Observation('UNKNOWN',detail='ORIGINAL_STREAM_METADATA_MISSING')
+        with private_read(rid,expected,intent) as archive:
+            observed=resume(checkpoint,api=read,host_output_zip=archive)
+        proof=observed.get('verified_host_output')
+        if not isinstance(proof,dict) or proof.get('output_complete') is not True or proof.get('request_id')!=rid:
+            return Observation('UNKNOWN',detail='ORIGINAL_OUTPUT_INCOMPLETE')
+        if action.get('require_host_success') and observed['observation'] not in ('READY_FOR_ACCEPTANCE_VERIFICATION','CORRELATED_LATE_HOST_SUCCESS'):
+            if observed['observation'] in ('CORRELATED_HOST_OPERATION_FAILED','CORRELATED_LATE_HOST_FAILURE'):
+                return verified_failure(action,intent,observed['evidence_url'],rev,'HOST_OPERATION_NOT_SUCCESS:'+observed['observation'])
+            return Observation('UNKNOWN',detail='HOST_TERMINAL_FAILURE_UNVERIFIED:'+observed['observation'])
+        return Observation('OBSERVED',observed['evidence_url'],rev,
+            'RECEIPT_ONLY:'+observed['observation']+':'+digest(proof['streams']))
+    return Route(observe,recover=observe)
+
+
+def live_read_only_routes(*, include_recovery=False, contabo_writer_read=None):
+    """Actual existing gh/Artifact/Continuation entry; no new token or send."""
+    import time
+    from contextlib import contextmanager
+    from scripts.chat_cu_continuation import api_read,discover_common_host_run,resume
+    from scripts.chat_host_observation_gh_restore import restore,private_host_output
+    def runner(intent):return bounded_gh_runner(intent.get('io_deadline_monotonic',time.monotonic()+20))
+    def read(path,intent):return api_read(path,run=runner(intent))
+    def restore_read(repo,rid,request,intent):
+        # Preserve only target identifiers from the exact archive independently
+        # validated by adopted restore. Never expose raw output or free text.
+        import json,zipfile
+        from pathlib import Path
+        target={}; run=runner(intent)
+        def capture(argv,**kwargs):
+            result=run(argv,**kwargs)
+            output=kwargs.get('stdout')
+            if output is not None and argv[2].startswith(f'repos/{repo}/actions/artifacts/') and argv[2].endswith('/zip'):
+                output.flush()
+                with zipfile.ZipFile(Path(output.name)) as z:
+                    if z.namelist()==['gace-chat-host-observation.json'] and z.getinfo(z.namelist()[0]).file_size<=32768:
+                        raw=json.loads(z.read(z.namelist()[0])); evidence=raw.get('target_evidence')
+                        if isinstance(evidence,dict):
+                            target.update({k:evidence[k] for k in ('host_target','repository','repo_sha','dispatcher_sha','command_sha256','stdout_sha256','stderr_sha256') if k in evidence})
+            return result
+        result=restore(repo,rid,request,run=capture)
+        return {**result,'target_evidence':target}
+
+    @contextmanager
+    def private_read(request,expected,intent):
+        with private_host_output(None,request,expected,run=runner(intent)) as (archive,_): yield archive
+    def source_read(a,i):
+        return observation_routes(lambda path:read(path,i),discover_common_host_run)['source_read'].run(a,i)
+    def run_discovery(a,i):
+        return observation_routes(lambda path:read(path,i),discover_common_host_run)['run_discovery'].run(a,i)
+    receipt=existing_host_receipt_route(read,restore_read,private_read,resume,contabo_writer_read=contabo_writer_read)
+    routes={'source_read':Route(source_read,recover=source_read),'run_discovery':Route(run_discovery,recover=run_discovery),
+            'existing_host_receipt':receipt, **canonical_read_routes(read)}
+    @contextmanager
+    def download_zero(repo,artifact_id,intent):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from scripts.chat_host_observation_gh_restore import _download_artifact
+        with TemporaryDirectory(prefix='cu40-next-zero-read-') as tmp:
+            path=Path(tmp)/'evidence.zip'
+            _download_artifact(repo,artifact_id,path,16*1024*1024,runner(intent))
+            yield path
+    routes['zero_search_read']=zero_search_route(read,download_zero)
+    routes['ci_policy_read']=ci_policy_read_route(read)
+    if include_recovery: return routes, {'prepared_host_receipt':prepared_host_recovery(read,receipt)}
+    return routes
+
+
+def canonical_read_routes(api_read):
+    """Exact revision/CI check readbacks through existing GitHub read API.
+
+    Required check inventory comes from the owning mapping; no implication that
+    repository protection or required checks have been independently configured.
+    """
+    import base64
+    from hashlib import sha1
+    from urllib.parse import quote
+    from scripts.chat_host_observation_gh_restore import paginated_list
+    def source_blob(action,intent):
+        rev=action.get('source_revision');blob=action.get('source_blob');path=action.get('source_path')
+        if (not isinstance(rev,str) or not SHA.fullmatch(rev) or not isinstance(blob,str) or not SHA.fullmatch(blob)
+                or not isinstance(path,str) or not path or path.startswith('/') or any(x in ('','.','..') for x in path.split('/'))
+                or not re.fullmatch(r'[A-Za-z0-9_.\-/]+',path)):
+            return Observation('FAILED',detail='SOURCE_BLOB_MAPPING_INVALID')
+        # Contents response binds the path at exact commit, blob read binds bytes.
+        content=api_read(f'repos/{REPO}/contents/{quote(path,safe="/")}?ref={rev}',intent)
+        if (content.get('type')!='file' or content.get('path')!=path or content.get('sha')!=blob):
+            return Observation('FAILED',detail='SOURCE_PATH_OR_BLOB_MISMATCH')
+        record=api_read(f'repos/{REPO}/git/blobs/{blob}',intent)
+        if record.get('encoding')!='base64' or record.get('sha')!=blob:return Observation('UNKNOWN',detail='SOURCE_BLOB_UNVERIFIED')
+        raw=base64.b64decode(''.join(record['content'].split()),validate=True)
+        if sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=blob:return Observation('FAILED',detail='SOURCE_BLOB_BYTES_MISMATCH')
+        return Observation('OBSERVED',f'https://github.com/{REPO}/blob/{rev}/{path}',rev,'BLOB:'+blob)
+
+    def ci(action,intent):
+        rev=action.get('source_revision');checks=action.get('required_ci')
+        if not isinstance(rev,str) or not SHA.fullmatch(rev) or not isinstance(checks,list) or not checks:return Observation('FAILED',detail='CI_INVENTORY_INVALID')
+        seen=set();pending=False;nonpass=[];urls=[]
+        for check in checks:
+            if (not isinstance(check,dict) or set(check)!={'run_id','workflow_path','event','run_attempt','required_jobs'}
+                    or type(check['run_id']) is not int or check['run_id']<=0 or check['run_id'] in seen
+                    or type(check['run_attempt']) is not int or check['run_attempt']<=0 or check['event'] not in ('push','pull_request')
+                    or not isinstance(check['workflow_path'],str) or not re.fullmatch(r'\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml',check['workflow_path'])
+                    or not isinstance(check['required_jobs'],list) or not check['required_jobs'] or len(set(check['required_jobs']))!=len(check['required_jobs'])
+                    or any(not isinstance(x,str) or not x for x in check['required_jobs'])):
+                return Observation('FAILED',detail='CI_CHECK_MAPPING_INVALID')
+            rid=check['run_id'];seen.add(rid);url=f'https://github.com/{REPO}/actions/runs/{rid}';urls.append(url)
+            run=api_read(f'repos/{REPO}/actions/runs/{rid}',intent)
+            if (run.get('id')!=rid or run.get('head_sha')!=rev or run.get('event')!=check['event']
+                    or run.get('run_attempt')!=check['run_attempt'] or not isinstance(run.get('path'),str)
+                    or run['path'].split('@',1)[0]!=check['workflow_path']):return Observation('FAILED',url,rev,'CI_REVISION_OR_ATTEMPT_MISMATCH')
+            if run.get('status')!='completed':pending=True;continue
+            if run.get('conclusion')!='success':nonpass.append((url,'RUN:'+str(rid)+':attempt:'+str(check['run_attempt'])+':'+str(run.get('conclusion'))));continue
+            # Read the exact run attempt rather than a moving latest job list.
+            read=lambda path:api_read(path,intent)
+            jobs=paginated_list(f'repos/{REPO}/actions/runs/{rid}/attempts/{check["run_attempt"]}/jobs?per_page=100','jobs',read)
+            for name in check['required_jobs']:
+                selected=[j for j in jobs if j.get('name')==name]
+                if len(selected)!=1:return Observation('UNKNOWN',url,rev,'CI_REQUIRED_JOB_MISSING_OR_AMBIGUOUS')
+                j=selected[0]
+                if j.get('head_sha')!=rev or j.get('run_id')!=rid or j.get('run_attempt')!=check['run_attempt']:
+                    return Observation('FAILED',url,rev,'CI_JOB_PROVENANCE_MISMATCH')
+                if j.get('status')!='completed':pending=True
+                elif j.get('conclusion')!='success':nonpass.append((url,'JOB:'+str(rid)+':attempt:'+str(check['run_attempt'])+':'+name+':'+str(j.get('conclusion'))))
+        if nonpass:return verified_failure(action,intent,nonpass[0][0],rev,'CI_NONPASS:'+','.join(detail for _,detail in nonpass),category='VERIFIED_OBSERVATION_FAILED')
+        if pending:return Observation('UNKNOWN',urls[0],rev,'CI_PENDING')
+        return Observation('OBSERVED',urls[0],rev,'MAPPED_CI_ALL_PASS:'+','.join(str(x['run_id']) for x in checks))
+    return {'source_blob_read':Route(source_blob,recover=source_blob),'ci_read':Route(ci,recover=ci)}
+
+
+def prepared_host_recovery(api_read, receipt_route):
+    """Discover a previously submitted exact packet by its unique path.
+
+    Absence/ambiguity is UNKNOWN, never permission to re-send. Use the
+    existing run discovery and receipt verifier; no new workflow/registry.
+    """
+    from scripts.chat_cu_continuation import discover_common_host_run
+    from cu40_next_host_packet import prepared_host_verifier
+    from urllib.parse import quote
+    verify=prepared_host_verifier(receipt_route)
+    def recover(action,intent):
+        packet=intent['prepared_host'];path=packet['path']
+        read=lambda p:api_read(p,intent)
+        # List on the existing request spool branch, then bind the sole added
+        # commit using actual commit metadata; never use a latest-run guess.
+        # The adopted paginated_list handles object collections, not the
+        # commits endpoint's array. Bound this unique-file history explicitly.
+        rows=[]
+        for page in range(1,11):
+            batch=read(f'repos/{REPO}/commits?sha=main&path={quote(path,safe="")}&per_page=100&page={page}')
+            if not isinstance(batch,list) or len(batch)>100:return Observation('UNKNOWN',detail='HOST_PATH_HISTORY_INVALID')
+            rows+=batch
+            if len(batch)<100:break
+        else:return Observation('UNKNOWN',detail='HOST_PATH_HISTORY_INCOMPLETE')
+        if len(rows)!=1:return Observation('UNKNOWN',detail='HOST_PATH_ABSENT_OR_AMBIGUOUS_NO_REPLAY')
+        rev=rows[0].get('sha')
+        if not isinstance(rev,str) or not SHA.fullmatch(rev):return Observation('UNKNOWN',detail='HOST_COMMIT_UNVERIFIED')
+        commit=read(f'repos/{REPO}/commits/{rev}')
+        files=commit.get('files',[])
+        if commit.get('sha')!=rev or len(files)!=1 or files[0].get('filename')!=path or files[0].get('sha')!=packet['request_blob'] or files[0].get('status')!='added':
+            return Observation('UNKNOWN',detail='HOST_COMMIT_NOT_BOUND_NO_REPLAY')
+        run=discover_common_host_run(REPO,rev,api=read)
+        progress={'request_id':packet['request_id'],'commit_sha':rev,'stage':'COMMIT_OBSERVED'}
+        if run.get('observation')!='EXISTING_COMMON_HOST_RUN_FOUND':
+            return Observation('UNKNOWN',detail='HOST_ORIGINAL_RUN_PENDING',progress=progress)
+        progress.update(run_id=run['run_id'],stage='RUN_ACTIVE' if run.get('status')=='in_progress' else 'RUN_LOCATED')
+        if run.get('status')!='completed':
+            return Observation('UNKNOWN',detail='HOST_ORIGINAL_RUN_PENDING',progress=progress)
+        progress['stage']='RUN_ENDED_RECEIPT_PENDING'
+        try: result=verify(action,intent,{'commit_sha':rev,'run_id':run['run_id']})
+        except Exception: return Observation('UNKNOWN',detail='HOST_RESULT_READBACK_UNAVAILABLE',progress=progress)
+        if result.kind=='UNKNOWN' and result.detail=='ORIGINAL_OUTPUT_INCOMPLETE': progress['stage']='RECEIPT_VERIFIED_OUTPUT_PENDING'
+        from dataclasses import replace
+        return replace(result,progress=progress)
+    return recover
+
+
+def zero_search_route(api_read, download_archive):
+    """Read the existing ZERO search bridge, never launch or mutate it.
+
+    An index hit is an observation, not proof of canonical raw provenance.
+    A healthy/complete query with no hit remains UNKNOWN.
+    """
+    import json,zipfile,stat
+    from hashlib import sha256
+    from pathlib import Path
+    from cu40_next_current import _unique_pairs
+    from scripts.chat_host_observation_gh_restore import paginated_list
+    repo='seigo-gace/TGserver'
+    def observe(a,i):
+        issue,run_id,artifact_id=(a.get(k) for k in ('zero_issue','zero_run_id','zero_artifact_id'))
+        rid=a.get('request_id'); rev=a.get('source_revision')
+        if (any(type(x) is not int or x<=0 for x in (issue,run_id,artifact_id)) or not re.fullmatch(r'req_[0-9a-f]{24}',str(rid)) or not SHA.fullmatch(str(rev))):
+            return Observation('FAILED',detail='ZERO_MAPPING_INVALID')
+        url=f'https://github.com/{repo}/actions/runs/{run_id}'
+        read=lambda p:api_read(p,i)
+        try:
+            req=read(f'repos/{repo}/issues/{issue}');run=read(f'repos/{repo}/actions/runs/{run_id}')
+            body=json.loads(req['body'],object_pairs_hook=_unique_pairs)
+            if (req.get('number')!=issue or req.get('user',{}).get('login')!='seigo-gace' or not req.get('title','').startswith('[TGZERO]')
+                or body.get('kind')!='tgserver-zero-search' or body.get('repo')!=REPO or body.get('stream')!='default'
+                or body.get('query')!=rid or body.get('mode')!='search' or not body.get('purpose')
+                or run.get('id')!=run_id or run.get('head_sha')!=rev or run.get('repository',{}).get('full_name')!=repo
+                or run.get('path')!='.github/workflows/tgserver-zero-search.yml' or run.get('event')!='issues'
+                or run.get('actor',{}).get('login')!='seigo-gace' or run.get('display_title')!=req['title']):
+                return Observation('UNKNOWN',url,rev,'ZERO_REQUEST_RUN_CORRELATION_UNVERIFIED')
+            if run.get('status')!='completed' or run.get('conclusion')!='success':return Observation('UNKNOWN',url,rev,'ZERO_SEARCH_NOT_SUCCESSFUL')
+            # Require the bridge's own issue comment to bind the exact run.
+            comments=read(f'repos/{repo}/issues/{issue}/comments?per_page=100')
+            if not isinstance(comments,list) or len(comments)>=100 or len([c for c in comments if c.get('user',{}).get('login')=='github-actions[bot]' and f'- workflow run: {url}' in c.get('body','') and f'- artifact: tgserver-zero-search-{run_id}' in c.get('body','')])!=1:
+                return Observation('UNKNOWN',url,rev,'ZERO_ISSUE_RECEIPT_UNVERIFIED')
+            rows=paginated_list(f'repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100','artifacts',read)
+            matches=[x for x in rows if x.get('id')==artifact_id and x.get('name')==f'tgserver-zero-search-{run_id}' and x.get('expired') is False]
+            if len(matches)!=1:return Observation('UNKNOWN',url,rev,'ZERO_ARTIFACT_UNVERIFIED')
+            expected=matches[0].get('digest','')
+            if not re.fullmatch(r'sha256:[0-9a-f]{64}',expected):return Observation('UNKNOWN',url,rev,'ZERO_ARTIFACT_DIGEST_MISSING')
+            with download_archive(repo,artifact_id,i) as path:
+                p=Path(path)
+                if p.is_symlink() or not p.is_file() or p.stat().st_size>16*1024*1024:raise ValueError('ZERO_ARCHIVE_INVALID')
+                raw=p.read_bytes()
+                if 'sha256:'+sha256(raw).hexdigest()!=expected:raise ValueError('ZERO_ARCHIVE_HASH_MISMATCH')
+                with zipfile.ZipFile(p) as z:
+                    names={'tgserver-zero-search-result.json','tgserver-zero-search-meta.json'}
+                    if len(z.namelist())!=2 or set(z.namelist())!=names or any(x.file_size>16*1024*1024 or stat.S_ISLNK(x.external_attr>>16) for x in z.infolist()):raise ValueError('ZERO_ARCHIVE_MEMBERS_INVALID')
+                    result=json.loads(z.read('tgserver-zero-search-result.json'),object_pairs_hook=_unique_pairs)
+                    meta=json.loads(z.read('tgserver-zero-search-meta.json'),object_pairs_hook=_unique_pairs)
+            if (result.get('schema_version')!='tgserver-zero-audit-evidence/v2' or result.get('generation')!='TGserver ZERO'
+                or result.get('repository')!=REPO or meta.get('repo')!=REPO or result.get('stream')!='default' or meta.get('stream')!='default'
+                or result.get('project_id')!='P008' or meta.get('project_id')!='P008' or result.get('mode')!='search' or meta.get('mode')!='search'
+                or result.get('purpose')!=body['purpose'] or meta.get('purpose')!=body['purpose'] or not isinstance(result.get('hits'),list)
+                or result.get('RETURNED_COUNT')!=len(result['hits'])):return Observation('UNKNOWN',url,rev,'ZERO_RESULT_CORRELATION_UNVERIFIED')
+            if result.get('COMPLETE') is not True or result.get('SEARCH_COMPLETENESS')!='FULL_COMPLETE' or result.get('INDEX_SEARCH_VERIFIED') is not True:
+                return Observation('UNKNOWN',url,rev,'ZERO_SEARCH_INCOMPLETE')
+            if not result['hits']:
+                return Observation('UNKNOWN',url,rev,'ZERO_NO_HITS:'+str(result.get('NEGATIVE_EVIDENCE_STATE','UNVERIFIED')))
+            # Only explicit exact request identifiers count, not substring matches.
+            exact=[h for h in result['hits'] if isinstance(h,dict) and h.get('request_id')==rid]
+            if not exact:return Observation('UNKNOWN',url,rev,'ZERO_EXACT_REQUEST_NOT_INDEXED')
+            return Observation('OBSERVED',url,rev,'ZERO_INDEX_HIT_ONLY:'+expected)
+        except Exception:
+            return Observation('UNKNOWN',url,rev,'ZERO_READBACK_UNAVAILABLE_OR_INVALID')
+    return Route(observe,recover=observe)
+
+
+def contabo_writer_local_read(request_id, intent):
+    """Existing fixed Writer ledger, only for authorized Contabo-local use.
+
+    Never registered by the default CLI or remotely dispatched.
+    """
+    from scripts.servercore_host_output_export import load_record,RESULT_DIR
+    return load_record(request_id,RESULT_DIR)
+
+
+def verify_contabo_writer(ledger,bounded,receipt,action,revision,request_id):
+    """Match original durable Writer evidence to the selected command and receipt."""
+    from hashlib import sha256
+    from scripts.servercore_terminal_parallel_scope import normalize_resources
+    if not isinstance(ledger,dict):return False
+    try:
+        expected_resources=normalize_resources(bounded['parallel_resources'])
+        selected_sha=action['expected_command_sha256']
+        # Request creation commit and fixed admitted dispatcher pin are distinct.
+        expected=bounded.get('expected_sha')
+        if expected=='GITHUB_WORKFLOW_SHA':expected=revision
+        if not isinstance(expected,str) or not SHA.fullmatch(expected):return False
+        if (ledger.get('request_id')!=request_id or ledger.get('repository')!=bounded['repository']
+            or ledger.get('source_sha')!=bounded['repo_sha'] or ledger.get('accepted_dispatcher_sha')!=expected
+            or ledger.get('command_sha256')!=selected_sha or type(ledger.get('command_bytes')) is not int
+            or ledger['command_bytes']<=0 or ledger.get('parallel_resources')!=expected_resources
+            or ledger.get('source_preflight',False)!=(bounded.get('source_preflight') is True)
+            or ledger.get('state') not in ('HOST_COMMAND_PASS','FAIL')
+            or type(ledger.get('exit_code')) is not int or (ledger['state']=='HOST_COMMAND_PASS')!=(ledger['exit_code']==0)
+            or receipt.get('result_verified') is not True or receipt.get('expected_sha')!=expected
+            or receipt.get('host_sha')!=expected or receipt.get('exit_code')!=ledger['exit_code']):return False
+        # Compare against the selected command (not original raw source).
+        packet=action.get('expected_selected_command_bytes')
+        if type(packet) is not int or ledger['command_bytes']!=packet:return False
+        for stream in ('stdout','stderr'):
+            v=ledger.get(stream);m=receipt['stream_metadata'][stream]
+            if not isinstance(v,str) or sha256(v.encode()).hexdigest()!=m['sha256'] or len(v)!=m['chars'] or (m.get('bytes') is not None and m['bytes']!=len(v.encode())):return False
+        return True
+    except (ValueError,TypeError,KeyError):return False
+
+
+def ci_policy_read_route(api_read):
+    """Read repository-enforced CI policy, distinct from approved CU criteria.
+
+    An empty repository policy does not establish the CU's formal CI inventory.
+    Permission/coverage failure is UNKNOWN, never substitute mapped check names.
+    """
+    from urllib.parse import quote
+    from cu40_next_runtime import digest
+    def read_policy(a,i):
+        branch=a.get('ci_branch'); rev=a.get('source_revision')
+        if not isinstance(branch,str) or not re.fullmatch(r'[A-Za-z0-9_.\-/]{1,120}',branch) or '..' in branch or branch.startswith('/') or not SHA.fullmatch(str(rev)):
+            return Observation('FAILED',detail='CI_POLICY_MAPPING_INVALID')
+        esc=quote(branch,safe='');url=f'https://github.com/{REPO}/tree/{branch}'
+        try:
+            first=api_read(f'repos/{REPO}/branches/{esc}',i)
+            if first.get('name')!=branch or first.get('commit',{}).get('sha')!=rev or type(first.get('protected')) is not bool:
+                return Observation('UNKNOWN',url,rev,'CI_POLICY_BRANCH_REVISION_UNVERIFIED')
+            rules=api_read(f'repos/{REPO}/rules/branches/{esc}',i)
+            if not isinstance(rules,list) or any(not isinstance(r,dict) or not isinstance(r.get('type'),str) for r in rules):
+                return Observation('UNKNOWN',url,rev,'CI_RULESET_READBACK_INVALID')
+            # Existing branch-protection API is required when protection exists;
+            # absence is not inferred from a permission exception.
+            protected_checks=api_read(f'repos/{REPO}/branches/{esc}/protection/required_status_checks',i) if first['protected'] else None
+            if first['protected'] and not isinstance(protected_checks,dict):return Observation('UNKNOWN',url,rev,'CI_PROTECTION_READBACK_INVALID')
+            second=api_read(f'repos/{REPO}/branches/{esc}',i)
+            if second!=first:return Observation('UNKNOWN',url,rev,'CI_POLICY_CHANGED_DURING_READBACK')
+            contexts=[]
+            for rule in rules:
+                if rule['type']=='required_status_checks':
+                    checks=rule.get('parameters',{}).get('required_status_checks')
+                    if not isinstance(checks,list) or any(not isinstance(c,dict) or not isinstance(c.get('context'),str) or not c['context'] for c in checks):
+                        return Observation('UNKNOWN',url,rev,'CI_RULESET_REQUIRED_CHECKS_INVALID')
+                    contexts.extend(c['context'] for c in checks)
+            if protected_checks is not None:
+                names=protected_checks.get('contexts');checks=protected_checks.get('checks')
+                if not isinstance(names,list) or any(not isinstance(n,str) or not n for n in names) or not isinstance(checks,list) or any(not isinstance(c,dict) or not isinstance(c.get('context'),str) for c in checks):
+                    return Observation('UNKNOWN',url,rev,'CI_PROTECTION_REQUIRED_CHECKS_INVALID')
+                contexts.extend(names);contexts.extend(c['context'] for c in checks)
+            evidence={'branch':branch,'revision':rev,'rules':rules,'protection_checks':protected_checks,'contexts':sorted(set(contexts))}
+            return Observation('OBSERVED',url,rev,'REPOSITORY_CI_POLICY_ONLY:'+digest(evidence)+':'+str(len(set(contexts))))
+        except Exception:return Observation('UNKNOWN',url,rev,'CI_POLICY_AUTHORITY_UNAVAILABLE')
+    return Route(read_policy,recover=read_policy)
+
+
+def project_evidence_refresher(owner, mutation_owner, change_unit, *, read_current, read_placement, read_changed_condition):
+    """Trusted owner read capabilities, not candidate-supplied JSON proof.
+
+    Membership is distinct from placement and dispatch authority. A new
+    authenticated observation may settle the original operation; old evidence
+    remains history. Both callbacks are installed by the effect owner.
+    """
+    if not all(callable(x) for x in (read_current,read_placement,read_changed_condition)) or not all(isinstance(x,str) and x for x in (owner,mutation_owner,change_unit)):
+        raise ValueError('PROJECT_REFRESH_CONFIGURATION_INVALID')
+    def refresh(action,intent,old_candidate,basis):
+        if action.get('owner_current')!=owner or action.get('effect')!='observe':return Observation('UNKNOWN',detail='PROJECT_REFRESH_SCOPE_MISMATCH')
+        try:
+            if read_changed_condition(owner,intent['id'],basis) is not True:
+                return Observation('UNKNOWN',detail='PROJECT_CHANGED_CONDITION_NOT_VERIFIED')
+            report=read_current(owner,mutation_owner,change_unit)
+            from cu40_next_current import PROJECT
+            from hashlib import sha256
+            item=report['current'];fields=item['fields'];identifier=item['item_id'];body=item['current_body']
+            if (report['project_id']!=PROJECT or item['issue_url']!=owner or item['state']!='OPEN'
+                or item['recovery']!='READY_FOR_OWNER_CURRENT_RECHECK' or item['missing_fields']
+                or fields.get('Mutation Owner')!=mutation_owner or fields.get('Change Unit')!=change_unit
+                or fields.get('Project state mismatch')=='YES' or not identifier
+                or sha256(body.encode()).hexdigest()!=item['current_body_sha256']):
+                return Observation('UNKNOWN',detail='PROJECT_READBACK_IDENTITY_UNVERIFIED')
+            placement=read_placement(owner,identifier,mutation_owner,change_unit)
+            if not isinstance(placement,dict) or placement.get('owner_current')!=owner or placement.get('project_item_id')!=identifier or placement.get('mutation_owner')!=mutation_owner or placement.get('change_unit')!=change_unit:
+                return Observation('UNKNOWN',detail='PROJECT_PLACEMENT_UNVERIFIED')
+            # Actual placement reader must independently validate the owned Git
+            # revision and canonical parent containment; require correlated proof.
+            from pathlib import PurePosixPath
+            parent=PurePosixPath(placement['canonical_parent_realpath']);target=PurePosixPath(placement['placement_realpath'])
+            if (not parent.is_absolute() or not target.is_absolute() or '..' in parent.parts or '..' in target.parts
+                or target==parent or not target.is_relative_to(parent) or not SHA.fullmatch(placement['head'])
+                or not placement.get('branch') or not placement.get('authority_evidence','').startswith('https://')):
+                return Observation('UNKNOWN',detail='PROJECT_PLACEMENT_UNVERIFIED')
+            proof={'project_id':PROJECT,'item_id':identifier,'owner_current':owner,'mutation_owner':mutation_owner,'change_unit':change_unit,'current_body_sha256':item['current_body_sha256'],'placement_sha256':digest(placement),'operation_id':intent['id']}
+            return Observation('OBSERVED',placement['authority_evidence'],placement['head'],'PROJECT_MEMBERSHIP_AND_PLACEMENT_READBACK_NOT_DISPATCH_AUTHORITY',proof)
+        except (ValueError,RuntimeError,OSError,KeyError,TypeError):return Observation('UNKNOWN',detail='PROJECT_LATEST_READBACK_UNAVAILABLE')
+    return refresh
+
+
+def isolated_development_routes(root, evidence_root, read_snapshot, *, records, source_paths, allowed_tests, supplemental_tests=()):
+    """Reuse Runtime read routes for real local development evidence and tests.
+
+    Installed allowlists are not derived from GPT candidate payloads. No
+    generic shell, remote mutation, or formal product acceptance is exposed.
+    Historical dependency omissions remain unknown rather than a false pass.
+    """
+    from pathlib import Path
+    import hashlib,json,sys,time,subprocess,os
+    base=Path(root).resolve(strict=True); out=Path(evidence_root).resolve(strict=True)
+    if not out.is_relative_to(base) or out==base or not callable(read_snapshot):raise ValueError('LOCAL_EVIDENCE_ROOT_INVALID')
+    allowed=set(allowed_tests); extras=tuple(supplemental_tests); pins=tuple(source_paths)
+    if not set(extras)<=allowed:raise ValueError('LOCAL_TEST_ALLOWLIST_INVALID')
+    def safe(name):
+        if not isinstance(name,str) or not name or Path(name).is_absolute():raise ValueError('LOCAL_PATH_INVALID')
+        p=base/name
+        if p.resolve(strict=True)!=p or not p.is_relative_to(base) or not p.is_file():raise ValueError('LOCAL_PATH_INVALID')
+        return p
+    def sha(name):return hashlib.sha256(safe(name).read_bytes()).hexdigest()
+    def source():return {n:sha(n) for n in pins}
+    def publish(intent,kind,raw):
+        identifier=intent['id']
+        if not re.fullmatch(r'next-[0-9a-f]{32}',identifier):raise ValueError('LOCAL_OPERATION_ID_INVALID')
+        p=out/(identifier+'-'+kind)
+        # Exclusive create; recovery never silently replaces an old receipt.
+        with p.open('xb') as f:
+            f.write(raw); f.flush(); os.fsync(f.fileno())
+        fd=os.open(out,os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(fd)
+        finally:os.close(fd)
+        return 'isolated-sha256:'+hashlib.sha256(raw).hexdigest()
+    def impact_projection(report,ref):
+        # Detailed before/after maps remain in the immutable original receipt.
+        # Keep the decision fields and source pins used by downstream validation.
+        if len(json.dumps(report,allow_nan=False).encode())<=65536:return report
+        return {**report,'rows':[{k:v for k,v in row.items() if k not in ('direct_changes','dependency_changes')} for row in report['rows']], 'detail_storage':'ORIGINAL_RECEIPT','original_evidence':ref}
+    def impact(action,intent):
+        snapshot=read_snapshot(); rows=[]; selected=set(); current=source()
+        for name,loc in records.items():
+            obs=snapshot['observations'].get(name,{})
+            if obs.get('kind')!='OBSERVED':continue
+            row={'action':name,'operation_id':obs.get('id'),'source_revision':obs.get('revision'),'classification':'UNKNOWN'}
+            try:
+                evidence=json.loads(safe(loc[0]).read_text()); log_sha=sha(loc[1]); original=evidence['source']
+                if (evidence['operation_id']!=obs['id'] or evidence.get('log_sha256',str(evidence.get('log','')).removeprefix('isolated-sha256:'))!=log_sha or obs['evidence']!='isolated-sha256:'+log_sha or evidence['exit']!=0):raise ValueError('ORIGINAL_EVIDENCE_MISMATCH')
+                candidate=snapshot.get('candidates',{}).get(name)
+                if candidate is not None and candidate.get('result',{}).get('files')!=original:raise ValueError('HISTORICAL_CANDIDATE_DIGEST_MISMATCH')
+                direct={p:{'evaluated':v,'current':sha(p)} for p,v in original.items() if sha(p)!=v}
+                # Older reports lack complete dependency pins; unchanged direct
+                # files alone cannot prove the test dependency closure unchanged.
+                deps=evidence.get('dependency_source')
+                dependency_changes={p:{'evaluated':v,'current':sha(p)} for p,v in (deps or {}).items() if sha(p)!=v}
+                row.update(direct_changes=direct,dependency_changes=dependency_changes,original_log_sha256=log_sha,suite=evidence['suite'],
+                    classification='REVIEW_REQUIRED' if direct or dependency_changes else ('REUSABLE' if set(pins)<=set(original)|set(deps or {}) else 'DEPENDENCY_APPLICABILITY_UNKNOWN'))
+                if row['classification']!='REUSABLE':
+                    tests=evidence['suite']
+                    if not set(tests)<=allowed:raise ValueError('HISTORICAL_TEST_NOT_ADMITTED')
+                    selected.update(tests)
+            except (KeyError,ValueError,OSError,TypeError) as e:row.update(classification='UNKNOWN',reason=type(e).__name__)
+            rows.append(row)
+        combined=selected|set(extras);suite=sorted(t for t in combined if not any(t.startswith(parent+'.') for parent in combined if parent!=t))
+        report={'operation_id':intent['id'],'action_digest':digest(action),'source':current,'rows':rows,'selected_tests':suite, 'scope':'LOCAL_IMPACT_ANALYSIS_NOT_FORMAL_ACCEPTANCE'}
+        data=json.dumps(report,sort_keys=True,ensure_ascii=False).encode();ref=publish(intent,'impact.json',data)
+        return Observation('OBSERVED',ref,digest(current),'ACTUAL_LOCAL_EVIDENCE_IMPACT_ANALYSIS',impact_projection(report,ref))
+    def targeted(action,intent):
+        snap=read_snapshot(); observations=snap['observations']; parents=action.get('depends_on',[])
+        impacts=[observations[n] for n in parents if observations.get(n,{}).get('detail','').removeprefix('READ_REOBSERVED:')=='ACTUAL_LOCAL_EVIDENCE_IMPACT_ANALYSIS']
+        if len(impacts)!=1:return Observation('UNKNOWN',detail='LOCAL_IMPACT_PREREQUISITE_UNVERIFIED')
+        report=impacts[0].get('progress',{});before=source()
+        if report.get('source')!=before:return Observation('UNKNOWN',detail='LOCAL_IMPACT_SOURCE_CHANGED_REPLAN_REQUIRED')
+        if any(r['classification']=='UNKNOWN' for r in report.get('rows',[])):return Observation('UNKNOWN',detail='LOCAL_HISTORICAL_EVIDENCE_UNRESOLVED')
+        suite=report.get('selected_tests',[])
+        if not suite or not set(suite)<=allowed:return Observation('UNKNOWN',detail='LOCAL_TARGETED_SUITE_UNADMITTED')
+        deadline=intent.get('io_deadline_monotonic',time.monotonic()+30); budget=deadline-time.monotonic()
+        if budget<=0:return Observation('UNKNOWN',detail='LOCAL_TEST_BUDGET_EXHAUSTED')
+        start=time.monotonic()
+        from cu40_next_preflight import validate_test_argv
+        argv=[sys.executable,'-m','unittest','-v',*suite]
+        try:preflight=validate_test_argv(argv,base,suite,allowed)
+        except (ValueError,RuntimeError,OSError) as exc:
+            from cu40_next_preflight import classify_preflight
+            category=classify_preflight(exc)
+            report={'operation_id':intent['id'],'action_digest':digest(action),'source':before,'suite':suite,'diagnostic_category':category,'dispatch_attempted':False}
+            ref=publish(intent,'preflight-rejected.json',json.dumps(report,sort_keys=True).encode())
+            if category in ('SYNTAX_ERROR','CLI_SELECTOR_UNVERIFIED','PRE_SEND_INPUT_OR_EVIDENCE_INVALID'):
+                return verified_failure(action,intent,ref,digest(before),'LOCAL_TARGETED_PREFLIGHT_REJECTED:'+category,category='INPUT_REJECTED')
+            return Observation('UNKNOWN',ref,digest(before),'LOCAL_TARGETED_PREFLIGHT_UNVERIFIED:'+category)
+        try:run=subprocess.run(argv,cwd=base,capture_output=True,timeout=min(35,budget))
+        except subprocess.TimeoutExpired:return Observation('UNKNOWN',detail='LOCAL_TARGETED_TEST_TIMEOUT')
+        ref=publish(intent,'tests.txt',run.stdout+run.stderr);after=source()
+        if before!=after:return Observation('UNKNOWN',evidence=ref,revision=digest(before),detail='LOCAL_SOURCE_CHANGED_DURING_TEST')
+        proof={'operation_id':intent['id'],'action_digest':digest(action),'impact_operation_id':report['operation_id'],'source':before,'suite':suite,'exit':run.returncode,'elapsed_seconds':round(time.monotonic()-start,6),'log':ref,'preflight':preflight}
+        log=(run.stdout+run.stderr).decode('utf-8',errors='replace');match=re.search(r'Ran (\d+) tests? in ',log)
+        proof['tests_run']=int(match.group(1)) if match else None
+        publish(intent,'tests-proof.json',json.dumps(proof,sort_keys=True,ensure_ascii=False).encode())
+        if run.returncode:return verified_failure(action,intent,ref,digest(before),'ACTUAL_LOCAL_TARGETED_REGRESSION_FAILED')
+        if not match or int(match.group(1))<=0 or ' ... skipped ' in log or not re.search(r'(?m)^OK$',log):return Observation('UNKNOWN',ref,digest(before),'LOCAL_TARGETED_TEST_COVERAGE_UNVERIFIED')
+        return Observation('OBSERVED',ref,digest(before),'ACTUAL_LOCAL_TARGETED_REGRESSION_PASS_NOT_FORMAL_ACCEPTANCE',proof)
+    def correlate(action,intent):
+        snapshot=read_snapshot();observations=snapshot['observations'];parents=action.get('depends_on',[])
+        tests=[observations[n] for n in parents if observations.get(n,{}).get('detail','').removeprefix('READ_REOBSERVED:')=='ACTUAL_LOCAL_TARGETED_REGRESSION_PASS_NOT_FORMAL_ACCEPTANCE']
+        if len(tests)!=1:return Observation('UNKNOWN',detail='LOCAL_REVALIDATION_TEST_RECEIPT_UNAVAILABLE')
+        tested=tests[0];proof=tested.get('progress',{});before=source()
+        impacts=[v for v in observations.values() if v.get('id')==proof.get('impact_operation_id') and v.get('detail','').removeprefix('READ_REOBSERVED:')=='ACTUAL_LOCAL_EVIDENCE_IMPACT_ANALYSIS']
+        if len(impacts)!=1:return Observation('UNKNOWN',detail='LOCAL_REVALIDATION_IMPACT_UNAVAILABLE')
+        impact_record=impacts[0];report=impact_record.get('progress',{})
+        if proof.get('source')!=before or report.get('source')!=before or proof.get('exit')!=0 or set(proof.get('suite',[]))!=set(report.get('selected_tests',[])):
+            return Observation('UNKNOWN',detail='LOCAL_REVALIDATION_SOURCE_OR_SUITE_MISMATCH')
+        test_log=out/(tested['id']+'-tests.txt');impact_file=out/(impact_record['id']+'-impact.json')
+        if (not test_log.is_file() or test_log.is_symlink() or not impact_file.is_file() or impact_file.is_symlink()):return Observation('UNKNOWN',detail='LOCAL_REVALIDATION_ORIGINALS_UNAVAILABLE')
+        raw=test_log.read_bytes();raw_impact=impact_file.read_bytes()
+        if ('isolated-sha256:'+hashlib.sha256(raw).hexdigest()!=tested['evidence'] or proof.get('log')!=tested['evidence']
+                or 'isolated-sha256:'+hashlib.sha256(raw_impact).hexdigest()!=impact_record['evidence'] or (impact_projection(json.loads(raw_impact),impact_record['evidence']) if report.get('detail_storage')=='ORIGINAL_RECEIPT' else json.loads(raw_impact))!=report):
+            return Observation('UNKNOWN',detail='LOCAL_REVALIDATION_ORIGINAL_DIGEST_MISMATCH')
+        # unittest returns zero even for all-skipped/zero-test runs. Local
+        # proof requires actual tests and no skipped cases in this selected suite.
+        log=raw.decode('utf-8',errors='replace');match=re.search(r'Ran (\d+) tests? in ',log)
+        if not match or int(match.group(1))<=0 or int(match.group(1))!=proof.get('tests_run') or re.search(r'(?m)^OK \(skipped=',log) or ' ... skipped ' in log:
+            return Observation('UNKNOWN',detail='LOCAL_REVALIDATION_TEST_COVERAGE_UNVERIFIED')
+        rows=[];unresolved=[];selected=set(proof['suite'])
+        for row in report['rows']:
+            classification=row['classification']
+            status='REUSED_UNCHANGED' if classification=='REUSABLE' else ('REVALIDATED_LOCAL' if classification in ('REVIEW_REQUIRED','DEPENDENCY_APPLICABILITY_UNKNOWN') and row.get('suite') and all(any(t==parent or t.startswith(parent+'.') for parent in selected) for t in row['suite']) else 'UNRESOLVED')
+            if status=='UNRESOLVED':unresolved.append(row['action'])
+            rows.append({'action':row['action'],'original_operation_id':row['operation_id'],'original_classification':classification,'current_applicability':status})
+        final={'scope':'LOCAL_REVALIDATION_NOT_FORMAL_ACCEPTANCE','source':before,'operation_id':intent['id'],'action_digest':digest(action),'impact_operation_id':impact_record['id'],'test_operation_id':tested['id'],'test_log':tested['evidence'],'tests_run':int(match.group(1)),'rows':rows,'unresolved_actions':unresolved}
+        ref=publish(intent,'revalidation.json',json.dumps(final,sort_keys=True,ensure_ascii=False).encode())
+        if unresolved:return Observation('UNKNOWN',ref,digest(before),'LOCAL_REVALIDATION_UNRESOLVED',final)
+        return Observation('OBSERVED',ref,digest(before),'ACTUAL_LOCAL_EVIDENCE_REVALIDATION_CORRELATED',final)
+    def recover_record(action,intent,kind):
+        # Recovery is receipt read-only: a killed process must not rerun the
+        # tests or publish an invented observation. Original action and source
+        # must match, including source changes during an interrupted run.
+        identifier=intent['id']
+        if not re.fullmatch(r'next-[0-9a-f]{32}',identifier):return Observation('UNKNOWN',detail='LOCAL_OPERATION_ID_INVALID')
+        try:
+            path=out/(identifier+'-'+kind)
+            if path.is_symlink() or not path.is_file():raise ValueError('RECEIPT_UNAVAILABLE')
+            raw=path.read_bytes(); proof=json.loads(raw); before=source()
+            if proof.get('operation_id')!=identifier or proof.get('action_digest')!=digest(action) or proof.get('source')!=before:raise ValueError('RECEIPT_BINDING_MISMATCH')
+            ref='isolated-sha256:'+hashlib.sha256(raw).hexdigest()
+            if kind=='impact.json':
+                if proof.get('scope')!='LOCAL_IMPACT_ANALYSIS_NOT_FORMAL_ACCEPTANCE' or not set(proof['selected_tests'])<=allowed:raise ValueError('IMPACT_RECEIPT_INVALID')
+                detail='ACTUAL_LOCAL_EVIDENCE_IMPACT_ANALYSIS'
+            elif kind=='preflight-rejected.json':
+                parents=[read_snapshot()['observations'].get(n,{}) for n in action.get('depends_on',[])]
+                impacts=[v for v in parents if v.get('kind')=='OBSERVED' and v.get('detail','').removeprefix('READ_REOBSERVED:')=='ACTUAL_LOCAL_EVIDENCE_IMPACT_ANALYSIS']
+                if (len(impacts)!=1 or impacts[0].get('progress',{}).get('source')!=before
+                        or impacts[0].get('progress',{}).get('selected_tests')!=proof.get('suite')
+                        or proof.get('dispatch_attempted') is not False or not set(proof.get('suite',[]))<=allowed):raise ValueError('PREFLIGHT_RECEIPT_INVALID')
+                category=proof.get('diagnostic_category')
+                if category in ('SYNTAX_ERROR','CLI_SELECTOR_UNVERIFIED','PRE_SEND_INPUT_OR_EVIDENCE_INVALID'):
+                    return verified_failure(action,intent,ref,digest(before),'LOCAL_TARGETED_PREFLIGHT_REJECTED:'+category,category='INPUT_REJECTED')
+                if category not in ('DEPENDENCY_OR_VALIDATOR_UNAVAILABLE','UNKNOWN','TARGET_CONTRACT_UNVERIFIED'):raise ValueError('PREFLIGHT_RECEIPT_INVALID')
+                return Observation('UNKNOWN',ref,digest(before),'LOCAL_TARGETED_PREFLIGHT_UNVERIFIED:'+category)
+            elif kind=='tests-proof.json':
+                log=out/(identifier+'-tests.txt')
+                if log.is_symlink() or not log.is_file():raise ValueError('TEST_LOG_UNAVAILABLE')
+                rawlog=log.read_bytes();ref='isolated-sha256:'+hashlib.sha256(rawlog).hexdigest(); text=rawlog.decode('utf-8',errors='replace'); match=re.search(r'Ran (\d+) tests? in ',text)
+                parents=[read_snapshot()['observations'].get(n,{}) for n in action.get('depends_on',[])]
+                impacts=[v for v in parents if v.get('id')==proof.get('impact_operation_id') and v.get('kind')=='OBSERVED']
+                if len(impacts)!=1 or impacts[0].get('progress',{}).get('source')!=before or impacts[0].get('progress',{}).get('selected_tests')!=proof.get('suite'):raise ValueError('TEST_IMPACT_BINDING_INVALID')
+                if proof.get('log')!=ref or type(proof.get('exit')) is not int or not set(proof.get('suite',[]))<=allowed or (int(match.group(1)) if match else None)!=proof.get('tests_run'):raise ValueError('TEST_RECEIPT_INVALID')
+                if proof['exit']!=0:
+                    # The original negative result is just as important as a
+                    # positive receipt. Re-bind it, never launch another test.
+                    if not re.search(r'(?m)^FAILED \(',text):raise ValueError('TEST_FAILURE_RECEIPT_UNVERIFIED')
+                    return verified_failure(action,intent,ref,digest(before),'ACTUAL_LOCAL_TARGETED_REGRESSION_FAILED')
+                if not match or int(match.group(1))<=0 or ' ... skipped ' in text or not re.search(r'(?m)^OK$',text):return Observation('UNKNOWN',ref,digest(before),'LOCAL_TARGETED_TEST_COVERAGE_UNVERIFIED')
+                detail='ACTUAL_LOCAL_TARGETED_REGRESSION_PASS_NOT_FORMAL_ACCEPTANCE'
+            else:
+                if proof.get('scope')!='LOCAL_REVALIDATION_NOT_FORMAL_ACCEPTANCE' or proof.get('unresolved_actions'):raise ValueError('CORRELATION_RECEIPT_INVALID')
+                snap=read_snapshot(); tests=[snap['observations'].get(n,{}) for n in action.get('depends_on',[])]
+                tests=[v for v in tests if v.get('id')==proof.get('test_operation_id') and v.get('kind')=='OBSERVED']
+                impacts=[v for v in snap['observations'].values() if v.get('id')==proof.get('impact_operation_id') and v.get('kind')=='OBSERVED']
+                if len(tests)!=1 or len(impacts)!=1 or tests[0].get('evidence')!=proof.get('test_log') or tests[0].get('progress',{}).get('source')!=before or impacts[0].get('progress',{}).get('source')!=before:raise ValueError('CORRELATION_PARENT_BINDING_INVALID')
+                for v,suffix in ((tests[0],'-tests.txt'),(impacts[0],'-impact.json')):
+                    original=out/(v['id']+suffix)
+                    if original.is_symlink() or not original.is_file() or 'isolated-sha256:'+hashlib.sha256(original.read_bytes()).hexdigest()!=v['evidence']:raise ValueError('CORRELATION_PARENT_ORIGINAL_INVALID')
+                detail='ACTUAL_LOCAL_EVIDENCE_REVALIDATION_CORRELATED'
+            return Observation('OBSERVED',ref,digest(before),detail,impact_projection(proof,ref) if kind=='impact.json' else proof)
+        except (OSError,ValueError,KeyError,TypeError):return Observation('UNKNOWN',detail='LOCAL_ORIGINAL_RECEIPT_UNAVAILABLE_OR_CHANGED')
+    return {'local_evidence_impact':Route(impact,recover=lambda a,i:recover_record(a,i,'impact.json')),
+            'local_targeted_tests':Route(targeted,recover=lambda a,i:recover_record(a,i,'preflight-rejected.json' if (out/(i['id']+'-preflight-rejected.json')).is_file() else 'tests-proof.json')),
+            'local_revalidation_reconcile':Route(correlate,recover=lambda a,i:recover_record(a,i,'revalidation.json'))}
+
+
+def isolated_test_candidate_verifier(root,evidence_root,*,allowed_tests,source_paths):
+    """Generic independent local evaluator: exact candidate hash and trusted suite.
+
+    Only for isolated development; the installed source/test allowlist owns
+    execution, not the candidate. No arbitrary command or formal acceptance.
+    """
+    import hashlib,json,sys,time,subprocess
+    from pathlib import Path
+    base=Path(root).resolve(strict=True);out=Path(evidence_root).resolve(strict=True)
+    if not out.is_relative_to(base) or out==base:raise ValueError('LOCAL_EVIDENCE_ROOT_INVALID')
+    allowed=set(allowed_tests);paths=tuple(source_paths)
+    def hashes():
+        result={}
+        for name in paths:
+            p=base/name
+            if p.resolve(strict=True)!=p or not p.is_relative_to(base) or not p.is_file():raise ValueError('LOCAL_SOURCE_PATH_INVALID')
+            result[name]=hashlib.sha256(p.read_bytes()).hexdigest()
+        return result
+    def verify(action,intent,candidate):
+        suite=action.get('expected_tests',[]);before=hashes()
+        if not suite or not set(suite)<=allowed or candidate!={'files':before}:return Observation('UNKNOWN',detail='LOCAL_TEST_SUITE_OR_CANDIDATE_DIGEST_UNVERIFIED')
+        identifier=intent['id']
+        if not re.fullmatch(r'next-[0-9a-f]{32}',identifier):return Observation('UNKNOWN',detail='LOCAL_OPERATION_ID_INVALID')
+        log=out/(identifier+'-candidate.txt');proof_file=out/(identifier+'-candidate.json')
+        if log.exists() or proof_file.exists():
+            # Re-observe a completed local receipt rather than blindly rerunning
+            # a test after a settlement interruption. Incomplete receipt is unknown.
+            try:
+                info=json.loads(proof_file.read_text());raw=log.read_bytes();ref='isolated-sha256:'+hashlib.sha256(raw).hexdigest()
+                if info['operation_id']!=identifier or info['source']!=before or info['suite']!=suite or info['log']!=ref:return Observation('UNKNOWN',detail='LOCAL_CANDIDATE_RECEIPT_MISMATCH')
+            except (ValueError,KeyError,OSError,TypeError):return Observation('UNKNOWN',detail='LOCAL_CANDIDATE_RECEIPT_INCOMPLETE')
+        else:
+            start=time.monotonic();budget=min(35,intent.get('io_deadline_monotonic',start+35)-start)
+            if budget<=0:return Observation('UNKNOWN',detail='LOCAL_TEST_BUDGET_EXHAUSTED')
+            from cu40_next_preflight import validate_test_argv
+            argv=[sys.executable,'-m','unittest','-v',*suite]
+            try:preflight=validate_test_argv(argv,base,suite,allowed)
+            except (ValueError,RuntimeError,OSError) as exc:
+                from cu40_next_preflight import classify_preflight
+                category=classify_preflight(exc)
+                report={'operation_id':identifier,'action_digest':digest(action),'source':before,'suite':suite,'diagnostic_category':category,'dispatch_attempted':False}
+                raw=json.dumps(report,sort_keys=True).encode(); ref='isolated-sha256:'+hashlib.sha256(raw).hexdigest()
+                rejected=out/(identifier+'-preflight-rejected.json')
+                if rejected.exists():
+                    if rejected.read_bytes()!=raw:return Observation('UNKNOWN',detail='LOCAL_PREFLIGHT_ORIGINAL_RECEIPT_MISMATCH')
+                else:
+                    with rejected.open('xb') as f:f.write(raw)
+                if category in ('SYNTAX_ERROR','CLI_SELECTOR_UNVERIFIED','PRE_SEND_INPUT_OR_EVIDENCE_INVALID'):
+                    return verified_failure(action,intent,ref,digest(before),'LOCAL_CANDIDATE_PREFLIGHT_REJECTED:'+category,category='INPUT_REJECTED')
+                return Observation('UNKNOWN',ref,digest(before),'LOCAL_CANDIDATE_PREFLIGHT_UNVERIFIED:'+category)
+            try:run=subprocess.run(argv,cwd=base,capture_output=True,timeout=budget)
+            except subprocess.TimeoutExpired:return Observation('UNKNOWN',detail='LOCAL_CANDIDATE_TEST_TIMEOUT')
+            raw=run.stdout+run.stderr;ref='isolated-sha256:'+hashlib.sha256(raw).hexdigest()
+            if before!=hashes():return Observation('UNKNOWN',evidence=ref,revision=digest(before),detail='LOCAL_SOURCE_CHANGED_DURING_TEST')
+            info={'operation_id':identifier,'source':before,'suite':suite,'exit':run.returncode,'elapsed_seconds':round(time.monotonic()-start,6),'log':ref,'preflight':preflight}
+            with log.open('xb') as f:f.write(raw)
+            with proof_file.open('x') as f:json.dump(info,f,ensure_ascii=False,sort_keys=True)
+        if info['exit']!=0:return verified_failure(action,intent,ref,digest(before),'ACTUAL_LOCAL_CANDIDATE_REGRESSION_FAILED')
+        text=raw.decode('utf-8',errors='replace');match=re.search(r'Ran (\d+) tests? in ',text)
+        if not match or int(match.group(1))<=0 or ' ... skipped ' in text or not re.search(r'(?m)^OK$',text):
+            return Observation('UNKNOWN',ref,digest(before),'LOCAL_CANDIDATE_TEST_COVERAGE_UNVERIFIED')
+        return Observation('OBSERVED',ref,digest(before),'ACTUAL_LOCAL_CANDIDATE_REGRESSION_PASS_NOT_FORMAL_ACCEPTANCE',info)
+    return verify,hashes
+
+
+def reviewed_continuation_catalog(read_actions):
+    """Connect an owner-reviewed plan delta to the existing replan/advance path.
+
+    The supplied reader is a trusted composition capability, not an input flag
+    or executable command from a GPT packet. The original Goal remains the sole
+    state. Only new read-only operations whose prerequisites are observed are
+    eligible for automatic addition. The Runtime still validates all mappings.
+    Other changes (including writes and retirement) require explicit replan.
+    """
+    from copy import deepcopy
+    if not callable(read_actions):raise ValueError('CONTINUATION_CATALOG_READER_REQUIRED')
+    def select(snapshot,review):
+        if (review.get('goal_identity')!=snapshot.get('goal_identity') or review.get('snapshot_revision')!=snapshot.get('revision')
+                or snapshot.get('phase')!='ACTIVE'):raise ValueError('CONTINUATION_REVIEW_STALE')
+        entries=read_actions(deepcopy(snapshot),deepcopy(review))
+        if not isinstance(entries,dict):raise ValueError('CONTINUATION_CATALOG_INVALID')
+        goal=snapshot['goal']; completed=set(snapshot['turn'].get('completed_actions',[])); existing=set(goal['actions']);
+        missing=set(review.get('missing_requirements',[])); add={}; refs=[]
+        for name,item in entries.items():
+            if name in existing:continue  # Never rename/repeat a settled or pending operation.
+            if not isinstance(item,dict) or set(item)!={'action','evidence'}:raise ValueError('CONTINUATION_CATALOG_ENTRY_INVALID')
+            action=item['action']; evidence=item['evidence']; req=set(action.get('requirements',[])); deps=set(action.get('depends_on',[]))
+            if (not req or not req<=set(goal['requirements']) or not isinstance(evidence,str) or not evidence.strip()
+                    or action.get('owner_current')!=snapshot['owner_current'] or action.get('intent')!=goal['scope']['intent']
+                    or action.get('effect')!='observe'):raise ValueError('CONTINUATION_CATALOG_SCOPE_INVALID')
+            if not req&missing or not deps<=completed:continue
+            if any(snapshot['observations'].get(d,{}).get('kind')!='OBSERVED' for d in deps):continue
+            add[name]=deepcopy(action);refs.append(evidence)
+        if not add:return None
+        return {'add_actions':add,'retire_actions':[],'reason':'Formal plan review found independent unfinished evidence-bound work',
+                'evidence':'; '.join(dict.fromkeys(refs))}
+    return select
+
+
+def replan_stale_local_evidence(snapshot,review,current_source):
+    """Refresh an observed local evidence chain without replaying completed work.
+
+    Reuses the existing mapped impact -> test -> correlation responsibilities.
+    Only unstarted descendants are rebound. The original pending IDs, completed
+    proof/history and owner scope are retained. No remote admission is inferred.
+    """
+    from copy import deepcopy
+    if (review.get('snapshot_revision')!=snapshot.get('revision') or review.get('goal_identity')!=snapshot.get('goal_identity')
+            or snapshot.get('phase')!='ACTIVE' or not isinstance(current_source,dict) or not current_source):return None
+    actions=snapshot['goal']['actions'];obs=snapshot['observations'];intents=snapshot['intents']
+    retired={name for e in snapshot['mapping_history'] for name in e['retired']};completed=set(snapshot['turn'].get('completed_actions',[]))
+    by_id={o['id']:name for name,o in obs.items() if o.get('id')}
+    for ref in dict.fromkeys(g.get('evidence_action') for g in review.get('current_evidence_gaps',[]) if g.get('reason')=='CURRENT_EVIDENCE_REVALIDATION_REQUIRED'):
+        old=obs.get(ref,{});proof=old.get('progress',{})
+        if (ref not in completed or old.get('kind')!='OBSERVED' or proof.get('scope')!='LOCAL_REVALIDATION_NOT_FORMAL_ACCEPTANCE' or not isinstance(proof.get('source'),dict) or proof['source']==current_source):continue
+        impact=by_id.get(proof.get('impact_operation_id'));tested=by_id.get(proof.get('test_operation_id'))
+        chain=(impact,tested,ref)
+        if not all(n in completed and n in actions and actions[n].get('effect')=='observe' and obs[n].get('kind')=='OBSERVED' for n in chain):continue
+        if tuple(actions[n].get('runtime_route') for n in chain)!=('local_evidence_impact','local_targeted_tests','local_revalidation_reconcile'):continue
+        suffix=digest(current_source)[:16]
+        fresh={n:n.split('-source-')[0]+'-source-'+suffix for n in chain}
+        if set(fresh.values())&set(actions):continue  # same source condition is not a new method
+        # All active unstarted users of the stale proof, and their transitive
+        # consumers, must move together. Started/unknown descendants cannot be replayed.
+        aliases={n:n.split('-source-')[0]+'-source-'+suffix for n,a in actions.items()
+                 if n not in retired|completed and ref in a.get('current_evidence_dependencies',[])}
+        if not aliases or set(aliases)&set(intents):continue
+        while True:
+            next_names={n:n.split('-source-')[0]+'-source-'+suffix for n,a in actions.items()
+                        if n not in retired|completed|set(aliases) and set(a.get('depends_on',[]))&set(aliases)}
+            if not next_names:break
+            aliases.update(next_names)
+        if set(aliases)&set(intents) or set(aliases.values())&set(actions):continue
+        rename={**fresh,**aliases};add={}
+        for n,new in rename.items():
+            a=deepcopy(actions[n]);a['depends_on']=[rename.get(d,d) for d in a['depends_on']]
+            if 'current_evidence_dependencies' in a:a['current_evidence_dependencies']=[rename.get(d,d) for d in a['current_evidence_dependencies']]
+            if n in fresh:a['description']='Revalidate changed source using original mapped evidence responsibility: '+actions[n]['description']
+            add[new]=a
+        return {'add_actions':add,'retire_actions':list(aliases),'reason':'Observed current source differs from original local applicability proof; revalidate exact mapped chain and rebind only unstarted downstream work',
+                'evidence':old['evidence']+' / current-source-sha256:'+digest(current_source)}
+    # A failed targeted suite has no successful correlation to reopen. Use
+    # the original observed impact and terminal failure, and only retry after
+    # the exact source condition changes. Keep all old operation IDs/history.
+    for ref in dict.fromkeys(g.get('evidence_action') for g in review.get('current_evidence_gaps',[]) if g.get('reason')=='CURRENT_EVIDENCE_REVALIDATION_REQUIRED'):
+        if ref not in actions or ref in retired or ref in intents or actions[ref].get('runtime_route')!='local_revalidation_reconcile':continue
+        recoverable=[n for n in actions[ref]['depends_on'] if n not in retired and (obs.get(n,{}).get('kind')=='FAILED' or n not in intents) and actions[n].get('runtime_route')=='local_targeted_tests']
+        if len(recoverable)!=1:continue
+        tested=recoverable[0]; impacts=[n for n in actions[tested]['depends_on'] if n in completed and obs.get(n,{}).get('kind')=='OBSERVED' and actions[n].get('runtime_route')=='local_evidence_impact']
+        if len(impacts)!=1:continue
+        impact=impacts[0];old_source=obs[impact].get('progress',{}).get('source')
+        if not isinstance(old_source,dict) or old_source==current_source:continue
+        suffix=digest(current_source)[:16]; chain=(impact,tested,ref)
+        rename={n:n.split('-source-')[0]+'-source-'+suffix for n in chain}; retire={tested,ref}
+        while True:
+            more={n for n,a in actions.items() if n not in retired|retire|completed and (set(a.get('depends_on',[]))|set(a.get('current_evidence_dependencies',[])))&retire}
+            if not more:break
+            retire.update(more)
+        if (retire-{tested})&set(intents):continue
+        rename.update({n:n.split('-source-')[0]+'-source-'+suffix for n in retire-{tested,ref}})
+        if set(rename.values())&set(actions) or len(set(rename.values()))!=len(rename):continue
+        add={}
+        for n,new in rename.items():
+            a=deepcopy(actions[n]);a['depends_on']=[rename.get(d,d) for d in a['depends_on']]
+            if 'current_evidence_dependencies' in a:a['current_evidence_dependencies']=[rename.get(d,d) for d in a['current_evidence_dependencies']]
+            if n in chain:a['description']='Changed-source recovery after terminal targeted failure: '+actions[n]['description']
+            add[new]=a
+        return {'add_actions':add,'retire_actions':sorted(retire),'reason':'Targeted regression failed or is unstarted, exact impact source changed; recover via new mapped chain, preserve prior operation and pending IDs','evidence':obs.get(tested,obs[impact])['evidence']+' / current-source-sha256:'+digest(current_source)}
+    return None
+
+
+def host_contract_reader(api=None):
+    """Read and verify current main's Host contract before new dispatch only.
+    This cannot grant branch, Host, or effect authorization. Original receipt
+    recovery continues to use the original request commit, never current main.
+    """
+    import base64,hashlib,json,time,subprocess
+    from pathlib import Path
+    from scripts.chat_cu_continuation import api_read
+    from scripts.servercore_bounded_host_gateway_send import DEFAULT_CONTRACT
+    from cu40_next_preflight import result_contract_compatibility
+    owner='G-ACE-inc/server-core'; path='operations/github-project-bounded-host.json'
+    def read(action,intent):
+        call=api or (lambda p:api_read(p,run=bounded_gh_runner(intent.get('io_deadline_monotonic',time.monotonic()+20))))
+        try:ref=call(f'repos/{owner}/git/ref/heads/main')
+        except (subprocess.SubprocessError,OSError):raise ValueError('HOST_CURRENT_CONTRACT_READ_UNAVAILABLE') from None
+        revision=ref['object']['sha']
+        if not SHA.fullmatch(str(revision)) or ref.get('ref')!='refs/heads/main' or ref['object'].get('type')!='commit':raise ValueError('HOST_CURRENT_CONTRACT_REF_INVALID')
+        try:response=call(f'repos/{owner}/contents/{path}?ref={revision}')
+        except (subprocess.SubprocessError,OSError):raise ValueError('HOST_CURRENT_CONTRACT_READ_UNAVAILABLE') from None
+        if response.get('path')!=path or response.get('encoding')!='base64' or response.get('type')!='file' or not SHA.fullmatch(str(response.get('sha',''))):raise ValueError('HOST_CURRENT_CONTRACT_RESPONSE_INVALID')
+        raw=base64.b64decode(''.join(response['content'].split()),validate=True)
+        blob=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+        if len(raw)>262144 or blob!=response['sha'] or response.get('size')!=len(raw):raise ValueError('HOST_CURRENT_CONTRACT_BLOB_MISMATCH')
+        proof=result_contract_compatibility(json.loads(Path(DEFAULT_CONTRACT).read_bytes()),json.loads(raw))
+        if not proof['append_only']:raise ValueError('HOST_CURRENT_CONTRACT_CHANGE_REVIEW_REQUIRED')
+        return {**proof,'revision':revision,'blob':blob,'source_url':f'https://github.com/{owner}/blob/{revision}/{path}','request_id':intent['prepared_host']['request_id'],'request_sha256':intent['prepared_host']['request_sha256']}
+    return read
+
+
+def isolated_patch_work_reader(root, evidence_root, baseline_hashes):
+    """Read independently recorded actual Git patch operations in local isolation.
+
+    The evidence directory and immutable baseline inventory are selected by the
+    owning harness, not from the GPT candidate. Never executes a patch or grants
+    Host permission. Current files, original patch/log and mapped paths must agree.
+    """
+    import hashlib,json,subprocess
+    from pathlib import Path
+    from cu40_next_parallel import validate_receipt
+    base=Path(root).resolve(strict=True); out=Path(evidence_root).resolve(strict=True)
+    if not out.is_relative_to(base) or out==base:raise ValueError('LOCAL_WORK_EVIDENCE_ROOT_INVALID')
+    pins=dict(baseline_hashes)
+    def sha(raw):return hashlib.sha256(raw).hexdigest()
+    def read(name):
+        p=out/name
+        if p.resolve(strict=True)!=p or not p.is_file() or not p.is_relative_to(out):raise ValueError('LOCAL_WORK_EVIDENCE_PATH_INVALID')
+        return p.read_bytes()
+    def verify(action,intent,result):
+        ident=intent.get('id','')
+        if result.kind!='OBSERVED' or not re.fullmatch(r'next-[0-9a-f]{32}',ident):return None
+        try:
+            raw=read(ident+'.json'); proof=json.loads(raw); patch=read(ident+'.patch');log=read(ident+'.log')
+            if proof['command']!=['git','apply',ident+'.patch'] or proof['patch_sha256']!=sha(patch) or proof['log_sha256']!=sha(log):return None
+            r={k:v for k,v in proof.items() if k not in ('patch_sha256','log_sha256','command')};r['receipt_id']=sha(raw)
+            receipt=validate_receipt(r,action,intent,isolated=True)
+            if receipt is None or receipt['kind'] not in ('IMPLEMENTATION_TOOL','DEBUG_TOOL'):return None
+            paths=set(action['work_paths']);before={k:pins[k] for k in paths if k in pins}
+            if receipt['before']!=before:return None
+            for path,expected in receipt['after'].items():
+                p=base/path
+                if p.resolve(strict=True)!=p or not p.is_file() or not p.is_relative_to(base) or sha(p.read_bytes())!=expected:return None
+            progress=result.progress or {}
+            if any(progress.get('source',{}).get(k)!=v for k,v in receipt['after'].items()):return None
+            patch_path=out/(ident+'.patch')
+            numstat=subprocess.run(['git','apply','--numstat',str(patch_path)],cwd=base,capture_output=True,timeout=5)
+            if numstat.returncode or {line.split('\t',2)[2] for line in numstat.stdout.decode().splitlines()}!=paths:return None
+            check=subprocess.run(['git','apply','--reverse','--check',str(patch_path)],cwd=base,capture_output=True,timeout=5)
+            return receipt if check.returncode==0 else None
+        except (ValueError,KeyError,TypeError,OSError,IndexError,subprocess.SubprocessError):return None
+    return verify

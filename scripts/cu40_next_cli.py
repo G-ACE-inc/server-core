@@ -1,0 +1,308 @@
+"""Shared CLI dispatch for isolated tests and an owner-installed Runtime.
+The standalone entry remains isolated until an actual admitted deployment exists.
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+# Both existing Linux entry forms use the same top-level candidate modules.
+# The installed Python composition is still supplied only by its owner.
+if __name__ == '__main__' and __package__ == 'scripts':
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cu40_next_runtime import Runtime, Conflict
+from cu40_next_isolated_store import IsolatedStore
+from cu40_next_adapters import isolated_source_routes, isolated_verifiers, isolated_acceptance_verifiers, observation_routes, adopted_components, verify_adopted_source_tree, live_read_only_routes, verify_adopted_manifest_authority
+
+
+def strict_json(path):
+    def pairs(items):
+        data={}
+        for k,v in items:
+            if k in data: raise ValueError('DUPLICATE_JSON_KEY')
+            data[k]=v
+        return data
+    def reject(_): raise ValueError('NONFINITE_JSON_VALUE')
+    return json.loads(Path(path).read_text(encoding='utf-8'),object_pairs_hook=pairs,parse_constant=reject)
+
+
+def execute_operation(runtime,args,manifest,*,project_initial=None):
+    """One operation contract; the caller cannot choose the Store or sender."""
+    if args.operation=='resume-existing':
+        from cu40_next_bootstrap import resume
+        result=resume(runtime)
+    elif args.operation=='compare-measurements':
+        from cu40_next_comparison import compare
+        result=compare(strict_json(args.input))
+    elif args.operation=='audit-legacy-handoff':
+        from cu40_next_current import audit_legacy_handoff
+        payload=strict_json(args.input);result=audit_legacy_handoff(payload['goal'],payload['turn'],runtime.owner)
+    elif args.operation=='read-project-current':
+        if not args.live_read_only: raise Conflict('LIVE_READ_ONLY_REQUIRED')
+        from cu40_next_current import recover_current
+        payload=strict_json(args.input);result=recover_current(runtime.owner,payload['mutation_owner'],payload['change_unit'])
+    elif args.operation=='read-current-snapshot':
+        if not args.live_read_only: raise Conflict('LIVE_READ_ONLY_REQUIRED')
+        from cu40_next_current import recover_snapshot
+        payload=strict_json(args.input);verified=recover_snapshot(runtime.owner,payload['mutation_owner'],payload['change_unit'])
+        # Private raw snapshot stays internal; CLI returns safe provenance.
+        result={k:v for k,v in verified.items() if k!='snapshot'}
+    elif args.operation=='propose-current-checkpoint':
+        from cu40_next_current import project_snapshot,replace_projection
+        payload=strict_json(args.input);snapshot=runtime._load()
+        if args.expected_revision!=snapshot['revision']:raise Conflict('STALE_REVISION')
+        result=replace_projection(payload['body'],payload['expected_body_sha256'],payload['expected_previous_revision'],project_snapshot(snapshot,payload['artifact']),snapshot_archive=payload.get('snapshot_archive'),artifact_ref=payload['artifact'])
+    elif args.operation=='start':
+        payload=strict_json(args.input); result=runtime.start(payload['goal'],payload['turn'])
+        # For a new protected mission, publish its initial locator before
+        # the first effect; an unknown publication must not trigger dispatch.
+        if project_initial is not None and project_initial() is None:return None
+        result=runtime.advance(result['snapshot_revision'])
+    elif args.operation=='status': result=runtime.status()
+    else:
+        if args.expected_revision is None: raise Conflict('EXPECTED_REVISION_REQUIRED')
+        if args.operation=='submit':
+            result=runtime.submit(args.expected_revision,args.action,strict_json(args.input))
+            result=runtime.advance(result['snapshot_revision'])
+        elif args.operation=='submit-batch':
+            result=runtime.submit_batch(args.expected_revision,strict_json(args.input))
+            result=runtime.advance(result['snapshot_revision'])
+        elif args.operation=='prepare-host':
+            required={'scripts/chatgpt_isolated_request_select.py','scripts/servercore_bounded_host_gateway_send.py','scripts/servercore_gserver_target.py','scripts/servercore_terminal_parallel_scope.py','operations/github-project-bounded-host.json'}
+            if not required<=set(manifest['blobs']): raise Conflict('PINNED_ASSEMBLY_MANIFEST_INCOMPLETE')
+            result=runtime.prepare_host(args.expected_revision,args.action,Path(args.input).read_text(encoding='utf-8'))
+            if runtime.host_sender is not None:
+                # The same controller now submits the saved request and reads
+                # its result; do not give GPT a separate manual send packet.
+                result=runtime.advance(result['status']['snapshot_revision'])
+        elif args.operation=='refresh-evidence':
+            payload=strict_json(args.input)
+            if not isinstance(payload,dict) or set(payload)!={'basis'}:raise Conflict('EVIDENCE_REFRESH_INPUT_INVALID')
+            result=runtime.refresh_evidence(args.expected_revision,args.action,payload['basis'])
+        elif args.operation=='reconcile':
+            result=runtime.reconcile(args.expected_revision,args.action)
+            result=runtime.advance(result['snapshot_revision'])
+        elif args.operation=='resume-master':
+            payload=strict_json(args.input)
+            if not isinstance(payload,dict) or set(payload)!={'approval'}:raise Conflict('MASTER_RESUME_INPUT_INVALID')
+            result=runtime.resume_master(args.expected_revision,payload['approval'],advance=False)
+        elif args.operation=='request-scope-correction':
+            payload=strict_json(args.input)
+            if not isinstance(payload,dict) or set(payload)!={'new_scope','reason','approval'}:raise Conflict('MASTER_SCOPE_CORRECTION_INPUT_INVALID')
+            result=runtime.request_scope_correction(args.expected_revision,**payload)
+        elif args.operation=='claim-gpt': result=runtime.claim_gpt(args.expected_revision,args.action)
+        elif args.operation=='audit-acceptance': result=runtime.audit_acceptance(args.expected_revision)
+        elif args.operation in ('replan','replan-dependency'):
+            method=runtime.replan if args.operation=='replan' else runtime.replan_dependency
+            result=method(args.expected_revision,**strict_json(args.input))
+            result=runtime.advance(result['snapshot_revision'])
+        else: result=getattr(runtime,args.operation)(args.expected_revision)
+    return result
+
+
+def active_status_view(result, snapshot):
+    """Optional native-CHAT projection of the existing status, not new state.
+
+    Keep every current requirement, pending binding, live diagnostic and next
+    packet. Omit only historical action details that are not needed by the
+    active dependency closure. The ordinary full status and original state
+    remain unchanged. Never combine data from different saved revisions.
+    """
+    if not isinstance(result,dict) or result.get('schema_version')!='cu40-next.status.v1':return result
+    if (result.get('snapshot_revision')!=snapshot.get('revision') or
+            result.get('goal_identity')!=snapshot.get('goal_identity') or
+            result.get('owner_current')!=snapshot.get('owner_current')):
+        raise Conflict('ACTIVE_STATUS_REVISION_CHANGED')
+    actions=snapshot['goal']['actions']; turn=snapshot['turn']
+    retired={name for row in snapshot.get('mapping_history',[]) for name in row['retired']}
+    completed=set(turn.get('completed_actions',[]))
+    protected=set(result.get('ready_actions',[]))|set(result.get('pending_actions',{}))|set(result.get('unresolved_intents',[]))|set(result.get('awaiting_acceptance',[]))
+    active=(set(actions)-retired-completed)|protected
+    history=retired-protected
+    # Active prerequisite evidence may include completed actions. Follow the
+    # actual mapped dependency closure rather than a recent-N cutoff.
+    relevant=set(active); stack=list(active)
+    while stack:
+        name=stack.pop()
+        a=actions.get(name,{})
+        for dep in [*a.get('depends_on',[]),*a.get('current_evidence_dependencies',[])]:
+            if dep not in relevant:relevant.add(dep);stack.append(dep)
+    view=dict(result); diagnostics=dict(result['planner_diagnostics'])
+    view['blocked']={k:v for k,v in result['blocked'].items() if k not in history}
+    diagnostics['dependency_issues']={k:v for k,v in diagnostics['dependency_issues'].items() if k not in history}
+    for key in ('unmapped_actions','stalled_actions','out_of_scope_actions'):
+        diagnostics[key]=[name for name in diagnostics[key] if name not in history]
+    view['planner_diagnostics']=diagnostics
+    view['evidence_refs']=[row for row in result['evidence_refs'] if row['action'] in relevant or (row['kind']!='OBSERVED' and row['action'] not in history)]
+    view['history_view']={'scope':'ACTIVE_DEPENDENCIES','full_history_retained':True,
+        'full_status_available_without_active_only':True,
+        'omitted_blocked_actions':len(result['blocked'])-len(view['blocked']),
+        'omitted_dependency_issues':len(result['planner_diagnostics']['dependency_issues'])-len(diagnostics['dependency_issues']),
+        'omitted_evidence_refs':len(result['evidence_refs'])-len(view['evidence_refs'])}
+    return view
+
+
+def main(argv=None, *, installed_runtime=None, installed_manifest=None, installed_projection=None, installed_readback=None, isolated_runtime=None):
+    p=argparse.ArgumentParser()
+    p.add_argument('--isolated-dir',required=installed_runtime is None)
+    p.add_argument('--source-root',required=installed_runtime is None)
+    p.add_argument('--manifest',required=installed_runtime is None)
+    p.add_argument('--expected-revision',type=int)
+    p.add_argument('--input')
+    p.add_argument('--bootstrap-spec',help='Exact archived isolated checkpoint locator; never production admission')
+    p.add_argument('--action')
+    p.add_argument('--active-only',action='store_true',help='Return current action and dependency evidence; full historical status remains available without this option')
+    p.add_argument('--live-read-only',action='store_true',help='Use existing gh read credentials only; no Host dispatch')
+    p.add_argument('operation',choices=['resume-existing','start','advance','submit','submit-batch','reconcile','refresh-evidence','recover','status','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host','compare-measurements','audit-legacy-handoff','read-project-current','read-current-snapshot','propose-current-checkpoint'])
+    args=p.parse_args(argv)
+    try:
+        if installed_runtime is not None and isolated_runtime is not None:
+            raise Conflict('CLI_COMPOSITION_CONFLICT')
+        if isolated_runtime is not None:
+            # Fail before any bootstrap writes or live-adapter preparation.
+            if (type(isolated_runtime) is not Runtime or not isolated_runtime.isolated
+                    or type(isolated_runtime.store) is not IsolatedStore
+                    or isolated_runtime.store.root!=Path(args.isolated_dir).resolve()
+                    or isolated_runtime.host_sender is not None or isolated_runtime.production_admission is not None
+                    or isolated_runtime.route_authorizer is not None or args.live_read_only):
+                raise Conflict('ISOLATED_COMPOSITION_SCOPE_INVALID')
+        if installed_runtime is not None:
+            # Installed entry is a Python composition boundary, never a flag,
+            # user-configurable module name, path or asserted admission receipt.
+            if (args.isolated_dir or args.source_root or args.manifest or args.live_read_only or args.bootstrap_spec
+                    or not isinstance(installed_runtime,Runtime) or installed_runtime.isolated
+                    or installed_manifest is None):raise Conflict('INSTALLED_RUNTIME_CONFIGURATION_REQUIRED')
+            manifest=installed_manifest
+            verify_adopted_manifest_authority(manifest)
+            runtime=installed_runtime
+            if runtime.owner!=manifest['owner_current'] and (runtime.product_scope or runtime._mission_authority() is None):raise Conflict('INSTALLED_OWNER_MISMATCH')
+            runtime._assert_write_authority()
+        else:
+            if args.bootstrap_spec:
+                if args.operation!='resume-existing':raise Conflict('BOOTSTRAP_RESUME_ONLY')
+                from cu40_next_bootstrap import restore
+                spec=strict_json(args.bootstrap_spec)
+                if Path(args.isolated_dir).resolve()!=Path(args.source_root).resolve()/spec['snapshot_path'].rsplit('/',1)[0]:raise Conflict('BOOTSTRAP_STATE_LOCATION_MISMATCH')
+                prepared=restore(args.source_root,spec)
+                if prepared['kind']=='AI_REQUIRED':
+                    print(json.dumps(prepared));return 1
+            manifest=strict_json(args.manifest)
+            verify_adopted_manifest_authority(manifest)
+            root=verify_adopted_source_tree(args.source_root,manifest['blobs'])
+            # Require the actual imported namespace to resolve inside the verified tree.
+            sys.path.insert(0,str(root))
+            from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+            import scripts.github_project_chat_turn_gate as adopted_gate
+            if Path(adopted_gate.__file__).resolve()!=root/'scripts/github_project_chat_turn_gate.py': raise Conflict('PINNED_IMPORT_ORIGIN_MISMATCH')
+            store=IsolatedStore(args.isolated_dir)
+            routes=isolated_source_routes(args.source_root,manifest['blobs'],manifest['source_revision'])
+            recoverers={}
+            if args.live_read_only:
+                live,recoverers=live_read_only_routes(include_recovery=True);routes.update(live)
+            verifiers=isolated_verifiers(args.source_root,manifest['blobs'],manifest['source_revision'])
+            if args.live_read_only:
+                from cu40_next_host_packet import prepared_host_verifier
+                verifiers['prepared_host_receipt']=prepared_host_verifier(routes['existing_host_receipt'])
+            if isolated_runtime is None:
+                runtime=Runtime(store,manifest['owner_current'],plan_goal_actions,routes,gate=evaluate,
+                                verifiers=verifiers, host_recoverers=recoverers,
+                                acceptance_verifiers=isolated_acceptance_verifiers(args.source_root,manifest['blobs'],manifest['source_revision'],manifest.get('isolated_acceptance',{})))
+            else:
+                # A trusted local Python composition can use the same normal CLI
+                # with its existing evaluator and original state. No user flag,
+                # module loading, alternate writer or Host dispatch is permitted.
+                if (type(isolated_runtime) is not Runtime or not isolated_runtime.isolated
+                        or type(isolated_runtime.store) is not IsolatedStore
+                        or isolated_runtime.store.root!=store.root or isolated_runtime.store.identity!=store.identity
+                        or isolated_runtime.owner!=manifest['owner_current']
+                        or isolated_runtime.host_sender is not None or isolated_runtime.production_admission is not None
+                        or isolated_runtime.route_authorizer is not None or args.live_read_only):
+                    raise Conflict('ISOLATED_COMPOSITION_SCOPE_INVALID')
+                runtime=isolated_runtime
+        from cu40_next_protected_store import ProtectedStore
+        protected=isinstance(runtime.store,ProtectedStore)
+        if protected and (installed_runtime is None or not callable(installed_projection)):
+            raise Conflict('INSTALLED_CURRENT_PROJECTION_REQUIRED')
+        # First repair a previous interrupted projection before new effects.
+        # Status remains read-only; it never silently mutates Current.
+        updates=args.operation in ('resume-existing','start','advance','submit','submit-batch','reconcile','refresh-evidence','recover','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host')
+        def project_or_pending(*,local_applied=False):
+            try:return installed_projection()
+            except (RuntimeError,ValueError,OSError,KeyError,TypeError):
+                # The durable local snapshot is still the authority for
+                # execution state. Return correlation, not a false success,
+                # and do not automatically replay the operation.
+                saved=runtime.store.load()
+                print(json.dumps({'operation':args.operation,'error':'CURRENT_PROJECTION_UNRESOLVED',
+                    'owner_current':runtime.owner,'snapshot_revision':saved.get('revision'),
+                    'pending_actions':saved.get('turn',{}).get('pending_actions',{}),
+                    'phase':saved.get('phase'),'local_operation_applied':local_applied,
+                    'verified_complete':False,'refresh_before_retry':True},ensure_ascii=False))
+                return None
+        initialized=bool(runtime.store.load()) if protected and updates else False
+        # A verified local writer must be able to persist a stop even when
+        # remote projection is unavailable. This never bypasses writer admission.
+        # While paused, only original receipt recovery is allowed without projection.
+        paused_recovery=(protected and initialized and args.operation in ('resume-existing','advance','recover')
+                         and runtime.store.load().get('phase')=='MASTER_PAUSED')
+        stop_control=args.operation in ('pause','request-scope-correction')
+        if protected and updates and initialized and not (stop_control or paused_recovery):
+            if project_or_pending() is None:return 1
+        if args.operation=='read-current-snapshot' and protected:
+            if not callable(installed_readback):raise Conflict('INSTALLED_CURRENT_READBACK_REQUIRED')
+            result=installed_readback()
+        elif paused_recovery:
+            if args.operation=='resume-existing':
+                result=runtime.advance(runtime.status()['snapshot_revision'],paused_only=True)
+            else:
+                if args.expected_revision is None:raise Conflict('EXPECTED_REVISION_REQUIRED')
+                result=runtime.advance(args.expected_revision,paused_only=True)
+        else:
+            result=execute_operation(runtime,args,manifest,project_initial=(lambda:project_or_pending(local_applied=True)) if protected and not initialized and args.operation=='start' else None)
+        if result is None:return 1
+        if protected and updates and runtime.store.load():
+            projection=project_or_pending(local_applied=True)
+            if projection is None:return 1
+            if args.operation=='resume-master' or (args.operation=='refresh-evidence' and args.action not in result.get('pending_actions',{})):
+                # Only a successfully projected explicitly resumed or refreshed state may
+                # proceed to new effects; failure preserves the durable revision.
+                result=runtime.advance(result['snapshot_revision'])
+                projection=project_or_pending(local_applied=True)
+                if projection is None:return 1
+            projected=projection['projection']['revision']
+            result['current_projection']={'revision':projected,
+                                          'snapshot_sha256':projection['projection']['snapshot_sha256'],
+                                          'readback_verified':projection['readback_verified'],
+                                          'refresh_required':projected!=result.get('snapshot_revision')}
+
+        if not protected and (args.operation=='resume-master' or (args.operation=='refresh-evidence' and args.action not in result.get('pending_actions',{}))):
+            result=runtime.advance(result['snapshot_revision'])
+        if args.bootstrap_spec:result['bootstrap']=prepared
+        if args.active_only:
+            def project_status(status):
+                # Display projection is never an execution failure after a
+                # committed operation. Return the original full result if
+                # another writer advanced or the projection read is unavailable.
+                try:return active_status_view(status,runtime.store.load())
+                except (Conflict,OSError):
+                    return {**status,'history_view':{'scope':'FULL_STATUS_PROJECTION_UNAVAILABLE','full_history_retained':True}}
+            if result.get('schema_version')=='cu40-next.status.v1':result=project_status(result)
+            elif isinstance(result.get('status'),dict) and result['status'].get('schema_version')=='cu40-next.status.v1':
+                result={**result,'status':project_status(result['status'])}
+        print(json.dumps(result,ensure_ascii=False,separators=(',',':')))
+        return 0
+    except (RuntimeError, ValueError, OSError, KeyError, TypeError) as e:
+        code=str(e) if re.fullmatch(r'[A-Z][A-Z_0-9]{1,100}',str(e)) else type(e).__name__
+        result={'operation':args.operation,'error':code,'verified_complete':False}
+        if args.operation=='prepare-host':
+            from cu40_next_preflight import classify_preflight
+            result['diagnostic_category']=classify_preflight(e)
+            if 'runtime' in locals():
+                try:
+                    state=runtime.status();result.update(snapshot_revision=state['snapshot_revision'],goal_identity=state['goal_identity'],pending_actions=state['pending_actions'],continuation_review=state['continuation_review'])
+                except (ValueError,RuntimeError,OSError,KeyError,TypeError):pass
+        print(json.dumps(result,ensure_ascii=False))
+        return 1
+
+
+if __name__=='__main__': raise SystemExit(main())

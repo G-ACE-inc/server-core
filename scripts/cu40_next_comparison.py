@@ -1,0 +1,119 @@
+"""Compute the design's paired metrics without manufacturing live acceptance."""
+from statistics import median
+from math import isfinite
+from cu40_next_runtime import Conflict
+import re
+
+IDENTITY=('start_sha','requirements_digest','model','tools_digest','authority_digest','load_band','cost_policy_digest')
+COUNTS=('tool_roundtrips','master_interventions','master_commands','major_regressions')
+TIMES=('elapsed_seconds','active_seconds','wait_seconds','ai_reconnect_seconds','parallel_seconds')
+# Additional Master-requested measurements. Historical records keep their
+# original schema. Missing/unknown or differing scopes are never zero.
+SUPPLEMENTAL_COUNTS=('command_errors','resends','redundant_reads','redundant_validations','context_tokens','gpt_packets',
+                     'preflight_required','preflight_executed','preflight_detected_errors','post_execution_command_errors')
+SUPPLEMENTAL_TIMES=('recovery_seconds','preflight_seconds','debug_seconds','startup_seconds')
+SUPPLEMENTAL=(*SUPPLEMENTAL_COUNTS,*SUPPLEMENTAL_TIMES)
+REQUIRED={'pair_id','engine','run_identity','condition','result','evidence_refs','accepted_requirements','required_requirements','cost',*COUNTS,*TIMES}
+
+
+def trial(value):
+    if not isinstance(value,dict) or not REQUIRED<=set(value) or set(value)-REQUIRED-{'supplemental_metrics'}:raise Conflict('COMPARISON_TRIAL_FIELDS_INVALID')
+    if (value['engine'] not in ('baseline','next') or value['result'] not in ('COMPLETE','FAILED','CENSORED','NOT_MEASURED')
+            or not all(isinstance(value[k],str) and value[k] for k in ('pair_id','run_identity'))
+            or not isinstance(value['condition'],dict) or set(value['condition'])!=set(IDENTITY)
+            or any(not isinstance(value['condition'][k],str) or not value['condition'][k] for k in IDENTITY)):
+        raise Conflict('COMPARISON_TRIAL_IDENTITY_INVALID')
+    if not re.fullmatch(r'[a-f0-9]{40}',value['condition']['start_sha']) or any(not re.fullmatch(r'[a-f0-9]{64}',value['condition'][k]) for k in ('requirements_digest','tools_digest','authority_digest','cost_policy_digest')):
+        raise Conflict('COMPARISON_CONDITION_DIGEST_INVALID')
+    incomplete=value['result']!='COMPLETE'
+    if any(not (incomplete and value[k] is None) and (type(value[k]) is not int or value[k]<0) for k in COUNTS):raise Conflict('COMPARISON_COUNTER_INVALID')
+    for key in (*TIMES,'cost'):
+        v=value[key]
+        if incomplete and v is None:continue
+        if type(v) not in (int,float) or not isfinite(v) or v<0:raise Conflict('COMPARISON_MEASUREMENT_INVALID')
+    if value['elapsed_seconds'] is not None and any(value[k] is not None and value[k]>value['elapsed_seconds'] for k in TIMES[1:]):raise Conflict('COMPARISON_TIME_INVALID')
+    extras=value.get('supplemental_metrics',{})
+    if not isinstance(extras,dict) or set(extras)-set(SUPPLEMENTAL):raise Conflict('COMPARISON_SUPPLEMENTAL_FIELDS_INVALID')
+    for key,record in extras.items():
+        if (not isinstance(record,dict) or set(record)!={'value','basis'} or not isinstance(record['basis'],str)
+                or not re.fullmatch(r'[a-f0-9]{64}',record['basis'])):raise Conflict('COMPARISON_SUPPLEMENTAL_BASIS_INVALID')
+        v=record['value']
+        if v is None:continue
+        if key in SUPPLEMENTAL_COUNTS and (type(v) is not int or v<0):raise Conflict('COMPARISON_SUPPLEMENTAL_COUNT_INVALID')
+        if key in SUPPLEMENTAL_TIMES and (type(v) not in (int,float) or not isfinite(v) or v<0 or (value['elapsed_seconds'] is not None and v>value['elapsed_seconds'])):raise Conflict('COMPARISON_SUPPLEMENTAL_TIME_INVALID')
+    required=extras.get('preflight_required',{});executed=extras.get('preflight_executed',{})
+    if required.get('basis')==executed.get('basis') and required.get('value') is not None and executed.get('value') is not None and executed['value']>required['value']:
+        raise Conflict('COMPARISON_PREFLIGHT_COVERAGE_INVALID')
+    req=value['required_requirements']; accepted=value['accepted_requirements'];refs=value['evidence_refs']
+    if (not isinstance(req,list) or not req or len(req)!=len(set(req)) or any(not isinstance(k,str) or not k for k in req)
+            or not isinstance(accepted,list) or len(accepted)!=len(set(accepted)) or set(accepted)-set(req)
+            or not isinstance(refs,list) or any(not isinstance(k,str) or not k.startswith('https://github.com/') for k in refs)):
+        raise Conflict('COMPARISON_ACCEPTANCE_INVALID')
+    if value['result']=='COMPLETE' and (set(accepted)!=set(req) or not refs or value['elapsed_seconds']<=0):
+        raise Conflict('COMPARISON_FALSE_COMPLETE')
+    return value
+
+
+def compare(trials):
+    """Evaluate supplied measurements; never claim independent formal proof.
+
+    All attempted pairs are retained. Median paired ratios use completed,
+    same-condition pairs; censored/failed trials remain visible and prevent
+    a comparison acceptance candidate. Zero baseline is never divided by zero.
+    """
+    pairs={};seen=set()
+    for raw in trials:
+        a=trial(raw)
+        if a['run_identity'] in seen:raise Conflict('COMPARISON_RUN_REUSED')
+        seen.add(a['run_identity']);p=pairs.setdefault(a['pair_id'],{})
+        if a['engine'] in p:raise Conflict('COMPARISON_DUPLICATE_PAIR_ENGINE')
+        p[a['engine']]=a
+    table=[];ratios={k:[] for k in ('elapsed_seconds','tool_roundtrips','master_interventions')};complete=[]
+    extra_pairs={k:[] for k in SUPPLEMENTAL}
+    def extra(record,key):return record.get('supplemental_metrics',{}).get(key,{}) if record else {}
+    def coverage(record):
+        a=extra(record,'preflight_required');b=extra(record,'preflight_executed')
+        if a.get('basis')!=b.get('basis') or a.get('value') in (None,0) or b.get('value') is None:return None
+        return b['value']/a['value']
+    for pid,p in pairs.items():
+        old=p.get('baseline');new=p.get('next');row={'pair_id':pid,'baseline_result':old['result'] if old else 'MISSING','next_result':new['result'] if new else 'MISSING',
+            'unknown_metrics':{engine:[k for k in (*COUNTS,*TIMES,'cost') if trial[k] is None] for engine,trial in p.items()}}
+        if old is None or new is None: row['classification']='PAIR_MISSING'
+        elif old['condition']!=new['condition'] or old['required_requirements']!=new['required_requirements']:row['classification']='CONDITIONS_DIFFER'
+        elif old['result']!='COMPLETE' or new['result']!='COMPLETE':row['classification']='CENSORED_OR_FAILED'
+        else:
+            row['classification']='COMPLETE_PAIR';complete.append((old,new));row['reductions']={}
+            for k in ratios:
+                if old[k]>0:reduction=(old[k]-new[k])/old[k]
+                elif new[k]==0:reduction=0.0
+                else:reduction=None
+                row['reductions'][k]=reduction
+                if reduction is not None:ratios[k].append(reduction)
+        row['supplemental_unknown']={engine:[k for k in SUPPLEMENTAL if extra(tr,k).get('value') is None] for engine,tr in p.items()}
+        row['preflight_coverage']={engine:coverage(tr) for engine,tr in p.items()}
+        row['supplemental']={}
+        for key in SUPPLEMENTAL:
+            a=extra(old,key);b=extra(new,key)
+            reason='PAIR_NOT_COMPARABLE' if row['classification']!='COMPLETE_PAIR' else ('UNKNOWN' if a.get('value') is None or b.get('value') is None else ('BASIS_DIFFERS' if a.get('basis')!=b.get('basis') else 'COMPARABLE'))
+            row['supplemental'][key]={'baseline':a.get('value'),'next':b.get('value'),'classification':reason}
+            if reason=='COMPARABLE':extra_pairs[key].append((a['value'],b['value'],a['basis']))
+        table.append(row)
+    medians={k:median(v) if len(v)==len(complete) and v else None for k,v in ratios.items()}
+    sufficient=len(complete)>=3 and len(complete)==len(pairs)
+    quality=sufficient and all(not n['major_regressions'] and not n['master_commands'] and n['cost']<=o['cost'] for o,n in complete)
+    nonregression=sufficient and all(medians[k] is not None and medians[k]>=0 for k in ('elapsed_seconds','master_interventions'))
+    speed_or_intervention=nonregression and any(medians[k]>0 for k in ('elapsed_seconds','master_interventions'))
+    supplemental_summary={}
+    for key,values in extra_pairs.items():
+        # No aggregation across different measurement contracts, incomplete
+        # pairs or unknown counters. Keep original numeric targets separate.
+        valid=sufficient and len(values)==len(complete) and len({v[2] for v in values})==1
+        raw={'baseline':median(v[0] for v in values),'next':median(v[1] for v in values)} if valid else None
+        ratios_extra=[(a-b)/a if a else (0.0 if b==0 else None) for a,b,_ in values]
+        reduction=median(ratios_extra) if valid and key not in ('preflight_required','preflight_executed') and all(v is not None for v in ratios_extra) else None
+        supplemental_summary[key]={'comparable_pairs':len(values),'raw_medians':raw,'median_reduction':reduction,'status':'COMPARABLE' if valid else 'UNKNOWN_OR_INCOMPARABLE'}
+    return {'scope':'SUPPLIED_MEASUREMENTS_ONLY','formal_accepted':False,'pairs':table,'complete_equal_pairs':len(complete),
+            'total_pairs':len(pairs),'median_reduction':medians,'supplemental_summary':supplemental_summary,'quality_and_cost_candidate':quality,
+            'minimum_candidate':bool(quality and speed_or_intervention),'targets':{k:medians[k] is not None and medians[k]>=v for k,v in [('elapsed_seconds',0.3),('tool_roundtrips',0.3),('master_interventions',0.5)]},
+            'raw_medians':{k:{'baseline':median([o[k] for o,n in complete]),'next':median([n[k] for o,n in complete])} for k in ratios} if complete else {},
+            'status':'CANDIDATE_NUMERIC_RESULT' if sufficient else 'NOT_MEASURED_OR_INCOMPLETE'}
