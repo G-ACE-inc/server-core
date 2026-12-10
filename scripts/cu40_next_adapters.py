@@ -693,8 +693,15 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
             if category in ('SYNTAX_ERROR','CLI_SELECTOR_UNVERIFIED','PRE_SEND_INPUT_OR_EVIDENCE_INVALID'):
                 return verified_failure(action,intent,ref,digest(before),'LOCAL_TARGETED_PREFLIGHT_REJECTED:'+category,category='INPUT_REJECTED')
             return Observation('UNKNOWN',ref,digest(before),'LOCAL_TARGETED_PREFLIGHT_UNVERIFIED:'+category)
-        try:run=subprocess.run(argv,cwd=base,capture_output=True,timeout=min(35,budget))
-        except subprocess.TimeoutExpired:return Observation('UNKNOWN',detail='LOCAL_TARGETED_TEST_TIMEOUT')
+        budget=min(35,deadline-time.monotonic())
+        if budget<=0:return Observation('UNKNOWN',detail='LOCAL_TEST_BUDGET_EXHAUSTED')
+        try:run=subprocess.run(argv,cwd=base,capture_output=True,timeout=budget)
+        except subprocess.TimeoutExpired as exc:
+            partial=(exc.stdout or b'')+(exc.stderr or b'')
+            ref=publish(intent,'timeout.txt',partial)
+            proof={'operation_id':intent['id'],'action_digest':digest(action),'impact_operation_id':report['operation_id'],'source':before,'suite':suite,'log':ref,'elapsed_seconds':round(time.monotonic()-start,6),'timed_out':True,'preflight':preflight}
+            publish(intent,'timeout-proof.json',json.dumps(proof,sort_keys=True).encode())
+            return Observation('UNKNOWN',ref,digest(before),'LOCAL_TARGETED_TEST_TIMEOUT',proof)
         ref=publish(intent,'tests.txt',run.stdout+run.stderr);after=source()
         if before!=after:return Observation('UNKNOWN',evidence=ref,revision=digest(before),detail='LOCAL_SOURCE_CHANGED_DURING_TEST')
         proof={'operation_id':intent['id'],'action_digest':digest(action),'impact_operation_id':report['operation_id'],'source':before,'suite':suite,'exit':run.returncode,'elapsed_seconds':round(time.monotonic()-start,6),'log':ref,'preflight':preflight}
@@ -751,7 +758,7 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
             historical=proof.get('source')!=before
             # Only a previously recorded UNKNOWN skip receipt can become a
             # historical negative on a changed source. Never reuse it as PASS.
-            if historical and kind!='tests-proof.json':raise ValueError('RECEIPT_BINDING_MISMATCH')
+            if historical and kind not in ('tests-proof.json','timeout-proof.json'):raise ValueError('RECEIPT_BINDING_MISMATCH')
             ref='isolated-sha256:'+hashlib.sha256(raw).hexdigest()
             if kind=='impact.json':
                 if proof.get('scope')!='LOCAL_IMPACT_ANALYSIS_NOT_FORMAL_ACCEPTANCE' or not set(proof['selected_tests'])<=allowed:raise ValueError('IMPACT_RECEIPT_INVALID')
@@ -767,6 +774,16 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
                     return verified_failure(action,intent,ref,digest(before),'LOCAL_TARGETED_PREFLIGHT_REJECTED:'+category,category='INPUT_REJECTED')
                 if category not in ('DEPENDENCY_OR_VALIDATOR_UNAVAILABLE','UNKNOWN','TARGET_CONTRACT_UNVERIFIED'):raise ValueError('PREFLIGHT_RECEIPT_INVALID')
                 return Observation('UNKNOWN',ref,digest(before),'LOCAL_TARGETED_PREFLIGHT_UNVERIFIED:'+category)
+            elif kind=='timeout-proof.json':
+                log=out/(identifier+'-timeout.txt')
+                if log.is_symlink() or not log.is_file():raise ValueError('TIMEOUT_LOG_UNAVAILABLE')
+                ref='isolated-sha256:'+hashlib.sha256(log.read_bytes()).hexdigest()
+                parents=[read_snapshot()['observations'].get(n,{}) for n in action.get('depends_on',[])]
+                impacts=[v for v in parents if v.get('id')==proof.get('impact_operation_id') and v.get('kind')=='OBSERVED']
+                if (proof.get('timed_out') is not True or proof.get('log')!=ref or not proof.get('suite') or not set(proof['suite'])<=allowed
+                        or len(impacts)!=1 or impacts[0].get('progress',{}).get('source')!=proof.get('source')
+                        or impacts[0].get('progress',{}).get('selected_tests')!=proof['suite']):raise ValueError('TIMEOUT_RECEIPT_INVALID')
+                return Observation('UNKNOWN',ref,digest(proof['source']),'LOCAL_TARGETED_TEST_TIMEOUT',proof)
             elif kind=='tests-proof.json':
                 log=out/(identifier+'-tests.txt')
                 if log.is_symlink() or not log.is_file():raise ValueError('TEST_LOG_UNAVAILABLE')
@@ -803,7 +820,7 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
             return Observation('OBSERVED',ref,digest(before),detail,impact_projection(proof,ref) if kind=='impact.json' else proof)
         except (OSError,ValueError,KeyError,TypeError):return Observation('UNKNOWN',detail='LOCAL_ORIGINAL_RECEIPT_UNAVAILABLE_OR_CHANGED')
     return {'local_evidence_impact':Route(impact,recover=lambda a,i:recover_record(a,i,'impact.json')),
-            'local_targeted_tests':Route(targeted,recover=lambda a,i:recover_record(a,i,'preflight-rejected.json' if (out/(i['id']+'-preflight-rejected.json')).is_file() else 'tests-proof.json')),
+            'local_targeted_tests':Route(targeted,recover=lambda a,i:recover_record(a,i,'preflight-rejected.json' if (out/(i['id']+'-preflight-rejected.json')).is_file() else ('timeout-proof.json' if (out/(i['id']+'-timeout-proof.json')).is_file() else 'tests-proof.json'))),
             'local_revalidation_reconcile':Route(correlate,recover=lambda a,i:recover_record(a,i,'revalidation.json'))}
 
 
@@ -813,7 +830,7 @@ def isolated_test_candidate_verifier(root,evidence_root,*,allowed_tests,source_p
     Only for isolated development; the installed source/test allowlist owns
     execution, not the candidate. No arbitrary command or formal acceptance.
     """
-    import hashlib,json,sys,time,subprocess
+    import hashlib,json,sys,time,subprocess,os
     from pathlib import Path
     base=Path(root).resolve(strict=True);out=Path(evidence_root).resolve(strict=True)
     if not out.is_relative_to(base) or out==base:raise ValueError('LOCAL_EVIDENCE_ROOT_INVALID')
@@ -836,7 +853,7 @@ def isolated_test_candidate_verifier(root,evidence_root,*,allowed_tests,source_p
             # a test after a settlement interruption. Incomplete receipt is unknown.
             try:
                 info=json.loads(proof_file.read_text());raw=log.read_bytes();ref='isolated-sha256:'+hashlib.sha256(raw).hexdigest()
-                if info['operation_id']!=identifier or info['source']!=before or info['suite']!=suite or info['log']!=ref:return Observation('UNKNOWN',detail='LOCAL_CANDIDATE_RECEIPT_MISMATCH')
+                if info['operation_id']!=identifier or info['source']!=before or info['suite']!=suite or info['log']!=ref or ('action_digest' in info and info['action_digest']!=digest(action)):return Observation('UNKNOWN',detail='LOCAL_CANDIDATE_RECEIPT_MISMATCH')
             except (ValueError,KeyError,OSError,TypeError):return Observation('UNKNOWN',detail='LOCAL_CANDIDATE_RECEIPT_INCOMPLETE')
         else:
             start=time.monotonic();budget=min(35,intent.get('io_deadline_monotonic',start+35)-start)
@@ -857,13 +874,24 @@ def isolated_test_candidate_verifier(root,evidence_root,*,allowed_tests,source_p
                 if category in ('SYNTAX_ERROR','CLI_SELECTOR_UNVERIFIED','PRE_SEND_INPUT_OR_EVIDENCE_INVALID'):
                     return verified_failure(action,intent,ref,digest(before),'LOCAL_CANDIDATE_PREFLIGHT_REJECTED:'+category,category='INPUT_REJECTED')
                 return Observation('UNKNOWN',ref,digest(before),'LOCAL_CANDIDATE_PREFLIGHT_UNVERIFIED:'+category)
+            budget=min(35,intent.get('io_deadline_monotonic',start+35)-time.monotonic())
+            if budget<=0:return Observation('UNKNOWN',detail='LOCAL_TEST_BUDGET_EXHAUSTED')
             try:run=subprocess.run(argv,cwd=base,capture_output=True,timeout=budget)
-            except subprocess.TimeoutExpired:return Observation('UNKNOWN',detail='LOCAL_CANDIDATE_TEST_TIMEOUT')
+            except subprocess.TimeoutExpired as exc:
+                raw=(exc.stdout or b'')+(exc.stderr or b'');ref='isolated-sha256:'+hashlib.sha256(raw).hexdigest()
+                info={'operation_id':identifier,'action_digest':digest(action),'source':before,'suite':suite,'exit':None,'timed_out':True,'elapsed_seconds':round(time.monotonic()-start,6),'log':ref,'preflight':preflight}
+                with log.open('xb') as f:f.write(raw);f.flush();os.fsync(f.fileno())
+                with proof_file.open('x') as f:json.dump(info,f,ensure_ascii=False,sort_keys=True);f.flush();os.fsync(f.fileno())
+                return Observation('UNKNOWN',ref,digest(before),'LOCAL_CANDIDATE_TEST_TIMEOUT',info)
             raw=run.stdout+run.stderr;ref='isolated-sha256:'+hashlib.sha256(raw).hexdigest()
             if before!=hashes():return Observation('UNKNOWN',evidence=ref,revision=digest(before),detail='LOCAL_SOURCE_CHANGED_DURING_TEST')
             info={'operation_id':identifier,'source':before,'suite':suite,'exit':run.returncode,'elapsed_seconds':round(time.monotonic()-start,6),'log':ref,'preflight':preflight}
             with log.open('xb') as f:f.write(raw)
             with proof_file.open('x') as f:json.dump(info,f,ensure_ascii=False,sort_keys=True)
+        if info.get('timed_out') is True:
+            if info.get('exit') is not None or info.get('action_digest')!=digest(action):return Observation('UNKNOWN',detail='LOCAL_CANDIDATE_RECEIPT_MISMATCH')
+            return Observation('UNKNOWN',ref,digest(before),'LOCAL_CANDIDATE_TEST_TIMEOUT',info)
+        if type(info.get('exit')) is not int:return Observation('UNKNOWN',detail='LOCAL_CANDIDATE_RECEIPT_MISMATCH')
         if info['exit']!=0:return verified_failure(action,intent,ref,digest(before),'ACTUAL_LOCAL_CANDIDATE_REGRESSION_FAILED')
         text=raw.decode('utf-8',errors='replace');match=re.search(r'Ran (\d+) tests? in ',text)
         skipped=verified_skip_count(text)

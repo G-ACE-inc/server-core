@@ -90,4 +90,43 @@ class CandidateNativeContractTests(unittest.TestCase):
         self.assertEqual(verified_skip_count(log),1)
         self.assertEqual(verified_skip_count(log.replace('skipped=1','skipped=2')),0)
 
+class Rev430RecoveryTests(unittest.TestCase):
+    """Isolated candidate CI; no Host effect or production acceptance."""
+    def test_timeout_original_receipt_is_not_replayed(self):
+        import tempfile,time
+        from cu40_next_adapters import isolated_test_candidate_verifier
+        with tempfile.TemporaryDirectory() as tmp:
+            base=pathlib.Path(tmp);out=base/'evidence';out.mkdir()
+            (base/'test_local.py').write_text('import unittest,time\nclass Slow(unittest.TestCase):\n def test_slow(self):\n  print("partial original",flush=True);time.sleep(5)\n')
+            v,hashes=isolated_test_candidate_verifier(base,out,allowed_tests=['test_local.Slow'],source_paths=['test_local.py'])
+            a={'expected_tests':['test_local.Slow']};i={'id':'next-'+'3'*32,'io_deadline_monotonic':time.monotonic()+2};c={'files':hashes()}
+            obs=v(a,i,c);self.assertEqual(obs.kind,'UNKNOWN');self.assertEqual(obs.detail,'LOCAL_CANDIDATE_TEST_TIMEOUT');self.assertIn(b'partial original',(out/(i['id']+'-candidate.txt')).read_bytes())
+            before={p.name:p.read_bytes() for p in out.iterdir()};self.assertEqual(v(a,i,c),obs);self.assertEqual(before,{p.name:p.read_bytes() for p in out.iterdir()});self.assertEqual(v({**a,'description':'different'},i,c).detail,'LOCAL_CANDIDATE_RECEIPT_MISMATCH')
+    def test_prepared_host_diagnostic_keeps_operation(self):
+        from cu40_next_cli import native_work_view
+        p={'action':'host','operation_id':'next-original','claim_required':False,'mapping':{'verification_route':'prepared_host_receipt'},'resources':['host'],'expected_tests':[],'goal_identity':'g','action_digest':'d','preflight_diagnostic':'PREFLIGHT_EVIDENCE_REQUIRED'}
+        r={'schema_version':'cu40-next.status.v1','snapshot_revision':42,'goal_identity':'g','phase':'ACTIVE','disposition':'AI_REQUIRED','next_packet':[p],'host_progress':{'host':{'stage':'PREPARED_ONLY','request_id':'req-original'}}}
+        for diag,stage in [('PREFLIGHT_EVIDENCE_REQUIRED','REPREPARE_HOST_BEFORE_SEND'),('PREPARE:TARGET_CONTRACT_UNVERIFIED','INSPECT_HOST_CONTRACT_BEFORE_REPREPARE')]:
+            p['preflight_diagnostic']=diag;w=native_work_view(r)['native_work']['work'][0];self.assertEqual(w['stage'],stage);self.assertEqual(w['cli_args'],['--expected-revision','42','--action','host','prepare-host']);self.assertEqual(w['operation_id'],'next-original');self.assertEqual(w['host_request_id'],'req-original');self.assertNotIn('submit_cli_args',w);self.assertFalse(w['execution_is_observed'])
+    def test_unverified_embedded_archive_is_rejected_before_write(self):
+        import tempfile,hashlib,zipfile
+        from cu40_next_bootstrap import restore
+        from cu40_next_runtime import Conflict
+        manifest=ROOT/'operations/cu40-next-adopted-source-manifest.json'
+        if not manifest.is_file():manifest=HERE/'adopted-source-manifest.json'
+        m=json.loads(manifest.read_text());sha=lambda b:hashlib.sha256(b).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            base=pathlib.Path(tmp);target=base/'target';target.mkdir(mode=0o700)
+            def archive(name,inv,data):
+                p=base/name
+                with zipfile.ZipFile(p,'w') as z:
+                    for n,b in data.items():z.writestr(n,b)
+                    z.writestr(inv,json.dumps({n:sha(b) for n,b in data.items()}))
+                return str(p),sha(p.read_bytes())
+            snap=json.dumps({'revision':1,'owner_current':m['owner_current'],'goal_identity':'g'}).encode()
+            c,ch=archive('c.zip','candidate-sha256.json',{'adopted-source-manifest.json':manifest.read_bytes()});d,dh=archive('d.zip','dogfood-continuation-sha256.json',{'snapshot.json':snap})
+            spec={'candidate':c,'candidate_sha256':ch,'continuation':d,'continuation_sha256':dh,'snapshot_path':'snapshot.json','snapshot_sha256':sha(snap),'revision':1,'owner_current':m['owner_current'],'goal_identity':'g','source_archives':['absent.zip'],'source_archive_members':['missing.zip']}
+            with self.assertRaisesRegex(Conflict,'BOOTSTRAP_SOURCE_MEMBER_INVALID'):restore(target,spec)
+            self.assertEqual(list(target.iterdir()),[])
+
 if __name__=='__main__':unittest.main()

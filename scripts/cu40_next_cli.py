@@ -60,7 +60,14 @@ def native_work_view(result):
                 if host and not progress:
                     entry.update(stage='PREPARE_HOST_BEFORE_SEND',cli_args=['--expected-revision',str(rev),'--action',action,'prepare-host'],input_required='Pass --input <file> with the exact mapped source; preparation is not admission.')
                 elif host and progress.get('stage')=='PREPARED_ONLY':
-                    entry.update(stage='ADVANCE_AUTHORIZED_HOST',cli_args=['--expected-revision',str(rev),'advance'],host_request_id=progress['request_id'],input_required='Use existing installed owner-authorized sender through advance. Never submit an unstarted effect or use a manual sender to bypass admission.')
+                    diagnostic=p.get('preflight_diagnostic') or progress.get('preflight_diagnostic')
+                    if diagnostic:
+                        inspect=diagnostic.endswith(('TARGET_CONTRACT_UNVERIFIED','UNKNOWN'))
+                        entry.update(stage='INSPECT_HOST_CONTRACT_BEFORE_REPREPARE' if inspect else 'REPREPARE_HOST_BEFORE_SEND',
+                            cli_args=['--expected-revision',str(rev),'--action',action,'prepare-host'],host_request_id=progress['request_id'],preflight_diagnostic=diagnostic,
+                            input_required=('Inspect the current Host contract or transport first; only after independently verifying the original exact source, ' if inspect else 'Use the original exact source; ')+ 'pass --input <file> to revalidate the same unsent request. No new send or submission is authorized by this packet.')
+                    else:
+                        entry.update(stage='ADVANCE_AUTHORIZED_HOST',cli_args=['--expected-revision',str(rev),'advance'],host_request_id=progress['request_id'],input_required='Use existing installed owner-authorized sender through advance. Never submit an unstarted effect or use a manual sender to bypass admission.')
                 else:
                     entry.update(stage='RECOVER_ORIGINAL_HOST_RESULT' if host else 'EXECUTE_MAPPED_WORK',
                         submit_cli_args=['--expected-revision',str(rev),'--action',action,'submit'],

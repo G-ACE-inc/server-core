@@ -91,11 +91,22 @@ def restore(root, spec):
 
     needed={n:h for n,h in manifest['blobs'].items() if not _safe(base,n).exists()}
     originals={}; reads=0;missing_archives=[]
-    for path in spec['source_archives']:
+    # Embedded originals are already covered by the independently verified
+    # continuation inventory and its outer digest. A prior CHAT's absolute
+    # paths may not exist here; do not require manual extraction or a second copy.
+    paths=spec['source_archives'];members=spec.get('source_archive_members')
+    if members is not None and (not isinstance(members,list) or len(members)!=len(paths)
+            or any(not isinstance(n,str) or n not in continuation for n in members)
+            or len(set(members))!=len(members)):
+        raise Conflict('BOOTSTRAP_SOURCE_MEMBER_INVALID')
+    for index,path in enumerate(paths):
         if not needed.keys()-originals.keys():break
-        if not Path(path).is_file():
+        if members is not None:
+            archive=io.BytesIO(continuation[members[index]])
+        elif Path(path).is_file():archive=path
+        else:
             missing_archives.append(str(path));continue
-        with zipfile.ZipFile(path) as outer:
+        with zipfile.ZipFile(archive) as outer:
             if outer.getinfo('output.zip').file_size>4*1024*1024:raise Conflict('BOOTSTRAP_SOURCE_ARCHIVE_TOO_LARGE')
             with zipfile.ZipFile(io.BytesIO(outer.read('output.zip'))) as inner:
                 if inner.getinfo('stdout.txt').file_size>8*1024*1024:raise Conflict('BOOTSTRAP_SOURCE_ARCHIVE_TOO_LARGE')
