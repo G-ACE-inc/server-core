@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from copy import deepcopy
+from contextlib import ExitStack
 from dataclasses import dataclass
 from hashlib import sha256
 import json
@@ -1231,7 +1232,18 @@ class Runtime:
         original_plan=self._plan(s)
         stale_observations={name for name in original_plan['reopen_completed_actions']
                             if g['actions'][name]['effect']=='observe'}
-        if set(add_actions)&old or set(retire_actions)-old or set(retire_actions)&pending or (set(retire_actions)&completed)-stale_observations:
+        # A reserved read-only manual Host operation cannot have dispatched
+        # without a persisted prepared packet. Permit a mapped replacement
+        # only in that proven pre-effect state; preserve the original ID.
+        unstarted=set(retire_actions)&pending
+        for name in unstarted:
+            a=g['actions'][name]; i=s['intents'][name]
+            if (a.get('effect')!='observe' or a.get('verification_route')!='prepared_host_receipt'
+                    or a.get('runtime_route') is not None or a.get('owner_current')!=self.owner
+                    or i.get('state')!='AI_REQUIRED' or 'prepared_host' in i or 'host_stage' in i
+                    or name in s['candidates'] or name in s['observations']):
+                raise Conflict('REPLAN_EXISTING_OR_PENDING_ACTION')
+        if set(add_actions)&old or set(retire_actions)-old or (set(retire_actions)&completed)-stale_observations:
             raise Conflict('REPLAN_EXISTING_OR_PENDING_ACTION')
         # Keep the entire original requirement set and all prior mappings.
         # A retired attempt is not a successful operation.
@@ -1261,6 +1273,9 @@ class Runtime:
             s.setdefault('acceptance_status',{})[key]='REVALIDATION_REQUIRED'
         g['actions'].update(deepcopy(add_actions)); s['turn']['remaining_actions'].extend(add_actions)
         for name in retire_actions:
+            if name in unstarted:
+                s['intents'][name].update(state='CANCELLED_UNSTARTED',cancelled_at=datetime.now(timezone.utc).isoformat(),cancelled_reason=reason,cancelled_evidence=evidence)
+                s['turn']['pending_actions'].pop(name);s['turn']['pending_bindings'].pop(name)
             if name in completed:
                 s['turn']['completed_actions'].remove(name)
             s['turn'].setdefault('blocked_actions',{})[name]='RETIRED_BY_REPLAN: '+reason
@@ -1270,7 +1285,16 @@ class Runtime:
         active_requirements={r for name,a in g['actions'].items() if name not in s['turn'].get('blocked_actions',{}) for r in a['requirements']}
         if set(plan['missing_requirements'])-active_requirements or plan['actual_mapping_gaps'] or any(name in plan['dependency_issues'] or name in plan['out_of_scope_actions'] or name in plan['stalled_actions'] for name in add_actions):
             raise Conflict('REPLAN_UNUSABLE_MAPPING')
-        self._save(s,s['revision']); return self.status()
+        # Use the same per-operation lock as prepare/submit/recovery. The
+        # revision CAS rejects a concurrent transition even if another worker
+        # prepared the packet before these locks were acquired.
+        with ExitStack() as leases:
+            for name in sorted(unstarted):
+                if not leases.enter_context(self.store.operation_lock(s['intents'][name]['id'])):
+                    raise Conflict('REPLAN_PENDING_OPERATION_BUSY')
+            if unstarted and self._load()['revision']!=expected_revision:raise Conflict('STALE_REVISION')
+            self._save(s,s['revision'])
+        return self.status()
 
     def replan_dependency(self,expected_revision, *, replaced_action, replacement_name, replacement, reason, evidence):
         s=self._load()

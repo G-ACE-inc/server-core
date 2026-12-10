@@ -65,6 +65,25 @@ class CandidateNativeContractTests(unittest.TestCase):
         p={'request_id':'req-original','path':'.github/chat-host-requests/req-original.json','request_sha256':'hash','dispatch_authorized':False}
         prepared=native_work_view({'status':deepcopy(original),'prepared_host':p});self.assertEqual(prepared['prepared_host'],p);self.assertFalse(prepared['prepared_host_instruction']['dispatch_authorized']);self.assertEqual(prepared['status']['native_work']['work'][0]['stage'],'RECOVER_ORIGINAL_HOST_RESULT');self.assertIn('Unknown outcome',prepared['prepared_host_instruction']['instruction'])
 
+    def test_unprepared_host_replan_keeps_original_identity(self):
+        import tempfile
+        from copy import deepcopy
+        from cu40_next_runtime import Runtime,Conflict
+        from cu40_next_isolated_store import IsolatedStore
+        from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60';scope={'current':owner,'intent':'candidate read-only reservation regression'}
+        host=dict(requirements=['r'],depends_on=[],resources=['repo:g-ace-inc/server-core'],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=None,source_revision=rev,verification_route='prepared_host_receipt')
+        goal=dict(scope=scope,objective='Replace an unstarted read-only reservation',requirements={'r':{'status':'MISSING','description':'CI only'}},actions={'host':host})
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=['host'],independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            path=pathlib.Path(tmp);(path/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(path);rt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate)
+            state=rt.start(goal,turn);state=rt.claim_gpt(state['snapshot_revision'],'host');before=store.load()['intents']['host'];replacement=deepcopy(host);replacement['verification_route']='readback'
+            args=dict(add_actions={'original-readback':replacement},retire_actions=['host'],reason='Already recovered original evidence',evidence=owner)
+            with store.operation_lock(before['id']) as acquired:
+                self.assertTrue(acquired)
+                with self.assertRaisesRegex(Conflict,'REPLAN_PENDING_OPERATION_BUSY'):rt.replan(state['snapshot_revision'],**args)
+            state=rt.replan(state['snapshot_revision'],**args);after=store.load();self.assertNotIn('host',state['pending_actions']);self.assertNotIn('host',after['observations']);self.assertEqual(after['intents']['host']['id'],before['id']);self.assertEqual(after['intents']['host']['binding'],before['binding']);self.assertEqual(after['intents']['host']['state'],'CANCELLED_UNSTARTED')
+
     def test_completed_skip_is_not_positive_coverage(self):
         from cu40_next_adapters import verified_skip_count
         log='test_one (suite.Test.test_one) ... skipped missing input\n\nRan 1 test in 0.001s\n\nOK (skipped=1)\n'
