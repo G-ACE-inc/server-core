@@ -117,8 +117,9 @@ def select_registered_checkout(repository, entry, request, policy):
     if not candidates:
         return entry
     seen_shas, seen_sessions, roots = set(), set(), []
-    primary_roots = [Path(x["root"]) for x in policy["registered_repositories"].values()
-                     if isinstance(x, dict) and isinstance(x.get("root"), str)]
+    primary = Path(entry["root"])
+    other_primary_roots = [Path(x["root"]) for repo, x in policy["registered_repositories"].items()
+                           if repo != repository and isinstance(x, dict) and isinstance(x.get("root"), str)]
     selected = None
     required = {"owner", "root", "branch", "expected_sha", "project_item",
                 "owner_current", "change_unit", "mutation_owner", "sessions"}
@@ -134,9 +135,10 @@ def select_registered_checkout(repository, entry, request, policy):
         sessions = item["sessions"]
         if (item["owner"] != entry["owner"] or not SHA.fullmatch(sha)
                 or sha in seen_shas or not root.is_absolute() or ".." in root.parts
-                or str(root) != item["root"] or not str(root).startswith("/home/admin1/projects/")
+                or str(root) != item["root"] or not primary.is_absolute()
+                or root != primary / ".worktrees" / item["change_unit"].lower()
                 or any(root == r or root.is_relative_to(r) or r.is_relative_to(root)
-                       for r in primary_roots + roots)
+                       for r in other_primary_roots + roots)
                 or branch in entry.get("allowed_branches", [entry["branch"]])
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]{0,159}", branch)
                 or ".." in branch or branch.endswith(("/", "."))
@@ -156,13 +158,24 @@ def select_registered_checkout(repository, entry, request, policy):
             raise JobError("ISOLATED_CHECKOUT_SESSION_OR_SHA_DENIED")
         if pin_match:
             binding = hashlib.sha256(json.dumps(item, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-            selected = {**item, "allowed_branches": [branch], "candidate_binding_sha256": binding}
+            selected = {**item, "allowed_branches": [branch], "candidate_binding_sha256": binding,
+                        "candidate_primary_root": str(primary)}
     return selected or entry
 
 
 def verify_candidate_origin(root, repository, entry):
     if "candidate_binding_sha256" not in entry:
         return
+    # Use a nested independent clone, like the existing dev-job checkout.
+    # Do not accept a linked worktree or shared Git metadata as a new root.
+    common = git(root, "rev-parse", "--git-common-dir")
+    top = git(root, "rev-parse", "--show-toplevel")
+    common_path = Path(common.stdout.strip())
+    if not common_path.is_absolute():
+        common_path = root / common_path
+    if (common.returncode or top.returncode or not common.stdout.strip()
+            or Path(top.stdout.strip()) != root or common_path.resolve() != root / ".git"):
+        raise JobError("ISOLATED_CHECKOUT_GIT_IDENTITY_DENIED")
     remote = git(root, "config", "--get", "remote.origin.url")
     allowed = {f"https://github.com/{repository}", f"https://github.com/{repository}.git",
                f"git@github.com:{repository}", f"git@github.com:{repository}.git",
@@ -203,7 +216,15 @@ def check_registered_root(entry, root=ROOT):
     path = Path(str(entry.get("root", "")))
     if not path.is_absolute() or path != Path(os.path.realpath(path)) or path.is_symlink() or not (path / ".git").is_dir():
         raise JobError("REGISTERED_ROOT_DENIED")
-    if path != Path(root) and not str(path).startswith("/home/admin1/projects/"):
+    if "candidate_binding_sha256" in entry:
+        primary = Path(str(entry.get("candidate_primary_root", "")))
+        if (not primary.is_absolute() or primary != Path(os.path.realpath(primary))
+                or not (primary / ".git").is_dir() or (primary / ".git").is_symlink()
+                or not re.fullmatch(r"CU[1-9][0-9]*", str(entry.get("change_unit", "")))
+                or path != primary / ".worktrees" / entry["change_unit"].lower()
+                or (path / ".git").is_symlink()):
+            raise JobError("REGISTERED_ROOT_DENIED")
+    elif path != Path(root) and not str(path).startswith("/home/admin1/projects/"):
         raise JobError("REGISTERED_ROOT_DENIED")
     return path
 
