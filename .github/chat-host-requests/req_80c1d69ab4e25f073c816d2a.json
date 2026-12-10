@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7573227793"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "6de52a47607abb64299df8bc9ddd47aebf554bf3",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -u\npython3 -B - <<'PY'\nimport os,stat,tomllib,json,subprocess\nfrom pathlib import Path\np=Path('/etc/containerd/config.toml')\nout={'exists':p.exists(),'is_symlink':p.is_symlink()}\ntry:\n s=p.stat()\n out.update(size=s.st_size,regular=stat.S_ISREG(s.st_mode),mode=oct(stat.S_IMODE(s.st_mode)))\n c=tomllib.loads(p.read_text())\n out.update(top_level_keys=sorted(c),version=c.get('version'),imports_count=len(c.get('imports',[])),required_plugins_count=len(c.get('required_plugins',[])),timeouts_keys=sorted(c.get('timeouts',{})),bolt_timeout=c.get('timeouts',{}).get('io.containerd.timeout.bolt.open'))\nexcept (OSError,ValueError,TypeError) as e: out['error']=type(e).__name__\nprint(json.dumps(out))\np=subprocess.run(['systemctl','show','containerd.service','-p','ExecStart','--value'],capture_output=True,text=True,timeout=5)\nprint('CONTAINERD_DEFAULT_EXECSTART='+str(p.returncode==0 and 'argv[]=/usr/bin/containerd ;' in p.stdout))\nPY\nprintf 'CURRENT_HEALTH='\ncurl -fsS --max-time 5 http://127.0.0.1:18765/health\nprintf '\\n'"
+  }
+}
