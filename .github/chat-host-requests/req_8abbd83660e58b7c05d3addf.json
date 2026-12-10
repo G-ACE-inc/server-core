@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5275e2165a3c84a0f72678150c8c6a806d08ad89"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/delivery-5275e21-20261210/source\nhead=5275e2165a3c84a0f72678150c8c6a806d08ad89\ntest \"$(git -C \"$root\" rev-parse HEAD)\" = \"$head\"\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$root\" in \"$workspace\"/*) ;; *) exit 71;; esac\nrepo=\"/workspace/${root#\"$workspace\"/}\"\ndocker exec -i \"$name\" node - \"$repo\" <<'NODE'\nconst repo=process.argv[2];\nconst payload={request_id:\"2a1ab14b-a400-4293-af52-fdfd5d5a4d30\",repo,request:\"Perform a real read-only development investigation of the exact Lord candidate 5275e2165a3c84a0f72678150c8c6a806d08ad89. Trace how a generated code candidate and its actual verification result are bound to independent reviewer evidence, focusing on the cause of INFERENCE_EVIDENCE_REQUIRED in the existing Work Graph review path. Read the actual relevant source, identify exact files, symbols and evidence contracts, distinguish confirmed defects from missing runtime facts, and return actionable findings with source references and a minimal justified correction only if needed. Do not edit, apply, deploy, start training, or resume existing runs.\"};\n(async()=>{const response=await fetch('http://127.0.0.1:18787/v1/develop/lookup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(8000)});const x=await response.json();console.log(JSON.stringify({request:payload,source_sha:\"5275e2165a3c84a0f72678150c8c6a806d08ad89\",http:response.status,receipt:x}));if(!response.ok)process.exitCode=1})().catch(e=>{console.error(e.name);process.exitCode=1});\nNODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
