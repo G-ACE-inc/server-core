@@ -104,6 +104,73 @@ def load_policy(root=ROOT):
     return policy
 
 
+def select_registered_checkout(repository, entry, request, policy):
+    """An optional owner-committed exact pin and session, never caller-supplied paths.
+
+    Existing single-root registrations retain their behavior. An independent
+    checkout may only be selected by the exact SHA AND already admitted session.
+    No grant is inferred from a Branch name, GitHub push permission or a request.
+    """
+    candidates = entry.get("isolated_checkouts", [])
+    if not isinstance(candidates, list) or len(candidates) > MAX_SESSIONS:
+        raise JobError("ISOLATED_CHECKOUT_REGISTRY_INVALID")
+    if not candidates:
+        return entry
+    seen_shas, seen_sessions, roots = set(), set(), []
+    primary_roots = [Path(x["root"]) for x in policy["registered_repositories"].values()
+                     if isinstance(x, dict) and isinstance(x.get("root"), str)]
+    selected = None
+    required = {"owner", "root", "branch", "expected_sha", "project_item",
+                "owner_current", "change_unit", "mutation_owner", "sessions"}
+    for item in candidates:
+        if not isinstance(item, dict) or set(item) != required:
+            raise JobError("ISOLATED_CHECKOUT_REGISTRY_INVALID")
+        if not all(isinstance(item[k], str) and item[k] for k in required - {"sessions"}):
+            raise JobError("ISOLATED_CHECKOUT_REGISTRY_INVALID")
+        root = Path(item["root"])
+        branch = item["branch"]
+        sha = item["expected_sha"]
+        current = re.fullmatch(r"https://github\.com/" + re.escape(repository) + r"/issues/([1-9][0-9]*)", item["owner_current"])
+        sessions = item["sessions"]
+        if (item["owner"] != entry["owner"] or not SHA.fullmatch(sha)
+                or sha in seen_shas or not root.is_absolute() or ".." in root.parts
+                or str(root) != item["root"] or not str(root).startswith("/home/admin1/projects/")
+                or any(root == r or root.is_relative_to(r) or r.is_relative_to(root)
+                       for r in primary_roots + roots)
+                or branch in entry.get("allowed_branches", [entry["branch"]])
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]{0,159}", branch)
+                or ".." in branch or branch.endswith(("/", "."))
+                or not re.fullmatch(r"PVTI_[A-Za-z0-9_-]+", item["project_item"])
+                or current is None or item["change_unit"] != "CU" + current.group(1)
+                or item["mutation_owner"] != "GPT_CHAT"
+                or not isinstance(sessions, list) or not 1 <= len(sessions) <= MAX_SESSIONS
+                or any(not isinstance(x, str) or not REQ_ID.fullmatch(x) for x in sessions)
+                or len(set(sessions)) != len(sessions) or seen_sessions.intersection(sessions)):
+            raise JobError("ISOLATED_CHECKOUT_REGISTRY_INVALID")
+        seen_shas.add(sha)
+        seen_sessions.update(sessions)
+        roots.append(root)
+        pin_match = sha == request["expected_sha"]
+        session_match = request["session"] in sessions
+        if pin_match != session_match:
+            raise JobError("ISOLATED_CHECKOUT_SESSION_OR_SHA_DENIED")
+        if pin_match:
+            binding = hashlib.sha256(json.dumps(item, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            selected = {**item, "allowed_branches": [branch], "candidate_binding_sha256": binding}
+    return selected or entry
+
+
+def verify_candidate_origin(root, repository, entry):
+    if "candidate_binding_sha256" not in entry:
+        return
+    remote = git(root, "config", "--get", "remote.origin.url")
+    allowed = {f"https://github.com/{repository}", f"https://github.com/{repository}.git",
+               f"git@github.com:{repository}", f"git@github.com:{repository}.git",
+               f"ssh://git@github.com/{repository}.git"}
+    if remote.returncode or remote.stdout.strip() not in allowed:
+        raise JobError("ISOLATED_CHECKOUT_ORIGIN_DENIED")
+
+
 def validate(value, policy):
     if not isinstance(value, dict) or set(value) != KEYS or value.get("schema") != SCHEMA:
         raise JobError("REQUEST_SHAPE_INVALID")
@@ -129,7 +196,7 @@ def validate(value, policy):
         raise JobError("TIMEOUT_INVALID")
     if type(value["fresh"]) is not bool:
         raise JobError("FRESH_INVALID")
-    return value, entry
+    return value, select_registered_checkout(repository, entry, value, policy)
 
 
 def check_registered_root(entry, root=ROOT):
@@ -356,8 +423,17 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
     state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(state_dir, 0o700)
     record_path, meta_path, lock_path = state_paths(state_dir, request["id"], request["session"])
+    candidate_binding = entry.get("candidate_binding_sha256")
     if record_path.is_file() and not record_path.is_symlink():  # replay: never re-execute
-        return {**json.loads(record_path.read_text(encoding="utf-8")), "replayed": True}
+        prior = json.loads(record_path.read_text(encoding="utf-8"))
+        if (candidate_binding is not None or prior.get("candidate_binding_sha256") is not None) and (
+                prior.get("candidate_binding_sha256") != candidate_binding
+                or prior.get("repository") != request["repository"]
+                or prior.get("session") != request["session"]
+                or prior.get("base_sha") != request["expected_sha"]
+                or prior.get("project_item") != entry.get("project_item")):
+            raise JobError("ISOLATED_CHECKOUT_REPLAY_BINDING_DENIED")
+        return {**prior, "replayed": True}
     if not _SLOTS.acquire(blocking=False):
         raise JobError("DEV_JOB_BUSY")
     lock = None
@@ -372,13 +448,17 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
         workspace = workspace_path(base, request["session"])
         meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() and workspace.exists() else None
         if meta is not None:
+            if (meta.get("candidate_binding_sha256") != candidate_binding
+                    and (meta.get("candidate_binding_sha256") is not None or candidate_binding is not None)):
+                raise JobError("ISOLATED_CHECKOUT_SESSION_BINDING_DENIED")
             os.utime(workspace)  # mark the session as recently used (idle clock for TTL and reclamation)
         if request["fresh"] or meta is None:
             if workspace.exists():
                 shutil.rmtree(workspace)
             prune_sessions(base, request["session"], state_dir=state_dir)
             clone(registered_root, workspace, request["expected_sha"])
-            _write_private(meta_path, {"base_sha": request["expected_sha"], "repository": request["repository"]})
+            binding = {"candidate_binding_sha256": candidate_binding} if candidate_binding is not None else {}
+            _write_private(meta_path, {"base_sha": request["expected_sha"], "repository": request["repository"], **binding})
         elif meta.get("base_sha") != request["expected_sha"] or meta.get("repository") != request["repository"]:
             raise JobError("SESSION_BASE_MISMATCH")
         docker = binary or docker_binary()
@@ -410,6 +490,8 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
             "stdout": _text(out), "stderr": _text(err), "changed": changed, "diff_stat": info["diff"][:200],
             "duration_ms": int((time.monotonic() - started) * 1000), "replayed": False,
         }
+        if candidate_binding is not None:
+            result["candidate_binding_sha256"] = candidate_binding
         _write_private(record_path, result)
         return result
     finally:
@@ -423,6 +505,7 @@ def handle_request(value, *, root=ROOT, **kwargs):
     request, entry = validate(value, policy)
     registered_root = check_registered_root(entry, root)
     check_head(registered_root, entry, request["expected_sha"])
+    verify_candidate_origin(registered_root, request["repository"], entry)
     return execute(request, entry, policy, registered_root, **kwargs)
 
 
