@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7574233440"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "6de52a47607abb64299df8bc9ddd47aebf554bf3",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -u\nprintf '=== WINDOWS SETUP READBACK ===\\n'\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\n\"$ps\" -NoLogo -NoProfile -NonInteractive -Command '$ErrorActionPreference=\"Stop\"; $root=Join-Path $env:LOCALAPPDATA \"Gserver-F01-Preparation\"; $stage=Join-Path $root \"d8028398bdf79bd3d7f3f3068947eb3119bcd994\"; $expected=Join-Path $stage \"f01_owner_setup.ps1\"; $exe=Join-Path $env:SystemRoot \"System32\\WindowsPowerShell\\v1.0\\powershell.exe\"; $shell=New-Object -ComObject WScript.Shell; foreach($folder in @($root,[Environment]::GetFolderPath(\"Programs\"))){$path=Join-Path $folder \"Gserver F01 Setup.lnk\"; if(Test-Path -LiteralPath $path -PathType Leaf){$link=$shell.CreateShortcut($path); $expectedArgs=\"-NoLogo -NoProfile -File \"+[char]34+$expected+[char]34; \"SHORTCUT_TARGET_MATCH=\"+[string]::Equals($link.TargetPath,$exe,[StringComparison]::OrdinalIgnoreCase); \"SHORTCUT_ARGS_MATCH=\"+[string]::Equals($link.Arguments,$expectedArgs,[StringComparison]::OrdinalIgnoreCase); \"SHORTCUT_WORKDIR_MATCH=\"+[string]::Equals($link.WorkingDirectory,$stage,[StringComparison]::OrdinalIgnoreCase)}}; $tasks=@(Get-ScheduledTask -TaskName \"Gserver-F01-Boot\" -TaskPath \"\\\" -ErrorAction SilentlyContinue); \"BOOT_TASK_PRESENT=\"+($tasks.Count -eq 1); if($tasks.Count -eq 1){$t=$tasks[0]; \"BOOT_TASK_ENABLED=\"+$t.Settings.Enabled; \"BOOT_TASK_OWNER_PASSWORD=\"+([string]$t.Principal.LogonType -eq \"Password\"); \"BOOT_TRIGGER_OK=\"+(@($t.Triggers).Count -eq 1 -and $t.Triggers[0].CimClass.CimClassName -eq \"MSFT_TaskBootTrigger\" -and $t.Triggers[0].Enabled)}; \"HISTORY_ENABLED=\"+(Get-WinEvent -ListLog \"Microsoft-Windows-TaskScheduler/Operational\").IsEnabled'\nprintf '=== ENGINE READBACK ===\\n'\npython3 -B \"$HOME/.local/state/gserver/f01-preparation/d8028398bdf79bd3d7f3f3068947eb3119bcd994/install_gserver_engine_recovery.py\"\npython3 -B - <<'PY'\nimport subprocess,tomllib,json\np=subprocess.run(['/usr/bin/containerd','config','dump'],capture_output=True,text=True,timeout=10)\nif p.returncode==0:\n c=tomllib.loads(p.stdout)\n print(json.dumps({'bolt_open_timeout':c.get('timeouts',{}).get('io.containerd.timeout.bolt.open'),'required_metadata':'io.containerd.metadata.v1.bolt' in c.get('required_plugins',[])}))\nelse:print('CONTAINERD_CONFIG_UNAVAILABLE')\nPY\nprintf '=== HEALTH ===\\n'\nsystemctl is-active docker.service containerd.service\ncurl -fsS --max-time 5 http://127.0.0.1:18765/health\nprintf '\\n'\n"
+  }
+}
