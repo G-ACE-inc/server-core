@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T07-contabo-adopted-source-reflect"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_09ff68ead07b435f'\nimport json, os, pathlib, subprocess, socket, re\nroot=pathlib.Path('/home/admin1/server-core'); repo='G-ACE-inc/server-core'; before='136dcb02de7eacfce880e9b1b6c7660cc18b1bf0'; adopted='184d5c6ba757812fd279f9f18862d308a464326e'; sock=pathlib.Path('/run/gace/servercore-source-reflect.sock')\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1'}\ndef run(args,timeout=7):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env,check=False)\n if p.returncode: raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\nassert run(['id','-un'])=='admin1' and root.resolve()==root and root.is_dir()\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==before\nassert run(['git','-C',str(root),'branch','--show-current'])=='main'\nassert not run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nassert sock.is_socket() and not sock.is_symlink()\n# The same protected socket insists on exact current main. A later spool commit is acceptable only when every intervening file is an added request, never a source or registry change.\ntip=json.loads(run(['gh','api','repos/'+repo+'/git/ref/heads/main']))['object']['sha'];assert re.fullmatch(r'[0-9a-f]{40}',tip)\nif tip!=adopted:\n cmp=json.loads(run(['gh','api','repos/'+repo+'/compare/'+adopted+'...'+tip],10)); files=cmp.get('files'); assert cmp['status']=='ahead' and cmp['behind_by']==0 and cmp['merge_base_commit']['sha']==adopted and isinstance(files,list) and len(files)<300\n assert all(f['status']=='added' and re.fullmatch(r'\\.github/chat-host-requests/req_[0-9a-f]{24}\\.json',f['filename']) for f in files)\nrequest={'schema':'gace.servercore-source-reflect.request/v1','id':'req_d44a671b406cba935a2c637d','repository':repo,'branch':'main','expected_before':before,'target_sha':tip}\nwith socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as client:\n client.settimeout(30);client.connect(str(sock));client.sendall((json.dumps(request,separators=(',',':'))+'\\n').encode());stream=client.makefile('rb');raw=stream.readline(8193)\n assert len(raw)<=8192 and raw.endswith(b'\\n');reply=json.loads(raw)\nif reply.get('ok') is not True:\n print(json.dumps({'state':'SOURCE_REFLECT_DENIED','error':reply.get('error','UNKNOWN'),'target_sha':tip}));raise SystemExit(1)\nassert reply['request_id']==request['id'] and reply['state']=='SOURCE_REFLECT_PASS' and reply['before_sha']==before and reply['target_sha']==tip\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==tip and not run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nprint(json.dumps({'state':'SOURCE_REFLECT_PASS','before_sha':before,'target_sha':tip,'adopted_sha':adopted,'socket_request_id':request['id'],'runtime_restart_performed':False},sort_keys=True))\nGACE_PY_09ff68ead07b435f\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
