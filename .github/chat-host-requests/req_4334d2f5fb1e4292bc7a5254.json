@@ -1,0 +1,30 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7578403670"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "python3 -B - <<'PY'\nimport json, pathlib, urllib.request, urllib.error, subprocess, shutil, importlib.util\np=pathlib.Path('/home/admin1/.config/libral-vault/internal-token')\nfor endpoint in ('accounts','zones'):\n    try:\n        body={'secret_id':'cf-account-api','consumer':'g-ace-workspace','url':'https://api.cloudflare.com/client/v4/'+endpoint,'method':'GET','secret_header':'authorization','secret_prefix':'Bearer '}\n        req=urllib.request.Request('http://127.0.0.1:8791/internal/v1/actions/http',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+p.read_text().strip()})\n        with urllib.request.urlopen(req,timeout=15) as r:\n            provider=json.load(r)['provider']\n        data=json.loads(provider['body'])\n        print(json.dumps({'endpoint':endpoint,'provider_status':provider['status'],'provider_ok':provider['ok'],'success':data.get('success') is True,'result_count':len(data['result']) if isinstance(data.get('result'),list) else None,'error_codes':[x.get('code') for x in data.get('errors',[]) if isinstance(x,dict)]}))\n    except Exception as e: print(endpoint,type(e).__name__)\nprint('PYTHON_MCP_SDK',bool(importlib.util.find_spec('mcp')))\nif shutil.which('codex'):\n    try:\n        r=subprocess.run(['codex','mcp','list','--json'],capture_output=True,text=True,timeout=10)\n        if r.returncode==0:\n            rows=json.loads(r.stdout)\n            names=[x.get('name','') for x in rows if isinstance(x,dict)] if isinstance(rows,list) else list(rows) if isinstance(rows,dict) else []\n            print('CODEX_CLOUDFLARE_CONFIGURED',any(x in ('cloudflare','cloudflare-api') for x in names))\n        else: print('CODEX_MCP_LIST_EXIT',r.returncode)\n    except Exception as e: print('CODEX_MCP_LIST_ERROR',type(e).__name__)\nPY\n",
+    "parallel_resources": [
+      "service:cloudflare-connectivity-probe"
+    ]
+  }
+}
