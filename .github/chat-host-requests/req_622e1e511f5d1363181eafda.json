@@ -1,0 +1,18 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -B - <<'PY'\nimport json, pathlib, os, tempfile, shutil, time, importlib.util, urllib.request, urllib.error\nhome=pathlib.Path.home()\nsource=pathlib.Path('/home/gace/server-core/operations/workspace-mcp.json')\nmanifest=json.loads(source.read_text())\nentry=manifest['servers']['cloudflare-api']\nassert entry['url']=='https://mcp.cloudflare.com/mcp' and entry['authentication']=='oauth'\nexpected={k:v for k,v in entry.items() if k!='authentication'}\nassert set(expected)<= {'url','auth'} and set(expected.get('auth',{}))<= {'CLIENT_ID'}\ntarget=home/'.cursor/mcp.json'\nassert target.is_file() and not target.is_symlink() and not target.parent.is_symlink()\noriginal=target.read_bytes()\ncurrent=json.loads(original)\nservers=current['mcpServers']\nassert isinstance(servers,dict)\nif 'cloudflare-api' not in servers:\n    servers['cloudflare-api']=expected\n    backup=target.with_name(target.name+'.backup-cloudflare-'+str(time.time_ns()))\n    with backup.open('xb') as f:\n        os.fchmod(f.fileno(),0o600); f.write(original)\n    fd,tmp=tempfile.mkstemp(prefix='.mcp-cloudflare-',dir=target.parent)\n    try:\n        with os.fdopen(fd,'w') as f:\n            os.fchmod(f.fileno(),0o600); json.dump(current,f,ensure_ascii=False,indent=2); f.write('\\n'); f.flush(); os.fsync(f.fileno())\n        if target.read_bytes()!=original: raise RuntimeError('CONCURRENT_CONFIG_CHANGE')\n        os.replace(tmp,target)\n    finally:\n        if os.path.exists(tmp): os.unlink(tmp)\n    print('CLOUDFLARE_MCP_CONFIG_ADDED')\nelse: print('CLOUDFLARE_MCP_CONFIG_PRESENT')\nactual=json.loads(target.read_text())\nold=json.loads(original)\nassert actual['mcpServers']['cloudflare-api']['url']==expected['url']\nassert all(actual['mcpServers'][k]==v for k,v in old['mcpServers'].items())\nassert all(actual[k]==v for k,v in old.items() if k!='mcpServers')\nprint('CONFIG_READBACK_PASS')\nprint('PYTHON_MCP_SDK',bool(importlib.util.find_spec('mcp')))\nprint('LOCAL_VAULT_AUTH_PATH_PRESENT', (home/'.config/libral-vault/internal-token').is_file())\ntry:\n    with urllib.request.urlopen('http://127.0.0.1:8791/internal/v1/health',timeout=3) as r: print('LOCAL_VAULT_HTTP',r.status)\nexcept urllib.error.HTTPError as e: print('LOCAL_VAULT_HTTP',e.code)\nexcept Exception as e: print('LOCAL_VAULT_ERROR',type(e).__name__)\nPY\n",
+    "parallel_resources": [
+      "service:cloudflare-connectivity-probe"
+    ]
+  }
+}
