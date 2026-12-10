@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/5275e2165a3c84a0f72678150c8c6a806d08ad89"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nname=independent-chat-20261128-debug-ai-1\nsource=\"$base/delivery-87594b8-20261210/source\"\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = 87594b82d0f59479e199befae71c2b36cdd6344b ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\ndocker exec -i -e NODE_PATH=/app/node_modules \"$name\" node - \"/workspace/${base#\"$workspace\"/}\" \"/workspace/${source#\"$workspace\"/}\" <<'NODE'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');\nconst base=process.argv[2],source=process.argv[3],{decodeEnvelope}=require(path.join(source,'orchestrator/durable-primitives.js'));\nfunction find(dir,name){const a=[];for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isSymbolicLink())continue;const p=path.join(dir,e.name);if(e.isDirectory())a.push(...find(p,name));else if(e.name===name)a.push(p);}return a;}\nconst groups=[['delivery-b70f97a-20261209/repair','run_mxfp4sd7_e3eb4f5eb3',28,[['candidate','wd_abff07763d9da31b92a1ab37.json','6cc377b4add604f0ee0aaae1e5ba804df607af5d68a03b3ff39ac218e1c1aa5b'],['verify','wd_62910c56255d1a90f4c9363d.json','69a8b8ecd3b2e337a5dce9e8f058b7aa6379720887aeb28785a694b05e8385dd']]],['delivery-67755b8-20261210/design','run_mxgsn63u_3bc8780595',62,[['research_1','wd_9beab1fbbc890dfa34728fea.json','6383dab30f99ba64824ba8f01f6abcfba636e37061fc75414648d4cca4cb5c0d'],['research_9','wd_0c566a7d193304efed35ff76.json','94a4fea5f869472ab6708a9ff2907c65b693950f0e7e9b8088e3c4a0605f0690'],['research_10','wd_20d08cb10456eb32faa45dcf.json','a40e3fd5865c6439a2dae8956dd50771b63fbda181a1a517a6b082f08191ab29']]]];\nfor(const [lane,runId,generation,refs] of groups){const states=find(path.join(base,lane),runId+'.json').filter(p=>path.basename(path.dirname(p))==='run-state-v2');assert.equal(states.length,1);const root=fs.realpathSync(path.resolve(path.dirname(states[0]),'../..')),state=decodeEnvelope(fs.readFileSync(states[0]));assert.ok(state.generation>=generation);for(const [task,file,binding] of refs){const target=fs.realpathSync(path.join(root,'durable/workflow-data',runId,file));assert.ok(target.startsWith(root+path.sep));const e=decodeEnvelope(fs.readFileSync(target));assert.equal(e.payload.binding,binding);assert.equal(e.payload.status,'RESULT');console.log(JSON.stringify({runId,generation:state.generation,task,ref:file,binding,observation:e.payload.observation}));}assert.equal(decodeEnvelope(fs.readFileSync(states[0])).generation,state.generation);}\nNODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
