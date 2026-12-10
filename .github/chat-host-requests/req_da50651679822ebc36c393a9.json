@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-contabo-existing-owner-project-readback"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_c6f053f1cc16c9d9'\nimport json, os, subprocess\nowner='seigo-gace'\nproject_id='PVT_kwHODOQFoM4BEJII'\nitem_url='https://github.com/G-ACE-inc/server-core/issues/445'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1'}\ndef gh(args, seconds):\n    try:\n        p=subprocess.run(['gh',*args],capture_output=True,text=True,timeout=seconds,check=False,env=env)\n    except (OSError,subprocess.TimeoutExpired):\n        return None,'GH_EXECUTION_UNAVAILABLE'\n    if p.returncode:\n        text=p.stderr.lower()\n        return None,'PROJECT_READ_SCOPE_MISSING' if 'read:project' in text or 'project scope' in text else 'GH_READ_FAILED'\n    try:return json.loads(p.stdout),None\n    except ValueError:return None,'GH_JSON_INVALID'\ndef emit(stage,**info):\n    print(json.dumps({'scope':'CU445_PROJECT_READ_ONLY','stage':stage,'mutation_performed':False,**info},sort_keys=True))\na,e=gh(['api','user','--jq','{login:.login}'],5)\nif e or not isinstance(a,dict) or a.get('login')!=owner:\n    emit('OWNER_IDENTITY_UNVERIFIED',reason=e or 'OWNER_IDENTITY_MISMATCH');raise SystemExit(0)\nitems,e=gh(['project','item-list','1','--owner',owner,'--limit','1000','--format','json'],15)\nif e or not isinstance(items,dict):\n    emit('PROJECT_READ_UNAVAILABLE',reason=e or 'ITEM_LIST_INVALID',owner_identity_verified=True);raise SystemExit(0)\nmatches=[x for x in items.get('items',[]) if isinstance(x,dict) and isinstance(x.get('content'),dict) and x['content'].get('url')==item_url and isinstance(x.get('id'),str)]\nif len(matches)!=1:\n    emit('ITEM_READBACK_UNVERIFIED',matches=len(matches),returned=len(items.get('items',[])),total=items.get('totalCount'),owner_identity_verified=True);raise SystemExit(0)\nitem=matches[0]['id']\nquery='''query($id:ID!){node(id:$id){... on ProjectV2Item{id project{id title} content{... on Issue{url}} cu:fieldValueByName(name:\"Change Unit\"){... on ProjectV2ItemFieldTextValue{text} ... on ProjectV2ItemFieldSingleSelectValue{name}} owner:fieldValueByName(name:\"Mutation Owner\"){... on ProjectV2ItemFieldTextValue{text} ... on ProjectV2ItemFieldSingleSelectValue{name}} wave:fieldValueByName(name:\"Wave\"){... on ProjectV2ItemFieldTextValue{text} ... on ProjectV2ItemFieldSingleSelectValue{name}} gate:fieldValueByName(name:\"Gate\"){... on ProjectV2ItemFieldTextValue{text} ... on ProjectV2ItemFieldSingleSelectValue{name}} status:fieldValueByName(name:\"Status\"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}}'''\nr,e=gh(['api','graphql','-f','query='+query,'-f','id='+item],8)\nn=(r.get('data') or {}).get('node') if isinstance(r,dict) and not r.get('errors') else None\nif e or not isinstance(n,dict) or n.get('id')!=item or (n.get('project') or {}).get('id')!=project_id or (n.get('project') or {}).get('title')!='G-ACE Development Platform' or (n.get('content') or {}).get('url')!=item_url:\n    emit('ITEM_FIELD_READBACK_UNVERIFIED',reason=e or 'ITEM_PROJECT_IDENTITY_MISMATCH',owner_identity_verified=True);raise SystemExit(0)\nfields={k:((n.get(k) or {}).get('text') or (n.get(k) or {}).get('name')) for k in ('cu','owner','wave','gate','status')}\nemit('ITEM_FIELD_READBACK',project_item_id=item,project_id=project_id,item_url=item_url,owner_identity_verified=True,fields=fields,admission_granted=False)\nGACE_PY_c6f053f1cc16c9d9\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
