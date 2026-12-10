@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/a2e54dc5251ed97e5d5c953b511a0e9d571d69d1"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\nroot=/home/admin1/projects/debug-ai\nprior=\"$root/.worktrees/independent-chat-20261128\"\ncursor=\"$root/.worktrees/lord-cursor-completion-20261210\"\nname=independent-chat-20261128-debug-ai-1\nhead=a2e54dc5251ed97e5d5c953b511a0e9d571d69d1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\nbase=\"$prior/artifacts/benchmark-runs\"; run=\"$base/delivery-a2e54dc-20261210\"; source=\"$run/source\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 71;; esac\ngit -C \"$prior\" cat-file -e \"$head^{commit}\" 2>/dev/null || git -C \"$prior\" fetch --no-tags origin \"$head\"\ngit -C \"$prior\" diff --quiet 298118fd46b5d375e1aa3c3f191947835890810c \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$run\"; then mkdir \"$run\"; git -C \"$prior\" worktree add --detach \"$source\" \"$head\" >/dev/null; fi\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\ncs=\"/workspace/${source#\"$workspace\"/}\"\nmanifest=\"$prior/artifacts/benchmark-runs/delivery-67755b8-20261210/design/runtime/durable/durable/workflow-data/run_mxgsn63u_3bc8780595/wd_fd48979e1bdaa3660f0e7d04.json\"\ntest \"$(sha256sum \"$manifest\" | cut -d ' ' -f1)\" = 78f37a8dcab4e4866c55df2f54f8307034eea9bdd22cbf7f8638d0cfbe706447\ncm=\"/workspace/${manifest#\"$workspace\"/}\"\ndocker exec -w \"$cs\" -e NODE_PATH=/app/node_modules -e LORD_W3_SAVED_MANIFEST=\"$cm\" \"$name\" node --test server/tests/personal-work-graph.test.cjs server/tests/evidence-search-collection.test.cjs\nprintf '\\nHARNESSES\\n'\nfind /home/admin1/tmp/lord-cursor-20261210 -maxdepth 1 -type f -printf '%f\\n' | sort\nprintf '\\nSAVED_R4_FILES\\n'\nfind \"$cursor/artifacts/lord-runs/r4-298118f/full\" -maxdepth 2 -type f -printf '%P\\n' | head -50\nprintf '\\nORIGINAL_HARNESS\\n'\nsed -n '1,150p' /home/admin1/tmp/lord-cursor-20261210/direct-role-real.cjs\nprintf '\\nORIGINAL_REQUEST_HARNESS\\n'\nsed -n '1,150p' /home/admin1/tmp/lord-cursor-20261210/r4-request.cjs\nprintf '\\nSAVED_W2_R2_RUNS\\n'\nfind \"$base\" -maxdepth 4 -type f \\( -name 'measurement-result.json' -o -name 'result.json' \\) -printf '%P\\n' | grep -E 'review|scout|e03|r2|diagnos|codegen' | tail -30\nprintf 'EXACT_SOURCE=%s\\n' \"$head\"",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
