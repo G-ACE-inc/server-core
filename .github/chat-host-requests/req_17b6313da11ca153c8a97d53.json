@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main_implementation",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/astera_v8/pull/48"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\ncd /home/admin1/projects/astera_v8\ntest \"$(git rev-parse HEAD)\" = a6077d29b7e18198dd48b6cd7049483bf7c28d17\ndocker exec -i astera-v8-evidence-search node - <<'JS'\nconst C=require('./src/evidence-search/api/client');\nconst assert=require('node:assert/strict');\nconst c=new C({timeoutMs:22000});\n(async()=>{\n const health=await c.health();\n console.log('DURABLE_RECOVERY='+health.durable_recovery);\n const id='cu45-pr48-kb-'+Date.now();\n const payload={request_id:id,question:'Node.js v22.14.0 test runner node:test',domain_lens:{id:'G29'},conditions:[{class:'CORE',field:'text',operator:'CONTAINS',expected_value:'node:test'},{class:'REQUIRED_CONTEXT',field:'version',operator:'EQ',expected_value:'22.14.0'}],deadline_ms:18000,maximum_results:16};\n const context={callerId:'deployment-cu45',requestId:id};\n const fresh=await c.collect(payload,context);\n assert.equal(fresh.status,'COLLECTION_COMPLETE');assert.equal(fresh.collection.decision_authority,'CALLER_AI');assert.equal(fresh.collection.assessment.semantic_truth_confirmed,false);assert.equal(fresh.ai_used,false);assert.equal(fresh.payment_executed,false);\n const kb=fresh.collection.candidates.filter(x=>x.registered_kb_source&&fresh.collection.assessment.accepted_candidate_ids.includes(x.candidate_id)&&String(x.version).replace(/^v/,'')==='22.14.0');\n assert.ok(kb.length>0);console.log('PRODUCTION_FRESH_KB_PASS',JSON.stringify({id,accepted:kb.map(x=>({url:x.canonical_locator.url,version:x.version,hash:x.content_hash})),collection:fresh.collection.status}));\n const replay=await c.collect(payload,context);assert.equal(replay.result_hash,fresh.result_hash);assert.deepEqual(replay.collection,fresh.collection);\n console.log(JSON.stringify({replay:replay.idempotent_replay??null,job_id:replay.job_id??null,count:replay.collection.candidate_count,accepted:replay.collection.assessment.accepted_candidate_ids,result_hash:replay.result_hash}));\n assert.equal(replay.idempotent_replay,true);\n const next=await c.collect(payload,context);\n assert.equal(next.idempotent_replay,true);assert.equal(next.job_id,replay.job_id);assert.equal(next.result_hash,replay.result_hash);\n assert.deepEqual(next.collection,replay.collection);\n assert.ok(replay.collection.candidates.some(x=>x.registered_kb_source&&replay.collection.assessment.accepted_candidate_ids.includes(x.candidate_id)));\n console.log('PRODUCTION_DURABLE_REPLAY_PASS');\n const different={...payload,question:'A different request'};\n await assert.rejects(c.collect(different,context),{code:'EVIDENCE_RECOVERY_REQUEST_MISMATCH',status:409});\n console.log('PRODUCTION_CHANGED_REQUEST_REJECTED_PASS');\n})().catch(e=>{console.error(e.code||e.message);process.exitCode=1});\nJS\n",
+    "parallel_resources": [
+      "service:astera-v8-evidence-search"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
