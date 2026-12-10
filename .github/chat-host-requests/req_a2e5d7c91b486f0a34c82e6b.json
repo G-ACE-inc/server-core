@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/commit/756add6c190c2054c3adbd34fd96e3900455764c"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "6de52a47607abb64299df8bc9ddd47aebf554bf3",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ntmp=$(mktemp -d)\ntrap 'rm -rf -- \"$tmp\"' EXIT\ngit -c advice.detachedHead=false clone --quiet --depth=1 --single-branch --branch chat/f01-unattended-boot-gate-20261210 https://github.com/seigo-gace/G-ACEserver.git \"$tmp/repo\"\ncd \"$tmp/repo\"\ntest \"$(git rev-parse HEAD)\" = 756add6c190c2054c3adbd34fd96e3900455764c\ntest -z \"$(git status --porcelain)\"\nprintf 'CANDIDATE_EXACT_SHA=PASS\\n'\npython3 -B - <<'PY'\nimport unittest,sys\nfrom pathlib import Path\nloader=unittest.TestLoader()\npatterns=['test_f01_reboot_acceptance.py','test_f01_windows_boot_gate.py','test_gserver_engine_recovery.py','test_storage.py','test_windows_f01_boot_keepalive.py','test_windows_f01_boot_contract.py','test_windows_f01_install_boot_task.py']\nsuite=unittest.TestSuite()\nfor p in patterns:\n s=loader.discover('tests',pattern=p)\n if not s.countTestCases(): raise SystemExit('EMPTY_TEST_SUITE')\n suite.addTests(s)\nprint('FOCUSED_TEST_COUNT='+str(suite.countTestCases()))\nsys.exit(not unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful())\nPY\nprintf '=== ENGINE TEMPORARY CONFIG PLAN ===\\n'\nset +e\npython3 -B scripts/install_gserver_engine_recovery.py --plan-bolt-timeout\nplan=$?\nset -e\nprintf 'ENGINE_PLAN_EXIT=%s\\n' \"$plan\"\nprintf '=== TEMPORARY SYSTEMD UNIT VALIDATION ===\\n'\npython3 -B - \"$tmp\" <<'PY'\nimport sys,pathlib\nsys.path.insert(0,'scripts')\nimport install_gserver_engine_recovery as m\np=pathlib.Path(sys.argv[1])/'gserver-f01-fixture.service'\np.write_text('[Unit]\\nDescription=Gserver F01 isolated syntax fixture\\n[Service]\\nType=oneshot\\nExecStart=/bin/true\\n'+m.POLICIES['docker.service'].decode())\nPY\nsystemd-analyze verify \"$tmp/gserver-f01-fixture.service\"\nprintf 'SYSTEMD_FIXTURE_VERIFY=PASS\\n'\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nwin=$(wslpath -w \"$tmp/repo/scripts\")\n\"$ps\" -NoLogo -NoProfile -NonInteractive -Command \"\\$ErrorActionPreference='Stop'; \\$p='$win'; \\$n=0; foreach(\\$name in @('windows_f01_boot_keepalive.ps1','windows_f01_boot_readonly.ps1','windows_f01_install_boot_task.ps1')){ \\$t=\\$null; \\$e=\\$null; [System.Management.Automation.Language.Parser]::ParseFile((Join-Path \\$p \\$name),[ref]\\$t,[ref]\\$e) | Out-Null; if(@(\\$e).Count -gt 0){ \\$e | ForEach-Object {\\$name+':'+\\$_.Extent.StartLineNumber+':'+\\$_.Message}; exit 21 }; \\$n++ }; if(\\$n -ne 3){exit 22}; 'POWERSHELL_PARSE=3/3'; \\$dest=Join-Path ([IO.Path]::GetTempPath()) ('gserver-f01-test-'+[Guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path \\$dest | Out-Null; try { \\$name='windows_f01_boot_readonly.ps1'; Copy-Item -LiteralPath (Join-Path \\$p \\$name) -Destination (Join-Path \\$dest \\$name); \\$o= & (Join-Path \\$dest \\$name) -ObserveOnly -Distribution Ubuntu -IncludeTaskHistory | ConvertFrom-Json; if(\\$o.wsl_running -ne \\$true -or \\$o.health_ok -ne \\$true){exit 23}; 'WINDOWS_NATIVE_PROBE=PASS'; try { & (Join-Path \\$dest \\$name) -CollectBootEvidence -Distribution Ubuntu | Out-Null; exit 24 } catch { if(\\$_.Exception.Message -notmatch 'TASK_HISTORY_UNAVAILABLE|BOOT_EVIDENCE_DIRECTORY_UNAVAILABLE|BOOT_EVIDENCE_NOT_UNIQUE'){throw}; 'MISSING_NATIVE_BOOT_EVIDENCE_REJECTED=PASS' } } finally { \\$file=Join-Path \\$dest 'windows_f01_boot_readonly.ps1'; if(Test-Path -LiteralPath \\$file -PathType Leaf){Remove-Item -LiteralPath \\$file}; if(@(Get-ChildItem -LiteralPath \\$dest -Force).Count -eq 0){Remove-Item -LiteralPath \\$dest} }\"\nprintf '=== LIVE READONLY CHECKS ===\\n'\npython3 -B - <<'PY'\nimport sys\nsys.path.insert(0,'scripts')\nimport f01_reboot_acceptance as r\nd=r.g_drive_evidence()\nprint('G_HOST_MOUNT='+str(d['host_mount']))\nprint('G_CONTAINER_BIND='+str(d['container_bind']))\nprint('G_VOLUME_FINGERPRINT_AVAILABLE='+str(bool(d['volume_fingerprint'])))\nprint('TERMINAL_LOCAL='+str(all(r.terminal_evidence().values())))\ns=r.core_storage_recovery()\nprint('STORAGE_AUTH='+str(s.get('owner_storage')))\nprint('SQLITE_INTEGRITY='+str(s.get('sqlite_quick_check')))\nif not all([d['host_mount'],d['container_bind'],bool(d['volume_fingerprint']),s.get('verified')]):sys.exit(25)\nPY\nprintf 'LIVE_CONFIG_CHANGES=NONE\\n'"
+  }
+}
