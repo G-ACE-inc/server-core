@@ -235,6 +235,10 @@ jobs:
           print("NOTE=Post-push CI does not revert commits; upgrade branch protection for hard block")
           PY
 
+      - name: CU445 candidate placement and native CLI
+        if: ${{ hashFiles('scripts/cu40_next_placement_test.py') != '' }}
+        run: python3 -B scripts/cu40_next_placement_test.py -v
+
       - name: Required authority files
         run: |
           set -euo pipefail
