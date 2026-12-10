@@ -26,6 +26,38 @@ def strict_json(path):
     return json.loads(Path(path).read_text(encoding='utf-8'),object_pairs_hook=pairs,parse_constant=reject)
 
 
+def native_work_view(result):
+    """Return the next actual GPT operation using the existing CLI contract.
+
+    This is a view of the same revision, not a second queue or tool launcher.
+    Freecode and normal CHAT can use it without deriving candidate identity
+    or mistaking AI_REQUIRED for a completed effect.
+    """
+    if not isinstance(result,dict) or result.get('schema_version')!='cu40-next.status.v1':return result
+    rev=result['snapshot_revision'];work=[]
+    if result['phase']=='ACTIVE':
+        for p in result.get('next_packet',[]):
+            action=p['action'];mapping=p['mapping'];claimed=not p['claim_required'] and bool(p['operation_id'])
+            entry={'action':action,'operation_id':p['operation_id'],'description':mapping.get('description'),
+                   'resources':p['resources'],'work_paths':mapping.get('work_paths',[]),'expected_tests':p['expected_tests'],
+                   'verification_route':mapping.get('verification_route'),'execution_is_observed':False}
+            if not claimed:
+                entry.update(stage='CLAIM_BEFORE_WORK',cli_args=['--expected-revision',str(rev),'--action',action,'claim-gpt'])
+            else:
+                host=mapping.get('verification_route')=='prepared_host_receipt'
+                entry.update(stage='RECOVER_ORIGINAL_HOST_RESULT' if host and action in result.get('host_progress',{}) else ('PREPARE_HOST_BEFORE_SEND' if host else 'EXECUTE_MAPPED_WORK'),
+                    candidate_identity={k:p[k] for k in ('operation_id','goal_identity','action_digest')},
+                    submit_cli_args=['--expected-revision',str(rev),'--action',action,'submit'],
+                    input_required='Actual candidate JSON containing identity and verifier-specific result; pass --input <file>.',
+                    after_submit='Existing CLI runs advance automatically; consume returned next work in this turn. Refresh revision if a worker advanced it.')
+                if host:entry['host_safety']='Use original request ID and readback; never resend unknown effects. If unprepared, use existing prepare-host with exact mapped source.'
+            work.append(entry)
+    return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
+        'next_step':'EXECUTE_MAPPED_WORK' if work else ('CONTINUE_EXISTING_RUNTIME' if result.get('disposition')=='READY' else result.get('disposition')),
+        'batch_submit_cli_args':['--expected-revision',str(rev),'submit-batch'] if sum('candidate_identity' in x for x in work)>1 else None,
+        'completion_is_verified':result.get('verified_complete') is True}}
+
+
 def execute_operation(runtime,args,manifest,*,project_initial=None):
     """One operation contract; the caller cannot choose the Store or sender."""
     if args.operation=='resume-existing':
@@ -97,7 +129,7 @@ def execute_operation(runtime,args,manifest,*,project_initial=None):
             result=method(args.expected_revision,**strict_json(args.input))
             result=runtime.advance(result['snapshot_revision'])
         else: result=getattr(runtime,args.operation)(args.expected_revision)
-    return result
+    return native_work_view(result)
 
 
 def active_status_view(result, snapshot):
@@ -278,6 +310,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         if not protected and (args.operation=='resume-master' or (args.operation=='refresh-evidence' and args.action not in result.get('pending_actions',{}))):
             result=runtime.advance(result['snapshot_revision'])
         if args.bootstrap_spec:result['bootstrap']=prepared
+        result=native_work_view(result)
         if args.active_only:
             def project_status(status):
                 # Display projection is never an execution failure after a

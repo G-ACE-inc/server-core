@@ -587,6 +587,22 @@ class Runtime:
         s['metrics']['gpt_claims']=s['metrics'].get('gpt_claims',0)+1
         self._save(s,s['revision']); return self.status()
 
+    def _reserve_ready_gpt(self, deadline):
+        """Use the existing GPT claim path before slow independent recovery.
+
+        Reservations are not execution. Replan after each claim to preserve
+        pending resource constraints and the existing bounded claim capacity.
+        """
+        for _ in range(5):
+            if time.monotonic()>=deadline:break
+            latest=self._load()
+            if latest['phase']!='ACTIVE':break
+            p=self._plan(latest)
+            names=[x['action'] for x in self._packets(latest,p) if x['claim_required']]
+            if not names:break
+            try:self.claim_gpt(latest['revision'],names[0])
+            except Conflict:break
+
     def _claim(self, s, limit):
         if s['phase']!='ACTIVE':return []
         p=self._plan(s); batch=[]
@@ -878,6 +894,9 @@ class Runtime:
         pool=ThreadPoolExecutor(max_workers=self.workers)
         capacity_wait=False; worker_errors=[]
         try:
+            # A slow receipt/revalidation must not consume the whole budget
+            # before independent GPT work receives its original operation ID.
+            if not paused_only:self._reserve_ready_gpt(deadline)
             while time.monotonic()<deadline:
                 while count<max_operations and len(active)<self.workers and time.monotonic()<deadline:
                     current=self._load()
@@ -927,14 +946,7 @@ class Runtime:
                 latest['metrics']['mechanical_seconds']=round(latest['metrics'].get('mechanical_seconds',0)+time.monotonic()-start,6)
                 try: self._save(latest,latest['revision']);break
                 except Conflict: continue
-        for _ in range(5):
-            if time.monotonic()>=deadline: break
-            latest=self._load(); p=self._plan(latest)
-            if latest['phase']!='ACTIVE' or paused_only: break
-            names=[x['action'] for x in self._packets(latest,p) if x['claim_required']]
-            if not names: break
-            try: self.claim_gpt(latest['revision'],names[0])
-            except Conflict: break
+        if not paused_only:self._reserve_ready_gpt(deadline)
         latest=self._load()
         retired={name for event in latest['mapping_history'] for name in event['retired']}
         if (auto_finish and not paused_only and not active and time.monotonic()<deadline and latest['phase']=='ACTIVE'

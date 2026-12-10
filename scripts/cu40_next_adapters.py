@@ -595,6 +595,17 @@ def project_evidence_refresher(owner, mutation_owner, change_unit, *, read_curre
     return refresh
 
 
+def verified_skip_count(log):
+    # A completed unittest run with explicit skips is a known negative
+    # coverage result, not an unresolved operation or a product pass.
+    summaries=re.findall(r'(?m)^OK \(skipped=([1-9][0-9]*)\)$',log)
+    totals=re.findall(r'(?m)^Ran ([1-9][0-9]*) tests? in ',log)
+    rows=re.findall(r'(?m)^test[^\n]* \.\.\. skipped [^\n]+$',log)
+    if len(summaries)==len(totals)==1:
+        count=int(summaries[0])
+        if count==len(rows) and count<=int(totals[0]):return count
+    return 0
+
 def isolated_development_routes(root, evidence_root, read_snapshot, *, records, source_paths, allowed_tests, supplemental_tests=()):
     """Reuse Runtime read routes for real local development evidence and tests.
 
@@ -691,6 +702,8 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
         proof['tests_run']=int(match.group(1)) if match else None
         publish(intent,'tests-proof.json',json.dumps(proof,sort_keys=True,ensure_ascii=False).encode())
         if run.returncode:return verified_failure(action,intent,ref,digest(before),'ACTUAL_LOCAL_TARGETED_REGRESSION_FAILED')
+        skipped=verified_skip_count(log)
+        if skipped:return verified_failure(action,intent,ref,digest(before),'LOCAL_TARGETED_TESTS_SKIPPED:'+str(skipped),category='VERIFIED_OBSERVATION_FAILED')
         if not match or int(match.group(1))<=0 or ' ... skipped ' in log or not re.search(r'(?m)^OK$',log):return Observation('UNKNOWN',ref,digest(before),'LOCAL_TARGETED_TEST_COVERAGE_UNVERIFIED')
         return Observation('OBSERVED',ref,digest(before),'ACTUAL_LOCAL_TARGETED_REGRESSION_PASS_NOT_FORMAL_ACCEPTANCE',proof)
     def correlate(action,intent):
@@ -734,7 +747,11 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
             path=out/(identifier+'-'+kind)
             if path.is_symlink() or not path.is_file():raise ValueError('RECEIPT_UNAVAILABLE')
             raw=path.read_bytes(); proof=json.loads(raw); before=source()
-            if proof.get('operation_id')!=identifier or proof.get('action_digest')!=digest(action) or proof.get('source')!=before:raise ValueError('RECEIPT_BINDING_MISMATCH')
+            if proof.get('operation_id')!=identifier or proof.get('action_digest')!=digest(action):raise ValueError('RECEIPT_BINDING_MISMATCH')
+            historical=proof.get('source')!=before
+            # Only a previously recorded UNKNOWN skip receipt can become a
+            # historical negative on a changed source. Never reuse it as PASS.
+            if historical and kind!='tests-proof.json':raise ValueError('RECEIPT_BINDING_MISMATCH')
             ref='isolated-sha256:'+hashlib.sha256(raw).hexdigest()
             if kind=='impact.json':
                 if proof.get('scope')!='LOCAL_IMPACT_ANALYSIS_NOT_FORMAL_ACCEPTANCE' or not set(proof['selected_tests'])<=allowed:raise ValueError('IMPACT_RECEIPT_INVALID')
@@ -756,8 +773,16 @@ def isolated_development_routes(root, evidence_root, read_snapshot, *, records, 
                 rawlog=log.read_bytes();ref='isolated-sha256:'+hashlib.sha256(rawlog).hexdigest(); text=rawlog.decode('utf-8',errors='replace'); match=re.search(r'Ran (\d+) tests? in ',text)
                 parents=[read_snapshot()['observations'].get(n,{}) for n in action.get('depends_on',[])]
                 impacts=[v for v in parents if v.get('id')==proof.get('impact_operation_id') and v.get('kind')=='OBSERVED']
-                if len(impacts)!=1 or impacts[0].get('progress',{}).get('source')!=before or impacts[0].get('progress',{}).get('selected_tests')!=proof.get('suite'):raise ValueError('TEST_IMPACT_BINDING_INVALID')
+                if len(impacts)!=1 or impacts[0].get('progress',{}).get('source')!=proof.get('source') or impacts[0].get('progress',{}).get('selected_tests')!=proof.get('suite'):raise ValueError('TEST_IMPACT_BINDING_INVALID')
                 if proof.get('log')!=ref or type(proof.get('exit')) is not int or not set(proof.get('suite',[]))<=allowed or (int(match.group(1)) if match else None)!=proof.get('tests_run'):raise ValueError('TEST_RECEIPT_INVALID')
+                skipped=verified_skip_count(text) if proof['exit']==0 else 0
+                if historical:
+                    prior=read_snapshot()['observations'].get(intent['action'],{})
+                    if (not skipped or prior.get('id')!=identifier or prior.get('kind')!='UNKNOWN'
+                            or prior.get('detail')!='LOCAL_TARGETED_TEST_COVERAGE_UNVERIFIED'
+                            or prior.get('evidence')!=ref or prior.get('revision')!=digest(proof['source'])):
+                        raise ValueError('RECEIPT_BINDING_MISMATCH')
+                if skipped:return verified_failure(action,intent,ref,digest(proof['source']),'LOCAL_TARGETED_TESTS_SKIPPED:'+str(skipped),category='VERIFIED_OBSERVATION_FAILED')
                 if proof['exit']!=0:
                     # The original negative result is just as important as a
                     # positive receipt. Re-bind it, never launch another test.
@@ -841,6 +866,8 @@ def isolated_test_candidate_verifier(root,evidence_root,*,allowed_tests,source_p
             with proof_file.open('x') as f:json.dump(info,f,ensure_ascii=False,sort_keys=True)
         if info['exit']!=0:return verified_failure(action,intent,ref,digest(before),'ACTUAL_LOCAL_CANDIDATE_REGRESSION_FAILED')
         text=raw.decode('utf-8',errors='replace');match=re.search(r'Ran (\d+) tests? in ',text)
+        skipped=verified_skip_count(text)
+        if skipped:return verified_failure(action,intent,ref,digest(before),'LOCAL_CANDIDATE_TESTS_SKIPPED:'+str(skipped),category='VERIFIED_OBSERVATION_FAILED')
         if not match or int(match.group(1))<=0 or ' ... skipped ' in text or not re.search(r'(?m)^OK$',text):
             return Observation('UNKNOWN',ref,digest(before),'LOCAL_CANDIDATE_TEST_COVERAGE_UNVERIFIED')
         return Observation('OBSERVED',ref,digest(before),'ACTUAL_LOCAL_CANDIDATE_REGRESSION_PASS_NOT_FORMAL_ACCEPTANCE',info)
