@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/8665c2cd1fdee64f097927614890a414e7f0c814"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nsource=\"$base/delivery-b208944-20261211/source\"\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = b208944b282013073df1fd65daa0ea23653f54e3\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$source\" in \"$workspace\"/*) ;; *) exit 1;; esac\ndocker exec -i -w \"/workspace/${source#\"$workspace\"/}\" \"$name\" node - \"/workspace/${base#\"$workspace\"/}/delivery-a2e54dc-20261210/r4/request.json\" <<'NODE'\nconst fs=require('node:fs'),crypto=require('node:crypto');\nconst {createEvidenceSearchAdapter,buildStructuredEvidenceQuery}=require('./server/adapters/evidence-search.js');\nconst orig=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));\nif(orig.role!=='researcher')throw Error('REQUEST_MISMATCH');\nlet responseBytes=null,requestMeta=null;\nconst adapter=createEvidenceSearchAdapter({fetchImpl:async(url,options)=>{\n const p=JSON.parse(options.body); if(p.result_mode!=='COLLECT_ONLY'||p.paid_search.enabled!==false)throw Error('NOT_COLLECT_ONLY');\n requestMeta={request_id:p.request_id,caller_id:p.caller_id,question:p.question,conditions:p.conditions,maximum_results:p.maximum_results};\n const response=await fetch(url,options);\n responseBytes=await response.clone().text();return response;\n}});\n(async()=>{try{\n const r=await adapter.collect(buildStructuredEvidenceQuery({rawRequest:orig.request}));\n console.log(JSON.stringify({state:'ACCEPTED',request:requestMeta,official:r.official.length,gap:r.evidence_gap}));\n}catch(e){console.log(JSON.stringify({state:'REJECTED',request:requestMeta,code:e.code??null,message:e.message}));}\n if(responseBytes!==null){const j=JSON.parse(responseBytes); if(j.ai_used!==false||j.payment_executed!==false)throw Error('POLICY_CONTRACT'); console.log(JSON.stringify({kind:'ACTUAL_COLLECTION_RESPONSE',sha256:crypto.createHash('sha256').update(responseBytes).digest('hex'),bytes:Buffer.byteLength(responseBytes),response:responseBytes}));}\n})().catch(e=>{console.error(e.code||e.message);process.exitCode=1});\nNODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
