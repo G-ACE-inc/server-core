@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7570265508"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "9ca3f98b91abf645ec3f4e836126b80303e14ad9",
+    "repo_sha": "9ca3f98b91abf645ec3f4e836126b80303e14ad9",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; source=\"$base/delivery-67755b8-20261210/source\"; name=independent-chat-20261128-debug-ai-1\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = 67755b8fbbcb5e48dff7b9d71569d5a0108d0dc5 ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\ndocker exec -i -e NODE_PATH=/app/node_modules \"$name\" node - \"/workspace/${base#\"$workspace\"/}\" \"/workspace/${source#\"$workspace\"/}\" <<'NODE'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');\nconst base=process.argv[2],source=process.argv[3],runId='run_mxfp4sd7_e3eb4f5eb3';\nconst {decodeEnvelope}=require(path.join(source,'orchestrator/durable-primitives.js'));\nfunction find(dir,name){const a=[];for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isSymbolicLink())continue;const p=path.join(dir,e.name);if(e.isDirectory())a.push(...find(p,name));else if(e.name===name)a.push(p);}return a;}\nconst old=path.join(base,'delivery-b70f97a-20261209','repair'),states=find(old,runId+'.json').filter(p=>path.basename(path.dirname(p))==='run-state-v2');assert.equal(states.length,1);const root=fs.realpathSync(path.resolve(path.dirname(states[0]),'../..'));\nconst read=ref=>{const p=fs.realpathSync(path.resolve(root,ref));assert.ok(p.startsWith(root+path.sep));return decodeEnvelope(fs.readFileSync(p));};\nconst state=decodeEnvelope(fs.readFileSync(states[0])),m=read('durable/execution-manifest/'+state.execution_ref.manifest_id+'.json'),pin=m.policy_refs.graph_review_recovery;assert.equal(state.job_status,'BLOCKED');assert.equal(state.generation,20);\nconst key=JSON.stringify([runId,'local_reviewer',pin.stage_index]),index='role_work_item_'+require('node:crypto').createHash('sha256').update(key).digest('hex'),ref=m.workflow_input_refs[index];\nconst item=ref?read(ref):null;console.log(JSON.stringify({kind:'W2_WORK_ITEM',run_id:runId,generation:state.generation,pinned_key_matches:item?.key===key,status:item?.status??null,revision:item?.revision??null,steps:item?.steps??null,input_binding:item?.input_binding??null,progress_fields:Object.keys(item?.progress||{}),result_fields:Object.keys(item?.result||{}),verdict:item?.result?.verdict??null,work_item_ref:ref??null,checkpoint_ref:pin.checkpoint_ref}));\nassert.equal(decodeEnvelope(fs.readFileSync(states[0])).generation,state.generation);\nfor(const lane of ['delivery-67755b8-20261210/design','delivery-08dffeb-20261210/research-corrected']){const dir=path.join(base,lane),get=n=>fs.existsSync(path.join(dir,n))?fs.readFileSync(path.join(dir,n),'utf8'):null;const log=(get('result.jsonl')||'').trim().split('\\n').filter(Boolean).map(x=>JSON.parse(x)).at(-1),raw=get('measurement-result.json'),result=raw?JSON.parse(raw):null,progress=get('measurement-progress.json');console.log(JSON.stringify({kind:'LANE',lane,exit:get('exit')?.trim()??null,stderr:(get('stderr.txt')||get('stderr.log')||'').slice(-1000),last:log?{phase:log.phase,state:log.state,run_id:log.run_id,generation:log.durable?.generation,role_invocations:log.durable?.role_invocations?.slice(0,4).map(r=>({role:r.role,model:r.model,phase:r.phase,failure:r.failure_code,elapsed_ms:r.elapsed_ms})),result:log.phase==='OBSERVED'?log.result:undefined}:null,measurement:result?{status:result.status,calls:result.calls,reason:result.reason,result:result.result}:null,checkpoint:progress?{calls:JSON.parse(progress).calls,status:JSON.parse(progress).status}:null}));}\nNODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
