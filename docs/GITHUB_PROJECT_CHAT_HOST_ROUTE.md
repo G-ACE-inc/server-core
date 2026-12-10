@@ -18,7 +18,7 @@
 
 ## 容量継続（2026-12-02 Master指示）
 
-既存の結果専用Issueを順序付きで登録する。主 #376、予備 #380。各2,400件のdispatch上限は変更しない。Actionsはopen/unlockedかつ上限未満の最初のIssueを選ぶ。登録候補がすべて満杯または閉鎖なら従来どおり送信前に停止し、API応答不明の場合は推測で切り替えない。Sinkは公開前に元request IDのmarkerを検査し、選択したIssue番号を保護台帳に永続化してからPOSTする。再起動・不明応答後は同じ番号でmarkerを照合し、既存結果を再利用する。pin先が物理上限・閉鎖に達したと確認でき、同一markerがないときのみ登録済み候補へ移す。元コマンドを実行し直さない。Actionsは最初の結果候補を優先し、長時間未着の場合に登録候補も読み、切替中の結果を取りこぼさない。旧受領記録を削除・改変せず、公開内容はmetadata-onlyのまま。新規service/token/Gateway経路は追加しない。予備追加は同一登録契約を更新し、Actionsと稼働Sinkの一致を確認する。無制限の容量ではない。
+既存の結果専用Issueを順序付きで登録する。主 #376、予備 #380・#446。各2,400件のdispatch上限は変更しない。Actionsはopen/unlockedかつ上限未満の最初のIssueを選ぶ。登録候補がすべて満杯または閉鎖なら従来どおり送信前に停止し、API応答不明の場合は推測で切り替えない。Sinkは公開前に元request IDのmarkerを検査し、選択したIssue番号を保護台帳に永続化してからPOSTする。再起動・不明応答後は同じ番号でmarkerを照合し、既存結果を再利用する。pin先が物理上限・閉鎖に達したと確認でき、同一markerがないときのみ登録済み候補へ移す。元コマンドを実行し直さない。Actionsは最初の結果候補を優先し、長時間未着の場合に登録候補も読み、切替中の結果を取りこぼさない。旧受領記録を削除・改変せず、公開内容はmetadata-onlyのまま。新規service/token/Gateway経路は追加しない。予備追加は同一登録契約を更新し、Actionsと稼働Sinkの一致を確認する。無制限の容量ではない。
 
 ## 結果検索の効率化（2026-12-02）
 
@@ -153,3 +153,7 @@ A linked worktree also requires an explicitly registered existing compose_projec
 The authenticated Receiver now preserves only allowlisted deployment failure codes and verifies the original deployment request ID and target SHA before interpreting status. Admission refusal, source drift, health failure, and lock contention are distinct. Unknown/private Writer text remains redacted; no retry of a terminal failure is authorized by this change.
 
 **2026-12-04 — Minimal Contabo production activation.** Existing Windows SSH alias `contabo` works from Gserver through the already installed Windows OpenSSH executable (Host evidence #7398669015 and #7398756862). Use this independent authenticated administration route for the ordinary source update, exact Git-archive Receiver image build, Writer/Sink restart and Receiver activation; no new SSH account, endpoint, fixed CHAT command, separate release service or updater is required. The existing `server-core-chat-host` Compose project owns the Gateway tunnel. The old Receiver was outside Compose; adopt only `receiver` into that existing project, retaining the old container/image for rollback until live health and result delivery pass. Preserve its existing read-only Gserver result key mount, now in the base fixed Compose file. Only `receiver` is registered for deploy; no tunnel restart, generic Docker grant or other repository change. Use `server-core-bounded-host:hostsha-<exact host SHA>` built from the reviewed Git blobs with matching `org.opencontainers.image.revision`; existing deploy code requires exact pinned Compose, existing project identity, prebuilt image and healthy matching runtime. Unknown dirty tracked changes still deny. Actual first activation and end-to-end parallel execution remain to be verified.
+
+
+### 2026-12-10 結果返却容量
+#376/#380 は各2400件到達を確認。既存の順序付き予備登録に #446 を追加する。履歴、pin、上限、秘匿、認可は維持する。Source採用後も稼働Hostの同じ契約への反映と新規相関確認が必要。未公開結果は元IDのまま保持し、元処理を再送しない。
