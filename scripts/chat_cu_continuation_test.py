@@ -988,6 +988,36 @@ class PendingResumeTests(unittest.TestCase):
                     self.assertNotIn("collect result", result["goal_plan"]["stalled_actions"])
                     self.assertEqual(result["goal_plan"]["missing_requirements"], ["runtime", "independent"])
 
+    def test_unsettled_receipt_does_not_import_effect_verdict(self):
+        # A live Run or an incomplete output is not a terminal effect verdict.
+        # Keep its exact pending binding and refill independent work, without
+        # poisoning the method history before the original receipt is complete.
+        for status, conclusion, settlement in (
+                ("in_progress", None, "IN_FLIGHT"),
+                ("completed", "success", "RESULT_UNRESOLVED")):
+            for kind in ("EVIDENCE_VERIFIED", "FAILURE", "REGRESSION", "NO_PROGRESS"):
+                for revision in (BASE["source_sha"], "e" * 40):
+                    with self.subTest(status=status, kind=kind, revision=revision):
+                        state = self.state(identifier=BASE["request_id"], original=True)
+                        goal = self.goal()
+                        goal["actions"]["collect result"]["requirements"] = ["runtime"]
+                        self.bind(state, goal)
+                        goal["outcomes"] = {"collect result": {
+                            "kind":kind, "fingerprint":"unsettled effect verdict",
+                            "method":"collect result", "condition":"unchanged",
+                            "evidence":BASE["next_tool_target"], "revision":revision}}
+                        api, calls = self.readback(status, conclusion)
+                        result = resume(BASE, api=api, turn_state=state, goal=goal)["pending_reconciliation"]
+                        self.assertEqual(result["settlement"], settlement)
+                        self.assertEqual(result["turn_state"], state)
+                        self.assertEqual(result["next_tool_action"], "verify other")
+                        self.assertEqual(len(calls), 1)
+                        plan = result["goal_plan"]
+                        self.assertEqual(plan["missing_requirements"], ["runtime", "independent"])
+                        self.assertNotIn("collect result", plan["snapshot"]["outcomes"])
+                        self.assertNotIn("collect result", plan["snapshot"]["failed_methods"])
+                        self.assertNotIn("collect result", plan["stalled_actions"])
+
     def test_old_or_unbound_evaluation_cannot_retire_current_receipt(self):
         for change in ({"revision":"e" * 40}, {"revision":"d" * 40}, {"method":"old method"},
                        {"condition":"old condition"}, {"evidence":""}):
