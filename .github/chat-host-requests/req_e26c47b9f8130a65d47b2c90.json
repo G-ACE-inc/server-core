@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7572532206"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "6de52a47607abb64299df8bc9ddd47aebf554bf3",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ntmp=$(mktemp -d)\ntrap 'rm -rf -- \"$tmp\"' EXIT\nmkdir \"$tmp/scripts\" \"$tmp/tests\"\nbase=https://raw.githubusercontent.com/seigo-gace/G-ACEserver/a00613a5fe2ec79eb383255570dc3b9ba410771b\nfetch_one() { curl -fsSL --max-time 15 \"$base/$1\" -o \"$tmp/$1\" && test \"$(git hash-object \"$tmp/$1\")\" = \"$2\"; }\npids=\"\"\nwhile read -r path sha; do\n fetch_one \"$path\" \"$sha\" &\n pids=\"$pids $!\"\ndone <<'F01_FILES'\nscripts/windows_f01_boot_keepalive.ps1 3f3a77c189a190b263f2d6f92ae2d82ee3dac9a5\nscripts/windows_f01_boot_readonly.ps1 81c28d60d8e373608a45e331366e7f98cce2da47\nscripts/windows_f01_install_boot_task.ps1 ae2b77d5f23a2fb14bb06ff975b2e26a9ab9606a\nscripts/f01_windows_boot_gate.py ec538fb0ca8d31a675c1072cb04ff494de77a041\ntests/test_windows_f01_boot_keepalive.py 119af26cc903052bbdfa8324b2ce8b500eb9602f\ntests/test_windows_f01_boot_contract.py 9c3b2432c0c81eac294b9515f92ebd9c5d6d38b8\ntests/test_f01_windows_boot_gate.py 9d5934672d91a698587262d19959de97344a2e90\ntests/test_windows_f01_install_boot_task.py 6cdb0cf69ef0b4e59396e0a88e675acfecbaf96f\nF01_FILES\nfor pid in $pids; do wait \"$pid\"; done\nprintf 'CANDIDATE_SOURCE_HASHES=8/8\\n'\n(cd \"$tmp\" && python3 -B -m unittest discover -s tests -v)\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nwin=$(wslpath -w \"$tmp/scripts\")\n\"$ps\" -NoLogo -NoProfile -NonInteractive -Command \"\\$ErrorActionPreference='Stop'; \\$p='$win'; \\$n=0; foreach(\\$f in Get-ChildItem -LiteralPath \\$p -Filter '*.ps1') { \\$t=\\$null; \\$e=\\$null; [System.Management.Automation.Language.Parser]::ParseFile(\\$f.FullName,[ref]\\$t,[ref]\\$e) | Out-Null; if(@(\\$e).Count -gt 0) { \\$e | ForEach-Object { \\$_.Message }; exit 21 }; \\$n++ }; 'POWERSHELL_PARSE='+\\$n; 'EXECUTION_POLICY='+(Get-ExecutionPolicy); 'HISTORY_ENABLED='+(Get-WinEvent -ListLog 'Microsoft-Windows-TaskScheduler/Operational').IsEnabled; 'ELEVATED='+(New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator); 'NATIVE_READ_ONLY_PROBE_BEGIN'; & (Join-Path \\$p 'windows_f01_boot_readonly.ps1') -ObserveOnly -Distribution Ubuntu -IncludeTaskHistory; 'NATIVE_READ_ONLY_PROBE_END'; 'INSTALL_AUDIT_ONLY_BEGIN'; & (Join-Path \\$p 'windows_f01_install_boot_task.ps1') -Distribution Ubuntu; 'INSTALL_AUDIT_ONLY_END'\"\nprintf 'LIVE_CONFIG_CHANGES=NONE\\n'\n"
+  }
+}
