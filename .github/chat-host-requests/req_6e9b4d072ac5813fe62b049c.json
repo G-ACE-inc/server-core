@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/issues/9"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "6de52a47607abb64299df8bc9ddd47aebf554bf3",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -u\nprintf '=== CONTAINERD PLUGIN READINESS ===\\n'\ntimeout 12s ctr --address /run/containerd/containerd.sock plugins ls 2>&1 | grep -E 'TYPE|io\\.containerd\\.metadata\\.v1|io\\.containerd\\.snapshotter\\.v1[[:space:]]+overlayfs|permission denied' || true\nprintf '=== EFFECTIVE NONSECRET CONFIG ===\\n'\npython3 -B - <<'PY'\nimport subprocess,tomllib,json\ntry:\n p=subprocess.run(['containerd','config','dump'],capture_output=True,text=True,timeout=10)\n if p.returncode: print(json.dumps({'config_dump':'UNAVAILABLE','exit_code':p.returncode}))\n else:\n  c=tomllib.loads(p.stdout); print(json.dumps({'config_dump':'PASS','version':c.get('version'),'bolt_open_timeout':c.get('timeouts',{}).get('io.containerd.timeout.bolt.open'),'required_metadata_plugin':'io.containerd.metadata.v1.bolt' in c.get('required_plugins',[]),'metadata_nosync':c.get('plugins',{}).get('io.containerd.metadata.v1.bolt',{}).get('no_sync')}))\nexcept (OSError,ValueError,subprocess.SubprocessError) as e: print(json.dumps({'config_dump':'UNAVAILABLE','error':type(e).__name__}))\nPY\nprintf '=== ENGINE START CRITICAL CHAIN ===\\n'\nsystemd-analyze critical-chain docker.service 2>&1 | head -25\nprintf '=== WINDOWS BOOT AND WSL KERNEL EPOCH ===\\n'\ndate -u +%FT%TZ\ngrep '^btime ' /proc/stat\nprintf '=== END ===\\n'"
+  }
+}
