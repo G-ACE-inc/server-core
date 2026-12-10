@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T07-pr449-existing-compose-config-readback"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "service:contabo-project-control"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport os,grp,pwd,json,subprocess,pathlib,shlex,re\nroot=pathlib.Path('/home/admin1/server-core'); compose=root/'docker-compose.project-control.yml'; head='0571bb26ef6a01c2cc88bfda8acc2f241478abe8'; gateway=pathlib.Path('/home/admin1/projects/webhook-gateway')\nfields=('GACE_SERVER_UID','GACE_SERVER_GID','GACE_PROJECT_CONTROL_GH_CONFIG_DIR','GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE','GACE_BOUNDED_HOST_CANONICAL_ROOT','GACE_BOUNDED_HOST_HMAC_KEY_FILE','GACE_INTERNAL_NETWORK_NAME')\ndef run(args,timeout=15):\n try:\n  p=subprocess.run(args,cwd=root,capture_output=True,text=True,timeout=timeout,check=False);return p.returncode,p.stdout,p.stderr\n except subprocess.TimeoutExpired:return 124,'',''\n except OSError:return 99,'',''\nu=pwd.getpwuid(os.geteuid()).pw_name\nr={'owner_verified':u=='admin1' and root.stat().st_uid==os.geteuid() and root.resolve()==root,'mutation_performed':False}\nif not r['owner_verified'] or run(['git','rev-parse','HEAD'])[1].strip()!=head or run(['git','hash-object',str(compose)])[1].strip()!='3241e1a14c84b0a7ee925f2093c35abc12d0294c':\n print(json.dumps({**r,'state':'OWNER_SOURCE_CONFLICT'}));raise SystemExit(1)\ng=grp.getgrnam('docker')\nif g.gr_gid not in os.getgrouplist(u,pwd.getpwnam(u).pw_gid):print(json.dumps({**r,'state':'OWNER_DOCKER_GROUP_UNAVAILABLE'}));raise SystemExit(1)\ndef docker(args):return run(['sg','docker','-c',shlex.join(['docker',*args])])\ndef env_status(path,keys):\n if not path.is_file() or path.is_symlink():return {'regular_file_present':False,'configured':[]}\n # Only key presence, never values or raw content. Exact existing owner config path only.\n found=set()\n for line in path.read_text().splitlines():\n  k,sep,v=line.partition('=');k=k.strip()\n  if sep and k in keys and v.strip():found.add(k)\n return {'regular_file_present':True,'configured':sorted(found)}\nr['source_verified']=True;r['root_dotenv']=env_status(root/'.env',fields);r['gateway_dotenv']=env_status(gateway/'.env',('DEST_SERVER_CORE_PROJECT_CONTROL_URL','OUTBOUND_SERVER_CORE_PROJECT_CONTROL_SECRET','GACE_INTERNAL_NETWORK_NAME'));r['owner_shell_configured']=[k for k in fields if os.environ.get(k)]\nrc,out,err=docker(['compose','-f',str(compose),'config','--format','json']);r['compose_exit']=rc;r['missing_required_variables']=[k for k in fields if k in err and ('required' in err.lower() or 'missing' in err.lower())]\nrc,out,err=docker(['ps','-a','--filter','label=com.docker.compose.service=server-core-project-control','--format','{{.ID}}']);r['existing_project_control_compose_containers']=len(out.splitlines()) if rc==0 else None\nrc,out,err=docker(['ps','-a','--filter','name=server-core-project-control','--format','{{.ID}}']);r['existing_project_control_named_containers']=len(out.splitlines()) if rc==0 else None\nrc,out,err=docker(['ps','-a','--filter','label=com.docker.compose.service=server-core-bounded-host','--format','{{.ID}}']);r['existing_bounded_host_compose_containers']=len(out.splitlines()) if rc==0 else None\nr['owner_gh_dir_present']=(pathlib.Path.home()/'.config/gh').is_dir();rc,_,_=run(['gh','project','view','1','--owner','seigo-gace','--format','json']);r['owner_project_read_available']=rc==0\nr['state']='PROJECT_CONTROL_EXISTING_CONFIG_DIAGNOSED';print(json.dumps(r,sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
