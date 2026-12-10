@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main_implementation",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/447"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "a794b7e6186e160fd3365a5ddb478615a1bdea91",
+    "repo_sha": "a794b7e6186e160fd3365a5ddb478615a1bdea91",
+    "command": "set -eu\ncd /home/admin1/server-core\nbefore=a794b7e6186e160fd3365a5ddb478615a1bdea91\napproved=5706aaf32a12d85427c4fa40a9060edd31071a55\ntest \"$(git rev-parse HEAD)\" = \"$before\"\ngit fetch --no-tags origin refs/heads/main\ntarget=$(git rev-parse FETCH_HEAD)\ntest \"$(git merge-base \"$approved\" \"$target\")\" = \"$approved\"\npython3 -B - \"$approved\" \"$target\" <<'PY'\nimport json,subprocess,sys\napproved,target=sys.argv[1:]\nchanged=subprocess.check_output(['git','diff','--name-only',approved,target],text=True).splitlines()\nassert all(x.startswith('.github/chat-host-requests/') for x in changed), 'UNRELATED_MAIN_CHANGE'\ncontract=json.loads(subprocess.check_output(['git','show',target+':operations/github-project-bounded-host.json']))\nassert contract['result_return']['successor_issue_numbers']==[380,446]\nassert contract['result_return']['dispatch_comment_ceiling']==2400\nPY\npython3 -B scripts/servercore_source_reflect.py --expected-before \"$before\" --target-sha \"$target\"\ntest \"$(git rev-parse HEAD)\" = \"$target\"\ntest \"$(python3 -B scripts/servercore_result_target.py --repository G-ACE-inc/server-core)\" = 446\nprintf 'ROLLOVER_SOURCE_SHA=%s\\nRESULT_TARGET=446\\n' \"$target\"\n",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
