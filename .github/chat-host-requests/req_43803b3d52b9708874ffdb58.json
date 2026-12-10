@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main_implementation",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/astera_v8/commit/d9cbae95c64a4d0b210eace8e84d7bd0f9925328"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/astera_v8",
+    "expected_sha": "a794b7e6186e160fd3365a5ddb478615a1bdea91",
+    "repo_sha": "57dee0e189391c1f50b28aa5029fa2b264c7d651",
+    "command": "set -eu\ncd /home/admin1/projects/astera_v8\nbase=57dee0e189391c1f50b28aa5029fa2b264c7d651\nsha=d9cbae95c64a4d0b210eace8e84d7bd0f9925328\nsvc=astera-v8-evidence-search\nstart=$(date +%s)\ntest \"$(git rev-parse HEAD)\" = \"$base\"\ngit diff --quiet; git diff --cached --quiet\ntest \"$(git ls-remote origin refs/heads/main | cut -f1)\" = \"$sha\"\ngit fetch --no-tags origin main\ntest \"$(git rev-parse \"$sha^{tree}\")\" = 2e1cbb500b22b7488fcd4fdc84a9c6a8d58b5313\ngit diff --quiet \"$base\" \"$sha\" -- Dockerfile docker-compose.yml package.json\nold=$(docker inspect --format '{{.Image}}' \"$svc\")\noldtag=$(docker inspect --format '{{.Config.Image}}' \"$svc\")\ncore=$(docker inspect --format '{{.Id}}' astera-v8)\nevalc=$(docker inspect --format '{{.Id}}' astera-v8-evaluator)\nrollback=astera-v8-evidence-rollback:cu45-d9cbae95\nnew=astera-v8-evidence-release:cu45-d9cbae95\nstage=$(mktemp -d /tmp/astera-cu45-deploy.XXXXXXXX)\nchmod 755 \"$stage\"\nchanged=0\ncleanup() {\n rc=$?\n trap - EXIT\n if [ \"$changed\" = 1 ]; then\n  echo ROLLBACK_START\n  docker tag \"$old\" \"$oldtag\" && docker compose up -d --no-deps --no-build --force-recreate \"$svc\" && echo ROLLBACK_CONTAINER_RESTORED || echo ROLLBACK_FAILED\n fi\n rm -rf -- \"$stage\"\n exit \"$rc\"\n}\ntrap cleanup EXIT\ngit archive \"$sha\" | tar -xf - -C \"$stage\"\ndocker tag \"$old\" \"$rollback\"\nprintf 'FROM %s\\nCOPY --chown=ubuntu:ubuntu package.json start.js STRUCTURE.md README.md .env.example /app/\\nCOPY --chown=ubuntu:ubuntu src /app/src\\nCOPY --chown=ubuntu:ubuntu config /app/config\\nCOPY --chown=ubuntu:ubuntu docs /app/docs\\nCOPY --chown=ubuntu:ubuntu scripts /app/scripts\\nCOPY --chown=ubuntu:ubuntu test /app/test\\nLABEL org.opencontainers.image.revision=%s\\n' \"$rollback\" \"$sha\" > \"$stage/Dockerfile.deploy\"\ntimeout 18 docker build --network none --pull=false -f \"$stage/Dockerfile.deploy\" -t \"$new\" \"$stage\" > \"$stage/build.log\" 2>&1 || { tail -20 \"$stage/build.log\"; exit 1; }\necho IMAGE_BUILD_PASS\n# Validate runtime without access to production data or credentials.\ntimeout 24 docker run --rm --network host --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m \"$new\" node scripts/evidence-general-web-live-smoke.js --collection-release > \"$stage/live.log\" 2>&1 || { grep -E 'GENERAL_COLLECTION_RELEASE_|VERSIONED_NODE_LIVE_COLLECTION_|\"case\"|EVIDENCE_COLLECTION_RELEASE_' \"$stage/live.log\" | cut -c1-400; exit 1; }\ngrep -E 'GENERAL_COLLECTION_RELEASE_|VERSIONED_NODE_LIVE_COLLECTION_OK|EVIDENCE_COLLECTION_RELEASE_OK' \"$stage/live.log\" | cut -c1-500\ngit merge --ff-only \"$sha\" >/dev/null\ntest \"$(git rev-parse HEAD)\" = \"$sha\"\ndocker compose config --quiet\n# Refuse to begin the service interruption without a rollback reserve.\ntest \"$(( $(date +%s) - start ))\" -lt 45\numask 077\nbackup=$(mktemp -d /home/admin1/astera-v8-cu45-backup.XXXXXXXX)\nprintf '%s\\n' \"$base\" \"$sha\" \"$old\" \"$oldtag\" > \"$backup/rollback.txt\"\ndocker tag \"$new\" \"$oldtag\"\nchanged=1\ntimeout 8 docker compose stop -t 3 \"$svc\"\ntimeout 8 docker run --rm --network none --user 0:0 --entrypoint tar -v astera_v8_astera-data:/data:ro \"$old\" -C /data -czf - . > \"$backup/evidence-data.tar.gz\"\ntest -s \"$backup/evidence-data.tar.gz\"\ntar -tzf \"$backup/evidence-data.tar.gz\" >/dev/null\nprintf 'BACKUP_OK '; sha256sum \"$backup/evidence-data.tar.gz\"\ntimeout 10 docker compose up -d --no-deps --no-build --force-recreate \"$svc\"\nfor p in 7373 7374 7376; do\n for i in 1 2 3 4 5; do if curl -fsS --max-time 1 \"http://127.0.0.1:$p/healthz\" >/dev/null; then break; fi; sleep 1; done\n curl -fsS --max-time 2 \"http://127.0.0.1:$p/healthz\" >/dev/null\n echo HEALTH_$p=200\ndone\ntest \"$(docker inspect --format '{{.Id}}' astera-v8)\" = \"$core\"\ntest \"$(docker inspect --format '{{.Id}}' astera-v8-evaluator)\" = \"$evalc\"\ntest \"$(docker inspect --format '{{.Image}}' \"$svc\")\" = \"$(docker image inspect --format '{{.Id}}' \"$new\")\"\ngit diff --name-only \"$base\" \"$sha\" -- src config | while IFS= read -r p; do\n a=$(git show \"$sha:$p\" | sha256sum | cut -d' ' -f1)\n b=$(docker exec \"$svc\" sha256sum \"/app/$p\" | cut -d' ' -f1)\n test \"$a\" = \"$b\"\ndone\necho RUNTIME_CHANGED_FILES_SHA256_PASS\n# Once health and source integrity are confirmed, do not roll back a usable release due solely to an external provider failure.\nchanged=0\necho DEPLOYED_SHA=$sha\nprintf 'DEPLOYED_IMAGE='; docker inspect --format '{{.Image}}' \"$svc\"\n# Signed live request uses the production client's existing mounted secret, not a printed credential.\ntimeout 24 docker exec \"$svc\" node -e 'const C=require(\"./src/evidence-search/api/client\"); const request_id=\"cu45-deploy-\"+Date.now(); const expected=\"https://nodejs.org/download/release/v22.14.0/docs/api/test.html\"; new C({timeoutMs:22000}).search({request_id,result_mode:\"COLLECT_ONLY\",question:\"Node.js v22.14.0 test runner node:test\",domain_lens:{id:\"G29\"},conditions:[{class:\"CORE\",field:\"text\",operator:\"CONTAINS\",expected_value:\"node:test\"},{class:\"REQUIRED_CONTEXT\",field:\"version\",operator:\"EQ\",expected_value:\"22.14.0\"}],deadline_ms:18000,maximum_results:16},{callerId:\"deployment-cu45\",requestId:request_id}).then(r=>{const c=r.collection;const accepted=(c?.candidates||[]).filter(x=>c.assessment.accepted_candidate_ids.includes(x.candidate_id)); console.log(JSON.stringify({status:r.status,request_id,collection:c?.status,decision_authority:c?.decision_authority,candidates:c?.candidates?.length,accepted:accepted.map(x=>x.canonical_locator?.url),routes:r.route_execution,legacy_evidence:r.evidence?.length}));if(r.status!==\"COLLECTION_COMPLETE\"||c?.decision_authority!==\"CALLER_AI\"||!accepted.some(x=>x.canonical_record_id===expected&&x.excerpt)||!r.route_execution?.specialist_authoritative?.attempted||!r.route_execution?.general_current?.attempted||r.evidence?.length!==0)process.exitCode=1;else console.log(\"PRODUCTION_SIGNED_COLLECTION_PASS\");}).catch(e=>{console.error(e.code||\"SIGNED_REQUEST_FAILED\");process.exitCode=1})'\n",
+    "parallel_resources": [
+      "service:astera-v8-evidence-search"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
