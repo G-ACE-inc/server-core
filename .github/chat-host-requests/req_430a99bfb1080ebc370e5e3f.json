@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T07-owner-deployment-lineage-readback"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "observe:contabo-project-control-deployment"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY2'\nimport os,pwd,pathlib,subprocess,json,grp,shlex,re\nroot=pathlib.Path('/home/admin1/server-core'); gateway=pathlib.Path('/home/admin1/projects/webhook-gateway')\nif pwd.getpwuid(os.geteuid()).pw_name!='admin1' or root.resolve()!=root or root.stat().st_uid!=os.geteuid():raise SystemExit('OWNER_IDENTITY_UNVERIFIED')\ndef run(args,timeout=10):\n try:\n  p=subprocess.run(args,cwd=root,capture_output=True,text=True,timeout=timeout,check=False);return p.returncode,p.stdout,p.stderr\n except (OSError,subprocess.TimeoutExpired):return 124,'',''\ndef docker(args):return run(['sg','docker','-c',shlex.join(['docker',*args])])\nr={'owner_verified':True,'mutation_performed':False}\n# Existing deployment owner metadata, not configuration values or secret material.\nrc,out,_=docker(['compose','ls','--all','--format','json']);r['compose_list_exit']=rc\nif rc==0:\n try:\n  rows=json.loads(out);r['existing_deployments']=[{'name':v.get('Name'),'config_files':v.get('ConfigFiles')} for v in rows if 'server-core' in str(v.get('Name','')) or 'webhook-gateway' in str(v.get('Name','')) or 'project-control' in str(v.get('Name',''))]\n except (ValueError,TypeError):r['compose_list_parse']='UNKNOWN'\nrc,out,_=run(['systemctl','list-unit-files','server-core-project-control*','--no-legend','--no-pager']);r['project_control_units_exit']=rc;r['project_control_units']=[v.split()[0] for v in out.splitlines() if re.fullmatch(r'server-core-project-control[\\w@.-]*\\.(service|timer)',v.split()[0] if v.split() else '')]\nfor u in r['project_control_units']:\n rc,out,_=run(['systemctl','show',u,'--property=FragmentPath','--property=EnvironmentFiles','--no-pager']);r.setdefault('unit_metadata',[]).append({'unit':u,'exit':rc,'paths':[l for l in out.splitlines() if l.startswith(('FragmentPath=','EnvironmentFiles='))]})\nrc,out,_=run(['git','log','-1','--format=%H','--','docker-compose.project-control.yml']);r['compose_source_revision']=out.strip() if rc==0 else None\n# Classify previously unknown provider failure without exposing CLI credentials or raw error text.\nrc,out,err=run(['gh','project','view','1','--owner','seigo-gace','--format','json']);r['project_read_exit']=rc\nif rc==0:\n try:\n  v=json.loads(out);r['project_identity_verified']=v.get('number')==1 and v.get('title')=='G-ACE Development Platform'\n except ValueError:r['project_identity_verified']=False\nelse:\n e=err.lower();r['project_read_failure']='SCOPE_MISSING' if 'read:project' in e or 'project scope' in e or 'insufficient scopes' in e else 'AUTH_REQUIRED' if 'authentication' in e or 'not logged' in e or 'gh auth login' in e else 'FORBIDDEN' if '403' in e or 'forbidden' in e or 'resource not accessible' in e else 'NETWORK' if 'network' in e or 'connection' in e or 'timeout' in e else 'OTHER_UNCLASSIFIED'\nprint(json.dumps(r,sort_keys=True))\nPY2\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
