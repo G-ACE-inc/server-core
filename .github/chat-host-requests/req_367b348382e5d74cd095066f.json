@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/blob/main/operations/master-internal-repositories.json"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "python3 - <<'GACE_PY_b44d55e212ea6359'\nimport json, pathlib, hashlib, urllib.parse\npath=pathlib.Path('/home/admin1/server-core/operations/master-internal-repositories.json')\nraw=path.read_bytes()\nregistry=json.loads(raw)\nrows=[]\nfor item in registry.get('repositories',[]):\n    if item.get('repository')!='seigo-gace/debug-ai':\n        continue\n    target=item.get('runtime_target') or {}\n    url=urllib.parse.urlparse(target.get('health_url',''))\n    rows.append({'enabled':item.get('enabled'),'revoked':item.get('revoked'),'allowed_operations':item.get('allowed_operations',[]),'runtime_target_id':target.get('id'),'health_port':url.port,'compose_project_name':target.get('compose_project_name'),'services':target.get('services',[])})\nprint(json.dumps({'registry_sha256':hashlib.sha256(raw).hexdigest(),'debug_ai_entries':rows,'explicit_isolated_port_18787':any(r['health_port']==18787 for r in rows)},separators=(',',':')))\nGACE_PY_b44d55e212ea6359\n"
+  }
+}
