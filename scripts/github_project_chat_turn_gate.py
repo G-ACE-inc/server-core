@@ -651,29 +651,41 @@ def plan_goal_actions(state, goal, *, live=None):
                 continue
             pair = (item["method"], item.get("condition", "unchanged"))
             records = failed.setdefault(name, [])
-            if not any((old["method"], old.get("condition", "unchanged")) == pair
-                       for old in records):
+            # Only a genuinely fresh observation may acquire the current
+            # strategy key. A retained failure (including UNKNOWN replacement)
+            # is historical, and must not be relabelled as a different basis.
+            mapped = mapping.get(name)
+            key = None
+            if (source is outcomes and goal.get("outcomes", {}).get(name) == item
+                    and prior_outcomes.get(name) != item
+                    and mapped is not None and pair ==
+                    (mapped.get("method", name), _condition(mapped))):
+                key = _method_key(mapped)
+            # Distinct verified strategies can share a local operation name
+            # and method/condition. Keep their keys separately. Historical
+            # keyless observations already represented by a record need no
+            # duplicate; legacy records without a key remain conservative.
+            matching = [old for old in records
+                        if (old["method"], old.get("condition", "unchanged")) == pair]
+            if not any(key is None or old.get("method_key") == key for old in matching):
                 record = deepcopy(item)
-                # Attribute only a fresh, matching method/condition observation.
-                # Historical failures already retain their original choice.
-                mapped = mapping.get(name)
-                if (source is outcomes and name in goal.get("outcomes", {})
-                        and mapped is not None and pair ==
-                        (mapped.get("method", name), _condition(mapped))):
-                    key = _method_key(mapped)
-                    if key is not None:
-                        record["method_key"] = key
+                if key is not None:
+                    record["method_key"] = key
                 records.append(record)
     # A local retry fingerprint or renamed action is not a different
-    # development approach. The caller must verify a genuinely changed
-    # basis (or select a different route) rather than relabel an attempt.
+    # development approach. A caller-verified changed strategy key is:
+    # do not let the historical local pair override that comparison.
     failed_keys = [old["method_key"] for records in failed.values() for old in records
                    if "method_key" in old]
-    stalled = {name for name, item in mapping.items()
-               if (_method_key(item) is not None and _method_key(item) in failed_keys)
-               or any((old["method"], old.get("condition", "unchanged")) ==
-                      (item.get("method", name), _condition(item))
-                      for old in failed.get(name, []))}
+    stalled = set()
+    for name, item in mapping.items():
+        key = _method_key(item)
+        if (key is not None and key in failed_keys) or any(
+                (key is None or "method_key" not in old)
+                and (old["method"], old.get("condition", "unchanged")) ==
+                (item.get("method", name), _condition(item))
+                for old in failed.get(name, [])):
+            stalled.add(name)
     # A completed operation is historical fact, not necessarily a reusable
     # effect now. Do not ignore contrary outcomes or changed conditions.
     stale_completed = set()
