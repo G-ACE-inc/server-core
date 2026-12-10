@@ -270,6 +270,57 @@ class InternalTransportTests(unittest.TestCase):
                 with self.assertRaisesRegex(receiver.ReceiverError, "RESULT_TARGET_POOL_EXHAUSTED"):
                     receiver.execute_and_publish(request, CONTRACT, must_not_execute)
 
+    def test_result_reservation_recovery_never_replays_effect(self):
+        request = request_payload()
+        result = {"REQUEST_ID": request["id"], "READBACK": request["value"], "MUTATION_PERFORMED": "YES"}
+        for fault in ("post_after", "wrong_target", "patch_after", "patch_before_twice"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"GACE_PROJECT_CONTROL_LOCK": tmp + "/control.lock"}):
+                comments, edits, attempts = [], [], []
+                def effect(*_args):
+                    edits.append(request["value"])
+                    return result
+                def gh(args, _contract):
+                    if args == ["api", "user"]:
+                        return json.dumps({"login": CONTRACT["request_actor"]})
+                    if args[1] == "--method":
+                        self.assertEqual(args[2], "PATCH")
+                        attempts.append(args[3]);self.assertEqual(args[3], "repos/G-ACE-inc/server-core/issues/comments/1")
+                        if fault == "patch_before_twice":
+                            raise receiver.ControlError("GH_COMMAND_TIMEOUT")
+                        comments[0]["body"] = args[-1].removeprefix("body=")
+                        if fault == "patch_after":
+                            raise receiver.ControlError("GH_COMMAND_TIMEOUT")
+                        return json.dumps(comments[0])
+                    path = args[1]
+                    if "/issues/comments/" in path:
+                        return json.dumps(comments[0])
+                    if "/comments?" in path:
+                        return json.dumps(comments if "/issues/448/" in path else [])
+                    if "-f" in args:
+                        self.assertIn("/issues/448/comments", path)
+                        self.assertEqual(comments, [])
+                        row = {"id": 1, "body": args[-1].removeprefix("body="), "user": {"login": CONTRACT["request_actor"]}, "issue_url": "https://api.github.com/repos/G-ACE-inc/server-core/issues/448"}
+                        comments.append(row)
+                        if fault == "post_after":
+                            raise receiver.ControlError("GH_COMMAND_TIMEOUT")
+                        if fault == "wrong_target":
+                            return json.dumps({**row, "issue_url": row["issue_url"].replace("448", "10")})
+                        return json.dumps(row)
+                    return json.dumps({"comments": 2500 if path.endswith("/10") else 0, "state": "open", "locked": False})
+                if fault == "patch_after":
+                    self.assertEqual(receiver.execute_and_publish(request, CONTRACT, effect, gh_fn=gh), (result, "PUBLISHED"))
+                    self.assertEqual(receiver.execute_and_publish(request, CONTRACT, effect, gh_fn=gh), (result, "ALREADY_PUBLISHED"))
+                    self.assertEqual(edits, [request["value"]]);self.assertEqual(len(attempts), 1)
+                else:
+                    with self.assertRaises((receiver.ControlError, receiver.ReceiverError)):
+                        receiver.execute_and_publish(request, CONTRACT, effect, gh_fn=gh)
+                    expected = [request["value"]] if fault == "patch_before_twice" else []
+                    self.assertEqual(edits, expected)
+                    self.assertEqual(len(comments), 1);self.assertIn("PROJECT_CONTROL_EXECUTION: PENDING", comments[0]["body"])
+                    with self.assertRaisesRegex(receiver.ReceiverError, "ORIGINAL_OPERATION_UNRESOLVED"):
+                        receiver.execute_and_publish(request, CONTRACT, effect, gh_fn=gh)
+                    self.assertEqual(edits, expected)
+
     def test_receiver_maps_operational_failure_to_retryable_status(self):
         def fake_execute(_request,_contract):
             from github_project_control import ControlError
