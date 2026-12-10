@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/816390c5f8318192c35df89ffbffa6fdbbb8f6b4"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\npython3 -B - \"$base/delivery-816390c-r4-w3-20261211\" <<'PY'\nimport pathlib,sys,json,hashlib\nroot=pathlib.Path(sys.argv[1])\nfor lane in ('r4','w3'):\n p=root/lane\n row={'lane':lane,'terminal':(p/'exit').is_file(),'files':{}}\n for name in ('started','exit','input-binding.json','result.json','design.json','plan-input.json','planning.json','stdout.txt','stderr.txt'):\n  f=p/name\n  if f.is_file() and not f.is_symlink():\n   b=f.read_bytes()\n   row['files'][name]={'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b),'text':b.decode('utf-8') if name in ('exit','result.json','design.json','planning.json','stderr.txt') else None}\n print(json.dumps(row,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
