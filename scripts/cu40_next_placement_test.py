@@ -49,6 +49,38 @@ class CandidateNativeContractTests(unittest.TestCase):
             payload={**packet['candidate_identity'],'result':{'fixture':'candidate CI'}};f=path/'candidate.json';f.write_text(json.dumps(payload))
             state=execute_operation(rt,SimpleNamespace(operation='submit',expected_revision=state['snapshot_revision'],action='gpt',input=str(f)),{})
             snap=store.load();self.assertEqual(snap['observations']['gpt']['id'],packet['operation_id']);self.assertEqual(effects,[snap['observations']['next']['id']]);self.assertFalse(state['native_work']['completion_is_verified'])
+    def test_new_gpt_work_returned_before_unrelated_worker_finishes(self):
+        import tempfile, threading, time
+        from cu40_next_runtime import Runtime, Route, Observation
+        from cu40_next_isolated_store import IsolatedStore
+        from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60';scope={'current':owner,'intent':'candidate rolling delivery regression'}
+        def action(name,deps,route=None):
+            return dict(requirements=['r'],depends_on=deps,resources=[name],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=route,source_revision=rev,verification_route='candidate-test')
+        actions={'slow':action('slow',[],'slow'),'fast':action('fast',[],'fast'),'deliver':action('deliver',['fast'])}
+        goal=dict(scope=scope,objective='Return next GPT work while independent worker continues',requirements={'r':{'status':'MISSING','description':'candidate regression only'}},actions=actions)
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(actions),independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            path=pathlib.Path(tmp);(path/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(path)
+            running=threading.Event();release=threading.Event();finished=threading.Event()
+            def slow(a,i):
+                running.set();release.wait(5);finished.set();return Observation('OBSERVED',owner,rev)
+            def fast(a,i):
+                if not running.wait(2):raise RuntimeError('slow worker did not start')
+                return Observation('OBSERVED',owner,rev)
+            rt=Runtime(store,owner,plan_goal_actions,{'slow':Route(slow),'fast':Route(fast)},gate=evaluate,workers=2,budget_seconds=1.5)
+            state=rt.start(goal,turn)
+            try:
+                state=rt.advance(state['snapshot_revision'])
+                self.assertFalse(state['execution_contract']['deadline_reached'])
+                packet=next(p for p in state['next_packet'] if p['action']=='deliver')
+                self.assertTrue(packet['operation_id']);self.assertFalse(packet['claim_required']);self.assertFalse(finished.is_set())
+                self.assertEqual(state['execution_contract']['next_operation'],'execute_claimed_gpt_and_reconcile_original_ids')
+                self.assertEqual(store.load()['intents']['slow']['id'],state['execution_contract']['continuing_operations'][0]['operation_id'])
+            finally:
+                release.set();limit=time.monotonic()+3
+                while store.load()['intents'].get('slow',{}).get('state') not in ('OBSERVED','FAILED') and time.monotonic()<limit:time.sleep(.02)
+
     def test_host_native_stage_never_treats_preparation_as_execution(self):
         from cu40_next_cli import native_work_view
         from copy import deepcopy

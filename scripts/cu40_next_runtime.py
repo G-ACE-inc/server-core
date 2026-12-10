@@ -594,6 +594,7 @@ class Runtime:
         Reservations are not execution. Replan after each claim to preserve
         pending resource constraints and the existing bounded claim capacity.
         """
+        claimed=[]
         for _ in range(5):
             if time.monotonic()>=deadline:break
             latest=self._load()
@@ -603,6 +604,8 @@ class Runtime:
             if not names:break
             try:self.claim_gpt(latest['revision'],names[0])
             except Conflict:break
+            claimed.append(names[0])
+        return claimed
 
     def _claim(self, s, limit):
         if s['phase']!='ACTIVE':return []
@@ -893,7 +896,7 @@ class Runtime:
         if s['phase'] not in ('ACTIVE','MASTER_PAUSED'): return self.status()
         start=time.monotonic();deadline=min(start+self.budget_seconds,_deadline) if _deadline is not None else start+self.budget_seconds;count=0;active={};attempted=set() if _attempted is None else _attempted
         pool=ThreadPoolExecutor(max_workers=self.workers)
-        capacity_wait=False; worker_errors=[]
+        capacity_wait=False; worker_errors=[]; gpt_refill=set()
         try:
             # A slow receipt/revalidation must not consume the whole budget
             # before independent GPT work receives its original operation ID.
@@ -930,12 +933,16 @@ class Runtime:
                     finally:
                         if lease is not None: lease.__exit__(None,None,None)
                 if not active: break
+                # Fill available machine slots first, then hand newly unlocked
+                # GPT work back without waiting for unrelated running effects.
+                if gpt_refill: break
                 done,_=wait(active,timeout=max(0,deadline-time.monotonic()),return_when=FIRST_COMPLETED)
                 if not done: break
                 for future in done:
                     name,identifier=active.pop(future)
                     try: future.result()
                     except Exception as exc: worker_errors.append({'action':name,'operation_id':identifier,'error':type(exc).__name__,'result':'UNKNOWN'})
+                if not paused_only:gpt_refill.update(self._reserve_ready_gpt(deadline))
         finally:
             # No cancellation of running effects. Persisted IDs and leases stay
             # in place until worker settlement or process exit. Cancelled queued
@@ -975,8 +982,9 @@ class Runtime:
                     # no old review can be mistaken for the current state.
                     result=next_status
         running=[{'action':name,'operation_id':identifier,'state':'MAY_HAVE_SETTLED_REFRESH_REQUIRED'} for f,(name,identifier) in active.items()]
+        fresh_gpt=any(p['action'] in gpt_refill and p['operation_id'] and not p['claim_required'] for p in result.get('next_packet',[]))
         result['execution_contract'].update(continuing_operations=running,worker_errors=worker_errors,capacity_wait=capacity_wait,deadline_reached=time.monotonic()>=deadline,
-            next_operation='status_then_advance' if running or capacity_wait else ('review_formal_plan_then_replan_or_refresh_original_evidence' if result.get('continuation_review') else 'advance_or_next_packet'))
+            next_operation='execute_claimed_gpt_and_reconcile_original_ids' if fresh_gpt else ('status_then_advance' if running or capacity_wait else ('review_formal_plan_then_replan_or_refresh_original_evidence' if result.get('continuation_review') else 'advance_or_next_packet')))
         return result
 
     def prepare_host(self, expected_revision, action, source):
