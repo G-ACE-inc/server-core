@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T07-pr450-existing-devjob-runtime-activation"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "service:contabo-dev-job"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport os,grp,pwd,json,subprocess,fcntl,pathlib,shlex,hashlib\nroot=pathlib.Path('/home/admin1/server-core');unit='gace-servercore-dev-job.service';head='0571bb26ef6a01c2cc88bfda8acc2f241478abe8'\ndef run(args,timeout=10):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,check=False)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\nu=pwd.getpwuid(os.geteuid()).pw_name;assert u=='admin1' and root.stat().st_uid==os.geteuid() and root.resolve()==root\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==head and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==''\nfor file,blob in [('scripts/servercore_dev_job_socket.py','4ff03ca4fb61d0ba70314dc472e5b6e45a6ca4c8'),('scripts/servercore_dev_job_host_bootstrap.py','64ef01298bffcdf42a4e929bfbd4a62a698a7f74'),('operations/github-project-bounded-host.json','46c2189a4b308dc68c8cf87798c7ac9acb2a04e9')]:\n assert run(['git','-C',str(root),'hash-object',file])==blob\npolicy=root/'operations/github-project-bounded-host.json';policy_before=hashlib.sha256(policy.read_bytes()).hexdigest();unit_file=pathlib.Path('/home/admin1/.config/systemd/user')/unit;assert unit_file.is_file() and not unit_file.is_symlink();unit_before=hashlib.sha256(unit_file.read_bytes()).hexdigest()\nbootstrap=['python3','-B',str(root/'scripts/servercore_dev_job_host_bootstrap.py'),'--expected-head',head];assert json.loads(run(bootstrap))['state']=='DEV_JOB_PREFLIGHT_PASS'\nbefore=run(['systemctl','--user','show',unit,'--property=MainPID','--value']);assert int(before)>0 and run(['systemctl','--user','is-active',unit])=='active'\ng=grp.getgrnam('docker');assert g.gr_gid in os.getgrouplist(u,pwd.getpwnam(u).pw_gid)\nlocks=pathlib.Path('/home/admin1/logs/servercore-dev-jobs');assert locks.is_dir() and not locks.is_symlink()\nfor p in locks.glob('*.lock'):\n fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW)\n try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\n finally:os.close(fd)\nassert not run(['sg','docker','-c',shlex.join(['docker','ps','--filter','name=gace-devjob-','--format','{{.ID}}'])])\nresult=json.loads(run(bootstrap+['--install'],timeout=55));assert result['state']=='DEV_JOB_READY' and result['sha']==head\nafter=run(['systemctl','--user','show',unit,'--property=MainPID','--value']);assert int(after)>0 and after!=before and run(['systemctl','--user','is-active',unit])=='active';assert pathlib.Path('/run/gace/servercore-dev-job.sock').is_socket()\nassert hashlib.sha256(policy.read_bytes()).hexdigest()==policy_before and hashlib.sha256(unit_file.read_bytes()).hexdigest()==unit_before\nprint(json.dumps({'state':'EXISTING_DEV_JOB_SERVICE_RESTARTED','source_head':head,'source_blob':'4ff03ca4fb61d0ba70314dc472e5b6e45a6ca4c8','before_pid':int(before),'after_pid':int(after),'unit_unchanged':True,'policy_unchanged':True,'socket_present':True,'candidate_admission_granted':False,'owner_ssh_authenticated':True},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
