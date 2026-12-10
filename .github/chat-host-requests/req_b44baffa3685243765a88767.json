@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-existing-project-item-exact-owner-readback"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "observe:contabo-project-item-445"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY2'\nimport os,pwd,subprocess,json,pathlib\nroot=pathlib.Path('/home/admin1/server-core');ghdir=pathlib.Path('/home/admin1/.config/gh')\nif pwd.getpwuid(os.geteuid()).pw_name!='admin1' or root.resolve()!=root or root.stat().st_uid!=os.geteuid():raise SystemExit('OWNER_IDENTITY_UNVERIFIED')\nr={'owner_os_verified':True,'mutation_performed':False,'gh_config_present':ghdir.is_dir()}\nif not ghdir.is_dir():print(json.dumps(r));raise SystemExit(0)\n# Use only the previously documented owner gh configuration. No token reads/refresh.\nenv={**os.environ,'GH_CONFIG_DIR':str(ghdir),'GH_PROMPT_DISABLED':'1','GH_NO_UPDATE_NOTIFIER':'1'}\nquery='query($id:ID!){viewer{login} node(id:$id){... on ProjectV2Item{id project{id number title} content{__typename ... on Issue{url state}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}}}}}'\ntry:\n p=subprocess.run(['gh','api','graphql','-f','query='+query,'-f','id=PVTI_lAHODOQFoM4BEJIIzhQLbT4'],env=env,cwd=root,capture_output=True,text=True,timeout=25,check=False);r['graphql_exit']=p.returncode\n if p.returncode:\n  e=p.stderr.lower();r['failure']='SCOPE_MISSING' if 'read:project' in e or 'insufficient scopes' in e or 'project scope' in e else 'AUTH_REQUIRED' if 'not logged' in e or 'authentication' in e or 'gh auth login' in e else 'FORBIDDEN' if '403' in e or 'forbidden' in e or 'resource not accessible' in e else 'NETWORK' if 'connection' in e or 'timeout' in e or 'network' in e else 'OTHER'\n else:\n  d=json.loads(p.stdout);data=d.get('data') or {};v=data.get('node') or {};pr=v.get('project') or {};content=v.get('content') or {};r['viewer_matches_owner']=(data.get('viewer') or {}).get('login')=='seigo-gace';r['project_matches']=pr.get('id')=='PVT_kwHODOQFoM4BEJII' and pr.get('number')==1;r['item_matches']=v.get('id')=='PVTI_lAHODOQFoM4BEJIIzhQLbT4' and content.get('url')=='https://github.com/G-ACE-inc/server-core/issues/445';r['item_state']=content.get('state');r['fields']={}\n  for x in (v.get('fieldValues') or {}).get('nodes') or []:\n   f=(x.get('field') or {}).get('name');val=x.get('text',x.get('name'))\n   if f in ('Wave','Gate','Change Unit','Mutation Owner','Status') and isinstance(val,str):r['fields'][f]=val\n  r['graphql_errors_present']=bool(d.get('errors'))\nexcept subprocess.TimeoutExpired:r['graphql_exit']=124;r['failure']='TIMEOUT'\nexcept (OSError,ValueError,TypeError):r['graphql_exit']=99;r['failure']='RESPONSE_UNAVAILABLE'\nprint(json.dumps(r,sort_keys=True))\nPY2\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
