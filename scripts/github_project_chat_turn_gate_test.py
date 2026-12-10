@@ -777,6 +777,64 @@ class GoalPlanningTests(unittest.TestCase):
         self.assertIn("another local patch", plan["stalled_actions"])
         self.assertIn("configure", plan["ready_actions"])
 
+    def test_verified_changed_strategy_basis_releases_same_named_operation(self):
+        state, goal = self.method_routes()
+        goal["outcomes"] = {"reuse": dict(kind="NO_PROGRESS", fingerprint="old asset failed",
+            method="reuse", condition="unchanged", evidence="original result", revision="rev")}
+        first = gate.plan_goal_actions(state, goal)
+        self.assertIn("reuse", first["stalled_actions"])
+        goal["previous"] = first["snapshot"]
+        del goal["outcomes"]
+        goal["actions"]["reuse"]["method_choice"].update(
+            basis="different verified module", evidence="new module inspection", revision="rev2")
+        plan = gate.plan_goal_actions(state, goal)
+        self.assertNotIn("reuse", plan["stalled_actions"])
+        self.assertIn("reuse", plan["ready_actions"])
+        self.assertIn("verify UI", plan["ready_actions"])
+        self.assertEqual(len(plan["snapshot"]["failed_methods"]["reuse"]), 1)
+
+    def test_distinct_strategy_failures_survive_same_operation_and_local_retry(self):
+        state, goal = self.method_routes()
+        goal["outcomes"] = {"reuse": dict(kind="NO_PROGRESS", fingerprint="old asset failed",
+            method="reuse", condition="unchanged", evidence="original result", revision="rev")}
+        first = gate.plan_goal_actions(state, goal)
+        goal["previous"] = first["snapshot"]
+        goal["actions"]["reuse"]["method_choice"].update(
+            basis="different verified module", evidence="new module inspection", revision="rev2")
+        goal["outcomes"]["reuse"].update(fingerprint="new asset failed",
+                                        evidence="new functional result", revision="rev2")
+        second = gate.plan_goal_actions(state, goal)
+        failures = second["snapshot"]["failed_methods"]["reuse"]
+        self.assertEqual({f["method_key"][-1] for f in failures},
+                         {"existing module", "different verified module"})
+        goal["previous"] = second["snapshot"]
+        del goal["outcomes"]
+        state["remaining_actions"][3] = "renamed operation"
+        item = goal["actions"].pop("reuse")
+        item["retry_context"] = dict(fingerprint="local retry", evidence="local patch", revision="rev3")
+        goal["actions"]["renamed operation"] = item
+        third = gate.plan_goal_actions(state, goal)
+        self.assertIn("renamed operation", third["stalled_actions"])
+        self.assertIn("configure", third["ready_actions"])
+        item["method_choice"]["basis"] = "existing module"
+        fourth = gate.plan_goal_actions(state, goal)
+        self.assertIn("renamed operation", fourth["stalled_actions"])
+        self.assertIn("verify UI", fourth["ready_actions"])
+
+    def test_unknown_replacement_does_not_attribute_old_failure_to_new_strategy(self):
+        state, goal = self.method_routes()
+        goal["outcomes"] = {"reuse": dict(kind="NO_PROGRESS", fingerprint="old asset failed",
+            method="reuse", condition="unchanged", evidence="original result", revision="rev")}
+        first = gate.plan_goal_actions(state, goal)
+        goal["previous"] = first["snapshot"]
+        goal["actions"]["reuse"]["method_choice"].update(
+            basis="different verified module", evidence="new module inspection", revision="rev2")
+        goal["outcomes"]["reuse"] = dict(kind="UNKNOWN", fingerprint="not run yet", method="reuse")
+        second = gate.plan_goal_actions(state, goal)
+        self.assertIn("reuse", second["ready_actions"])
+        self.assertEqual([f["method_key"][-1] for f in
+                          second["snapshot"]["failed_methods"]["reuse"]], ["existing module"])
+
     def test_method_choice_does_not_prefer_excluded_completed_dependency(self):
         # PR426: an explicitly excluded completed prerequisite is not reusable.
         # PR427: choose a verified equivalent route only when it is viable.

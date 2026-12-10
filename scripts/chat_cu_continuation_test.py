@@ -933,6 +933,61 @@ class PendingResumeTests(unittest.TestCase):
                     repair = plan_goal_actions(result["turn_state"], goal)
                     self.assertIn("collect result", repair["ready_actions"])
 
+    def test_changed_verified_strategy_refills_original_operation_after_failed_effect(self):
+        state, goal = self.state(identifier=BASE["request_id"], original=True), self.goal()
+        # The mapped operation is a concrete runtime-delivery strategy.
+        item = goal["actions"]["collect result"]
+        item["requirements"] = ["runtime"]
+        item["method_choice"] = dict(unit="runtime connection", route="REUSE",
+            basis="old adapter", evidence=BASE["next_tool_target"], revision=BASE["source_sha"])
+        self.bind(state, goal)
+        goal["outcomes"] = {"collect result": {
+            "kind":"NO_PROGRESS", "fingerprint":"old adapter did not deliver",
+            "method":"collect result", "condition":"unchanged",
+            "evidence":BASE["next_tool_target"], "revision":BASE["source_sha"]}}
+        result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+        self.assertEqual(result["settlement"], "REPAIR_REQUIRED")
+        self.assertEqual(result["turn_state"]["pending_actions"], {})
+        self.assertIn("collect result", result["goal_plan"]["stalled_actions"])
+        self.assertEqual(result["next_tool_action"], "verify other")
+        self.assertEqual(result["goal_plan"]["missing_requirements"], ["runtime", "independent"])
+        goal["previous"] = result["goal_plan"]["snapshot"]
+        del goal["outcomes"]
+        item["method_choice"].update(basis="different verified adapter",
+            evidence="new adapter readback", revision="new-source")
+        from scripts.github_project_chat_turn_gate import plan_goal_actions
+        repair = plan_goal_actions(result["turn_state"], goal)
+        self.assertIn("collect result", repair["ready_actions"])
+        self.assertIn("verify other", repair["ready_actions"])
+        self.assertIn("collect result", repair["dispatch_bindings"])
+        self.assertEqual(repair["missing_requirements"], ["runtime", "independent"])
+
+    def test_uncorrelated_negative_receipt_verdict_never_poison_current_strategy(self):
+        for kind in ("FAILURE", "REGRESSION", "NO_PROGRESS"):
+            for mismatch in ({"revision":"e"*40}, {"method":"old method"},
+                             {"condition":"old condition"}, {"evidence":""}):
+                with self.subTest(kind=kind, mismatch=mismatch):
+                    state, goal = self.state(identifier=BASE["request_id"], original=True), self.goal()
+                    goal["actions"]["collect result"]["requirements"] = ["runtime"]
+                    goal["actions"]["collect result"]["method_choice"] = dict(
+                        unit="runtime connection", route="REUSE", basis="active adapter",
+                        evidence=BASE["next_tool_target"], revision=BASE["source_sha"])
+                    self.bind(state, goal)
+                    verdict = {"kind":kind, "fingerprint":"uncorrelated negative result",
+                               "method":"collect result", "condition":"unchanged",
+                               "evidence":BASE["next_tool_target"], "revision":BASE["source_sha"]}
+                    verdict.update(mismatch)
+                    goal["outcomes"] = {"collect result":verdict}
+                    result = self.verified_result(state, goal=goal)["pending_reconciliation"]
+                    self.assertEqual(result["settlement"], "AWAIT_ACCEPTANCE")
+                    self.assertEqual(result["turn_state"]["pending_actions"], state["pending_actions"])
+                    self.assertEqual(result["next_tool_action"], "verify other")
+                    snapshot = result["goal_plan"]["snapshot"]
+                    self.assertNotIn("collect result", snapshot["outcomes"])
+                    self.assertNotIn("collect result", snapshot["failed_methods"])
+                    self.assertNotIn("collect result", result["goal_plan"]["stalled_actions"])
+                    self.assertEqual(result["goal_plan"]["missing_requirements"], ["runtime", "independent"])
+
     def test_old_or_unbound_evaluation_cannot_retire_current_receipt(self):
         for change in ({"revision":"e" * 40}, {"revision":"d" * 40}, {"method":"old method"},
                        {"condition":"old condition"}, {"evidence":""}):
