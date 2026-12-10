@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T22-existing-devlog-gateway-delivery-readback"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "observe:gateway-devlog-delivery"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY2'\nimport os,pwd,subprocess,json,shlex,pathlib\nroot=pathlib.Path('/home/admin1/projects/webhook-gateway')\nif pwd.getpwuid(os.geteuid()).pw_name!='admin1' or root.resolve()!=root or not root.is_dir():raise SystemExit('OWNER_IDENTITY_UNVERIFIED')\ndef run(args,timeout=12):\n try:\n  p=subprocess.run(args,cwd=root,capture_output=True,text=True,timeout=timeout,check=False);return p.returncode,p.stdout\n except (OSError,subprocess.TimeoutExpired):return 124,''\ndef docker(args):return run(['sg','docker','-c',shlex.join(['docker',*args])])\nr={'mutation_performed':False,'source_id':'gace-devlog-relay','event_id':'cd7f310a03c847bf57293780a7f817431c26b8f6da9e46455da6477dadc1d2ab','expected_gateway_event_id':'cb0a147e-1dc8-4317-a4cf-48516742bd3b'}\nrc,out=docker(['ps','--filter','label=com.docker.compose.project=webhook-gateway','--filter','label=com.docker.compose.service=api','--format','{{.ID}}']);ids=out.splitlines();r['api_container_count']=len(ids) if rc==0 else None\nif rc!=0 or len(ids)!=1:print(json.dumps(r));raise SystemExit(0)\n# Use the admitted API's own existing local runtime credential only as an HTTP header.\n# Only the documented exact caller-identity metadata endpoint; no payload/DB/replay.\njs=\"\"\"(async()=>{const t=process.env.ADMIN_TOKEN;if(!t){console.log(JSON.stringify({status:'EXISTING_ADMIN_AUTH_UNAVAILABLE'}));return;}try{const u=new URL('http://127.0.0.1:7373/admin/events');u.searchParams.set('sourceId','gace-devlog-relay');u.searchParams.set('eventId','cd7f310a03c847bf57293780a7f817431c26b8f6da9e46455da6477dadc1d2ab');const resp=await fetch(u,{headers:{'x-admin-token':t},signal:AbortSignal.timeout(7000)});if(!resp.ok){console.log(JSON.stringify({http_status:resp.status}));return;}const b=await resp.json();const rows=Array.isArray(b.events)?b.events:[];const pick=(v,ks)=>Object.fromEntries(ks.filter(k=>Object.hasOwn(v,k)).map(k=>[k,v[k]]));console.log(JSON.stringify({http_status:resp.status,events:rows.map(e=>({...pick(e,['id','source_id','provider_event_id','event_type','status','received_at','updated_at']),deliveries:(e.deliveries||[]).map(d=>({...pick(d,['id','destination_id','status','attempt_count','last_status_code','delivered_at','next_attempt_at','updated_at']),outbox:d.outbox?pick(d.outbox,['id','status','attempt_count','next_attempt_at','published_at','updated_at']):null}))}))}));}catch(e){console.log(JSON.stringify({status:'EXACT_ADMIN_READ_FAILED'}));}})();\"\"\"\nrc,out=docker(['exec',ids[0],'node','-e',js]);r['api_read_exit']=rc\nif rc==0:\n try:r['readback']=json.loads(out)\n except ValueError:r['readback']='PARSE_FAILED'\nprint(json.dumps(r,sort_keys=True))\nPY2\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
