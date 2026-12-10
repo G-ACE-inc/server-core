@@ -1,0 +1,47 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU40-NEXT-LIVE-DELIVERY-20261210: existing protected-state metadata only"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/444",
+    "mutation_scope": "read_only",
+    "remaining_actions": [
+      "host"
+    ],
+    "independent_actions": [],
+    "completed_actions": [],
+    "rule_full_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 - <<'GACE_PY_e303552c70f838e4'\nimport json, os, stat\nfrom pathlib import Path\nstate=Path('/home/gace/.local/state/gserver-terminal')\npaths={'state':state,'results':state/'results','writer_lock':state/'writer.lock','canonical_parent':Path('/home/gace/server-core')}\nreport={}\nfor name,p in paths.items():\n    try:\n        s=p.lstat()\n        report[name]={'exists':True,'kind':'directory' if stat.S_ISDIR(s.st_mode) else ('file' if stat.S_ISREG(s.st_mode) else 'other'),'symlink':stat.S_ISLNK(s.st_mode),'mode':oct(stat.S_IMODE(s.st_mode)),'same_effective_owner':s.st_uid==os.geteuid(),'os_readable':os.access(p,os.R_OK),'os_writable':os.access(p,os.W_OK),'resolved_exact':p.resolve()==p}\n        if stat.S_ISDIR(s.st_mode):\n            v=os.statvfs(p);report[name]['filesystem_read_only']=bool(v.f_flag & getattr(os,'ST_RDONLY',1))\n    except FileNotFoundError:report[name]={'exists':False}\nprint(json.dumps({'probe':'cu445-existing-state-metadata','read_only':True,'candidate_storage_authorized':False,'paths':report},separators=(',',':')))\nGACE_PY_e303552c70f838e4\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
