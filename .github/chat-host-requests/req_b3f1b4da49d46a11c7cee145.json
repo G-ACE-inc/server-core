@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/236ab0f9eb7b2ab554b0e925742336d1e71f2503"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PYCODE'\nimport pathlib,json,hashlib\nbase=pathlib.Path.cwd()/'artifacts/benchmark-runs'\nfor lane,d in [('r4',base/'delivery-816390c-r4-w3-20261211/r4'),('w3',base/'delivery-816390c-r4-w3-20261211/w3'),('r2',base/'delivery-e9fe616-20261211/scout-proof')]:\n row={'lane':lane,'exists':d.is_dir(),'terminal':(d/'exit').is_file(),'files':{}}\n for name in ('exit','result.json','design.json','planning.json','measurement-result.json','measurement-progress.json','stderr.txt'):\n  f=d/name\n  if f.is_file() and not f.is_symlink():\n   b=f.read_bytes(); row['files'][name]={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest(),'text':b.decode('utf-8',errors='replace')}\n print(json.dumps(row,ensure_ascii=False))\nPYCODE\n",
+    "parallel_resources": [
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
