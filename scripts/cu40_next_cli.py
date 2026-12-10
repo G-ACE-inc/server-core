@@ -83,7 +83,14 @@ def native_work_view(result):
 
 def execute_operation(runtime,args,manifest,*,project_initial=None):
     """One operation contract; the caller cannot choose the Store or sender."""
-    if args.operation=='resume-existing':
+    if args.operation=='advance':
+        if args.expected_revision is None: raise Conflict('EXPECTED_REVISION_REQUIRED')
+        # Independent callers can use the existing cross-process leases and CAS
+        # while keeping each CLI process bounded to one claimed operation.
+        # No new worker/daemon is detached and unknown effects are not replayed.
+        limit=getattr(args,'max_operations',None)
+        result=runtime.advance(args.expected_revision,**({'max_operations':limit} if limit is not None else {}))
+    elif args.operation=='resume-existing':
         from cu40_next_bootstrap import resume
         result=resume(runtime)
     elif args.operation=='compare-measurements':
@@ -203,6 +210,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     p.add_argument('--source-root',required=installed_runtime is None)
     p.add_argument('--manifest',required=installed_runtime is None)
     p.add_argument('--expected-revision',type=int)
+    p.add_argument('--max-operations',type=int,choices=range(1,51),metavar='1..50',help='Bound a single advance call; independent caller-owned CLI processes retain existing shared leases and CAS')
     p.add_argument('--input')
     p.add_argument('--bootstrap-spec',help='Exact archived isolated checkpoint locator; never production admission')
     p.add_argument('--action')
@@ -211,6 +219,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     p.add_argument('operation',choices=['resume-existing','start','advance','submit','submit-batch','reconcile','refresh-evidence','recover','status','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host','compare-measurements','audit-legacy-handoff','read-project-current','read-current-snapshot','propose-current-checkpoint'])
     args=p.parse_args(argv)
     try:
+        if args.max_operations is not None and args.operation!='advance':raise Conflict('ADVANCE_OPERATION_BUDGET_ONLY')
         if installed_runtime is not None and isolated_runtime is not None:
             raise Conflict('CLI_COMPOSITION_CONFLICT')
         if isolated_runtime is not None:
@@ -311,7 +320,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 result=runtime.advance(runtime.status()['snapshot_revision'],paused_only=True)
             else:
                 if args.expected_revision is None:raise Conflict('EXPECTED_REVISION_REQUIRED')
-                result=runtime.advance(args.expected_revision,paused_only=True)
+                result=runtime.advance(args.expected_revision,paused_only=True,**({'max_operations':args.max_operations} if args.max_operations is not None else {}))
         else:
             result=execute_operation(runtime,args,manifest,project_initial=(lambda:project_or_pending(local_applied=True)) if protected and not initialized and args.operation=='start' else None)
         if result is None:return 1

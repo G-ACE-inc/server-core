@@ -81,6 +81,70 @@ class CandidateNativeContractTests(unittest.TestCase):
                 release.set();limit=time.monotonic()+3
                 while store.load()['intents'].get('slow',{}).get('state') not in ('OBSERVED','FAILED') and time.monotonic()<limit:time.sleep(.02)
 
+    def test_independent_native_cli_processes_deliver_and_submit(self):
+        import tempfile, time
+        from cu40_next_runtime import Runtime, Route, Observation
+        from cu40_next_isolated_store import IsolatedStore
+        from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60';scope={'current':owner,'intent':'candidate CLI independent process regression'}
+        def action(name,deps,route=None):
+            return dict(requirements=['r'],depends_on=deps,resources=[name],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=route,source_revision=rev,verification_route='candidate-test')
+        actions={'a-slow':action('a-slow',[],'slow'),'b-fast':action('b-fast',[],'fast'),'c-deliver':action('c-deliver',['b-fast']),'d-next':action('d-next',['c-deliver'],'fast')}
+        # Both initial branches unblock work. The adopted Planner prioritizes
+        # downstream dependencies and then inventory order, not action names.
+        actions['e-slow-next']=action('e-slow-next',['a-slow'],'fast')
+        goal=dict(scope=scope,objective='Deliver and submit fast work through real separate CLI processes',requirements={'r':{'status':'MISSING','description':'candidate process regression only'}},actions=actions)
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(actions),independent_actions=[],completed_actions=[])
+        source_root=ROOT if (ROOT/'operations/cu40-next-adopted-source-manifest.json').is_file() else HERE
+        manifest=source_root/'operations/cu40-next-adopted-source-manifest.json' if source_root==ROOT else HERE/'adopted-source-manifest.json'
+        child="""import sys,time,pathlib
+sys.path[:0]=[sys.argv[1],sys.argv[2]]
+from cu40_next_runtime import Runtime,Route,Observation
+from cu40_next_isolated_store import IsolatedStore
+from cu40_next_cli import main
+from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+root=pathlib.Path(sys.argv[3]);owner=sys.argv[4];rev=sys.argv[5]
+def slow(a,i):
+    (root/'slow-id').write_text(i['id'])
+    deadline=time.monotonic()+10
+    while not (root/'release').exists() and time.monotonic()<deadline:time.sleep(.02)
+    if not (root/'release').exists():raise RuntimeError('test slow release missing')
+    (root/'slow-done').write_text(i['id'])
+    return Observation('OBSERVED',owner,rev)
+def fast(a,i):
+    (root/('effect-'+i['action'])).write_text(i['id'])
+    return Observation('OBSERVED',owner,rev)
+r=Runtime(IsolatedStore(root),owner,plan_goal_actions,{'slow':Route(slow),'fast':Route(fast)},gate=evaluate,verifiers={'candidate-test':lambda a,i,c:Observation('OBSERVED',owner,rev)},workers=4,budget_seconds=12)
+raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(root)
+            rt=Runtime(store,owner,plan_goal_actions,{'slow':Route(lambda *a:Observation('OBSERVED',owner,rev)),'fast':Route(lambda *a:Observation('OBSERVED',owner,rev))},gate=evaluate)
+            state=rt.start(goal,turn)
+            base=[sys.executable,'-B','-c',child,str(HERE),str(source_root),str(root),owner,rev,'--isolated-dir',str(root),'--source-root',str(source_root),'--manifest',str(manifest)]
+            def advance_args(revision):return ['--expected-revision',str(revision),'--max-operations','1','advance']
+            slow=subprocess.Popen(base+advance_args(state['snapshot_revision']),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+                deadline=time.monotonic()+4
+                while not (root/'slow-id').exists() and slow.poll() is None and time.monotonic()<deadline:time.sleep(.02)
+                if not (root/'slow-id').exists() and slow.poll() is not None:
+                    out,err=slow.communicate();self.fail('slow CLI exited before worker: '+out.decode(errors='replace')[:1500]+err.decode(errors='replace')[:1500])
+                self.assertTrue((root/'slow-id').exists(),'slow CLI never started its real worker')
+                slow_id=(root/'slow-id').read_text()
+                fresh=store.load()['revision']
+                fast=subprocess.run(base+advance_args(fresh),capture_output=True,timeout=4,check=True)
+                returned=json.loads(fast.stdout)
+                packet=next(w for w in returned['native_work']['work'] if w['action']=='c-deliver')
+                self.assertEqual(packet['stage'],'EXECUTE_MAPPED_WORK');self.assertIsNone(slow.poll());self.assertFalse((root/'slow-done').exists())
+                payload={**packet['candidate_identity'],'result':{'fixture':'real subprocess CLI regression'}};f=root/'candidate.json';f.write_text(json.dumps(payload))
+                done=subprocess.run(base+['--expected-revision',str(store.load()['revision']),'--action','c-deliver','--input',str(f),'submit'],capture_output=True,timeout=4,check=True)
+                snap=store.load();self.assertEqual(snap['observations']['c-deliver']['id'],packet['operation_id']);self.assertEqual((root/'effect-d-next').read_text(),snap['observations']['d-next']['id']);self.assertFalse(json.loads(done.stdout)['verified_complete']);self.assertIsNone(slow.poll())
+                self.assertEqual(snap['intents']['a-slow']['id'],slow_id)
+            finally:
+                (root/'release').touch();stdout,stderr=slow.communicate(timeout=6)
+            self.assertEqual(slow.returncode,0,stderr.decode(errors='replace'))
+            self.assertEqual(store.load()['observations']['a-slow']['id'],slow_id)
+
     def test_host_native_stage_never_treats_preparation_as_execution(self):
         from cu40_next_cli import native_work_view
         from copy import deepcopy
