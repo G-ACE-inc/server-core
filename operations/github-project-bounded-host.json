@@ -96,7 +96,8 @@
     "first_terminal_result_wins": true,
     "retryable_results_not_published": true,
     "successor_issue_numbers": [
-      380
+      380,
+      446
     ]
   },
   "registered_files": [
