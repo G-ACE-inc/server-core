@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7571942883"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "a794b7e6186e160fd3365a5ddb478615a1bdea91",
+    "repo_sha": "a794b7e6186e160fd3365a5ddb478615a1bdea91",
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; src=\"$base/delivery-5341cb9-20261210/source\"; name=independent-chat-20261128-debug-ai-1\n[ \"$(git -C \"$src\" rev-parse HEAD)\" = 5341cb9593d54b12c99c5dc93779e27fdfdf9c07 ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\ndocker exec -i -e NODE_PATH=/app/node_modules \"$name\" node - \"/workspace/${base#\"$workspace\"/}\" \"/workspace/${src#\"$workspace\"/}\" <<'NODE'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');\nconst base=process.argv[2],src=process.argv[3],runId='run_mxfpo6db_26b912fd5d';\nconst {decodeEnvelope}=require(path.join(src,'orchestrator/durable-primitives.js'));\nconst {loadDurableWorkflowStage}=require(path.join(src,'server/control/durable-workflow-stage.js'));\nconst {loadDurableAnalysisInput}=require(path.join(src,'server/control/durable-workflow-input.js'));\nconst {assertToolResultIntegrity}=require(path.join(src,'server/control/read-only-tool-runtime.js'));\nfunction find(dir,name){const out=[];for(const e of fs.readdirSync(dir,{withFileTypes:true})){if(e.isSymbolicLink())continue;const p=path.join(dir,e.name);if(e.isDirectory())out.push(...find(p,name));else if(e.name===name)out.push(p);}return out;}\nconst old=path.join(base,'delivery-8d7579c-20261209','scout'),states=find(old,runId+'.json').filter(p=>path.basename(path.dirname(p))==='run-state-v2');assert.equal(states.length,1);\nconst root=fs.realpathSync(path.resolve(path.dirname(states[0]),'../..'));\nconst read=(ref,opts={})=>{const p=fs.realpathSync(path.resolve(root,ref));assert.ok(p.startsWith(root+path.sep));return decodeEnvelope(fs.readFileSync(p),{expectedSchema:opts.expectedSchema??null});};\nconst state=decodeEnvelope(fs.readFileSync(states[0]));assert.equal(state.generation,26);assert.equal(state.job_status,'BLOCKED');\nconst manifest=read('durable/execution-manifest/'+state.execution_ref.manifest_id+'.json'),refs=manifest.workflow_input_refs,pin=manifest.policy_refs.personal_scout_checkpoint_recovery;\nconst authority={readDurableRecord:read},input=loadDurableAnalysisInput({authority,recordPath:refs.analysis_input});assert.equal(input.record.payload_digest,pin.input_digest);assert.equal(pin.checkpoint_ref,refs[pin.work_item_key]);\nconst stage=loadDurableWorkflowStage({authority,recordPath:pin.checkpoint_ref,expectedKey:pin.work_item_key}).payload;assert.equal(stage.binding.slice(0,40),pin.work_item_key.slice(11));\nconst tools=stage.state.observations.flatMap(o=>o.results.map(i=>i.result));assert.equal(tools.length,9);\nconst runtimeModule=require(path.join(src,'server/control/read-only-tool-runtime.js'));\nconst workflow=require(path.join(src,'server/workflow.js'));\nconst repo=fs.realpathSync(state.project_dir);\nassert.equal(workflow.repositorySnapshotId(repo,{allowMissingGitMarker:true}),manifest.snapshot_refs.repository_snapshot_id);\nconst wanted={\n 'server/workflow.js':['async function callDirectRole(','const output=parseJson((await callDirectRole('],\n 'server/role-modules/index.js':['function bindModel('],\n 'server/adapters/command-model-gate.js':['function reviewerWorkItemResponseFormat(','function reviewerResultVariants(','response_format:options.outputEnvelope']\n};\nconst pending=[];\nfor(const [file,anchors] of Object.entries(wanted)){\n const existing=tools.filter(r=>r.tool==='source.read'&&r.data.path===file);\n assert.ok(existing.length);\n const full=runtimeModule.readText(repo,file,{maxChars:1048576});\n assert.equal(full.truncated,false);\n for(const r of existing){assertToolResultIntegrity(r);assert.equal(r.data.sha256,full.sha256);assert.equal(full.content.slice(r.data.offset_chars??0,(r.data.offset_chars??0)+r.data.content.length),r.data.content);}\n const windows=[];\n for(const symbol of anchors){\n  const offset=full.content.indexOf(symbol);if(offset<0){console.log(JSON.stringify({kind:'ANCHOR_ABSENT',file,symbol}));continue;}\n  const start=Math.max(0,offset-200),end=Math.min(full.content.length,start+2400);\n  if(existing.some(r=>start>=r.data.offset_chars&&end<=r.data.offset_chars+r.data.content.length))continue;\n  if(windows.some(w=>start>=w.start&&end<=w.end))continue;\n  windows.push({start,end,symbol});\n }\n for(const w of windows){const data=runtimeModule.readText(repo,file,{offsetChars:w.start,maxChars:w.end-w.start});assert.equal(data.sha256,full.sha256);const result=runtimeModule.makeToolResult('source.read',data);assertToolResultIntegrity(result);pending.push({symbol:w.symbol,result});}\n}\nconsole.log(JSON.stringify({kind:'R2_PINNED_MISSING_SOURCE_SPANS',run_id:runId,revision:manifest.snapshot_refs.repository_snapshot_id,observations:pending}));\nassert.equal(decodeEnvelope(fs.readFileSync(states[0])).generation,state.generation);\nNODE\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
