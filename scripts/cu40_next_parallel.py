@@ -18,7 +18,7 @@ def plan_view(snapshot, plan, packets, mechanical, workers):
     pending = snapshot['turn'].get('pending_actions', {})
     reserved = [n for n in pending if intents[n]['state'] in ('AI_REQUIRED','AWAIT_ACCEPTANCE')]
     working = [n for n in reserved if intents[n]['state']=='AI_REQUIRED']
-    selected = list(dict.fromkeys(mechanical[:workers] + working + [p['action'] for p in packets if p['claim_required']][:max(0,5-len(reserved))]))
+    selected = list(dict.fromkeys(mechanical[:workers] + working + [p['action'] for p in packets if p['claim_required']][:max(0,5-len(working))]))
     lanes = []
     for n in selected:
         a = actions[n]; i = intents.get(n, {}); o = observations.get(n, {})

@@ -145,6 +145,31 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
             self.assertEqual(slow.returncode,0,stderr.decode(errors='replace'))
             self.assertEqual(store.load()['observations']['a-slow']['id'],slow_id)
 
+    def test_submitted_pending_does_not_starve_independent_gpt_refill(self):
+        import tempfile
+        from cu40_next_runtime import Runtime
+        from cu40_next_isolated_store import IsolatedStore
+        from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60';scope={'current':owner,'intent':'candidate pending refill regression'}
+        def action(resource):
+            return dict(requirements=['r'],depends_on=[],resources=[resource],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=None,source_revision=rev,verification_route='candidate-test')
+        actions={f'old{i}':action(f'old{i}') for i in range(5)}
+        goal=dict(scope=scope,objective='Refill only active GPT slots',requirements={'r':{'status':'MISSING','description':'candidate regression only'}},actions=actions)
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(actions),independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            path=pathlib.Path(tmp);(path/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(path)
+            rt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate)
+            state=rt.start(goal,turn);state=rt.advance(state['snapshot_revision']);self.assertEqual(len(state['next_packet']),5)
+            candidates={p['action']:{**{k:p[k] for k in ('operation_id','goal_identity','action_digest')},'result':{'fixture':'pending verification'}} for p in state['next_packet']}
+            state=rt.submit_batch(state['snapshot_revision'],candidates)
+            original=store.load()['intents'];extra={f'new{i}':action(f'new{i}') for i in range(6)};extra['conflict']=action('old0')
+            state=rt.replan(state['snapshot_revision'],add_actions=extra,retire_actions=[],reason='Independent work while prior candidates await verification',evidence=owner)
+            self.assertEqual(len(state['parallel_plan']['selected_actions']),5)
+            state=rt.advance(state['snapshot_revision']);snap=store.load()
+            self.assertEqual(sum(i['state']=='AI_REQUIRED' for i in snap['intents'].values()),5)
+            self.assertNotIn('conflict',snap['intents']);self.assertEqual(len(state['parallel_plan']['awaiting_verification_or_readback']),5)
+            self.assertTrue(all(snap['intents'][n]==i and i['state']=='AWAIT_ACCEPTANCE' for n,i in original.items()))
+
     def test_host_native_stage_never_treats_preparation_as_execution(self):
         from cu40_next_cli import native_work_view
         from copy import deepcopy

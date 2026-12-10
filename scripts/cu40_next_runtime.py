@@ -582,7 +582,9 @@ class Runtime:
             raise Conflict('ACTION_NOT_READY')
         if not any(x['action']==action and x['claim_required'] for x in self._packets(s,p)):
             raise Conflict('NOT_GPT_ACTION')
-        if sum(i['state'] in ('AI_REQUIRED','AWAIT_ACCEPTANCE') for i in s['intents'].values())>=5:
+        # Submitted candidates retain pending resource ownership, but no
+        # longer occupy a GPT execution slot. Verifiers have separate limits.
+        if sum(i['state']=='AI_REQUIRED' for i in s['intents'].values())>=5:
             raise Conflict('GPT_CLAIM_CAPACITY_REACHED')
         self._intent(s,action,p,'AI_REQUIRED')
         s['metrics']['gpt_claims']=s['metrics'].get('gpt_claims',0)+1
