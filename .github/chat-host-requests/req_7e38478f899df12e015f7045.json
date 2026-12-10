@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-contabo-isolated-candidate-placement-live"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_0fe270d1cce09b61'\nimport json,pathlib,os,subprocess\nroot=pathlib.Path('/home/admin1/server-core');parent=root/'.worktrees';target=parent/'cu445';sha='539d152904aed49c7b18d909cc7583902318e1f5';branch='feat/cu445-next-agent-loop';remote='https://github.com/G-ACE-inc/server-core.git';expected='0571bb26ef6a01c2cc88bfda8acc2f241478abe8'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1'}\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env,check=False)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\nassert run(['id','-un'])=='admin1' and root.resolve()==root and root.is_dir() and run(['git','-C',str(root),'rev-parse','--show-toplevel'])==str(root)\nassert run(['git','-C',str(root),'config','--get','remote.origin.url']) in (remote,'https://github.com/G-ACE-inc/server-core','git@github.com:G-ACE-inc/server-core.git')\nold=run(['git','-C',str(root),'rev-parse','HEAD']);dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no']);assert old==expected and not dirty\nassert not parent.is_symlink() and not target.exists() and not target.is_symlink();assert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==sha\nparent.mkdir(exist_ok=True);assert parent.resolve()==parent and parent.is_dir()\nrun(['git','clone','--depth','1','--no-tags','--single-branch','--branch',branch,remote,str(target)],25)\nassert target.resolve()==target and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nassert run(['git','-C',str(target),'rev-parse','HEAD'])==sha and run(['git','-C',str(target),'config','--get','remote.origin.url'])==remote and run(['git','-C',str(target),'symbolic-ref','--short','HEAD'])==branch and run(['git','-C',str(target),'status','--porcelain'])==''\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==old and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==dirty\nprint(json.dumps({'placement':'ISOLATED_CANDIDATE_CHECKOUT_CREATED','head':sha,'branch':branch,'canonical_parent_head':old,'canonical_parent_unchanged':True,'candidate_git_metadata_independent':True,'owner_user':'admin1','protected_writer_admitted':False,'dev_job_admitted':False},sort_keys=True))\nGACE_PY_0fe270d1cce09b61\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
