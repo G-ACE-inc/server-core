@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/2d75129bc19ddec6c0105f3c9256e164c069504a"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\numask 077\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nhead=2d75129bc19ddec6c0105f3c9256e164c069504a\nrun=\"$base/delivery-2d75129-20261211\"; source=\"$run/source\"; name=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$run\" in \"$workspace\"/*) ;; *) exit 71;; esac\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\nif ! test -e \"$run\"; then mkdir \"$run\"; git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\nif ! test -f \"$run/astera-original.jsonl\"; then python3 -B /home/admin1/server-core/scripts/servercore_host_output_export.py req_37b8ce76fe4a4435a17dbc32 \"$run/astera-original.jsonl\" >/dev/null; fi\ntest \"$(sha256sum \"$run/astera-original.jsonl\" | cut -d ' ' -f1)\" = d53683c4b49a31ebbc98f604f8aa4aa9ec043c674f9b39f475df30aec1b289d2\ncs=\"/workspace/${source#\"$workspace\"/}\"; cr=\"/workspace/${run#\"$workspace\"/}\"\ndocker exec -i -w \"$cs\" \"$name\" node - \"$cr\" <<'NODE'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');\nconst {validateCollection,stableStringify}=require('./server/adapters/evidence-search.js');\nconst dir=process.argv[2];\nconst [first,raw]=fs.readFileSync(path.join(dir,'astera-original.jsonl'),'utf8').trim().split('\\n').map(JSON.parse);\nassert.equal(first.message,'collection result hash mismatch');\nassert.equal(crypto.createHash('sha256').update(raw.response).digest('hex'),raw.sha256);\nconst e=JSON.parse(raw.response),req=first.request,args={requestId:req.request_id,callerId:req.caller_id,maximumResults:req.maximum_results,conditions:req.conditions};\nconst r=validateCollection(e,args);\nassert.equal(r.official.length,1);assert.equal(r.official[0].authority,'REGISTERED_PUBLIC_KB');\nassert.equal(r.official[0].url,'https://nodejs.org/download/release/v24.20.0/docs/api/test.html');assert.equal(r.evidence_gap,true);\nfor(const change of [x=>x.collection.candidates[0].excerpt+='forged',x=>x.unhashed_extra=true,x=>x.job_id='invalid',x=>x.idempotent_replay=false]){\n const mutated=structuredClone(e);change(mutated);assert.throws(()=>validateCollection(mutated,args),/collection /);\n}\nconst replay={...e,idempotent_replay:true};assert.equal(validateCollection(replay,args).official[0].source_ref,r.official[0].source_ref);\nconst result={authority:'ACTUAL_CAPTURED_RESPONSE_REVALIDATION',request_id:req.request_id,result_hash:r.result_hash,admitted:r.official,gap:r.evidence_gap,missing_conditions:r.missing_conditions,checks:{original:true,replay:true,reject_modified_source:true,reject_extra_field:true,reject_invalid_job_id:true,reject_false_replay:true}};\nfs.writeFileSync(path.join(dir,'validated-collection.json'),JSON.stringify(result,null,2)+'\\n',{flag:'wx',mode:0o600});\nconsole.log(JSON.stringify(result));\nNODE\npython3 -B - \"$base/delivery-8665c2c-w2-w3-20261211\" <<'PY'\nimport pathlib,sys,json,hashlib\nroot=pathlib.Path(sys.argv[1])\nfor lane in ('w2','w3'):\n p=root/lane\n row={'lane':lane,'terminal':(p/'exit').is_file(),'files':{}}\n for name in ('started','exit','input-binding.json','result.json','design.json','plan-input.json','planning.json','stdout.txt','stderr.txt'):\n  f=p/name\n  if f.is_file() and not f.is_symlink():\n   b=f.read_bytes()\n   row['files'][name]={'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b),'text':b.decode('utf-8') if name in ('exit','result.json','design.json','planning.json','stderr.txt') else None}\n print(json.dumps(row,ensure_ascii=False))\nPY\n",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ]
+  }
+}
