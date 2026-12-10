@@ -3,6 +3,9 @@ import base64
 import hashlib
 import hmac
 import json
+import os
+import tempfile
+from unittest.mock import patch
 import threading
 import unittest
 import urllib.error
@@ -178,11 +181,13 @@ class InternalTransportTests(unittest.TestCase):
         posted = []
         def fake_gh(args, _contract):
             calls.append(args)
+            if args == ["api", "user"]:
+                return json.dumps({"login": "seigo-gace"})
             if "-f" in args:
                 body = next(v[5:] for v in args if v.startswith("body="))
                 self.assertIn("/issues/448/comments", args[1])
                 posted.append(body)
-                return json.dumps({"id": 1, "body": body})
+                return json.dumps({"id": 1, "body": body, "user": {"login": "seigo-gace"}})
             if "/comments?" in args[1]:
                 return json.dumps([])
             return json.dumps({"comments": 2500 if args[1].endswith("/10") else 0,
@@ -200,16 +205,18 @@ class InternalTransportTests(unittest.TestCase):
         calls.clear()
         def already_gh(args, _contract):
             calls.append(args)
+            if args == ["api", "user"]:
+                return json.dumps({"login": "seigo-gace"})
             if "/issues/10/comments?" in args[1] and args[1].endswith("page=1"):
                 return json.dumps([{"body": "unrelated"}] * 100)
             if "/issues/10/comments?" in args[1] and args[1].endswith("page=2"):
-                return json.dumps([{"body": posted[0]}])
+                return json.dumps([{"body": posted[0], "user": {"login": "seigo-gace"}}])
             if "/issues/448/comments?" in args[1]:
                 return json.dumps([])
             self.fail("unexpected effect or capacity lookup")
         self.assertEqual(receiver.publish_result_comment(request, result, CONTRACT, gh_fn=already_gh),
                          "ALREADY_PUBLISHED")
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 4)
 
     def test_full_pool_fails_closed(self):
         def fake_gh(args, _contract):
@@ -229,9 +236,39 @@ class InternalTransportTests(unittest.TestCase):
     def test_conflicting_original_receipt_fails_closed(self):
         marker = receiver.result_marker(request_payload())
         def fake_gh(args, _contract):
-            return json.dumps([{"body": marker}] if "/issues/10/" in args[1] else [])
+            return json.dumps([{"body": marker, "user": {"login": "seigo-gace"}}] if "/issues/10/" in args[1] else [])
         with self.assertRaisesRegex(receiver.ReceiverError, "RESULT_SINK_ORIGINAL_RECEIPT_MISMATCH"):
             receiver.find_result_comment(request_payload(), CONTRACT, gh_fn=fake_gh)
+
+    def test_untrusted_result_author_fails_closed(self):
+        marker = receiver.result_marker(request_payload())
+        def fake_gh(args, _contract):
+            return json.dumps([{"body": marker, "user": {"login": "other"}}]
+                              if "/issues/10/" in args[1] else [])
+        with self.assertRaisesRegex(receiver.ReceiverError, "RESULT_SINK_ORIGINAL_PUBLISHER_UNVERIFIED"):
+            receiver.find_result_comment(request_payload(), CONTRACT, gh_fn=fake_gh)
+
+    def test_wrong_publisher_identity_fails_closed(self):
+        with self.assertRaisesRegex(receiver.ReceiverError, "RESULT_SINK_PUBLISHER_UNVERIFIED"):
+            receiver.verify_result_publisher(CONTRACT, gh_fn=lambda *_: '{"login":"other"}')
+
+    def test_preflight_prevents_new_effect_on_full_pool_or_prior_receipt(self):
+        request = request_payload()
+        original = {"REQUEST_ID": request["id"], "READBACK": request["value"],
+                    "MUTATION_PERFORMED": "YES"}
+        def must_not_execute(*_args):
+            self.fail("new Project mutation was attempted")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {
+                "GACE_PROJECT_CONTROL_LOCK": tmp + "/control.lock"}), \
+                patch.object(receiver, "verify_result_publisher"):
+            with patch.object(receiver, "find_result_comment", return_value=original):
+                result, status = receiver.execute_and_publish(request, CONTRACT, must_not_execute)
+                self.assertEqual((result, status), (original, "ALREADY_PUBLISHED"))
+            with patch.object(receiver, "find_result_comment", return_value=None), \
+                    patch.object(receiver, "select_result_target",
+                                 side_effect=receiver.ReceiverError("RESULT_TARGET_POOL_EXHAUSTED", 503)):
+                with self.assertRaisesRegex(receiver.ReceiverError, "RESULT_TARGET_POOL_EXHAUSTED"):
+                    receiver.execute_and_publish(request, CONTRACT, must_not_execute)
 
     def test_receiver_maps_operational_failure_to_retryable_status(self):
         def fake_execute(_request,_contract):

@@ -148,6 +148,8 @@ def find_result_comment(request, contract, *, gh_fn=gh_run):
                     fail("RESULT_SINK_READBACK_INVALID", 503)
                 body = row["body"]
                 if marker in body.splitlines():
+                    if (row.get("user") or {}).get("login") != contract["request_actor"]:
+                        fail("RESULT_SINK_ORIGINAL_PUBLISHER_UNVERIFIED", 503)
                     matches.append(body)
             if len(rows) < size:
                 break
@@ -173,6 +175,12 @@ def find_result_comment(request, contract, *, gh_fn=gh_run):
             "MUTATION_PERFORMED": mutation[0]}
 
 
+def verify_result_publisher(contract, *, gh_fn=gh_run):
+    actor = parse_json(gh_fn(["api", "user"], contract), "RESULT_SINK_PUBLISHER_JSON_INVALID")
+    if not isinstance(actor, dict) or actor.get("login") != contract["request_actor"]:
+        fail("RESULT_SINK_PUBLISHER_UNVERIFIED", 503)
+
+
 def select_result_target(contract, *, gh_fn=gh_run):
     """Reuse Terminal capacity and writable-target checks with the existing gh identity."""
     def runner(args, **_kwargs):
@@ -188,6 +196,7 @@ def select_result_target(contract, *, gh_fn=gh_run):
 
 def publish_result_comment(request, result, contract, *, gh_fn=gh_run, prepared_target=None):
     if prepared_target is None:
+        verify_result_publisher(contract, gh_fn=gh_fn)
         if find_result_comment(request, contract, gh_fn=gh_fn):
             return "ALREADY_PUBLISHED"
         prepared_target = select_result_target(contract, gh_fn=gh_fn)
@@ -215,7 +224,9 @@ def publish_result_comment(request, result, contract, *, gh_fn=gh_run, prepared_
         contract,
     )
     posted = parse_json(raw, "RESULT_SINK_POST_READBACK_INVALID")
-    if not isinstance(posted, dict) or type(posted.get("id")) is not int or posted.get("body") != body:
+    if (not isinstance(posted, dict) or type(posted.get("id")) is not int
+            or posted.get("body") != body
+            or (posted.get("user") or {}).get("login") != contract["request_actor"]):
         fail("RESULT_SINK_POST_READBACK_INVALID", 503)
     return "PUBLISHED"
 
@@ -232,6 +243,7 @@ def execute_and_publish(request, contract, execute_fn):
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             fail("PROJECT_CONTROL_BUSY", 503)
+        verify_result_publisher(contract)
         previous = find_result_comment(request, contract)
         if previous is not None:
             return previous, "ALREADY_PUBLISHED"
