@@ -283,11 +283,12 @@ def _reconcile_pending_turn(context, continuation, goal=None):
         try:
             from copy import deepcopy
             projection = deepcopy(goal)
-            # AWAIT_ACCEPTANCE means neither a verified current effect nor
-            # a correlated functional failure settled this receipt. Preserve
-            # prior snapshots, but do not import an unmatched fresh verdict
-            # as acceptance evidence or as a failed current strategy.
-            if (settlement == "AWAIT_ACCEPTANCE" and isinstance(verdict, dict)
+            # Until the exact receipt has settled with verified output, a
+            # fresh effect verdict cannot establish progress or poison the
+            # current strategy. Preserve prior independently observed history
+            # and the original pending binding while refilling other work.
+            if (settlement in ("AWAIT_ACCEPTANCE", "IN_FLIGHT", "RESULT_UNRESOLVED")
+                    and isinstance(verdict, dict)
                     and verdict.get("kind") in (
                         "EVIDENCE_VERIFIED", "FAILURE", "REGRESSION", "NO_PROGRESS")):
                 projection["outcomes"].pop(action, None)
