@@ -202,6 +202,98 @@ class ProvisionerPositive(Base):
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
 
 
+class IndependentCheckoutAdmission(Base):
+    def candidate(self):
+        return {
+            "owner": "G-ACE-inc", "root": str(self.root / ".worktrees/cu445"),
+            "branch": "feat/cu445-next-agent-loop", "expected_sha": "b" * 40,
+            "project_item": "PVTI_fixture", "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+            "change_unit": "CU445", "mutation_owner": "GPT_CHAT", "sessions": ["req_" + "b" * 24],
+        }
+
+    def policy(self, candidate):
+        policy = job.load_policy(self.root)
+        policy["registered_repositories"]["G-ACE-inc/server-core"]["isolated_checkouts"] = [candidate]
+        return policy
+
+    def test_exact_owner_pin_and_session_choose_independent_root_preserve_main(self):
+        candidate = self.candidate()
+        policy = self.policy(candidate)
+        _, main = job.validate(self.request(), policy)
+        self.assertEqual(main["root"], str(self.root))
+        request = self.request(expected_sha=candidate["expected_sha"], session=candidate["sessions"][0])
+        _, selected = job.validate(request, policy)
+        self.assertEqual(selected["root"], candidate["root"])
+        self.assertEqual(selected["allowed_branches"], [candidate["branch"]])
+        self.assertEqual(selected["project_item"], candidate["project_item"])
+        self.assertRegex(selected["candidate_binding_sha256"], r"^[a-f0-9]{64}$")
+        self.assertEqual(head(self.root), self.request()["expected_sha"])
+
+    def test_candidate_session_and_sha_mismatch_deny_without_main_fallback(self):
+        c = self.candidate()
+        for request in (self.request(expected_sha=c["expected_sha"]),
+                        self.request(session=c["sessions"][0])):
+            with self.assertRaisesRegex(job.JobError, "ISOLATED_CHECKOUT_SESSION_OR_SHA_DENIED"):
+                job.validate(request, self.policy(c))
+
+    def test_invalid_owner_or_root_or_project_mapping_deny(self):
+        for field, bad in (("owner", "other"), ("root", str(self.root)),
+                           ("root", "/home/admin1/projects/../outside"),
+                           ("project_item", "missing"), ("change_unit", "CU40"),
+                           ("mutation_owner", "OTHER"), ("branch", "main")):
+            c = self.candidate()
+            c[field] = bad
+            with self.assertRaisesRegex(job.JobError, "ISOLATED_CHECKOUT_REGISTRY_INVALID"):
+                job.validate(self.request(), self.policy(c))
+
+    def test_uncommitted_candidate_grant_is_ignored(self):
+        path = self.root / job.CONTRACT_REL
+        contract = json.loads(path.read_text())
+        c = self.candidate()
+        contract["dev_job"]["registered_repositories"]["G-ACE-inc/server-core"]["isolated_checkouts"] = [c]
+        path.write_text(json.dumps(contract))
+        self.denied("STALE_SHA", self.request(expected_sha=c["expected_sha"], session=c["sessions"][0]))
+
+    def test_actual_separate_git_checkout_pin_and_origin(self):
+        old = head(self.root)
+        other = self.root / ".worktrees/cu445"
+        other.parent.mkdir()
+        subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(self.root), str(other)], check=True, capture_output=True)
+        branch = self.candidate()["branch"]
+        run_git(other, "checkout", "-q", "-b", branch)
+        (other / "candidate.txt").write_text("candidate\n")
+        run_git(other, "add", "-A")
+        run_git(other, "commit", "-q", "-m", "candidate")
+        run_git(other, "remote", "set-url", "origin", "https://github.com/G-ACE-inc/server-core.git")
+        entry = {**self.candidate(), "branch": branch, "allowed_branches": [branch],
+                 "candidate_binding_sha256": "a" * 64, "candidate_primary_root": str(self.root)}
+        self.assertEqual(job.check_registered_root(entry, self.root), other)
+        job.check_head(other, entry, head(other))
+        job.verify_candidate_origin(other, "G-ACE-inc/server-core", entry)
+        self.assertEqual(head(self.root), old)
+        self.assertFalse((self.root / "candidate.txt").exists())
+        run_git(other, "remote", "set-url", "origin", "https://github.com/other/server-core.git")
+        with self.assertRaisesRegex(job.JobError, "ISOLATED_CHECKOUT_ORIGIN_DENIED"):
+            job.verify_candidate_origin(other, "G-ACE-inc/server-core", entry)
+
+
+    def test_candidate_nested_placement_rejects_sibling_linked_and_symlink(self):
+        c = self.candidate()
+        c["root"] = str(self.root.parent / "server-core-cu445")
+        with self.assertRaisesRegex(job.JobError, "ISOLATED_CHECKOUT_REGISTRY_INVALID"):
+            job.validate(self.request(), self.policy(c))
+        c = self.candidate(); target = Path(c["root"]); target.parent.mkdir()
+        run_git(self.root, "worktree", "add", "--detach", str(target), head(self.root))
+        _, selected = job.validate(self.request(expected_sha=c["expected_sha"], session=c["sessions"][0]), self.policy(c))
+        with self.assertRaisesRegex(job.JobError, "REGISTERED_ROOT_DENIED"):
+            job.check_registered_root(selected, self.root)
+        run_git(self.root, "worktree", "remove", str(target))
+        outside = self.tmp / "outside"; outside.mkdir(); (outside / ".git").mkdir()
+        target.symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(job.JobError, "REGISTERED_ROOT_DENIED"):
+            job.check_registered_root(selected, self.root)
+
+
 class ProvisionerNegative(Base):
     def test_unregistered_and_wrong_owner_repository(self):
         self.denied("REPOSITORY_NOT_REGISTERED", self.request(repository="G-ACE-inc/other"))
