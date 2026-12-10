@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/astera_v8/pull/48"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "repo_sha": "136dcb02de7eacfce880e9b1b6c7660cc18b1bf0",
+    "command": "set -eu\ncd /home/admin1/projects/astera_v8\nsha=74a51f2b2b15b7cfe17e9d7c054816d67ce7b29c\ntest \"$(git rev-parse HEAD)\" = c1704ea8a2e51023fcf965870aa980b5ef7640e8\ntest \"$(git ls-remote origin refs/heads/fix/cu45-live-relevance-and-collection-retention-20261210 | cut -f1)\" = \"$sha\"\ngit fetch --no-tags origin refs/heads/fix/cu45-live-relevance-and-collection-retention-20261210\nstage=$(mktemp -d /tmp/cu45-relevance.XXXXXXXX)\nchmod 755 \"$stage\"\ngit archive \"$sha\" | tar -xf - -C \"$stage\"\nimage=$(docker inspect --format '{{.Image}}' astera-v8-evidence-search)\nset +e\ndocker run --rm -i --network host --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m -v \"$stage:/app:ro\" -w /app \"$image\" node - <<'JS'\nconst {KbTargetRegistry}=require('./src/evidence-search/core/kb-target-registry');\nconst {assembleRuntimeProviders}=require('./src/evidence-search/providers/runtime-provider-assembly');\nconst {loadEvidenceProviders,readConfig}=require('./src/evidence-search/providers/config-loader');\nconst {loadEvidenceSourceCatalog}=require('./src/evidence-search/providers/source-catalog');\nconst {attachKbTargetsToProviders}=require('./src/evidence-search/providers/kb-target-aware-provider');\nconst createModule=require('./src/evidence-search/module');\n(async()=>{\n const {absolute,parsed}=readConfig('/app/config/evidence-providers.public.json');\n const registry=KbTargetRegistry.load();\n const dedicated=attachKbTargetsToProviders(loadEvidenceProviders({configFile:absolute}),registry,{providerDefinitions:parsed.providers,sourceCatalog:loadEvidenceSourceCatalog(absolute,parsed.source_catalog),requireBinding:true,limit:32});\n const runtime=assembleRuntimeProviders({registry,dedicatedProviders:dedicated});\n const id='cu45-isolated-general-'+Date.now(),claim='JavaScript is a single-threaded language';\n const {result:r}=await createModule({providers:runtime.providers}).execute({schema_version:'astera.evidence-search.module-request.v1',operation:'SEARCH_EVIDENCE',context:{request_id:id},payload:{request_id:id,result_mode:'COLLECT_ONLY',question:claim,domain_lens:{id:'G29'},conditions:[{condition_id:'js-threading',class:'CORE',field:'text',operator:'CONTAINS',expected_value:claim}],deadline_ms:18000,maximum_results:24}});\n const a=r.collection.assessment, web=r.collection.candidates.filter(x=>x.source_class==='FREE_GENERAL_WEB');\n console.log(JSON.stringify({id,collection:r.collection.status,assessment:a,selection:r.collection.measurements.collection_selection,web:web.map(x=>({candidate_id:x.candidate_id,url:x.canonical_locator.url,excerpt:x.excerpt,hash:x.content_hash,trace:x.retrieval_trace})),query_execution:r.query_execution,route:r.route_execution}));\n if(web.filter(x=>a.accepted_candidate_ids.includes(x.candidate_id)).length<2){console.error('GENERAL_INDEPENDENT_AGREEMENT_NOT_ESTABLISHED');process.exitCode=1;}else console.log('GENERAL_INDEPENDENT_AGREEMENT_LIVE_PASS');\n})().catch(e=>{console.error(e.code||e.message);process.exitCode=1});\nJS\nrc=$?\nrm -rf -- \"$stage\"\nexit \"$rc\"\n",
+    "parallel_resources": [
+      "service:astera-v8-evidence-search"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
