@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7598896364"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nname=independent-chat-20261128-debug-ai-1\ndocker exec -i \"$name\" node - <<'JS'\nconst fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),cp=require('node:child_process'),crypto=require('node:crypto');\nassert.equal(process.version,'v24.20.0');\nconst d=fs.mkdtempSync(path.join(os.tmpdir(),'lord-r4-node-test-')),file=path.join(d,'selection.test.cjs');\nconst source=\"const test=require('node:test');\\ntest('parent',async t=>{console.log('MARK_PARENT');await t.test('child',()=>console.log('MARK_CHILD'));await t.test('other',()=>console.log('MARK_OTHER'));});\\ntest('unrelated',()=>console.log('MARK_UNRELATED'));\\n\";\ntry{\n fs.writeFileSync(file,source,{flag:'wx',mode:0o600});\n const cases=[\n {name:'runner_all',args:['--test',file],expected:['MARK_PARENT','MARK_CHILD','MARK_OTHER','MARK_UNRELATED']},\n {name:'nonmatching_parent',args:['--test','--test-name-pattern=^child$',file],expected:[]},\n {name:'parent_and_child',args:['--test','--test-name-pattern=parent','--test-name-pattern=child',file],expected:['MARK_PARENT','MARK_CHILD','MARK_OTHER']},\n {name:'skip_other',args:['--test','--test-name-pattern=parent','--test-skip-pattern=other',file],expected:['MARK_PARENT','MARK_CHILD']}\n ];\n const results=[];\n for(const c of cases){const r=cp.spawnSync(process.execPath,c.args,{encoding:'utf8',timeout:10000});const observed=r.stdout?.split(/\\r?\\n/).flatMap(x=>x.match(/MARK_[A-Z]+/g)||[])||[];results.push({case:c.name,args:c.args.slice(0,-1),exit:r.status,observed,expected:c.expected,exact_match:r.status===0&&JSON.stringify(observed)===JSON.stringify(c.expected),stdout:r.stdout,stderr:r.stderr});}\n console.log(JSON.stringify({authority:'EXACT_VERSION_NATIVE_TEST_RUNNER_OBSERVATION',node:process.version,source_sha256:crypto.createHash('sha256').update(source).digest('hex'),source,results,product_modified:false,formal_acceptance:false}));\n}finally{fs.unlinkSync(file);fs.rmdirSync(d);}\nJS\n",
+    "parallel_resources": [
+      "repo:seigo-gace/debug-ai"
+    ]
+  }
+}
