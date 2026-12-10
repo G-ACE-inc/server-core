@@ -1,0 +1,47 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T07-existing-owner-maintenance-admission-readback"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "service:contabo-project-control",
+      "service:contabo-dev-job"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport os,grp,pwd,json,subprocess,fcntl,pathlib,shlex\nroot=pathlib.Path('/home/admin1/server-core');unit='gace-servercore-dev-job.service';head='0571bb26ef6a01c2cc88bfda8acc2f241478abe8'\ndef run(args,timeout=10):\n try:\n  p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,check=False)\n  return p.returncode,p.stdout.strip()\n except (OSError,subprocess.TimeoutExpired):return 99,''\nu=pwd.getpwuid(os.geteuid()).pw_name\nassert u=='admin1' and root.stat().st_uid==os.geteuid() and root.resolve()==root\nrc,rev=run(['git','-C',str(root),'rev-parse','HEAD']);assert rc==0 and rev==head\ngroup=grp.getgrnam('docker');member=group.gr_gid in os.getgrouplist(u,pwd.getpwnam(u).pw_gid)\ndef docker(args):\n return run(['sg','docker','-c',shlex.join(['docker',*args])]) if member else (1,'')\npre,preout=run(['python3','-B',str(root/'scripts/servercore_dev_job_host_bootstrap.py'),'--expected-head',head])\ntry:prestate=json.loads(preout).get('state')\nexcept ValueError:prestate='UNKNOWN'\nsr,svc=run(['systemctl','--user','show',unit,'--property=ActiveState,SubState,MainPID,FragmentPath'])\nlocks=pathlib.Path('/home/admin1/logs/servercore-dev-jobs');busy=0;count=0;lock_unknown=False\nif locks.is_dir() and not locks.is_symlink():\n for p in locks.glob('*.lock'):\n  try:\n   fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW);count+=1\n   try:fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)\n   except BlockingIOError:busy+=1\n   finally:os.close(fd)\n  except OSError:lock_unknown=True\nelse:lock_unknown=True\ndr,jobs=docker(['ps','--filter','name=gace-devjob-','--format','{{.ID}}'])\npc,containers=docker(['ps','-a','--filter','label=com.docker.compose.service=server-core-project-control','--format','{{.ID}}'])\nidentity=None\nif pc==0 and len(containers.splitlines())==1:\n rc,identity=docker(['inspect','--format','{{index .Config.Labels \"com.docker.compose.project\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.Image}}',containers])\n if rc!=0:identity=None\nprint(json.dumps({'owner_ssh_authenticated':True,'checkout_head':rev,'docker_member':member,'dev_job_preflight_exit':pre,'dev_job_preflight_state':prestate,'dev_job_service_readback_exit':sr,'dev_job_service':svc,'existing_lock_count':count,'active_job_locks':busy,'lock_readback_unknown':lock_unknown,'active_job_containers':len(jobs.splitlines()) if dr==0 else None,'project_control_container_count':len(containers.splitlines()) if pc==0 else None,'project_control_identity':identity,'mutation_performed':False},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
