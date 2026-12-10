@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "source_design_aligned": true,
+    "implementation_context": "proposed_pr_staging",
+    "mutation_scope": "routine_fix",
+    "source_evidence": "https://github.com/seigo-gace/G-ACEserver/commit/9a501c81c01a55cbe67ad164637dcf393bcfcf76"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "6de52a47607abb64299df8bc9ddd47aebf554bf3",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ntmp=$(mktemp -d)\ntrap 'rm -rf -- \"$tmp\"' EXIT\ngit -c advice.detachedHead=false clone --quiet --depth=1 --single-branch --branch chat/f01-unattended-boot-gate-20261210 https://github.com/seigo-gace/G-ACEserver.git \"$tmp/repo\"\ncd \"$tmp/repo\"\ntest \"$(git rev-parse HEAD)\" = 9a501c81c01a55cbe67ad164637dcf393bcfcf76\npython3 -B -m unittest discover -s tests -p test_windows_f01_probe_s4u.py -q\nps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\nwin=$(wslpath -w \"$tmp/repo/scripts\")\n\"$ps\" -NoLogo -NoProfile -NonInteractive -Command \"\\$ErrorActionPreference='Stop'; \\$source='$win'; \\$stage=Join-Path ([IO.Path]::GetTempPath()) ('f01-s4u-test-'+[Guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path \\$stage | Out-Null; try {foreach(\\$name in @('windows_f01_probe_s4u.ps1','windows_f01_boot_readonly.ps1')){ \\$p=Join-Path \\$stage \\$name; Copy-Item -LiteralPath (Join-Path \\$source \\$name) -Destination \\$p; \\$t=\\$null; \\$e=\\$null; [System.Management.Automation.Language.Parser]::ParseFile(\\$p,[ref]\\$t,[ref]\\$e)|Out-Null; if(@(\\$e).Count -ne 0){\\$e|ForEach-Object {\\$_.Message};exit 21} }; 'S4U_PROBE_PARSE=PASS'; & (Join-Path \\$stage 'windows_f01_probe_s4u.ps1') -Distribution Ubuntu } finally {foreach(\\$name in @('windows_f01_probe_s4u.ps1','windows_f01_boot_readonly.ps1')){\\$p=Join-Path \\$stage \\$name; if(Test-Path -LiteralPath \\$p -PathType Leaf){Remove-Item -LiteralPath \\$p}}; if(@(Get-ChildItem -LiteralPath \\$stage -Force).Count -eq 0){Remove-Item -LiteralPath \\$stage}}\"\nsystemctl is-active --quiet containerd.service docker.service\ncurl -fsS --max-time 5 http://127.0.0.1:18765/health\nprintf '\\nLIVE_SERVICES_RESTARTED=NO\\n'\n"
+  }
+}
