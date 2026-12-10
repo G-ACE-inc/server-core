@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "source_design_aligned": true,
+    "implementation_context": "adopted_main",
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-7572355970"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "6de52a47607abb64299df8bc9ddd47aebf554bf3",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -u\ncd \"$HOME/Project/Gserver/repository\" || exit 1\nprintf '=== BOOT ORIGIN ===\\n'\njournalctl -b -o short-monotonic --no-pager _PID=1 2>/dev/null | head -35\nprintf '=== RUNTIME PROCESS COUNTS ===\\n'\nfor x in containerd dockerd podman; do printf '%s=' \"$x\"; pgrep -x \"$x\" | wc -l; done\nprintf '=== SYSTEMD SETTINGS ===\\n'\nsystemctl show containerd.service docker.service -p Id -p Restart -p RestartUSec -p TimeoutStartUSec -p StartLimitIntervalUSec -p ExecStartPre -p After -p Requires -p Wants\nprintf '=== DB METADATA, NO CONTENT ===\\n'\nstat --format='size=%s blocks=%b inode=%i' /var/lib/containerd/io.containerd.metadata.v1.bolt/meta.db 2>&1 || true\nlslocks --noheadings --output COMMAND,TYPE,MODE,PATH 2>/dev/null | grep -E 'containerd|meta\\.db|dockerd' | head -20 || true\nprintf '=== STARTUP IO ===\\n'\ncat /proc/pressure/io\nprintf '=== WSL CONFIG KEYS ===\\n'\ngrep -E '^[[:space:]]*(systemd|enabled|mountFsTab)[[:space:]]*=' /etc/wsl.conf || true\nprintf '=== EXISTING TESTS ===\\n'\nfor t in test_windows_f01_boot_keepalive.py test_windows_f01_boot_contract.py test_gserver_engine_recovery.py test_f01_reboot_acceptance.py; do python3 -B -m unittest discover -s tests -p \"$t\" -q; printf 'TEST_EXIT=%s\\n' \"$?\"; done\nprintf '=== END ===\\n'"
+  }
+}
