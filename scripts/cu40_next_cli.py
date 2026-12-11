@@ -323,7 +323,12 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
             verifiers=isolated_verifiers(args.source_root,manifest['blobs'],manifest['source_revision'])
             if args.live_read_only:
                 from cu40_next_host_packet import prepared_host_verifier
+                from cu40_next_adapters import native_source_effect_verifier
                 verifiers['prepared_host_receipt']=prepared_host_verifier(routes['existing_host_receipt'])
+                # The isolated live CLI consumes the same exact source/CI
+                # readback contract as InstalledRuntime. No writer or sender
+                # is added, and unmapped effects remain UNKNOWN.
+                verifiers['native_effect_readback']=native_source_effect_verifier(routes)
             if isolated_runtime is None:
                 runtime=Runtime(store,manifest['owner_current'],plan_goal_actions,routes,gate=evaluate,
                                 verifiers=verifiers, host_recoverers=recoverers,

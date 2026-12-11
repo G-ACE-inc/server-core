@@ -22,6 +22,39 @@ class CandidatePlacementTests(unittest.TestCase):
             self.assertIn(b'--active-only',result.stdout)
 
 class CandidateNativeContractTests(unittest.TestCase):
+    def test_live_isolated_cli_installs_exact_native_source_verifier_only(self):
+        import tempfile
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        import cu40_next_cli as cli
+        from cu40_next_runtime import Runtime,Route,Observation,digest
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40
+        calls=[]
+        def source(a,i):
+            calls.append('source');return Observation('OBSERVED',owner,rev,'fixture exact blob')
+        def ci(a,i):
+            calls.append('ci');return Observation('OBSERVED',owner,rev,'fixture exact CI')
+        routes={'source_blob_read':Route(source),'ci_read':Route(ci),'existing_host_receipt':Route(source)}
+        manifest={'owner_current':owner,'source_revision':rev,'blobs':{}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n')
+            # Observe actual CLI composition; no mock may grant an effect.
+            captured={}
+            def build(*args,**kwargs):
+                captured.update(kwargs)
+                return SimpleNamespace(store=args[0],workers=4)
+            with patch.object(cli,'strict_json',return_value=manifest),patch.object(cli,'verify_adopted_manifest_authority'),patch.object(cli,'verify_adopted_source_tree',return_value=ROOT),patch.object(cli,'isolated_source_routes',return_value={}),patch.object(cli,'isolated_verifiers',return_value={}),patch.object(cli,'isolated_acceptance_verifiers',return_value={}),patch.object(cli,'live_read_only_routes',return_value=(routes,{})),patch.object(cli,'Runtime',side_effect=build),patch.object(cli,'execute_operation',return_value={'fixture':True}):
+                self.assertEqual(cli.main(['--isolated-dir',tmp,'--source-root',str(ROOT),'--manifest','fixture','--live-read-only','status']),0)
+            self.assertNotIn('host_sender',captured)
+            self.assertNotIn('production_admission',captured)
+            verify=captured['verifiers']['native_effect_readback']
+            action={'effect':'observe','source_revision':rev,'source_path':'scripts/cu40_next_cli.py','source_blob':'b'*40,'required_ci':[{'fixture':'exact'}]}
+            candidate={k:action[k] for k in ('source_revision','source_path','source_blob','required_ci')}
+            self.assertEqual(verify(action,{'payload_digest':digest(action)},candidate).kind,'OBSERVED')
+            self.assertEqual(calls,['source','ci'])
+            self.assertEqual(verify({**action,'effect':'mutate'},{},candidate).kind,'UNKNOWN')
+            self.assertEqual(calls,['source','ci'])
+
     def test_progress_completion_survives_refill_and_delta_omits_unchanged_rows(self):
         from cu40_next_parallel import plan_view,update_progress_slots
         from cu40_next_cli import native_work_view
