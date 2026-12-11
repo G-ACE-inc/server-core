@@ -38,6 +38,13 @@ class TurnReceiptTests(unittest.TestCase):
         self.assertEqual(entry["progress"]["chat_stream_limit"], 3)
         self.assertEqual(gate_mod.evaluate_turn(receipt), "PASS")
         import copy
+        # Current provider is prepared for the approved initial-display change
+        # without rejecting still-adopted old contracts or granting authority.
+        combined = copy.deepcopy(receipt)
+        combined["development_entry"]["progress"]["initial"] = "DISPATCH_ELIGIBLE_THEN_COMBINED_EXPLANATION_AND_EVALUATED_WHOLE_SET"
+        self.assertEqual(gate_mod.evaluate_turn(combined), "PASS")
+        combined["development_entry"]["progress"]["initial"] = "REPORT_WITHOUT_DISPATCH"
+        self.assertEqual(gate_mod.evaluate_turn(combined), "RULE_ENTRY_DEVELOPMENT_ENTRY_INVALID")
         bad = copy.deepcopy(receipt)
         bad["development_entry"]["controller"]["primary_current"] = entry["controller"]["fallback_current"]
         self.assertEqual(gate_mod.evaluate_turn(bad), "RULE_ENTRY_DEVELOPMENT_ENTRY_INVALID")
