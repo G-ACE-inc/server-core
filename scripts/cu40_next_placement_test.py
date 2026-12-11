@@ -560,14 +560,16 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
                 self.assertEqual((repository,value,request,p),(repo,entry,{'expected_sha':rev,'session':session},policy));return dict(entry)
             module=types.SimpleNamespace(ROOT=root,__file__=str(source),load_policy=lambda r:policy,select_registered_checkout=select,check_registered_root=lambda e,r:candidate,verify_candidate_origin=lambda *args:checks.append('origin'),check_head=lambda *args:checks.append('head'))
             admit=registered_dev_job_admission(module,session,candidate)
-            self.assertTrue(admit(current,rev));self.assertEqual(checks,['origin','head'])
-            self.assertFalse(admit({**current,'item_id':'PVTI_wrong'},rev));self.assertFalse(admit(current,'0'*40))
-            entry.pop('candidate_binding_sha256');self.assertFalse(admit(current,rev));entry['candidate_binding_sha256']='a'*64
-            self.assertFalse(registered_dev_job_admission(module,session,root)(current,rev))
-            with patch('cu40_next_installed.registered_dev_job_admission',return_value=admit),patch.object(InstalledRuntime,'__init__',return_value=None) as ctor:
-                InstalledRuntime.from_registered_dev_job(owner_job=module,session=session,owner_admission=lambda c,r:False)
-                self.assertFalse(ctor.call_args.kwargs['owner_admission'](current,rev))
-            source.write_text('# changed outside committed authority\n');self.assertFalse(admit(current,rev))
+            self.assertFalse(admit(current,rev))
+            with patch('cu40_next_installed.CONTABO_OWNER_ROOT',root):
+                self.assertTrue(admit(current,rev));self.assertEqual(checks,['origin','head'])
+                self.assertFalse(admit({**current,'item_id':'PVTI_wrong'},rev));self.assertFalse(admit(current,'0'*40))
+                entry.pop('candidate_binding_sha256');self.assertFalse(admit(current,rev));entry['candidate_binding_sha256']='a'*64
+                self.assertFalse(registered_dev_job_admission(module,session,root)(current,rev))
+                with patch('cu40_next_installed.registered_dev_job_admission',return_value=admit),patch.object(InstalledRuntime,'__init__',return_value=None) as ctor:
+                    InstalledRuntime.from_registered_dev_job(owner_job=module,session=session,owner_admission=lambda c,r:False)
+                    self.assertFalse(ctor.call_args.kwargs['owner_admission'](current,rev))
+                source.write_text('# changed outside committed authority\n');self.assertFalse(admit(current,rev))
 
     def test_completed_skip_is_not_positive_coverage(self):
         from cu40_next_adapters import verified_skip_count
