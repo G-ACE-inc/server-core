@@ -45,7 +45,27 @@ def load_bootstrap_spec(path):
     return spec
 
 
-def native_work_view(result):
+def progress_updates(result,previous=None):
+    """Project changed plain rows without claiming new execution evidence."""
+    plan=result.get('parallel_plan',{})
+    current=plan.get('progress',[])
+    prior=(previous or {}).get('parallel_plan',{})
+    same=previous is not None and previous.get('goal_identity')==result.get('goal_identity')
+    old={row['slot']:row for row in prior.get('progress',[])} if same else {}
+    seen={(row['slot'],row['action'],row.get('operation_id'),row['state']) for row in prior.get('progress_terminal',[])} if same else set()
+    changes=[]
+    for row in sorted(plan.get('progress_terminal',[]),key=lambda row:(row['revision'],row['slot'])):
+        key=(row['slot'],row['action'],row.get('operation_id'),row['state'])
+        if key not in seen:
+            changes.append(row)
+    for row in current:
+        prior_row=old.get(row['slot'],{})
+        if any(prior_row.get(k)!=row.get(k) for k in ('action','operation_id','state','line')):
+            if not any(all(e.get(k)==row.get(k) for k in ('slot','action','operation_id','state')) for e in changes):
+                changes.append(row)
+    return changes
+
+def native_work_view(result,previous=None):
     """Return the next actual GPT operation using the existing CLI contract.
 
     This is a view of the same revision, not a second queue or tool launcher.
@@ -58,7 +78,7 @@ def native_work_view(result):
     if result.get('schema_version')!='cu40-next.status.v1':
         status=result.get('status');prepared=result.get('prepared_host')
         if isinstance(status,dict) and status.get('schema_version')=='cu40-next.status.v1' and isinstance(prepared,dict):
-            return {**result,'status':native_work_view(status),'prepared_host_instruction':{
+            return {**result,'status':native_work_view(status,previous),'prepared_host_instruction':{
                 'request_id':prepared['request_id'],'path':prepared['path'],'request_sha256':prepared['request_sha256'],
                 'dispatch_authorized':False,'next_step':'READ_EXISTING_REQUEST_OR_OWNER_ADMITTED_CREATE_ONLY',
                 'instruction':'Use exact saved packet through the existing authorized connector. Read back the unique request path first. If it exists, recover the same commit and run; if absent, create only with actual admission. Unknown outcome is not permission to resend.'}}
@@ -95,8 +115,10 @@ def native_work_view(result):
                         concurrent_submit_cli_args=['submit-current'],concurrent_input='Map action names to exact candidate envelopes; only local CAS is retried, not the executed tool.')
                     if host:entry.update(host_request_id=progress['request_id'],host_safety='Use original request ID and readback; never resend unknown effects. Only the exact original commit/run may be submitted.')
             work.append(entry)
+    changes=progress_updates(result,previous)
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
         'progress_lines':list(result.get('parallel_plan',{}).get('progress_lines',[])),
+        'progress_updates':changes,'progress_update_lines':[row['line'] for row in changes],
         'next_step':'EXECUTE_MAPPED_WORK' if work else ('CONTINUE_EXISTING_RUNTIME' if result.get('disposition')=='READY' else result.get('disposition')),
         'batch_submit_cli_args':['--expected-revision',str(rev),'submit-batch'] if sum('submit_cli_args' in x for x in work)>1 else None,
         'completion_is_verified':result.get('verified_complete') is True}}
@@ -347,6 +369,14 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         stop_control=args.operation in ('pause','request-scope-correction')
         if protected and updates and initialized and not (stop_control or paused_recovery):
             if project_or_pending() is None:return 1
+        # Snapshot-only baseline; do not call remote admission/Planner just
+        # to compute display differences. Terminal rows survive same-call refill.
+        prior_snapshot=runtime.store.load()
+        previous=None
+        if prior_snapshot:
+            from cu40_next_parallel import plan_view
+            prior_view=plan_view(prior_snapshot,{'ready_actions':[],'missing_requirements':[]},[],[],runtime.workers)
+            previous={'goal_identity':prior_snapshot['goal_identity'],'parallel_plan':prior_view}
         if args.operation=='read-current-snapshot' and protected:
             if not callable(installed_readback):raise Conflict('INSTALLED_CURRENT_READBACK_REQUIRED')
             result=installed_readback()
@@ -377,7 +407,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         if not protected and (args.operation=='resume-master' or (args.operation=='refresh-evidence' and args.action not in result.get('pending_actions',{}))):
             result=runtime.advance(result['snapshot_revision'])
         if args.bootstrap_spec:result['bootstrap']=prepared
-        result=native_work_view(result)
+        result=native_work_view(result,previous)
         if args.active_only:
             def project_status(status):
                 # Display projection is never an execution failure after a

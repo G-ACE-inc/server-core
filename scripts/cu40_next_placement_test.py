@@ -22,6 +22,28 @@ class CandidatePlacementTests(unittest.TestCase):
             self.assertIn(b'--active-only',result.stdout)
 
 class CandidateNativeContractTests(unittest.TestCase):
+    def test_progress_completion_survives_refill_and_delta_omits_unchanged_rows(self):
+        from cu40_next_parallel import plan_view,update_progress_slots
+        from cu40_next_cli import native_work_view
+        from copy import deepcopy
+        actions={n:{'description':'実装試験','requirements':[],'depends_on':[],'resources':[n],'effect':'observe'} for n in 'abcdef'}
+        s={'goal':{'actions':actions},'goal_identity':'g','revision':1,'turn':{'pending_actions':{n:'id-'+n for n in 'abcde'},'completed_actions':[]},'intents':{n:{'id':'id-'+n,'state':'AI_REQUIRED'} for n in 'abcde'},'observations':{}}
+        p={'ready_actions':[],'missing_requirements':[]}
+        update_progress_slots({},s)
+        def status(s):
+            return {'schema_version':'cu40-next.status.v1','snapshot_revision':s['revision'],'goal_identity':'g','phase':'ACTIVE','parallel_plan':plan_view(s,p,[],[],4)}
+        before=status(s);previous=deepcopy(s)
+        s['revision']=2;s['intents']['a']['state']='OBSERVED';s['observations']['a']={'kind':'OBSERVED','id':'id-a'}
+        s['turn']['completed_actions']=['a'];s['turn']['pending_actions'].pop('a')
+        s['intents']['f']={'id':'id-f','state':'AI_REQUIRED'};s['turn']['pending_actions']['f']='id-f'
+        update_progress_slots(previous,s)
+        after=status(s);native=native_work_view(after,before)['native_work']
+        self.assertEqual(native['progress_update_lines'],['✅ A：実装試験 — 完了','⚪ A：実装試験 — 未着手'])
+        self.assertEqual([x['action'] for x in native['progress_updates']],['a','f'])
+        self.assertEqual(native_work_view(after,after)['native_work']['progress_update_lines'],[])
+        self.assertEqual(s['progress_terminal']['A']['operation_id'],'id-a')
+        self.assertEqual(len(s['progress_terminal']),1)
+
     def test_progress_slots_stable_and_bounded(self):
         from cu40_next_parallel import plan_view,update_progress_slots
         from cu40_next_cli import native_work_view

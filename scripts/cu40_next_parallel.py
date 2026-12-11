@@ -72,6 +72,20 @@ def update_progress_slots(previous,snapshot):
     for slot in SLOTS:
         if not waiting or held(waiting[0]):break
         if slot in slots and held(slots[slot]):slots[slot]=waiting.pop(0)
+    # Keep only the latest terminal notification per displayed slot. This is
+    # a bounded view of existing observations, not an additional work ledger.
+    terminal=dict(previous.get('progress_terminal',{}))
+    for slot,name in old.items():
+        if slot not in SLOTS or name not in actions:continue
+        state,_=_state(snapshot,name,{}, {}, ())
+        if state not in TERMINAL:continue
+        intent=intents.get(name,{})
+        prior=terminal.get(slot,{})
+        if (prior.get('action'),prior.get('operation_id'),prior.get('state'))==(name,intent.get('id'),state):continue
+        glyph,label=LABELS[state]
+        terminal[slot]={'slot':slot,'action':name,'operation_id':intent.get('id'),'state':state,
+            'revision':snapshot['revision'],'line':f'{glyph} {slot}：{_work_name(name,actions[name],intent)} — {label}'}
+    snapshot['progress_terminal']={slot:terminal[slot] for slot in SLOTS if slot in terminal}
     snapshot['progress_slots']=slots
 
 def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocked=None,live_dispatches=()):
@@ -83,7 +97,7 @@ def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocke
     working = [n for n in reserved if intents[n]['state']=='AI_REQUIRED']
     selected = list(dict.fromkeys(mechanical[:workers] + working + [p['action'] for p in packets if p['claim_required']][:max(0,5-len(working))]))
     mechanical_blocked=mechanical_blocked or {}
-    view={'goal':snapshot['goal'],'turn':snapshot['turn'],'mapping_history':snapshot.get('mapping_history',[]),'intents':intents,'observations':observations}
+    view={'goal':snapshot['goal'],'turn':snapshot['turn'],'mapping_history':snapshot.get('mapping_history',[]),'intents':intents,'observations':observations,'revision':snapshot['revision']}
     update_progress_slots(snapshot,view)
     slots=view['progress_slots']
     ready=[n for n in dict.fromkeys(selected+list(mechanical_blocked)) if n in actions and n not in retired and n not in slots.values()]
@@ -116,7 +130,7 @@ def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocke
                       'method': deepcopy(a.get('method_choice')), 'next_dependencies': [k for k,v in actions.items() if k not in retired|completed and n in v['depends_on']],
                       'actual_execution': deepcopy(o.get('work_execution')), 'reservation_is_execution': False})
     return {'goal_identity':snapshot['goal_identity'], 'snapshot_revision':snapshot['revision'],
-            'selected_actions': selected, 'reserved_actions': reserved, 'mechanical_preparation_actions':[n for n in pending if intents[n].get('mechanical_prepare') and not intents[n].get('prepared_host')], 'progress':progress, 'progress_lines':[x['line'] for x in progress], 'awaiting_verification_or_readback':[n for n in reserved if n not in working], 'ready_actions':list(plan['ready_actions']), 'lanes':lanes,
+            'selected_actions': selected, 'reserved_actions': reserved, 'mechanical_preparation_actions':[n for n in pending if intents[n].get('mechanical_prepare') and not intents[n].get('prepared_host')], 'progress':progress, 'progress_lines':[x['line'] for x in progress], 'progress_terminal':list(view['progress_terminal'].values()), 'awaiting_verification_or_readback':[n for n in reserved if n not in working], 'ready_actions':list(plan['ready_actions']), 'lanes':lanes,
             'mechanical_worker_limit':workers,'gpt_reservation_limit':5,
             'remaining_requirements':list(plan['missing_requirements']),
             'actual_independent_gpt_inference':'UNKNOWN',
