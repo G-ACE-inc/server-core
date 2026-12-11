@@ -161,7 +161,7 @@ def verify_adopted_source_tree(root,manifest):
     return base
 
 
-def existing_host_receipt_route(api_read, restore_read, private_read, resume, *, contabo_writer_read=None):
+def existing_host_receipt_route(api_read, restore_read, private_read, resume, *, contabo_writer_read=None, owner_semantics=False):
     """Observe an *existing* request through adopted artifact and continuation readers.
 
     Never executes or settles the original mutation. This action's result is
@@ -173,6 +173,8 @@ def existing_host_receipt_route(api_read, restore_read, private_read, resume, *,
     from cu40_next_runtime import digest
     from scripts.chat_host_observation_gh_restore import continuation_checkpoint
     def observe(action,intent):
+        if owner_semantics and (action.get('require_host_success') is not True or owner_readback_spec(action) is None):
+            return Observation('UNKNOWN',detail='OWNER_ORIGINAL_MAPPING_INVALID')
         rid=action.get('request_id'); rev=action.get('source_revision'); blob=action.get('request_blob'); run_id=action.get('run_id'); owner=action.get('owner_current')
         if (action.get('effect')!='observe' or not isinstance(rid,str) or not re.fullmatch(r'req_[a-f0-9]{24}',rid)
                 or not isinstance(rev,str) or not SHA.fullmatch(rev) or not isinstance(blob,str) or not SHA.fullmatch(blob)
@@ -227,8 +229,20 @@ def existing_host_receipt_route(api_read, restore_read, private_read, resume, *,
             if not late: return Observation('UNKNOWN',detail='ORIGINAL_RECEIPT_UNRESOLVED')
             expected=late.get('stream_metadata')
         if not expected: return Observation('UNKNOWN',detail='ORIGINAL_STREAM_METADATA_MISSING')
+        owner_result=None
         with private_read(rid,expected,intent) as archive:
             observed=resume(checkpoint,api=read,host_output_zip=archive)
+            if owner_semantics and observed.get('observation') in ('READY_FOR_ACCEPTANCE_VERIFICATION','CORRELATED_LATE_HOST_SUCCESS'):
+                # This archive has been correlated with the original request and
+                # independently verified streams by the adopted continuation.
+                # Inspect only its structured result; never export plaintext.
+                proof=observed.get('verified_host_output')
+                if (not isinstance(proof,dict) or proof.get('output_complete') is not True
+                        or proof.get('request_id')!=rid):
+                    return Observation('UNKNOWN',detail='OWNER_ORIGINAL_OUTPUT_INCOMPLETE')
+                owner_result=owner_original_output(action,archive,proof)
+                if owner_result is None:
+                    return Observation('UNKNOWN',observed.get('evidence_url',''),rev,'OWNER_ORIGINAL_FACTS_UNVERIFIED')
         proof=observed.get('verified_host_output')
         if not isinstance(proof,dict) or proof.get('output_complete') is not True or proof.get('request_id')!=rid:
             return Observation('UNKNOWN',detail='ORIGINAL_OUTPUT_INCOMPLETE')
@@ -236,12 +250,17 @@ def existing_host_receipt_route(api_read, restore_read, private_read, resume, *,
             if observed['observation'] in ('CORRELATED_HOST_OPERATION_FAILED','CORRELATED_LATE_HOST_FAILURE'):
                 return verified_failure(action,intent,observed['evidence_url'],rev,'HOST_OPERATION_NOT_SUCCESS:'+observed['observation'])
             return Observation('UNKNOWN',detail='HOST_TERMINAL_FAILURE_UNVERIFIED:'+observed['observation'])
+        if owner_semantics:
+            if owner_result is None:return Observation('UNKNOWN',detail='OWNER_ORIGINAL_FACTS_UNVERIFIED')
+            return Observation('OBSERVED',observed['evidence_url'],rev,
+                'OWNER_ORIGINAL_FACTS:'+owner_result['kind']+':'+owner_result['facts_sha256'],
+                progress={'owner_original':owner_result,'request_id':rid,'streams_sha256':digest(proof['streams'])})
         return Observation('OBSERVED',observed['evidence_url'],rev,
             'RECEIPT_ONLY:'+observed['observation']+':'+digest(proof['streams']))
     return Route(observe,recover=observe)
 
 
-def live_read_only_routes(*, include_recovery=False, contabo_writer_read=None):
+def live_read_only_routes(*, include_recovery=False, contabo_writer_read=None, include_owner_readback=False):
     """Actual existing gh/Artifact/Continuation entry; no new token or send."""
     import time
     from contextlib import contextmanager
@@ -290,7 +309,16 @@ def live_read_only_routes(*, include_recovery=False, contabo_writer_read=None):
             yield path
     routes['zero_search_read']=zero_search_route(read,download_zero)
     routes['ci_policy_read']=ci_policy_read_route(read)
-    if include_recovery: return routes, {'prepared_host_receipt':prepared_host_recovery(read,receipt)}
+    recoverers={'prepared_host_receipt':prepared_host_recovery(read,receipt)}
+    if include_owner_readback:
+        # Same authenticated observation/archive readers, distinct semantics.
+        # This route is not directly dispatchable by a GPT runtime mapping.
+        original=existing_host_receipt_route(read,restore_read,private_read,resume,
+            contabo_writer_read=contabo_writer_read,owner_semantics=True)
+        routes['_owner_original_receipt']=original
+        for name in OWNER_READBACK_ROUTES:
+            recoverers[name]=prepared_host_recovery(read,original)
+    if include_recovery:return routes,recoverers
     return routes
 
 
@@ -1158,3 +1186,127 @@ def native_source_effect_verifier(routes, owner_verifier=None):
         return Observation('OBSERVED',original.evidence,original.revision,
             'NATIVE_MAPPED_SOURCE_AND_CI_READBACK',progress={'source':original.detail,'ci_evidence':checks.evidence,'ci_detail':checks.detail})
     return verify
+
+
+# Owner operation evidence, not a new dispatch route or a formal verdict.
+# Each supported kind has fixed required facts and checks actual original
+# stdout. The installed owner must separately authorize the exact readback
+# command and criterion; a successful receipt alone is never sufficient.
+OWNER_READBACK_ROUTES=frozenset(('owner_execution_readback','owner_deploy_readback','owner_placement_readback'))
+_OWNER_KINDS={
+    'owner_execution_readback':frozenset(('dev_job','runtime_checkpoint')),
+    'owner_deploy_readback':frozenset(('service_deploy',)),
+    'owner_placement_readback':frozenset(('dev_job_admission','candidate_placement'))}
+_OWNER_FACTS={
+    'dev_job':('request_id','session','repository','project_item','base_sha','candidate_binding_sha256','workspace_head','stdout_sha256','changed'),
+    'runtime_checkpoint':('owner_current','goal_identity','snapshot_revision','phase','pending_sha256','snapshot_sha256','protected_store_readback_verified'),
+    'service_deploy':('request_id','repository','service','source_sha','compose_digest','compose_override_digests','container_id','created_image','http_health'),
+    'dev_job_admission':('owner_current','project_item','mutation_owner','change_unit','repository','root','branch','expected_sha','session','candidate_binding_sha256','owner_revision','policy_sha256'),
+    'candidate_placement':('owner_current','project_item_id','mutation_owner','change_unit','branch','head','placement_realpath','canonical_parent_realpath')}
+
+
+def owner_readback_spec(action):
+    """No caller-selected check names, arbitrary output paths, or PASS flags."""
+    spec=action.get('owner_readback'); route=action.get('verification_route')
+    if not isinstance(spec,dict) or set(spec)!={'kind','facts'} or spec['kind'] not in _OWNER_KINDS.get(route,()):return None
+    kind=spec['kind'];facts=spec['facts']
+    if not isinstance(facts,dict) or set(facts)!=set(_OWNER_FACTS[kind]):return None
+    for k,v in facts.items():
+        if k in ('snapshot_revision',):
+            if type(v) is not int or v<0:return None
+        elif k=='protected_store_readback_verified':
+            if v is not True:return None
+        elif k in ('changed','compose_override_digests'):
+            if not isinstance(v,list) or len(v)>128 or any(not isinstance(x,str) or not x for x in v):return None
+            if k=='compose_override_digests' and any(not re.fullmatch(r'[a-f0-9]{64}',x) for x in v):return None
+        elif k in ('request_id','session'):
+            if not isinstance(v,str) or not re.fullmatch(r'req_[a-f0-9]{24}',v):return None
+        elif k in ('base_sha','workspace_head','source_sha','expected_sha','head','owner_revision'):
+            if not isinstance(v,str) or not SHA.fullmatch(v):return None
+        elif k.endswith('_sha256') or k in ('goal_identity','compose_digest'):
+            if not isinstance(v,str) or not re.fullmatch(r'[a-f0-9]{64}',v):return None
+        elif not isinstance(v,str) or not v.strip() or len(v)>1024:return None
+    if facts.get('owner_current',action.get('owner_current'))!=action.get('owner_current'):return None
+    if facts.get('repository',REPO)!=REPO:return None
+    if kind=='runtime_checkpoint' and facts['phase'] not in ('ACTIVE','MASTER_PAUSED','VERIFIED_COMPLETE'):return None
+    if kind=='service_deploy' and (not re.fullmatch(r'[a-f0-9]{64}',facts['container_id']) or not re.fullmatch(r'sha256:[a-f0-9]{64}',facts['created_image'])):return None
+    return spec
+
+
+def owner_original_output(action,archive,proof):
+    """Read semantic facts only from the adopted, correlated original ZIP.
+
+    Successful comparison is operation evidence, not admission, completion or
+    independent acceptance of any downstream requirement. Nothing in the output
+    can authorize a write. The separate installed owner controls applicability.
+    """
+    import json,zipfile
+    from hashlib import sha256
+    spec=owner_readback_spec(action)
+    if spec is None:return None
+    def unique(rows):
+        out={}
+        for k,v in rows:
+            if k in out:raise ValueError('DUPLICATE_OWNER_OUTPUT_KEY')
+            out[k]=v
+        return out
+    try:
+        meta=proof['streams']['stdout'];stderr=proof['streams']['stderr']
+        if type(meta['bytes']) is not int or not 0<meta['bytes']<=256*1024 or stderr['bytes']!=0:return None
+        with zipfile.ZipFile(archive) as z:
+            if z.getinfo('stdout.txt').file_size!=meta['bytes']:return None
+            raw=z.read('stdout.txt')
+        if sha256(raw).hexdigest()!=meta['sha256'] or len(raw.decode('utf-8'))!=meta['chars']:return None
+        def reject(_):raise ValueError('NONFINITE_OWNER_OUTPUT')
+        out=json.loads(raw,object_pairs_hook=unique,parse_constant=reject)
+        if not isinstance(out,dict):return None
+        kind=spec['kind']; facts=spec['facts']
+        if kind=='dev_job':
+            if (type(out.get('job_exit')) is not int or out['job_exit']!=0 or
+                    any(out.get(k) is not False for k in ('timed_out','output_limit_exceeded','workspace_budget_exceeded','stdout_truncated','stderr_truncated')) or
+                    not isinstance(out.get('stdout'),str)):return None
+            actual={**out,'stdout_sha256':sha256(out['stdout'].encode()).hexdigest()}
+        elif kind=='service_deploy':
+            after=out.get('after')
+            if out.get('state')!='SERVICE_DEPLOY_PASS' or not isinstance(after,dict) or after.get('container_id')!=out.get('container_id'):return None
+            actual={**out,'created_image':after.get('created_image')}
+        elif kind=='runtime_checkpoint':
+            projection=out.get('projection')
+            if not isinstance(projection,dict) or projection.get('schema')!='cu40-next.current-checkpoint.v2':return None
+            from cu40_next_current import validate_projection
+            validate_projection(projection)
+            if out.get('revision')!=projection['revision'] or out.get('snapshot_sha256')!=projection['snapshot_sha256']:return None
+            actual={**projection,'snapshot_revision':projection['revision'],'protected_store_readback_verified':out.get('protected_store_readback_verified')}
+        elif kind=='dev_job_admission':
+            if out.get('state')!='REGISTERED_DEV_JOB_READBACK' or out.get('dispatch_authorized') is not False or out.get('protected_writer_admitted') is not False:return None
+            actual=out
+        else:
+            # Existing Current/placement reader explicitly distinguishes
+            # placement from admission. Never promote it to dev.job admission.
+            if out.get('state')!='CURRENT_AND_ISOLATED_PLACEMENT_VERIFIED' or out.get('candidate_source_verified') is not True or out.get('dispatch_authorized') is not False:return None
+            actual=out.get('placement')
+        if not isinstance(actual,dict) or any(k not in actual or type(actual[k]) is not type(v) or actual[k]!=v for k,v in facts.items()):return None
+        return {'kind':kind,'facts_sha256':digest(facts),'stdout_sha256':meta['sha256'],'formal_acceptance':False}
+    except (OSError,ValueError,KeyError,TypeError,RuntimeError,zipfile.BadZipFile):return None
+
+
+def owner_readback_verifier(receipt_route, authorize, *, fallback=None):
+    """Compose the existing exact Host packet verifier with owner semantics.
+
+    The authorization is readback/criterion authority from the installed owner,
+    not a candidate flag or an execution grant. Unknown effects retain their IDs.
+    A legacy mapping may use a separately installed original verifier; never
+    infer missing semantics from a generic successful Host receipt.
+    """
+    from cu40_next_host_packet import prepared_host_verifier
+    if receipt_route.effect!='observe' or not callable(authorize):raise ValueError('OWNER_READBACK_CAPABILITY_INVALID')
+    verify=prepared_host_verifier(receipt_route)
+    def read(action,intent,candidate):
+        if intent.get('payload_digest')!=digest(action):return Observation('UNKNOWN',detail='OWNER_READBACK_ACTION_BINDING_MISMATCH')
+        if not intent.get('prepared_host'):
+            if action.get('host_request') is not None:return Observation('UNKNOWN',detail='OWNER_ORIGINAL_PACKET_REQUIRED')
+            return fallback(action,intent,candidate) if callable(fallback) else Observation('UNKNOWN',detail='OWNER_ORIGINAL_MAPPING_OR_CAPABILITY_MISSING')
+        if owner_readback_spec(action) is None:return Observation('UNKNOWN',detail='OWNER_ORIGINAL_MAPPING_INVALID')
+        if authorize(action,intent) is not True:return Observation('UNKNOWN',detail='OWNER_READBACK_AUTHORITY_UNVERIFIED')
+        return verify(action,intent,candidate)
+    return read

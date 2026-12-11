@@ -89,3 +89,76 @@ class FormalAudit:
                     or original!={'condition_sha256':digest(requirement),'evidence':out.evidence,'revision':out.revision}):return False
             return time.monotonic()<=deadline
         except Exception:return False
+
+
+# Exact original-source readback for the existing approved inventory. It is
+# intentionally not a replacement inventory, approval, or semantic verdict.
+def canonical_condition_text(source,api_read,cache=None):
+    """Return original bytes from a pinned GitHub blob or exact issue record.
+
+    The authoritative inventory must supply the precise URL and approved-text
+    digest. No moving branch ref, search snippet, or reconstructed wording.
+    A per-audit cache shares actual source reads across requirements.
+    """
+    import base64,hashlib
+    from urllib.parse import quote
+    cache={} if cache is None else cache
+    root='https://github.com/G-ACE-inc/server-core/'
+    if not isinstance(source,str) or not source.startswith(root):raise Conflict('FORMAL_ORIGINAL_SOURCE_UNSUPPORTED')
+    ref=source[len(root):]
+    m=re.fullmatch(r'blob/([a-f0-9]{40})/([A-Za-z0-9_./-]+)(?:#L([1-9][0-9]*)(?:-L([1-9][0-9]*))?)?',ref)
+    if m:
+        rev,path,first,last=m.groups()
+        if any(x in ('','.','..') for x in path.split('/')):raise Conflict('FORMAL_ORIGINAL_PATH_INVALID')
+        key=('blob',rev,path)
+        if key not in cache:
+            meta=api_read('repos/G-ACE-inc/server-core/contents/'+quote(path,safe='/')+'?ref='+rev)
+            blob=meta.get('sha')
+            if (meta.get('type')!='file' or meta.get('path')!=path or not isinstance(blob,str) or not re.fullmatch(r'[a-f0-9]{40}',blob)):
+                raise Conflict('FORMAL_ORIGINAL_PATH_UNVERIFIED')
+            record=api_read('repos/G-ACE-inc/server-core/git/blobs/'+blob)
+            if record.get('sha')!=blob or record.get('encoding')!='base64':raise Conflict('FORMAL_ORIGINAL_BLOB_UNVERIFIED')
+            raw=base64.b64decode(''.join(record['content'].split()),validate=True)
+            if hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=blob:raise Conflict('FORMAL_ORIGINAL_BLOB_MISMATCH')
+            raw.decode('utf-8');cache[key]=raw
+        raw=cache[key]
+        if first is None:return raw
+        lines=raw.splitlines(keepends=True);a=int(first);b=int(last or first)
+        if not 1<=a<=b<=len(lines):raise Conflict('FORMAL_ORIGINAL_LINE_RANGE_INVALID')
+        return b''.join(lines[a-1:b])
+    m=re.fullmatch(r'issues/([1-9][0-9]*)(?:#issuecomment-([1-9][0-9]*))?',ref)
+    if not m:raise Conflict('FORMAL_ORIGINAL_SOURCE_UNSUPPORTED')
+    issue,comment=m.groups();key=('issue',issue,comment)
+    if key not in cache:
+        path='repos/G-ACE-inc/server-core/issues/'+('comments/'+comment if comment else issue)
+        record=api_read(path)
+        if comment:
+            if record.get('id')!=int(comment) or record.get('issue_url')!='https://api.github.com/repos/G-ACE-inc/server-core/issues/'+issue or record.get('html_url')!=source:
+                raise Conflict('FORMAL_ORIGINAL_COMMENT_UNVERIFIED')
+        elif record.get('number')!=int(issue) or record.get('html_url')!=source or record.get('pull_request'):
+            raise Conflict('FORMAL_ORIGINAL_ISSUE_UNVERIFIED')
+        if not isinstance(record.get('body'),str):raise Conflict('FORMAL_ORIGINAL_BODY_MISSING')
+        cache[key]=record['body'].encode('utf-8')
+    return cache[key]
+
+
+def with_canonical_origins(audit,api_read):
+    """Reuse FormalAudit's real owner inventory and criterion verifiers.
+
+    Approval and original text are independent prerequisites. This wraps only
+    the existing authority check, does not add conditions, infer prior approval,
+    or accept a source/CI hash as proof of product behavior.
+    """
+    import hashlib
+    if type(audit) is not FormalAudit or not callable(api_read):raise Conflict('FORMAL_ORIGINAL_READER_REQUIRED')
+    def authorize(raw,snapshot):
+        if audit.inventory_authorizer(deepcopy(raw),deepcopy(snapshot)) is not True:return False
+        cache={}
+        try:
+            for rows in raw['groups'].values():
+                for row in rows:
+                    actual=canonical_condition_text(row['source'],api_read,cache)
+                    if hashlib.sha256(actual).hexdigest()!=row['approved_text_sha256']:return False
+        except (OSError,RuntimeError,ValueError,KeyError,TypeError):return False
+        return True
+    return FormalAudit(audit.inventory_reader,authorize,audit.verifiers)

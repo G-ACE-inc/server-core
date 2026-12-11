@@ -36,7 +36,7 @@ def candidate_revision():
     return head
 
 
-def registered_dev_job_admission(owner_job,session,candidate_root):
+def registered_dev_job_readback(owner_job,session,candidate_root):
     """Bind the owner process to the committed PR450 checkout admission.
 
     This is only checkout/session authority, never protected-store, dispatch,
@@ -44,19 +44,19 @@ def registered_dev_job_admission(owner_job,session,candidate_root):
     those existing independent capabilities to InstalledRuntime.
     """
     candidate_root=Path(candidate_root)
-    def admitted(current,revision):
+    def read(current,revision):
         try:
             parent=Path(owner_job.ROOT)
             source=parent/'scripts/servercore_dev_job_socket.py'
             if (parent.resolve(strict=True)!=parent or source.resolve(strict=True)!=source
-                    or Path(owner_job.__file__).resolve(strict=True)!=source):return False
+                    or Path(owner_job.__file__).resolve(strict=True)!=source):return None
             def git(*args):
                 return subprocess.run(['git','-C',str(parent),*args],check=True,capture_output=True,timeout=10).stdout
             if (Path(git('rev-parse','--show-toplevel').decode().strip())!=parent
                     or git('symbolic-ref','--short','HEAD').strip()!=b'main'
                     or git('config','--get','remote.origin.url').decode().strip() not in
                     ('https://github.com/G-ACE-inc/server-core','https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git')
-                    or git('show','HEAD:scripts/servercore_dev_job_socket.py')!=source.read_bytes()):return False
+                    or git('show','HEAD:scripts/servercore_dev_job_socket.py')!=source.read_bytes()):return None
             repository='G-ACE-inc/server-core'
             policy=owner_job.load_policy(parent)
             entry=policy['registered_repositories'][repository]
@@ -65,15 +65,27 @@ def registered_dev_job_admission(owner_job,session,candidate_root):
             if (not selected.get('candidate_binding_sha256') or selected.get('candidate_primary_root')!=str(parent)
                     or selected['expected_sha']!=revision or session not in selected['sessions']
                     or selected['owner_current']!=current['issue_url'] or selected['project_item']!=current['item_id']
-                    or selected['mutation_owner']!=fields['Mutation Owner'] or selected['change_unit']!=fields['Change Unit']):return False
+                    or selected['mutation_owner']!=fields['Mutation Owner'] or selected['change_unit']!=fields['Change Unit']):return None
             root=owner_job.check_registered_root(selected,parent)
-            if root!=candidate_root or root.resolve(strict=True)!=root:return False
+            if root!=candidate_root or root.resolve(strict=True)!=root:return None
             owner_job.verify_candidate_origin(root,repository,selected)
             owner_job.check_head(root,selected,revision)
-            return True
+            from cu40_next_runtime import digest
+            return {'state':'REGISTERED_DEV_JOB_READBACK','owner_current':current['issue_url'],
+                'project_item':current['item_id'],'mutation_owner':fields['Mutation Owner'],
+                'change_unit':fields['Change Unit'],'repository':repository,'root':str(root),
+                'branch':selected.get('branch'),'expected_sha':revision,'session':session,
+                'candidate_binding_sha256':selected['candidate_binding_sha256'],
+                'owner_revision':git('rev-parse','HEAD').decode().strip(),
+                'policy_sha256':digest(policy),'dispatch_authorized':False,'protected_writer_admitted':False}
         except Exception:
-            return False
-    return admitted
+            return None
+    return read
+
+
+def registered_dev_job_admission(owner_job,session,candidate_root):
+    reader=registered_dev_job_readback(owner_job,session,candidate_root)
+    return lambda current,revision:reader(current,revision) is not None
 
 
 class InstalledRuntime:
@@ -143,7 +155,7 @@ class InstalledRuntime:
                     'current_body_sha256':latest['current_body_sha256'],'protected_store_readback_verified':True,'atomic_writer_verified':False,
                     'dispatch_authorized':False}
         self._read_current_snapshot=read_current_snapshot
-        routes,recoverers=live_read_only_routes(include_recovery=True,contabo_writer_read=contabo_writer_read)
+        routes,recoverers=live_read_only_routes(include_recovery=True,contabo_writer_read=contabo_writer_read,include_owner_readback=True)
         all_verifiers=dict(verifiers or {})
         from cu40_next_adapters import native_source_effect_verifier
         all_verifiers['native_effect_readback']=native_source_effect_verifier(routes,all_verifiers.get('native_effect_readback'))
@@ -160,10 +172,46 @@ class InstalledRuntime:
                 refreshers['T02-project-admission']=refreshers['project_current']
         if 'prepared_host_receipt' in all_verifiers:raise Conflict('INSTALLED_HOST_VERIFIER_OVERRIDE_DENIED')
         all_verifiers['prepared_host_receipt']=prepared_host_verifier(routes['existing_host_receipt'])
+        # Only the actual installed owner may authorize semantic use of the
+        # exact original readback. Never put this private route in the Runner's
+        # caller-selectable route table. Recovery never authorizes redispatch.
+        original=routes.pop('_owner_original_receipt',None)
+        if original is not None:
+            from cu40_next_adapters import OWNER_READBACK_ROUTES,owner_readback_verifier
+            from cu40_next_runtime import digest,Observation
+            def authorize_readback(action,intent):
+                store.assert_authority()
+                saved=store.load(); name=intent.get('action')
+                if (not saved or saved['goal']['actions'].get(name)!=action or
+                        saved['turn']['pending_actions'].get(name)!=intent.get('id') or
+                        saved['intents'].get(name,{}).get('payload_digest')!=digest(action)):
+                    return False
+                # Existing effect owner decides applicability of the original
+                # command and criterion, separately from host-dispatch.
+                return route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(saved['turn'])) is True
+            for name in OWNER_READBACK_ROUTES:
+                all_verifiers[name]=owner_readback_verifier(original,authorize_readback,fallback=all_verifiers.get(name))
+                recover=recoverers.get(name)
+                if recover is not None:
+                    def read_original(action,intent,recover=recover):
+                        if not authorize_readback(action,intent):return Observation('UNKNOWN',detail='OWNER_READBACK_AUTHORITY_UNVERIFIED')
+                        return recover(action,intent)
+                    recoverers[name]=read_original
         if continuation_catalog_reader is not None:
             if continuation_planner is not None:raise Conflict('CONTINUATION_PLANNER_CONFLICT')
             from cu40_next_adapters import reviewed_continuation_catalog
             continuation_planner=reviewed_continuation_catalog(continuation_catalog_reader)
+        if formal_audit is not None and owner_current==PRODUCT_CURRENT:
+            import time
+            from cu40_next_formal import with_canonical_origins
+            from cu40_next_adapters import bounded_gh_runner
+            from scripts.chat_cu_continuation import api_read
+            # No independent inventory is synthesized. Its real owner retains
+            # approval and semantic criterion verifiers; original source bytes
+            # are additionally checked through the existing GitHub read route.
+            def read_original(path):
+                return api_read(path,run=bounded_gh_runner(time.monotonic()+min(budget_seconds,20)))
+            formal_audit=with_canonical_origins(formal_audit,read_original)
         self.runtime=Runtime(store,owner_current,planner,routes,gate=gate,
                     verifiers=all_verifiers,acceptance_verifiers=acceptance_verifiers,
                     host_recoverers=recoverers,host_sender=github_request_publish,current_host_contract_reader=host_contract_reader(),
@@ -183,6 +231,9 @@ class InstalledRuntime:
         check=registered_dev_job_admission(owner_job,session,Path(__file__).resolve().parent.parent)
         def admission(current,revision):
             return check(current,revision) and owner_admission(current,revision) is True
+        if 'contabo_writer_read' not in capabilities:
+            from cu40_next_adapters import contabo_writer_local_read
+            capabilities['contabo_writer_read']=contabo_writer_local_read
         return cls(owner_admission=admission,**capabilities)
 
     @classmethod
@@ -243,3 +294,16 @@ class InstalledRuntime:
         from cu40_next_cli import main
         return main(argv,installed_runtime=self.runtime,installed_manifest=self.manifest,
                     installed_projection=self._project,installed_readback=self._read_current_snapshot)
+
+
+def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,**capabilities):
+    """Trusted owner-side execution entry for one existing Runtime operation.
+
+    The existing owner launcher supplies real capabilities and its admitted
+    session. The candidate cannot select a provider, token, registry, root or
+    authorizer through argv. The separate ProtectedStore and effect admission
+    checks in InstalledRuntime remain mandatory on every invocation.
+    """
+    installed=InstalledRuntime.from_registered_dev_job(owner_job=owner_job,session=session,
+                    owner_admission=owner_admission,**capabilities)
+    return installed.main(argv)

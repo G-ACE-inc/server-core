@@ -91,6 +91,13 @@ class Route:
     recover: Callable[[dict, dict], Observation] | None = None
 
 
+def prepared_host_action(action):
+    if action.get('verification_route')=='prepared_host_receipt':return True
+    if not isinstance(action.get('host_request'),dict):return False
+    from cu40_next_adapters import OWNER_READBACK_ROUTES,owner_readback_spec
+    return action.get('verification_route') in OWNER_READBACK_ROUTES and owner_readback_spec(action) is not None
+
+
 class Runtime:
     def __init__(self, store: Store, owner_current: str, planner, routes: dict[str, Route],
                  *, gate, verifiers=None, acceptance_verifiers=None, host_recoverers=None, resume_authorizer=None, route_authorizer=None, host_sender=None, current_host_contract_reader=None, production_admission=None, formal_audit=None, release_verifier=None, trial_verifier=None, installed_revision=None, evidence_refreshers=None, continuation_planner=None, source_hashes_reader=None, work_receipt_reader=None, workers=4, budget_seconds=20):
@@ -560,7 +567,7 @@ class Runtime:
         # exposes fields required to perform the work and correlate its result.
         fields=('requirements','depends_on','resources','owner_current','intent','effect','runtime_route',
                 'source_path','source_revision','source_blob','verification_route','method','method_choice',
-                'retry_context','description','expected_tests','required_ci','request_id','run_id','current_evidence_dependencies','work_kind','work_paths')
+                'retry_context','description','expected_tests','required_ci','request_id','run_id','current_evidence_dependencies','work_kind','work_paths','owner_readback')
         result={k:deepcopy(action[k]) for k in fields if k in action}
         if isinstance(action.get('host_request'),dict):
             spec=action['host_request'];target=spec.get('draft',{}).get('bounded_host_request',{})
@@ -1031,7 +1038,7 @@ class Runtime:
         if not intent or s['phase']!='ACTIVE' or not self._packet_allowed(s,action):
             raise Conflict('HOST_ACTION_NOT_CLAIMED')
         mapping=s['goal']['actions'][action]
-        if mapping.get('verification_route')!='prepared_host_receipt' or intent.get('state')!='AI_REQUIRED':
+        if not prepared_host_action(mapping) or intent.get('state')!='AI_REQUIRED':
             raise Conflict('HOST_ACTION_NOT_CLAIMED')
         if intent.get('prepared_host'):
             from hashlib import sha256
@@ -1105,7 +1112,11 @@ class Runtime:
         if (candidate['operation_id']!=intent.get('id') or candidate['goal_identity']!=s['goal_identity']
                 or candidate['action_digest']!=intent.get('payload_digest')):
             raise Conflict('CANDIDATE_BINDING_MISMATCH')
-        if s['goal']['actions'][action].get('verification_route')=='prepared_host_receipt' and not intent.get('prepared_host'):
+        mapping=s['goal']['actions'][action]
+        from cu40_next_adapters import OWNER_READBACK_ROUTES
+        if mapping.get('verification_route') in OWNER_READBACK_ROUTES and mapping.get('host_request') is not None and not prepared_host_action(mapping):
+            raise Conflict('OWNER_READBACK_HOST_MAPPING_INVALID')
+        if prepared_host_action(mapping) and not intent.get('prepared_host'):
             raise Conflict('HOST_PREPARE_REQUIRED')
         if intent.get('host_stage')=='PREPARED_ONLY': raise Conflict('HOST_AUTOMATIC_SEND_NOT_YET_ADMITTED')
         if action in s['candidates']:
@@ -1416,7 +1427,7 @@ class Runtime:
         if replaced_action in replacement.get('depends_on',[]):raise Conflict('REPLACEMENT_DEPENDS_ON_RETIRED')
         # The replaced action really gets a new identity; an unstarted
         # descendant's identity does not change just because a prerequisite did.
-        if replacement.get('verification_route')=='prepared_host_receipt':
+        if prepared_host_action(replacement):
             try:checkpoint=replacement['host_request']['draft']['chat_decision_checkpoint']
             except (KeyError,TypeError):raise Conflict('DEPENDENCY_HOST_CHECKPOINT_INVALID') from None
             if checkpoint.get('remaining_actions') not in ([replaced_action],[replacement_name]):

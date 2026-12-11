@@ -10,7 +10,7 @@ from pathlib import Path
 # The installed Python composition is still supplied only by its owner.
 if __name__ == '__main__' and __package__ == 'scripts':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cu40_next_runtime import Runtime, Conflict
+from cu40_next_runtime import Runtime, Conflict, prepared_host_action
 from cu40_next_isolated_store import IsolatedStore
 from cu40_next_adapters import isolated_source_routes, isolated_verifiers, isolated_acceptance_verifiers, observation_routes, adopted_components, verify_adopted_source_tree, live_read_only_routes, verify_adopted_manifest_authority
 
@@ -74,7 +74,7 @@ def native_work_view(result):
                 entry.update(stage='CLAIM_BEFORE_WORK',cli_args=['--expected-revision',str(rev),'--action',action,'claim-gpt'])
             else:
                 entry['candidate_identity']={k:p[k] for k in ('operation_id','goal_identity','action_digest')}
-                host=mapping.get('verification_route')=='prepared_host_receipt'
+                host=prepared_host_action(mapping)
                 progress=result.get('host_progress',{}).get(action) if host else None
                 if host and not progress:
                     entry.update(stage='PREPARE_HOST_BEFORE_SEND',cli_args=['--expected-revision',str(rev),'--action',action,'prepare-host'],input_required='Pass --input <file> with the exact mapped source; preparation is not admission.')
