@@ -45,6 +45,37 @@ def load_bootstrap_spec(path):
     return spec
 
 
+def progress_cursor(result):
+    """Bounded display-only cursor; the existing snapshot remains authoritative."""
+    plan=result.get('parallel_plan',{})
+    def rows(key):
+        return [{k:row[k] for k in ('slot','action','operation_id','state','line') if k in row}
+                for row in plan.get(key,[])][:5]
+    return {'goal_identity':result['goal_identity'],'snapshot_revision':result['snapshot_revision'],
+            'progress':rows('progress'),'progress_terminal':rows('progress_terminal')}
+
+def previous_progress_cursor(raw,snapshot):
+    """Use only for comparing display lines after a disconnected CLI response."""
+    if not isinstance(raw,str) or len(raw.encode())>16384:return None
+    try:cursor=json.loads(raw)
+    except (ValueError,TypeError):return None
+    if (not isinstance(cursor,dict) or set(cursor)!={'goal_identity','snapshot_revision','progress','progress_terminal'}
+            or cursor['goal_identity']!=snapshot.get('goal_identity')
+            or type(cursor['snapshot_revision']) is not int
+            or not 0<=cursor['snapshot_revision']<=snapshot.get('revision',-1)):return None
+    for key in ('progress','progress_terminal'):
+        rows=cursor[key]
+        if not isinstance(rows,list) or len(rows)>5:return None
+        slots=set()
+        for row in rows:
+            if (not isinstance(row,dict) or set(row)!={'slot','action','operation_id','state','line'}
+                    or row['slot'] not in ('A','B','C','D','E') or row['slot'] in slots
+                    or any(not isinstance(row[k],str) or not row[k] or len(row[k])>1024 for k in ('action','state','line'))
+                    or row['operation_id'] is not None and (not isinstance(row['operation_id'],str) or len(row['operation_id'])>128)):
+                return None
+            slots.add(row['slot'])
+    return {'goal_identity':cursor['goal_identity'],'parallel_plan':{k:cursor[k] for k in ('progress','progress_terminal')}}
+
 def progress_updates(result,previous=None):
     """Project changed plain rows without claiming new execution evidence."""
     plan=result.get('parallel_plan',{})
@@ -119,6 +150,7 @@ def native_work_view(result,previous=None):
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
         'progress_lines':list(result.get('parallel_plan',{}).get('progress_lines',[])),
         'progress_updates':changes,'progress_update_lines':[row['line'] for row in changes],
+        'progress_cursor':progress_cursor(result),
         'next_step':'EXECUTE_MAPPED_WORK' if work else ('CONTINUE_EXISTING_RUNTIME' if result.get('disposition')=='READY' else result.get('disposition')),
         'batch_submit_cli_args':['--expected-revision',str(rev),'submit-batch'] if sum('submit_cli_args' in x for x in work)>1 else None,
         'completion_is_verified':result.get('verified_complete') is True}}
@@ -272,6 +304,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     p.add_argument('--bootstrap-spec',help='Exact archived isolated checkpoint locator; never production admission')
     p.add_argument('--action')
     p.add_argument('--active-only',action='store_true',help='Return current action and dependency evidence; full historical status remains available without this option')
+    p.add_argument('--progress-cursor',help='Previous native progress cursor JSON, display-only across reconnect; never execution authority')
     p.add_argument('--live-read-only',action='store_true',help='Use existing gh read credentials only; no Host dispatch')
     p.add_argument('operation',choices=['resume-existing','start','advance','submit','submit-batch','submit-current','reconcile','refresh-evidence','recover','status','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host','compare-measurements','audit-legacy-handoff','read-project-current','read-current-snapshot','propose-current-checkpoint'])
     args=p.parse_args(argv)
@@ -382,6 +415,10 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
             from cu40_next_parallel import plan_view
             prior_view=plan_view(prior_snapshot,{'ready_actions':[],'missing_requirements':[]},[],[],runtime.workers)
             previous={'goal_identity':prior_snapshot['goal_identity'],'parallel_plan':prior_view}
+        if args.progress_cursor is not None:
+            # Missing/invalid display cursor must not block an otherwise
+            # authorized operation. Fall back to the current full projection.
+            previous=previous_progress_cursor(args.progress_cursor,prior_snapshot or {})
         if args.operation=='read-current-snapshot' and protected:
             if not callable(installed_readback):raise Conflict('INSTALLED_CURRENT_READBACK_REQUIRED')
             result=installed_readback()

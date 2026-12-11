@@ -76,7 +76,7 @@ class CandidateNativeContractTests(unittest.TestCase):
 
     def test_progress_completion_survives_refill_and_delta_omits_unchanged_rows(self):
         from cu40_next_parallel import plan_view,update_progress_slots
-        from cu40_next_cli import native_work_view
+        from cu40_next_cli import native_work_view,previous_progress_cursor
         from copy import deepcopy
         actions={n:{'description':'実装試験','requirements':[],'depends_on':[],'resources':[n],'effect':'observe'} for n in 'abcdef'}
         s={'goal':{'actions':actions},'goal_identity':'g','revision':1,'turn':{'pending_actions':{n:'id-'+n for n in 'abcde'},'completed_actions':[]},'intents':{n:{'id':'id-'+n,'state':'AI_REQUIRED'} for n in 'abcde'},'observations':{}}
@@ -95,6 +95,17 @@ class CandidateNativeContractTests(unittest.TestCase):
         self.assertEqual(native_work_view(after,after)['native_work']['progress_update_lines'],[])
         self.assertEqual(s['progress_terminal']['A']['operation_id'],'id-a')
         self.assertEqual(len(s['progress_terminal']),1)
+        # Simulate the last delivered response before the stream disconnect:
+        # the actual newer snapshot has already refilled the same slot.
+        cursor=native_work_view(before)['native_work']['progress_cursor']
+        recovered=previous_progress_cursor(json.dumps(cursor),s)
+        self.assertEqual(native_work_view(after,recovered)['native_work']['progress_update_lines'],native['progress_update_lines'])
+        cursor=native_work_view(after)['native_work']['progress_cursor']
+        recovered=previous_progress_cursor(json.dumps(cursor),s)
+        self.assertEqual(native_work_view(after,recovered)['native_work']['progress_update_lines'],[])
+        self.assertIsNone(previous_progress_cursor(json.dumps({**cursor,'goal_identity':'other'}),s))
+        self.assertIsNone(previous_progress_cursor(json.dumps({**cursor,'snapshot_revision':3}),s))
+        self.assertIsNone(previous_progress_cursor('not json',s))
 
     def test_progress_slots_stable_and_bounded(self):
         from cu40_next_parallel import plan_view,update_progress_slots
