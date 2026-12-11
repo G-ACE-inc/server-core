@@ -15,6 +15,10 @@ from cu40_next_adapters import (verify_adopted_manifest_authority,
 from cu40_next_host_packet import github_request_publish, prepared_host_verifier
 from cu40_next_current import recover_current, github_issue_projection_writer
 
+# CU445 owns its formal Runtime on the existing Contabo server-core root.
+# This is a placement condition only; it never grants owner or Writer authority.
+CONTABO_OWNER_ROOT=Path('/home/admin1/server-core')
+
 # All candidate source modules are pinned to the actually installed Git revision.
 MODULES=('cu40_next_runtime','cu40_next_protected_store','cu40_next_isolated_store',
          'cu40_next_installed','cu40_next_cli','cu40_next_adapters','cu40_next_current',
@@ -47,6 +51,8 @@ def registered_dev_job_readback(owner_job,session,candidate_root):
     def read(current,revision):
         try:
             parent=Path(owner_job.ROOT)
+            if current.get('issue_url')==PRODUCT_CURRENT and (parent!=CONTABO_OWNER_ROOT or candidate_root!=CONTABO_OWNER_ROOT/'.worktrees/cu445'):
+                return None
             source=parent/'scripts/servercore_dev_job_socket.py'
             if (parent.resolve(strict=True)!=parent or source.resolve(strict=True)!=source
                     or Path(owner_job.__file__).resolve(strict=True)!=source):return None

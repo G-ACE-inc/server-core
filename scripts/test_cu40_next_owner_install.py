@@ -19,9 +19,15 @@ class Tests(unittest.TestCase):
             def select(r,value,request,p):
                 self.assertEqual((r,value,request,p),(repo,entry,{'expected_sha':rev,'session':session},policy));return dict(entry)
             module=types.SimpleNamespace(ROOT=root,__file__=str(source),load_policy=lambda r:policy,select_registered_checkout=select,check_registered_root=lambda e,r:candidate,verify_candidate_origin=lambda *args:checks.append('origin'),check_head=lambda *args:checks.append('head'))
-            read=registered_dev_job_readback(module,session,candidate);result=read(current,rev)
-            self.assertEqual(result['owner_revision'],rev);self.assertEqual(result['expected_sha'],rev);self.assertEqual(result['root'],str(candidate));self.assertFalse(result['dispatch_authorized']);self.assertFalse(result['protected_writer_admitted']);self.assertEqual(checks,['origin','head'])
-            self.assertIsNone(read({**current,'item_id':'wrong'},rev));source.write_text('# not committed\n');self.assertIsNone(read(current,rev))
+            read=registered_dev_job_readback(module,session,candidate)
+            # A real Git checkout with otherwise valid evidence is not a
+            # substitute for the fixed Contabo owner location.
+            self.assertIsNone(read(current,rev));self.assertEqual(checks,[])
+            with patch('cu40_next_installed.CONTABO_OWNER_ROOT',root):
+                result=read(current,rev)
+                self.assertEqual(result['owner_revision'],rev);self.assertEqual(result['expected_sha'],rev);self.assertEqual(result['root'],str(candidate));self.assertFalse(result['dispatch_authorized']);self.assertFalse(result['protected_writer_admitted']);self.assertEqual(checks,['origin','head'])
+                self.assertIsNone(registered_dev_job_readback(module,session,root/'.worktrees/other')(current,rev))
+                self.assertIsNone(read({**current,'item_id':'wrong'},rev));source.write_text('# not committed\n');self.assertIsNone(read(current,rev))
     def test_registered_entry_does_not_invent_admission(self):
         # Assert the actual call boundary: the owner capability is mandatory,
         # even if the caller selects an ordinary status operation.
