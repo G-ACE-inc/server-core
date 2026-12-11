@@ -33,7 +33,20 @@ class TurnReceiptTests(unittest.TestCase):
                 cu_verified=True,
             )
         self.assertIs(receipt.get("purpose_verified"), True)
+        entry = receipt["development_entry"]
+        self.assertEqual(entry["controller"]["scope"], "SAME_GOAL_SINGLE_WRITER_NO_DUPLICATE_EFFECT")
+        self.assertEqual(entry["progress"]["chat_stream_limit"], 3)
         self.assertEqual(gate_mod.evaluate_turn(receipt), "PASS")
+        import copy
+        bad = copy.deepcopy(receipt)
+        bad["development_entry"]["controller"]["primary_current"] = entry["controller"]["fallback_current"]
+        self.assertEqual(gate_mod.evaluate_turn(bad), "RULE_ENTRY_DEVELOPMENT_ENTRY_INVALID")
+        import os
+        root = Path(__file__).resolve().parents[1]
+        with patch.dict(os.environ, {"GACE_WORK_ROUTINE_REQUIRE_CONTENT_HASH":"1", "GACE_WORK_ROUTINE_REPO_ROOT":str(root)}), patch.object(gate_mod,"gh_issue_body",return_value="## Fixed Project purpose (verbatim)\nCanonical G-ACE purpose\n\n## CURRENT\n"):
+            self.assertEqual(gate_mod.evaluate_rule_entry(receipt), "PASS")
+            missing = dict(receipt); missing.pop("development_entry")
+            self.assertEqual(gate_mod.evaluate_rule_entry(missing), "RULE_ENTRY_DEVELOPMENT_ENTRY_MISMATCH")
 
     def test_control_issue_purpose_readback_does_not_infer_cu(self):
         receipt_mod = load("receipt_control_purpose", MODULE)

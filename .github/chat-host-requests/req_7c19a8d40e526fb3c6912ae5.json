@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Read current terminal evidence of the existing isolated R4 measurement and original R2 saved result binding only; no model invocation or mutation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7623487971",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "R4-existing-terminal-and-R2-original-binding-read"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport pathlib,json,hashlib\nbase=pathlib.Path.cwd()/'artifacts/benchmark-runs'\nassert base.resolve()==base\nsha=lambda b:hashlib.sha256(b).hexdigest()\nr2=base/'delivery-e9fe616-r2-targeted-20261211'\nfor name,expected in [('result.json','e85a858a66ff78dcdba49dedaf7c0f3b87ed61c6faedd9ee6b661038c37c8612'),('input-binding.json','a24e062391100f4d7e4d6080b02012553e86282618a178af6074c3aecec57205')]:\n p=r2/name\n if not p.is_file() or p.is_symlink():\n  print(json.dumps({'lane':'r2','file':name,'exists':False})); continue\n raw=p.read_bytes(); obj=json.loads(raw)\n row={'lane':'r2','file':name,'sha256':sha(raw),'matches_expected':sha(raw)==expected,'bytes':len(raw)}\n if row['matches_expected'] and name=='input-binding.json':\n  row['keys']=sorted(obj.keys());row['original_run']=obj.get('original_run')\n  u=json.loads(obj['user']);row['user_keys']=sorted(u.keys());row['user_sha256']=sha(obj['user'].encode())\n  row['source_revision']=u.get('source_revision')\n  row['verified_excerpt_count']=len(u.get('verified_excerpts',[]))\n  row['model']=obj.get('model');row['route']=obj.get('route')\n print(json.dumps(row))\nr4=base/'delivery-826e4d4-20261211'/'research-corrected'\nfor n in ('started','exit','measurement-progress.json','measurement-result.json','measurement-calls.jsonl','measurement-failures.jsonl','stderr.txt','stdout.txt'):\n p=r4/n\n row={'lane':'r4','file':n,'exists':p.is_file() and not p.is_symlink()}\n if row['exists']:\n  raw=p.read_bytes();row.update(bytes=len(raw),sha256=sha(raw))\n  if n in ('exit','started','stderr.txt'):row['text']=raw.decode('utf8')[:1000]\n  if n=='measurement-result.json':\n   x=json.loads(raw);row.update(status=x.get('status'),calls=x.get('calls'),research_status=(x.get('result') or {}).get('research_status'))\n  if n=='measurement-progress.json':\n   x=json.loads(raw);rr=x.get('progress',{}).get('research_recovery',{});sr=rr.get('source_repair',{});row.update(status=x.get('status'),calls=x.get('calls'),has_reconcile='reconcile' in sr,has_fold='fold' in sr.get('reconcile',{}),pending_count=len(sr.get('pending',[])))\n  if n=='measurement-failures.jsonl':\n   row['failures']=[{k:x.get(k) for k in ('call','model','duration_ms','code','field','actual','maxLength','maxItems','phase','attempt_kind')} for x in (json.loads(line) for line in raw.splitlines() if line.strip())]\n print(json.dumps(row))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

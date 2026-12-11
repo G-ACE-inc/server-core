@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Lord R1 limited personal design deliverable measurement using original W3 design-only request and exact current source observations; no original Run mutation or formal API authorization bypass"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/826e4d4403dfa02177860682cc64d89abfaf8df6",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "R1-isolated-design-deliverable-qualification"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; run=\"$base/delivery-826e4d4-20261211\"; source=\"$run/source\"; out=\"$run/r1-design\"\nhead=826e4d4403dfa02177860682cc64d89abfaf8df6; name=independent-chat-20261128-debug-ai-1\n[ \"$(realpath -e \"$base\")\" = \"$base\" ]; [ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\nactive=$(docker top \"$name\" -eo pid,comm,args)\nif printf '%s\\n' \"$active\" | grep -E '[n]ode (scripts/qualify-command-module\\.cjs|scripts/review-saved-(r2|r7|e03)\\.cjs|scripts/real-debug-suite\\.cjs)' >/dev/null; then printf 'R1_DEFERRED_ACTIVE_BENCHMARK\\n'; exit 0; fi\n[ ! -e \"$out/started\" ] || { printf 'R1_ALREADY_STARTED\\n'; exit 0; }\nmkdir -p \"$out\"; umask 077\npython3 - \"$source\" \"$out\" \"$head\" <<'PY'\nimport sys,json,pathlib,hashlib,subprocess\nroot,out,head=pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2]),sys.argv[3]\nrequest={\"capability\":\"design\",\"task\":\"Design a read-only repository dependency inventory feature using the existing TypeScript language server and source/dependency tools. Preserve current API aliases, repo boundaries and evidence references. Provide requirements, responsibility and interface design, technology/reuse decision and acceptance checks. Design only; no implementation or tests.\"}\nspecs=[(\"orchestrator/context-core.js\",\"function extractSpecifiers(\",1000),(\"server/control/read-only-tool-runtime-base.js\",\"function localDependencyMap(\",2300),(\"server/control/read-only-tool-runtime-base.js\",\"function symbolLookup(\",1200),(\"server/repo-policy.js\",\"assertRepo(\",1200),(\"server/control/evidence-registry.js\",\"function makeEvidenceRecord(\",1100)]\nevidence=[]\nfor i,(path,anchor,count) in enumerate(specs):\n raw=subprocess.check_output([\"git\",\"-C\",str(root),\"show\",head+\":\"+path]); text=raw.decode(\"utf8\"); start=text.index(anchor)\n evidence.append({\"evidence_id\":\"R1_SOURCE_\"+str(i+1),\"observation\":json.dumps({\"revision\":head,\"path\":path,\"sha256\":hashlib.sha256(raw).hexdigest(),\"offset_chars\":start,\"excerpt\":text[start:start+count],\"excerpt_only\":True},ensure_ascii=False)})\npacket={\"case_id\":\"r1_w3_design\",\"instruction\":json.dumps(request,separators=(\",\",\":\")),\"context\":\"Limited changed-source design-only measurement. Evidence is exact committed source excerpts, not a proposed solution or original Run binding. The output contract of a new feature is a proposed design decision, not an observed existing interface. Preserve unresolved facts and existing aliases.\",\"evidence\":evidence,\"data_class\":\"LOCAL_ONLY\"}\nwith (out/\"input.jsonl\").open(\"x\") as f: f.write(json.dumps(packet,ensure_ascii=False)+\"\\n\")\nPY\ncs=\"/workspace/${source#\"$workspace\"/}\"; co=\"/workspace/${out#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check scripts/qualify-command-module.cjs\nbudget=$(docker exec -w \"$cs\" \"$name\" node -e 'const g=JSON.parse(process.env.DEBUG_AI_COMMAND_MODEL_GATES||\"{}\").deepseek4b;const n=g?.max_output_tokens;if(!Number.isSafeInteger(n)||n<1)process.exit(1);console.log(Math.min(n,4096));')\ntest \"$budget\" -gt 0\n(set -C; printf '%s\\n' \"$head\" > \"$out/started\")\ndocker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" sh -c 'node scripts/qualify-command-module.cjs --personal --deliverable \"$1/input.jsonl\" r1_w3_design QWEN_ONLY \"$2\" 0 600000 > \"$1/stdout.txt\" 2> \"$1/stderr.txt\"; rc=$?; printf \"%s\\n\" \"$rc\" > \"$1/exit\"' sh \"$co\" \"$budget\"\nprintf 'R1_DESIGN_MEASUREMENT_STARTED=%s\\n' \"$head\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

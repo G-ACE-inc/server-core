@@ -114,10 +114,48 @@ def gh_issue_body(control_repo: str, issue_number: int) -> str:
     return proc.stdout
 
 
+def manifest_development_entry(doc: dict, profile: str):
+    """Read the adopted GPT_CHAT entry contract, not an execution grant.
+
+    Historical manifests without this field and SERVER_AI remain compatible.
+    A current GPT_CHAT receipt must carry the exact contract it actually read.
+    """
+    if profile != "GPT_CHAT":
+        return None
+    entry = (doc.get("rule_planes") or {}).get("gpt_chat", {}).get("development_entry")
+    if entry is None:
+        return None
+    if not isinstance(entry, dict):
+        raise ValueError("DEVELOPMENT_ENTRY_INVALID")
+    controller, progress = entry.get("controller"), entry.get("progress")
+    activation, load = entry.get("activation"), entry.get("load")
+    if (not all(isinstance(x, dict) for x in (controller, progress, activation, load))
+            or controller.get("primary_current") != "https://github.com/G-ACE-inc/server-core/issues/445"
+            or controller.get("fallback_current") != "https://github.com/G-ACE-inc/server-core/issues/40"
+            or controller.get("selection") != "CU445_PRIMARY_WHERE_ADMITTED_AND_AVAILABLE_CU40_FALLBACK_FOR_UNAVAILABLE_CAPABILITY"
+            or controller.get("scope") != "SAME_GOAL_SINGLE_WRITER_NO_DUPLICATE_EFFECT"
+            or controller.get("admission") != "EXISTING_OWNER_ADMISSION_AND_CU445_ADOPTION_OR_EXPLICITLY_PERMITTED_CANDIDATE_SCOPE_REQUIRED"
+            or controller.get("supplement_policy") != "CAPABILITY_ONLY_NO_WHOLE_ENGINE_SWITCH_RETURN_TO_PRIMARY_AS_SOON_AS_AVAILABLE"
+            or controller.get("consume") != "ACTUAL_NEXT_PACKET_EXECUTE_OBSERVE_EVALUATE_SUBMIT_ADVANCE_REFILL_WHILE_ELIGIBLE"
+            or activation.get("required") is not True
+            or load.get("policy") != "MANDATORY_ENTRY_BEFORE_FIRST_AFFECTED_DISPATCH"
+            or progress.get("required") is not True
+            or progress.get("chat_stream_limit") != 3
+            or progress.get("machine_capacity") != "UNCHANGED"
+            or progress.get("unobserved") != "UNKNOWN"
+            or progress.get("format") != "PLAIN_UNICODE_STATUS_LINES"
+            or progress.get("automatic_tool_summary_is_substitute") is not False
+            or progress.get("sequence") != ["EVALUATED_WHOLE_SET", "CONCRETE_INTERMEDIATE_EXPLANATION",
+                                             "ACTUAL_ELIGIBLE_REFILL", "EVALUATED_WHOLE_SET_AFTER_REFILL"]):
+        raise ValueError("DEVELOPMENT_ENTRY_INVALID")
+    return entry
+
+
 def manifest_rule_issue(manifest_path: Path, profile: str) -> int:
     doc = json.loads(manifest_path.read_text(encoding="utf-8"))
     key = "server_ai" if profile == "SERVER_AI" else "gpt_chat"
     block = (doc.get("rule_planes") or {}).get(key) or {}
+    manifest_development_entry(doc, profile)
     num = block.get("issue_number")
     if not isinstance(num, int):
         raise ValueError("invalid")
@@ -156,6 +194,12 @@ def verify_evidence_content_hashes(state: dict) -> str:
         expected_rule = manifest_rule_issue(manifest_path, profile)
     except (RuntimeError, OSError, ValueError, TypeError, json.JSONDecodeError):
         return "RULE_ENTRY_EVIDENCE_READ_FAILED"
+    try:
+        entry = manifest_development_entry(json.loads(manifest_path.read_bytes()), profile)
+    except (ValueError, TypeError, OSError):
+        return "RULE_ENTRY_DEVELOPMENT_ENTRY_INVALID"
+    if profile == "GPT_CHAT" and state.get("development_entry") != entry:
+        return "RULE_ENTRY_DEVELOPMENT_ENTRY_MISMATCH"
     if expected_rule != int(state["rule_plane_issue"]):
         return "RULE_ENTRY_RULE_ISSUE_MISMATCH"
     if sha256_text(rule_body) != state.get("rule_plane_body_sha256"):
@@ -178,6 +222,11 @@ def evaluate_rule_entry(state: dict) -> str:
         return "RULE_ENTRY_CU_NOT_VERIFIED"
     if state.get("purpose_cu_aligned") is not True:
         return "PURPOSE_CU_MISMATCH"
+    if profile == "GPT_CHAT" and "development_entry" in state:
+        try:
+            manifest_development_entry({"rule_planes": {"gpt_chat": {"development_entry": state["development_entry"]}}}, profile)
+        except (ValueError, TypeError):
+            return "RULE_ENTRY_DEVELOPMENT_ENTRY_INVALID"
     content = verify_evidence_content_hashes(state)
     if content != "PASS":
         return content

@@ -59,7 +59,7 @@ Notion GPT-only principles  -> migration source/history until cutover
 | Decision / fact | Sole owning authority | Other surfaces must do |
 |---|---|---|
 | Mission, priority, current CU, mutation owner, gate, acceptance, next action | GitHub Project #1 + owning Current Issue | Resolve/read the current item, never keep a parallel current task plan |
-| GPT CHAT orchestration, tool-routing preference and reporting behavior | GPT CHAT Issue #17 | Entry adapters reference #17 only for GPT CHAT |
+| GPT CHAT orchestration, tool-routing preference and reporting behavior | GPT CHAT Issue #17; Manifest `rule_planes.gpt_chat.development_entry` selects the mandatory activation route | GPT_CHAT entry applies that selector and references #17; SERVER_AI remains separate |
 | SERVER_AI / Composer / Codex executor-specific minimum behavior | SERVER_AI Issue #16 | Entry adapters reference #16; never load #17 by default |
 | GPT app CHAT Agent Loop, continuation and Notion decision records | GPT CHAT Issue #17; `docs/G_ACE_WORKSPACE.md` §6 and §7 | GPT CHAT applies this routine; do not impose the loop or Notion on server executors |
 | Common Host, Docker/Compose, workspace location, GitOps and security/authorization contracts | `SERVER_CORE_PROTOCOL.md`, `docs/G_ACE_WORKSPACE.md`, `docs/DEPLOY_RUNBOOK.md` and registered operations contracts | Project intent cannot grant Runtime permission or override verified Host denial |
