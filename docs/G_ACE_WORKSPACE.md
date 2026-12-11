@@ -162,17 +162,19 @@ Reconcile GitHub executable state with relevant adopted Notion decisions and cur
 
 Progress communication is emitted alongside execution without triggering a separate report phase. Questions/corrections/status during active development receive a brief answer followed by actual work. Do not expose private reasoning or secrets or promise updates during blocking calls. Formal reporting is an output only when requested or at a legitimate end; neither checkpoint nor report is a stopping gate.
 
-**Visible parallel-work status (Master 2026-12-11):** In all GPT_CHAT development under §6.2, use the Master-selected Cursor-style compact per-stream list as intermediate user-facing progress, not a terminal report or automatic thinking/tool summary. Directly after the brief initial work explanation, show each selected stream on its own visible line, with a stable label, short task name and state. Never combine several streams into one row or emit literal backslash separators. Use a compact icon-and-status card when the actual intermediate communication surface supports it; otherwise use the exact same layout as ordinary separate text lines. Example (format only, not evidence):
+**Visible parallel-work status (Master 2026-12-11):** In all GPT_CHAT development under §6.2, use the Master-selected Cursor-style compact per-stream list as intermediate user-facing progress, not a terminal report or automatic thinking/tool summary. Directly after the brief initial work explanation, show each selected stream on its own visible line, with a stable label, short task name and state. Never combine several streams into one row or emit literal backslash separators. **Intermediate progress must use ordinary plain text with Unicode status icons on every surface, without exception.** Do not use custom UI markup, component syntax, HTML/XML, escaped markup, code fences, tables, blockquotes, or literal line-break escape sequences for these progress rows. Use actual line breaks and separate paragraphs if the surface collapses single newlines. Do not copy formatting source from another message. Display one stable stream label and one short task/state per line; do not combine labels such as A/B or B・D. If the surface cannot render an icon, retain the plain Japanese state label and actual line breaks. Automatic thinking/tool summaries are not a substitute for these explicit status rows. Example (format only, not evidence):
 
-> ○ A：起動元実装 — 未着手
->
-> ▶ B：Runner接続 — 実行中
->
-> ◷ C：Host確認 — 結果待ち
->
-> ✓ D：原本取得 — 回収済み
->
-> ✓ E：独立評価 — 完了
+⚪ A：起動元実装 — 未着手
+
+🟢 B：Runner接続 — 実行中
+
+🔵 C：Host確認 — 結果待ち
+
+📥 D：原本取得 — 回収済み
+
+✅ E：独立評価 — 完了
+
+Use 🟡 for 保留 and ❌ for 失敗 with a short reason. Preserve the state semantics below. Do not spend development work on rendering infrastructure, and do not claim that a rule update repairs the platform's delivery or automatic tool-summary behavior.
 
 Before dispatch use 未着手; immediately dispatch eligible work and show 実行中 only for a genuinely started operation still running, 結果待ち only for an observed outstanding result, 回収済み for a recovered result not yet verified, 完了 only after the relevant verification, or ! 失敗・保留 with a short reason. For a synchronous call whose result arrives before the next communication opportunity, report the actual returned state directly; never invent an intermediate running interval. When any stream completes or its result is recovered, use the first available communication opportunity to show its result, briefly name the next eligible work (including evaluation or repair where required), dispatch that work immediately, and show the refreshed individual rows with the replacement task in the freed slot. Do not defer the replacement until all other streams finish, another Master message, or the final report. A statement of a future task without actual subsequent dispatch does not satisfy refill. If no eligible replacement exists, state the concrete dependency or admission constraint in that row and continue other permitted work. Keep explanations short; do not repeat unchanged planning or report every minor call. Preserve actual 3–5 independent streams where feasible, existing resource/authorization boundaries, full acceptance, and existing termination contract. Reads, plans, reservations and parallel CI do not establish parallel implementation. No separate reporting phase, product/UI code, state registry, client hook or automatic monitoring. Apply to all G-ACE GPT_CHAT development, including Lord and CU445, not SERVER_AI or delegated executors.
 
