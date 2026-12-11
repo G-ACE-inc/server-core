@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17-both-hosts-native-use-replan-94638a59dc36-replan-44cdba2e6e0b-replan-fc1cabf04a65"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 - <<'GACE_PY_CU445_T21'\nimport json, pathlib, os, subprocess, tempfile\nroot=pathlib.Path('/home/gace/server-core');target=root/'.worktrees/cu445';new='26fc0553c7ab4f1f06e01c5c7c6b2913fa4c075b';branch='feat/cu445-next-agent-loop';remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1','PYTHONPATH':str(target/'scripts')+':'+str(target)}\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\ndef git(*args,timeout=8):return run(['git','-C',str(target),*args],timeout)\nassert run(['id','-un'])=='gace' and root.resolve()==root and target.resolve()==target and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nparent_head=run(['git','-C',str(root),'rev-parse','HEAD']);parent_dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nassert git('rev-parse','--show-toplevel')==str(target) and git('symbolic-ref','--short','HEAD')==branch and git('config','--get','remote.origin.url')==remote and git('status','--porcelain')==''\nold=git('rev-parse','HEAD');assert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==new\nif old!=new:\n git('fetch','--no-tags','origin','refs/heads/'+branch,timeout=15);assert git('rev-parse','FETCH_HEAD')==new\n git('merge-base','--is-ancestor',old,new);git('merge','--ff-only',new)\nassert git('rev-parse','HEAD')==new and git('status','--porcelain')==''\nowner='https://github.com/G-ACE-inc/server-core/issues/445';scope={'current':owner,'intent':'CU445 T21 isolated actual mission: owner launch dependency source verification; no production authority'}\nstate=pathlib.Path(tempfile.mkdtemp(prefix='cu445-t21-'));(state/'.cu40-next-test-only').write_text('TEST ONLY\\n')\nactions={}\nfor name,path,blob in [('owner-socket','scripts/servercore_dev_job_socket.py','4ff03ca4fb61d0ba70314dc472e5b6e45a6ca4c8'),('owner-launcher','scripts/servercore_dev_job_host_bootstrap.py','64ef01298bffcdf42a4e929bfbd4a62a698a7f74')]:\n actions[name]=dict(requirements=['r'],depends_on=[],resources=['source:'+path],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route='source_blob_read',source_revision='d773239ecaf55b4c157117b50c46c6da3a98a054',source_path=path,source_blob=blob,description='正式起動元原本照合')\ngoal=dict(scope=scope,objective='Read exact owner launch sources using existing live Runtime routes',requirements={'r':{'status':'MISSING','description':'Isolated real read only; not formal acceptance'}},actions=actions)\nturn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(actions),independent_actions=[],completed_actions=[])\ninp=state/'mission.json';inp.write_text(json.dumps({'goal':goal,'turn':turn}))\ncli=['python3','-B',str(target/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(target),'--manifest',str(target/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','--active-only']\ndef call(args):\n p=subprocess.run(cli+args,cwd=target,env=env,capture_output=True,text=True,timeout=25);data=json.loads(p.stdout)\n if p.returncode:print(json.dumps({'stage':args[-1],'error':data.get('error'),'state':str(state)}));raise SystemExit(p.returncode)\n return data\nstarted=call(['--input',str(inp),'start']);result=call(['--expected-revision',str(started['snapshot_revision']),'--max-operations','2','advance'])\nsnap=json.loads((state/'snapshot.json').read_text());out={k:{'id':v['id'],'kind':v['kind'],'evidence':v['evidence'],'detail':v['detail'],'interval':v.get('dispatch_interval')} for k,v in snap['observations'].items()}\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==parent_head and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==parent_dirty\nprint(json.dumps({'candidate':new,'isolated_mission':str(state),'revision':snap['revision'],'observations':out,'progress_lines':result.get('native_work',{}).get('progress_lines',[]),'next_packet':result.get('next_packet',[]),'formal_acceptance':False},ensure_ascii=False))\nGACE_PY_CU445_T21\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
