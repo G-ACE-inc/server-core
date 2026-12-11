@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17-both-hosts-native-use-replan-94638a59dc36-replan-44cdba2e6e0b-replan-fc1cabf04a65"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 - <<'GACE_PY_44a77ee8987b0c61'\nimport json, pathlib, os, subprocess, re\nroot=pathlib.Path('/home/gace/server-core');target=root/'.worktrees/cu445';new='84722a39828419661b6441f7dba7f4f1515552c1';branch='feat/cu445-next-agent-loop';remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1','PYTHONPATH':str(target/'scripts')+':'+str(target)}\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\ndef git(*args,timeout=8):return run(['git','-C',str(target),*args],timeout)\nassert run(['id','-un'])=='gace' and root.resolve()==root and target.resolve()==target and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nparent_head=run(['git','-C',str(root),'rev-parse','HEAD']);parent_dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nassert git('rev-parse','--show-toplevel')==str(target) and git('symbolic-ref','--short','HEAD')==branch and git('config','--get','remote.origin.url')==remote and git('status','--porcelain')==''\nold=git('rev-parse','HEAD');assert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==new\ngit('fetch','--no-tags','origin','refs/heads/'+branch,timeout=20);assert git('rev-parse','FETCH_HEAD')==new\ngit('merge-base','--is-ancestor',old,new)\nblobs={'scripts/cu40_next_runtime.py':'c19ac784b565df3e98895863f222da70cff2dc1a','scripts/cu40_next_parallel.py':'3c797f1b3be123c36e79cdaddd25de3033562215','scripts/cu40_next_cli.py':'24802966cb9f4bd39246cd56e5105cf80389a7ab','scripts/cu40_next_placement_test.py':'db904a531a56d14be4f59de22b77924a1e899b4a'}\nassert all(git('rev-parse',new+':'+p)==h for p,h in blobs.items());git('merge','--ff-only',new)\nassert git('rev-parse','HEAD')==new and git('status','--porcelain')==''\nreg=subprocess.run(['python3','-B','-m','unittest','-v','cu40_next_placement_test.CandidateNativeContractTests.test_owner_preparation_workers_overlap_with_distinct_operation_ids','cu40_next_placement_test.CandidateNativeContractTests.test_old_unknown_slots_yield_to_new_active_work','cu40_next_placement_test.CandidateNativeContractTests.test_progress_slots_stable_and_bounded'],cwd=target,env=env,capture_output=True,text=True,timeout=25)\nmatch=re.search(r'Ran (\\d+) tests? in ',reg.stderr);count=int(match.group(1)) if match else 0\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==parent_head and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==parent_dirty and git('status','--porcelain')==''\nprint(json.dumps({'candidate_sha':new,'parent_unchanged':True,'candidate_blob_count':len(blobs),'regression_exit':reg.returncode,'regression_count':count,'formal_acceptance':False},sort_keys=True))\nif reg.returncode or not count:raise SystemExit(reg.returncode or 1)\nGACE_PY_44a77ee8987b0c61\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
