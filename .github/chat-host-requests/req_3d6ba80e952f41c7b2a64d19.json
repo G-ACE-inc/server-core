@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Read the actual completed R4 result and original requirement ledger for independent semantic comparison; no model replay or mutation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7625352996",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "R4-completed-result-independent-assessment"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport pathlib,hashlib,json\nd=pathlib.Path.cwd()/'artifacts/benchmark-runs/delivery-dfa6b9b-20261211/research-corrected'\nassert (d/'exit').read_text().strip()=='0'\nfor n,h in [('measurement-result.json','44614967e86e48eeeb8da07355d3571c52ce2739c7ea569263273bfa8421077b'),('measurement-progress.json','4ebb4afd5f7edb55536381f75d81bfef56b303f21c3b51329a3d33c7810fcbcb'),('measurement-calls.jsonl','564dca68de779838753789a459d8d1909e568d3e4b4dfdc72c03384489ce20d4')]:\n p=d/n;assert p.is_file() and not p.is_symlink();b=p.read_bytes();assert hashlib.sha256(b).hexdigest()==h\n if n=='measurement-result.json':v=json.loads(b)\n elif n=='measurement-progress.json':\n  x=json.loads(b);v=x['progress'].get('research_recovery',{}).get('requirement_ledger')\n else:\n  rows=[json.loads(x) for x in b.splitlines() if x.strip()];v=[{k:r[k] for k in ('call','phase','duration_ms','content') if k in r} for r in rows]\n print(json.dumps({'file':n,'sha256':h,'value':v},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
