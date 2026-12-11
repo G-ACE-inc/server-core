@@ -94,6 +94,71 @@ def registered_dev_job_admission(owner_job,session,candidate_root):
     return lambda current,revision:reader(current,revision) is not None
 
 
+def registered_admission_terminal_verifier(reader, authorize, *, fallback=None):
+    """Recover the original admission decision; never infer it from today's pin.
+
+    The trusted owner reader authenticates the decision original and returns
+    record/source_revision, like the existing owner-local receipt contract.
+    A terminal supersession of an undispatched request is a verified failure,
+    not success: the existing replan can then preserve the old ID and bind a
+    separately approved successor. No registry or Host effect is performed.
+    """
+    from cu40_next_runtime import Observation, digest, verified_failure
+    from cu40_next_adapters import owner_readback_spec, owner_original_record, SHA
+    if not callable(reader) or not callable(authorize):
+        raise Conflict('OWNER_ADMISSION_ORIGINAL_CAPABILITY_INVALID')
+    def verify(action, intent, candidate):
+        spec=owner_readback_spec(action)
+        legacy=(intent.get('action')=='T02-contabo-formal-devjob-admission' and action.get('owner_readback') is None)
+        if (action.get('owner_current')!=PRODUCT_CURRENT or action.get('effect')!='mutate'
+                or action.get('verification_route')!='owner_placement_readback'
+                or action.get('runtime_route') is not None or action.get('host_request') is not None
+                or intent.get('prepared_host') or not (legacy or (spec and spec['kind']=='dev_job_admission'))):
+            return fallback(action,intent,candidate) if callable(fallback) else Observation('UNKNOWN',detail='OWNER_ADMISSION_ORIGINAL_MAPPING_UNSUPPORTED')
+        if intent.get('payload_digest')!=digest(action) or authorize(action,intent) is not True:
+            return Observation('UNKNOWN',detail='OWNER_ADMISSION_ORIGINAL_AUTHORITY_UNVERIFIED')
+        try:
+            revision=action['source_revision']
+            if not SHA.fullmatch(revision):raise ValueError('invalid pin')
+            if legacy:
+                if (candidate.get('candidate_sha')!=revision or candidate.get('registration_present') is not False
+                        or candidate.get('authority_granted') is not False or candidate.get('dispatch_performed') is not False):
+                    return Observation('UNKNOWN',detail='OWNER_ADMISSION_ORIGINAL_CANDIDATE_MISMATCH')
+                item=candidate['project_item'];session=candidate['proposed_session']
+            else:
+                item=spec['facts']['project_item'];session=spec['facts']['session']
+                if spec['facts']['expected_sha']!=revision:raise ValueError('invalid mapped pin')
+            proof=reader(deepcopy(action),deepcopy(intent),deepcopy(candidate))
+            if not isinstance(proof,dict) or set(proof)!={'record','source_revision'} or proof['source_revision']!=revision:
+                return Observation('UNKNOWN',detail='OWNER_ADMISSION_ORIGINAL_PIN_UNVERIFIED')
+            record=proof['record']
+            expected={'owner_current':PRODUCT_CURRENT,'project_item':item,'session':session,'expected_sha':revision,
+                      'operation_id':intent['id'],'goal_identity':intent['binding']['goal_identity'],
+                      'payload_digest':intent['payload_digest'],'candidate_digest':digest(candidate)}
+            if (not isinstance(record,dict) or any(record.get(k)!=v for k,v in expected.items())
+                    or record.get('dispatch_authorized') is not False or record.get('protected_writer_admitted') is not False
+                    or record.get('dispatch_performed') is not False):
+                return Observation('UNKNOWN',detail='OWNER_ADMISSION_ORIGINAL_BINDING_UNVERIFIED')
+            evidence=record.get('decision_evidence')
+            if not isinstance(evidence,str) or not evidence.startswith('https://') or authorize(action,intent) is not True:
+                return Observation('UNKNOWN',detail='OWNER_ADMISSION_ORIGINAL_AUTHORITY_CHANGED')
+            if record.get('state')=='OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH':
+                if record.get('terminal_decision') is not True or record.get('registration_present') is not False:
+                    return Observation('UNKNOWN',detail='OWNER_ADMISSION_ORIGINAL_NOT_TERMINAL')
+                return verified_failure(action,intent,evidence,revision,'OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH',category='VERIFIED_OBSERVATION_FAILED')
+            if record.get('state')=='REGISTERED_DEV_JOB_READBACK' and record.get('registration_present') is True:
+                # Legacy observations do not have the full typed criterion.
+                # Do not accept a new (or incomplete historical) registration
+                # as fulfillment of that old operation.
+                if not legacy and owner_original_record(action,record) is not None:
+                    return Observation('OBSERVED',evidence,revision,'OWNER_ADMISSION_ORIGINAL_READBACK_NOT_DISPATCH_AUTHORITY',
+                                       progress={'operation_id':intent['id'],'record_sha256':digest(record),'formal_acceptance':False})
+            return Observation('UNKNOWN',detail='OWNER_ADMISSION_ORIGINAL_DECISION_UNVERIFIED')
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError):
+            return Observation('UNKNOWN',detail='OWNER_ADMISSION_ORIGINAL_UNAVAILABLE')
+    return verify
+
+
 class InstalledRuntime:
     """Actual adapter composition; callbacks are deployment-owner capabilities.
 
@@ -106,9 +171,10 @@ class InstalledRuntime:
                  projection_authorizer,projection_writer=None,
                  acceptance_verifiers,verifiers=None,formal_audit=None,
                  trial_verifier=None,release_verifier=None,resume_authorizer=None,
-                 contabo_writer_read=None,transfer_authorizer=None,evidence_refreshers=None,continuation_planner=None,continuation_catalog_reader=None,source_hashes_reader=None,project_changed_condition_reader=None,project_placement_reader=None,work_receipt_reader=None,owner_original_reader=None,owner_host_source_reader=None,formal_binding=None,workers=4,budget_seconds=20):
+                 contabo_writer_read=None,transfer_authorizer=None,evidence_refreshers=None,continuation_planner=None,continuation_catalog_reader=None,source_hashes_reader=None,project_changed_condition_reader=None,project_placement_reader=None,work_receipt_reader=None,owner_original_reader=None,admission_original_reader=None,owner_host_source_reader=None,formal_binding=None,workers=4,budget_seconds=20):
         self.owner=owner_current
         if owner_original_reader is not None and not callable(owner_original_reader):raise Conflict('OWNER_LOCAL_ORIGINAL_READER_INVALID')
+        if admission_original_reader is not None and not callable(admission_original_reader):raise Conflict('OWNER_ADMISSION_ORIGINAL_READER_INVALID')
         self._transfer_authorizer=transfer_authorizer
         self.manifest=deepcopy(manifest)
         if not all(callable(x) for x in (store_authority_reader,owner_admission,route_authorizer,projection_authorizer)):
@@ -212,6 +278,8 @@ class InstalledRuntime:
                     if name in routes:raise Conflict('INSTALLED_OWNER_LOCAL_ROUTE_OVERRIDE_DENIED')
                     routes[name]=Route(local_route,recover=local_route)
                     fallback=local
+                if name=='owner_placement_readback' and admission_original_reader is not None:
+                    fallback=registered_admission_terminal_verifier(admission_original_reader,authorize_readback,fallback=fallback)
                 all_verifiers[name]=owner_readback_verifier(original,authorize_readback,fallback=fallback)
                 recover=recoverers.get(name)
                 if recover is not None:

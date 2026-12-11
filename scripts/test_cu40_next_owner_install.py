@@ -6,6 +6,42 @@ from cu40_next_installed import InstalledRuntime,registered_dev_job_admission,re
 from cu40_next_runtime import Conflict
 
 class Tests(unittest.TestCase):
+    def test_terminal_admission_original_is_pin_and_operation_bound(self):
+        from copy import deepcopy
+        from cu40_next_installed import registered_admission_terminal_verifier
+        from cu40_next_runtime import digest, checked_observation
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';old='a'*40;new='b'*40
+        a={'owner_current':owner,'effect':'mutate','source_revision':old,'verification_route':'owner_placement_readback','runtime_route':None}
+        i={'action':'T02-contabo-formal-devjob-admission','id':'next-'+'1'*32,'payload_digest':digest(a),'binding':{'goal_identity':'2'*64}}
+        c={'candidate_sha':old,'project_item':'PVTI_fixture','proposed_session':'req_'+'3'*24,'registration_present':False,'authority_granted':False,'dispatch_performed':False}
+        record={'owner_current':owner,'expected_sha':old,'project_item':c['project_item'],'session':c['proposed_session'],'operation_id':i['id'],'payload_digest':i['payload_digest'],'goal_identity':i['binding']['goal_identity'],'candidate_digest':digest(c),'decision_evidence':owner,'dispatch_authorized':False,'protected_writer_admitted':False,'dispatch_performed':False,'state':'OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH','terminal_decision':True,'registration_present':False}
+        proof={'record':record,'source_revision':old}
+        verify=registered_admission_terminal_verifier(lambda *args:deepcopy(proof),lambda *args:True)
+        self.assertEqual(checked_observation(a,i,verify(a,i,c)).kind,'FAILED')
+        self.assertEqual(verify(a,i,{**c,'candidate_sha':new}).kind,'UNKNOWN')
+        for field,value in [('expected_sha',new),('operation_id','wrong'),('dispatch_performed',True),('terminal_decision',False),('registration_present',True)]:
+            changed=deepcopy(proof);changed['record'][field]=value
+            self.assertEqual(registered_admission_terminal_verifier(lambda *args:changed,lambda *args:True)(a,i,c).kind,'UNKNOWN',field)
+        self.assertEqual(registered_admission_terminal_verifier(lambda *args:{**proof,'source_revision':new},lambda *args:True)(a,i,c).kind,'UNKNOWN')
+        self.assertEqual(registered_admission_terminal_verifier(lambda *args:proof,lambda *args:False)(a,i,c).kind,'UNKNOWN')
+        auth=iter([True,False]);self.assertEqual(registered_admission_terminal_verifier(lambda *args:proof,lambda *args:next(auth))(a,i,c).kind,'UNKNOWN')
+        self.assertEqual(registered_admission_terminal_verifier(lambda *args:None,lambda *args:True)(a,i,c).kind,'UNKNOWN')
+        self.assertEqual(registered_admission_terminal_verifier(lambda *args:proof,lambda *args:True)(a,i,{**c,'dispatch_performed':True}).kind,'UNKNOWN')
+        proof['record'].update(state='REGISTERED_DEV_JOB_READBACK',registration_present=True)
+        self.assertEqual(verify(a,i,c).kind,'UNKNOWN')
+
+    def test_registered_admission_successor_requires_typed_original(self):
+        from cu40_next_installed import registered_admission_terminal_verifier
+        from cu40_next_runtime import digest
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='b'*40
+        facts={'owner_current':owner,'project_item':'PVTI_fixture','mutation_owner':'GPT_CHAT','change_unit':'CU445','repository':'G-ACE-inc/server-core','root':'/home/admin1/server-core/.worktrees/cu445','branch':'feat/cu445-next-agent-loop','expected_sha':rev,'session':'req_'+'3'*24,'candidate_binding_sha256':'4'*64,'owner_revision':'5'*40,'policy_sha256':'6'*64}
+        a={'owner_current':owner,'effect':'mutate','source_revision':rev,'verification_route':'owner_placement_readback','runtime_route':None,'owner_readback':{'kind':'dev_job_admission','facts':facts}}
+        i={'action':'T02-approved-successor','id':'next-'+'7'*32,'payload_digest':digest(a),'binding':{'goal_identity':'2'*64}}
+        c={};record={**facts,'operation_id':i['id'],'payload_digest':i['payload_digest'],'goal_identity':i['binding']['goal_identity'],'candidate_digest':digest(c),'decision_evidence':owner,'dispatch_authorized':False,'protected_writer_admitted':False,'dispatch_performed':False,'state':'REGISTERED_DEV_JOB_READBACK','registration_present':True}
+        verify=registered_admission_terminal_verifier(lambda *args:{'record':record,'source_revision':rev},lambda *args:True)
+        result=verify(a,i,c);self.assertEqual(result.kind,'OBSERVED');self.assertFalse(result.progress['formal_acceptance'])
+        record['candidate_binding_sha256']='0'*64;self.assertEqual(verify(a,i,c).kind,'UNKNOWN')
+
     def test_registered_source_and_exact_registry_readback(self):
         repo='G-ACE-inc/server-core';owner='https://github.com/'+repo+'/issues/445';session='req_'+'a'*24
         current={'issue_url':owner,'item_id':'PVTI_fixture','fields':{'Mutation Owner':'GPT_CHAT','Change Unit':'CU445'}}
