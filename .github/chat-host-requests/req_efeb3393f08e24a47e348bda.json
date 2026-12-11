@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-formal-project-field-config-and-deploy-reference"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_f66124680cdcf0ea'\nimport os,json,subprocess,pathlib\nr={'mutation_performed':False}\nroot=pathlib.Path('/home/admin1/server-core')\nif root.resolve()!=root or not root.is_dir():raise SystemExit('OWNER_ROOT_UNVERIFIED')\ndef run(args,seconds=12,env=None):\n try:\n  p=subprocess.run(args,cwd=root,capture_output=True,text=True,timeout=seconds,check=False,env=env);return p.returncode,p.stdout\n except (OSError,subprocess.TimeoutExpired):return 124,''\nenv={**os.environ,'GH_PROMPT_DISABLED':'1'}\nrc,out=run(['gh','api','user','--jq','{login:.login}'],env=env)\ntry:r['owner_identity_verified']=rc==0 and json.loads(out).get('login')=='seigo-gace'\nexcept ValueError:r['owner_identity_verified']=False\nif not r['owner_identity_verified']:print(json.dumps(r));raise SystemExit(0)\nquery='query($id:ID!){node(id:$id){... on ProjectV2{id title fields(first:100){nodes{__typename ... on ProjectV2Field{name dataType} ... on ProjectV2SingleSelectField{name options{name}}}}}}}'\nrc,out=run(['gh','api','graphql','-f','query='+query,'-f','id=PVT_kwHODOQFoM4BEJII'],env=env);r['field_config_exit']=rc\nif rc==0:\n try:\n  d=json.loads(out);n=(d.get('data') or {}).get('node') or {};r['project_verified']=n.get('id')=='PVT_kwHODOQFoM4BEJII' and n.get('title')=='G-ACE Development Platform' and not d.get('errors');r['field_metadata']={f['name']:{'type':f.get('dataType',f.get('__typename')),'options':[o['name'] for o in f.get('options',[])]} for f in (n.get('fields') or {}).get('nodes',[]) if isinstance(f,dict) and f.get('name') in ('Change Unit','Mutation Owner','Wave','Gate')}\n except (ValueError,TypeError,KeyError):r['field_config_parse']='UNKNOWN'\n# Only actual registered owner configuration references; never read or output credentials.\nr['uid']=os.geteuid();r['gid']=os.getegid();r['gh_config_directory_present']=(pathlib.Path('/home/admin1/.config/gh')).is_dir()\nkeys=['GACE_PROJECT_CONTROL_GH_CONFIG_DIR','GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE','GACE_BOUNDED_HOST_CANONICAL_ROOT','GACE_BOUNDED_HOST_HMAC_KEY_FILE','GACE_INTERNAL_NETWORK_NAME','GACE_SERVER_UID','GACE_SERVER_GID']\nr['existing_environment_reference_names']=[k for k in keys if os.environ.get(k)]\n# Inspect Compose's existing deployment metadata only, not full container configuration.\nrc,out=run(['docker','ps','--filter','label=com.docker.compose.project=server-core-chat-host','--format','{{.ID}}']);r['docker_metadata_exit']=rc\nif rc==0:\n r['existing_compose_environment_file_references']=[]\n for cid in out.splitlines():\n  rc,v=run(['docker','inspect','--format','{{index .Config.Labels \"com.docker.compose.project.environment_file\"}}',cid])\n  if rc==0:\n   for f in v.strip().split(','):\n    if f.startswith('/home/admin1/server-core/') and f not in r['existing_compose_environment_file_references']:r['existing_compose_environment_file_references'].append(f)\nr['canonical_compose_env_file_present']=(root/'.env').is_file()\n# Only known owner-side path references from the existing deployment, not a secret scan.\nprint(json.dumps(r,sort_keys=True))\nGACE_PY_f66124680cdcf0ea\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
