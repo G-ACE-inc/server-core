@@ -47,11 +47,16 @@ class Tests(unittest.TestCase):
         from cu40_next_runtime import Runtime,digest,Observation,Route
         from cu40_next_isolated_store import IsolatedStore
         from cu40_next_installed import registered_admission_terminal_verifier
-        from test_cu40_next import OWNER,PLANNER,GATE,fixture,REV
-        g,t=fixture();a=deepcopy(g['actions']['read-a']);new='b'*40
+        from cu40_next_adapters import adopted_components
+        PLANNER,GATE,*_=adopted_components()
+        OWNER='https://github.com/G-ACE-inc/server-core/issues/445';REV='a'*40;new='b'*40
+        scope={'current':OWNER,'intent':'isolated owner admission integration fixture'}
+        a=dict(requirements=['r'],depends_on=[],resources=['admission'],owner_current=OWNER,intent=scope['intent'],effect='mutate',source_revision=new,runtime_route=None)
+        follow=dict(requirements=['r'],depends_on=['admission'],resources=['follow'],owner_current=OWNER,intent=scope['intent'],effect='observe',source_revision=REV,runtime_route='read',verification_route='fixture')
+        g=dict(scope=scope,objective='Verify typed owner readback only',requirements={'r':{'status':'MISSING','description':'fixture only'}},actions={})
+        t=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=OWNER,mutation_scope='routine_fix',remaining_actions=[],independent_actions=[],completed_actions=[])
         facts={'owner_current':OWNER,'project_item':'PVTI_fixture','mutation_owner':'GPT_CHAT','change_unit':'CU445','repository':'G-ACE-inc/server-core','root':'/home/admin1/server-core/.worktrees/cu445','branch':'feat/cu445-next-agent-loop','expected_sha':new,'session':'req_'+'3'*24,'candidate_binding_sha256':'4'*64,'owner_revision':'5'*40,'policy_sha256':'6'*64}
         a.update(effect='mutate',source_revision=new,runtime_route=None,verification_route='owner_placement_readback',owner_readback={'kind':'dev_job_admission','facts':facts})
-        follow={**deepcopy(g['actions']['read-b']),'depends_on':['admission'],'runtime_route':'read'}
         g['actions']={'admission':a,'follow':follow};t.update(mutation_scope='routine_fix',remaining_actions=list(g['actions']),design_status='DESIGN_NOT_APPLICABLE')
         allowed=[False];proof=[None];reads=[];follow_calls=[]
         def authorize(stage,action,intent,turn):return stage=='owner-readback' and allowed[0] and turn['pending_actions'].get(intent['action'])==intent['id']
@@ -75,8 +80,11 @@ class Tests(unittest.TestCase):
 
     def test_pinned_dependency_namespace_denies_provider_shadow(self):
         from cu40_next_adapters import load_pinned_adopted_components
-        from test_cu40_next import ROOT,MANIFEST
         import sys
+        here=Path(__file__).resolve().parent
+        ROOT=here.parent if (here.parent/'operations/cu40-next-adopted-source-manifest.json').is_file() else here
+        manifest=ROOT/'operations/cu40-next-adopted-source-manifest.json' if ROOT!=here else here/'adopted-source-manifest.json'
+        MANIFEST=json.loads(manifest.read_text())
         before=list(sys.path)
         try:
             planner,*_=load_pinned_adopted_components(ROOT,MANIFEST['blobs'])
