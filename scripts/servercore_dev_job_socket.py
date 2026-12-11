@@ -530,6 +530,32 @@ def handle_request(value, *, root=ROOT, **kwargs):
     return execute(request, entry, policy, registered_root, **kwargs)
 
 
+def read_owner_development_entry(root):
+    """Consume the current committed provider entry, not a legacy pinned module.
+
+    No grant is inferred from this contract. The exact owner admission below
+    remains mandatory. The historical Planner/Gate stays separately pinned.
+    """
+    from types import ModuleType
+    path = root / "scripts/work_routine_design_entry_gate.py"
+    try:
+        source = committed_text(root, "scripts/work_routine_design_entry_gate.py")
+        if path.resolve(strict=True) != path or path.read_text(encoding="utf-8") != source:
+            raise JobError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+        gate = ModuleType("cu445_owner_current_entry_gate")
+        gate.__file__ = str(path)
+        exec(compile(source, str(path), "exec"), gate.__dict__)
+        doc = json.loads(committed_text(root, "operations/github-project-rule-plane.json"))
+        entry = gate.manifest_development_entry(doc, "GPT_CHAT")
+        if entry is None:
+            raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_REQUIRED")
+        return entry
+    except JobError:
+        raise
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, SyntaxError):
+        raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID") from None
+
+
 def run_owner_operation(*, session, expected_sha, owner_runtime, owner_job, project_control, root=ROOT):
     """Trusted owner-process entry; deliberately not connected to Handler or CLI.
 
@@ -580,6 +606,9 @@ def run_owner_operation(*, session, expected_sha, owner_runtime, owner_job, proj
                 or Path(trusted.__file__).resolve(strict=True) != path
                 or committed_text(root, "scripts/" + filename) != path.read_text(encoding="utf-8")):
             raise JobError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+    development = read_owner_development_entry(root)
+    if development["controller"]["primary_current"] != entry["owner_current"]:
+        raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID")
     contract = json.loads(committed_text(root, "operations/github-project-control.json"))
     capabilities = project_control.bind_registered_owner_capabilities(entry, owner_runtime["capabilities"])
     current_reader = owner_runtime["current_reader"]

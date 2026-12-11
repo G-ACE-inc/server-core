@@ -316,9 +316,10 @@ class IndependentCheckoutAdmission(Base):
         contract["dev_job"]["registered_repositories"][repo]["isolated_checkouts"] = [candidate]
         (self.root / job.CONTRACT_REL).write_text(json.dumps(contract))
         (self.root / "scripts").mkdir(exist_ok=True)
-        for filename in ("servercore_dev_job_socket.py", "github_project_control.py"):
+        for filename in ("servercore_dev_job_socket.py", "github_project_control.py", "work_routine_design_entry_gate.py"):
             shutil.copyfile(ROOT / "scripts" / filename, self.root / "scripts" / filename)
         shutil.copyfile(ROOT / "operations/github-project-control.json", self.root / "operations/github-project-control.json")
+        shutil.copyfile(ROOT / "operations/github-project-rule-plane.json", self.root / "operations/github-project-rule-plane.json")
         # Exclude the independent clone from the primary committed tree.
         run_git(self.root, "add", "operations", "scripts")
         run_git(self.root, "commit", "-qm", "isolated owner contract")
@@ -369,6 +370,145 @@ class IndependentCheckoutAdmission(Base):
             source.write_text("# dirty\n")
             with self.assertRaisesRegex(owner.JobError,"OWNER_RUNTIME_SOURCE_UNVERIFIED"):
                 owner.run_owner_operation(**opts)
+        self.assertFalse(self.fake.calls)
+
+    def run_actual_runtime_integration(self):
+        """Explicit CI entry: actual candidate pin, real local store and two refills.
+        All owner and Project authority is local test-only; never a formal grant.
+        """
+        candidate = self.candidate()
+        other = Path(candidate["root"])
+        other.parent.mkdir()
+        pin = os.environ["GACE_CU445_CANDIDATE_SHA"]
+        legacy = Path(os.environ["GACE_CU445_LEGACY_ROOT"]).resolve()
+        run_git(self.root, "remote", "add", "origin", "https://github.com/G-ACE-inc/server-core.git")
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        run_git(other, "fetch", "--depth=1", str(ROOT), pin)
+        run_git(other, "checkout", "-q", "-B", candidate["branch"], pin)
+        run_git(other, "remote", "add", "origin", "https://github.com/G-ACE-inc/server-core.git")
+        self.assertEqual(head(other), pin)
+        candidate["expected_sha"] = pin
+        contract = json.loads((self.root / job.CONTRACT_REL).read_text())
+        contract["dev_job"]["registered_repositories"]["G-ACE-inc/server-core"]["isolated_checkouts"] = [candidate]
+        (self.root / job.CONTRACT_REL).write_text(json.dumps(contract))
+        (self.root / "scripts").mkdir(exist_ok=True)
+        for name in ("servercore_dev_job_socket.py", "servercore_dev_job_host_bootstrap.py", "github_project_control.py", "work_routine_design_entry_gate.py"):
+            shutil.copyfile(ROOT / "scripts" / name, self.root / "scripts" / name)
+        for name in ("github-project-control.json", "github-project-rule-plane.json"):
+            shutil.copyfile(ROOT / "operations" / name, self.root / "operations" / name)
+        run_git(self.root, "add", "operations", "scripts")
+        run_git(self.root, "commit", "-qm", "isolated provider integration")
+        runner = self.tmp / "owner-integration.py"
+        runner.write_text(r'''
+import contextlib, copy, hashlib, importlib.util, io, json, pathlib, sys
+root, candidate, legacy, state = map(pathlib.Path, sys.argv[1:5])
+pin, session, item, owner_head = sys.argv[5:]
+sys.path[:0] = [str(candidate / "scripts"), str(candidate)]
+import cu40_next_installed as installed
+from cu40_next_adapters import isolated_verifiers
+from cu40_next_protected_store import ProtectedStore, local_host_identity
+from cu40_next_runtime import Observation, digest
+def load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, root / "scripts" / filename)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+job = load("owner_provider_fixture", "servercore_dev_job_socket.py")
+boot = load("owner_boot_fixture", "servercore_dev_job_host_bootstrap.py")
+pc = load("owner_project_fixture", "github_project_control.py")
+job.ROOT = boot.ROOT = installed.CONTABO_OWNER_ROOT = root
+boot.RUN_DIR = state.parent
+boot.UNIT = state.parent / "not-installed.service"
+owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+fields = {"Mutation Owner":"GPT_CHAT", "Change Unit":"CU445"}
+body = ["## Isolated integration only\n"]
+def current():
+    return {"issue_url":owner, "item_id":item, "fields":fields,
+            "current_body":body[0], "current_body_sha256":hashlib.sha256(body[0].encode()).hexdigest()}
+installed.recover_current = lambda *a: {"current":current()}
+pc.verify_project_identity = lambda *a: None
+pc.find_item_id = lambda *a: item
+pc.read_field_value = lambda i, f, c: fields[f]
+def write(owner_arg, item_arg, expected, updated):
+    assert owner_arg == owner and item_arg == item and expected == current()["current_body_sha256"]
+    body[0] = updated
+state.mkdir(mode=0o700)
+st = state.stat()
+binding = dict(owner_current=owner, project_item_id=item, mutation_owner="GPT_CHAT",
+               change_unit="CU445", root=str(state), root_device=st.st_dev, root_inode=st.st_ino,
+               host_identity=local_host_identity(), namespace=digest(["isolated-owner-fixture",pin]),
+               writer_epoch=1, authority_evidence=owner)
+manifest = json.loads((candidate / "operations/cu40-next-adopted-source-manifest.json").read_text())
+allow = [True]
+def deny(*args): return False
+def absent(*args): return None
+caps = dict(owner_current=owner, mutation_owner="GPT_CHAT", change_unit="CU445",
+            manifest=manifest, source_root=legacy, store_authority_reader=lambda _:copy.deepcopy(binding),
+            route_authorizer=deny, projection_authorizer=lambda *a:True, projection_writer=write,
+            admission_original_reader=absent, checkpoint_original_reader=absent, work_receipt_reader=absent,
+            owner_host_source_reader=absent, transfer_authorizer=deny,
+            acceptance_verifiers={"r":lambda *a:Observation("UNKNOWN")},
+            verifiers=isolated_verifiers(legacy,manifest["blobs"],manifest["source_revision"]))
+def invoke(argv):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = boot.run_registered_owner_operation(owner_head, session=session, expected_sha=pin,
+            owner_runtime=dict(entry=installed.run_registered_owner_operation, argv=argv,
+                owner_admission=lambda c,r:allow[0] and r==pin, capabilities=caps,
+                owner_control=None, current_reader=lambda _:current()),
+            owner_job=job, project_control=pc)
+    assert rc==0, out.getvalue()
+    return json.loads(out.getvalue().splitlines()[-1])
+scope = {"current":owner,"intent":"isolated integration fixture, no formal acceptance"}
+actions = {}
+paths = list(manifest["blobs"])[:3]
+for n,path in enumerate(paths):
+    actions[str(n)] = dict(requirements=["r"], depends_on=[str(n-1)] if n else [],
+        resources=["fixture-"+str(n)], owner_current=owner,intent=scope["intent"],effect="observe",
+        runtime_route=None,source_path=path,source_revision=manifest["source_revision"],verification_route="isolated_blob")
+goal = dict(scope=scope, objective="isolated owner integration", requirements={"r":{"status":"MISSING","description":"fixture only"}}, actions=actions)
+turn = dict(scope=scope, phase="START", profile="GPT_CHAT", manifest_verified=True, rule_plane_read=True,
+    current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,
+    mutation_scope="read_only",remaining_actions=list(actions),independent_actions=[],completed_actions=[])
+input_path = state.parent / "owner-input.json"
+input_path.write_text(json.dumps(dict(goal=goal,turn=turn)))
+s = invoke(["--input",str(input_path),"start"])
+identity = s["goal_identity"]
+ids = []
+for n,path in enumerate(paths[:2]):
+    packet = next(p for p in s["next_packet"] if p["action"]==str(n))
+    ids.append(packet["operation_id"])
+    assert len(set(ids))==len(ids)
+    actual = (legacy/path).read_bytes()
+    assert hashlib.sha1(("blob "+str(len(actual))+"\0").encode()+actual).hexdigest()==manifest["blobs"][path]
+    envelope = {k:packet[k] for k in ("operation_id","goal_identity","action_digest")}
+    envelope["result"]={"actual_path":path}
+    input_path.write_text(json.dumps([envelope]))
+    s = invoke(["--input",str(input_path),"submit-current"])
+    assert s["goal_identity"]==identity
+    snap=ProtectedStore(owner,caps["store_authority_reader"]).load()
+    assert snap["observations"][str(n)]["kind"]=="OBSERVED", snap["observations"]
+    assert any(p["action"]==str(n+1) for p in s["next_packet"]), s
+    native=s["native_work"]
+    assert native["evaluated_current_lines"] and native["evaluated_progress_updates"]
+    for line in native["evaluated_current_lines"]: print(line)
+    print(native["evaluated_summary_line"])
+assert not s["verified_complete"]
+before=ProtectedStore(owner,caps["store_authority_reader"]).load()
+allow[0]=False
+try: invoke(["status"])
+except job.JobError as exc: assert str(exc)=="OWNER_RUNTIME_ADMISSION_DENIED"
+else: raise AssertionError("revoked admission accepted")
+assert ProtectedStore(owner,caps["store_authority_reader"]).load()==before
+print("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY",pin,s["snapshot_revision"])
+''', encoding="utf-8")
+        result = subprocess.run([sys.executable, "-B", str(runner), str(self.root), str(other), str(legacy),
+                                 str(self.tmp / "protected"), pin, candidate["sessions"][0], candidate["project_item"],
+                                 head(self.root)], capture_output=True, text=True, timeout=90)
+        print(result.stdout)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY", result.stdout)
         self.assertFalse(self.fake.calls)
 
     def test_candidate_nested_placement_rejects_sibling_linked_and_symlink(self):
