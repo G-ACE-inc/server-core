@@ -100,7 +100,7 @@ class InstalledRuntime:
                  projection_authorizer,projection_writer=None,
                  acceptance_verifiers,verifiers=None,formal_audit=None,
                  trial_verifier=None,release_verifier=None,resume_authorizer=None,
-                 contabo_writer_read=None,transfer_authorizer=None,evidence_refreshers=None,continuation_planner=None,continuation_catalog_reader=None,source_hashes_reader=None,project_changed_condition_reader=None,project_placement_reader=None,work_receipt_reader=None,owner_original_reader=None,formal_binding=None,workers=4,budget_seconds=20):
+                 contabo_writer_read=None,transfer_authorizer=None,evidence_refreshers=None,continuation_planner=None,continuation_catalog_reader=None,source_hashes_reader=None,project_changed_condition_reader=None,project_placement_reader=None,work_receipt_reader=None,owner_original_reader=None,owner_host_source_reader=None,formal_binding=None,workers=4,budget_seconds=20):
         self.owner=owner_current
         if owner_original_reader is not None and not callable(owner_original_reader):raise Conflict('OWNER_LOCAL_ORIGINAL_READER_INVALID')
         self._transfer_authorizer=transfer_authorizer
@@ -236,7 +236,7 @@ class InstalledRuntime:
             formal_audit=with_canonical_origins(formal_audit,read_original)
         self.runtime=Runtime(store,owner_current,planner,routes,gate=gate,
                     verifiers=all_verifiers,acceptance_verifiers=acceptance_verifiers,
-                    host_recoverers=recoverers,host_sender=github_request_publish,current_host_contract_reader=host_contract_reader(),
+                    host_recoverers=recoverers,host_sender=github_request_publish,host_source_reader=owner_host_source_reader,current_host_contract_reader=host_contract_reader(),
                     route_authorizer=route_authorizer,resume_authorizer=resume_authorizer,
                     production_admission=admission,formal_audit=formal_audit,
                     trial_verifier=trial_verifier,release_verifier=release_verifier,
@@ -366,7 +366,8 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         return {'status':result,'projection':installed._project()}
     if kind=='bind-owner-host-effect':
         from cu40_next_adapters import bind_owner_host_effect
-        if set(owner_control)!={'operation','expected_revision','action_name','verification_name','source_revision','draft','language','source','authority_evidence','mapping_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        required={'operation','expected_revision','action_name','verification_name','source_revision','draft','language','source','authority_evidence','mapping_authorizer'}
+        if set(owner_control) not in (required,required|{'source_ref'}):raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         installed.runtime._assert_write_authority()
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_host_effect(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})

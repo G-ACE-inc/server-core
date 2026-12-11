@@ -1416,7 +1416,7 @@ def bind_owner_successor(runtime, expected_revision, *, action_name, producer_na
     return runtime.replan_dependency(expected_revision,replaced_action=action_name,replacement_name=replacement,replacement=mapped,
         reason='Bind exact existing owner readback to original observed predecessor and approved criterion.',evidence=observed['evidence'])
 
-def bind_owner_host_effect(runtime, expected_revision, *, action_name, verification_name, source_revision, draft, language, source, authority_evidence, mapping_authorizer):
+def bind_owner_host_effect(runtime, expected_revision, *, action_name, verification_name, source_revision, draft, language, source, authority_evidence, mapping_authorizer, source_ref=None):
     """Bind the approved concrete effect, before reserving a Host request.
 
     The execution receipt and downstream semantic observation are separate.
@@ -1459,6 +1459,16 @@ def bind_owner_host_effect(runtime, expected_revision, *, action_name, verificat
     except (ValueError,KeyError,TypeError,AttributeError):raise Conflict('OWNER_EFFECT_HOST_CONTRACT_INVALID') from None
     mapped=deepcopy(old);mapped.update(source_revision=source_revision,runtime_route=None,verification_route='prepared_host_receipt',
         host_request={'draft':d,'language':language,'source_sha256':sha256(source.encode()).hexdigest()})
+    # An opaque reference is supplied by the actual owner to its existing
+    # protected source reader. Never save the raw source in the action mapping.
+    if source_ref is not None:
+        if not isinstance(source_ref,str) or not re.fullmatch(r'[a-f0-9]{64}',source_ref):
+            raise Conflict('OWNER_HOST_SOURCE_REFERENCE_INVALID')
+        if not callable(getattr(runtime,'host_source_reader',None)):
+            raise Conflict('OWNER_HOST_SOURCE_READER_UNCONNECTED')
+        mapped['owner_host_source_ref']=source_ref
+    elif not getattr(runtime,'isolated',True):
+        raise Conflict('OWNER_HOST_SOURCE_REFERENCE_REQUIRED')
     replacement=action_name+'-host-'+digest(mapped)[:12];checkpoint['remaining_actions']=[replacement]
     binding={'goal_identity':saved['goal_identity'],'previous_action':action_name,'replacement_action':replacement,
         'previous_mapping_sha256':digest(old),'new_mapping_sha256':digest(mapped),'semantic_action':verification_name,

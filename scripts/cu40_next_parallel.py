@@ -11,14 +11,42 @@ import re
 WORK_KINDS = {'IMPLEMENTATION_TOOL', 'DEBUG_TOOL', 'TEST_TOOL', 'READ_TOOL'}
 HEX = re.compile(r'[0-9a-f]{64}\Z')
 
-def plan_view(snapshot, plan, packets, mechanical, workers):
+def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocked=None):
     actions = snapshot['goal']['actions']; intents = snapshot['intents']
     observations = snapshot['observations']; completed = set(snapshot['turn'].get('completed_actions', []))
     retired = {n for h in snapshot.get('mapping_history', []) for n in h['retired']}
     pending = snapshot['turn'].get('pending_actions', {})
     reserved = [n for n in pending if intents[n]['state'] in ('AI_REQUIRED','AWAIT_ACCEPTANCE')]
-    working = [n for n in reserved if intents[n]['state']=='AI_REQUIRED']
+    working = [n for n in reserved if intents[n]['state']=='AI_REQUIRED' and not intents[n].get('mechanical_prepare')]
     selected = list(dict.fromkeys(mechanical[:workers] + working + [p['action'] for p in packets if p['claim_required']][:max(0,5-len(working))]))
+    # Keep legacy selection intact; independently project real pending work,
+    # ready work, and recently settled observations from the same snapshot.
+    recent=sorted((n for n in observations if n not in pending and n not in retired),
+                  key=lambda n:observations[n].get('observed_at',''),reverse=True)[:workers]
+    mechanical_blocked=mechanical_blocked or {}
+    display_names=list(dict.fromkeys(list(pending)+selected+list(mechanical_blocked)+recent))
+    progress=[]
+    for n in display_names:
+        if n not in actions:continue
+        a=actions[n];i=intents.get(n,{});o=observations.get(n,{})
+        state=i.get('state');host=i.get('host_stage');reason=None
+        if state=='FAILED':status='FAILED';reason='EXECUTION_OR_VERIFICATION_FAILED'
+        elif n in completed and o.get('kind')=='OBSERVED' and o.get('id')==i.get('id'):status='COMPLETE'
+        elif host=='RECEIPT_VERIFIED_OUTPUT_PENDING':status='WAITING';reason='RECEIPT_COLLECTED_ORIGINAL_OUTPUT_PENDING'
+        elif state=='AWAIT_ACCEPTANCE' and o.get('kind')!='UNKNOWN':status='WAITING';reason='VERIFICATION_PENDING'
+        elif state=='UNKNOWN' or o.get('kind')=='UNKNOWN':status='UNKNOWN';reason='ORIGINAL_RESULT_UNVERIFIED'
+        elif host in ('SEND_INTENT_PERSISTED','COMMIT_OBSERVED','RUN_LOCATED','RUN_ACTIVE','RUN_ENDED_RECEIPT_PENDING'):status='WAITING';reason='ORIGINAL_RESULT_PENDING'
+        elif state=='IN_FLIGHT':status='WAITING';reason='DISPATCH_STARTED_RESULT_UNVERIFIED'
+        elif i.get('preflight_diagnostic') or i.get('host_prepare_diagnostic'):status='BLOCKED';reason='HOST_PREPARATION_UNVERIFIED'
+        elif n in mechanical_blocked:status='BLOCKED';reason=mechanical_blocked[n]
+        elif n in plan.get('blocked_actions',{}):status='BLOCKED';reason='PLANNER_BLOCKED'
+        else:status='NOT_STARTED'
+        # Do not copy arbitrary descriptions/diagnostics (which may carry
+        # commands or newlines) into the plain-text CHAT view.
+        name=re.sub(r'[^A-Za-z0-9_.-]','_',n)[:72]
+        glyph,label={'FAILED':('!','失敗'),'COMPLETE':('✓','完了'),'COLLECTED':('✓','回収済み'),'WAITING':('◷','結果待ち'),'UNKNOWN':('!','不明'),'BLOCKED':('!','保留'),'NOT_STARTED':('○','未着手')}[status]
+        progress.append({'action':n,'operation_id':i.get('id'),'state':status,'reason':reason,
+                         'line':f'{glyph} {name} — {label}'})
     lanes = []
     for n in selected:
         a = actions[n]; i = intents.get(n, {}); o = observations.get(n, {})
@@ -31,7 +59,7 @@ def plan_view(snapshot, plan, packets, mechanical, workers):
                       'method': deepcopy(a.get('method_choice')), 'next_dependencies': [k for k,v in actions.items() if k not in retired|completed and n in v['depends_on']],
                       'actual_execution': deepcopy(o.get('work_execution')), 'reservation_is_execution': False})
     return {'goal_identity':snapshot['goal_identity'], 'snapshot_revision':snapshot['revision'],
-            'selected_actions': selected, 'reserved_actions': reserved, 'awaiting_verification_or_readback':[n for n in reserved if n not in working], 'ready_actions':list(plan['ready_actions']), 'lanes':lanes,
+            'selected_actions': selected, 'reserved_actions': reserved, 'progress':progress, 'progress_lines':[x['line'] for x in progress], 'awaiting_verification_or_readback':[n for n in reserved if n not in working], 'ready_actions':list(plan['ready_actions']), 'lanes':lanes,
             'mechanical_worker_limit':workers,'gpt_reservation_limit':5,
             'remaining_requirements':list(plan['missing_requirements']),
             'actual_independent_gpt_inference':'UNKNOWN',
