@@ -81,3 +81,15 @@ class Tests(unittest.TestCase):
             result=run_registered_owner_operation([],**args);self.assertEqual(result['status']['snapshot_revision'],6)
             installed.runtime._assert_write_authority.assert_called_once();bind.assert_called_once_with(installed.runtime,**{k:v for k,v in request.items() if k!='operation'});installed.main.assert_not_called()
             with self.assertRaisesRegex(Conflict,'CONTROL_INVALID'):run_registered_owner_operation(['status'],**args)
+
+    def test_owner_original_evaluation_entry_is_read_only_and_revision_bound(self):
+        from cu40_next_runtime import digest
+        from unittest.mock import Mock
+        snap={'revision':5,'owner_current':'https://github.com/G-ACE-inc/server-core/issues/445'}
+        control={'operation':'compare-original-trials','expected_revision':5,'inventory_reader':Mock(),'original_reader':Mock(),'inventory_authorizer':Mock()}
+        with patch.object(InstalledRuntime,'from_registered_dev_job') as build,patch('cu40_next_comparison.compare_original_trials',return_value={'formal_accepted':False}) as compare:
+            obj=build.return_value;obj.runtime._load.return_value=snap;obj._read_current_snapshot.return_value={'snapshot_sha256':digest(snap)}
+            args=dict(owner_job=object(),session='fixture',owner_admission=lambda *a:False,owner_control=control)
+            self.assertEqual(run_registered_owner_operation([],**args),{'formal_accepted':False});compare.assert_called_once_with(snap,**{k:control[k] for k in ('inventory_reader','original_reader','inventory_authorizer')});obj._project.assert_not_called();obj.main.assert_not_called()
+            control['expected_revision']=6
+            with self.assertRaisesRegex(Conflict,'STALE_REVISION'):run_registered_owner_operation([],**args)

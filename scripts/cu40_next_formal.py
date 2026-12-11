@@ -18,13 +18,13 @@ class FormalAudit:
         self.inventory_authorizer=inventory_authorizer
         self.verifiers=dict(verifiers)
 
-    def inventory(self,snapshot):
+    def inventory(self,snapshot,*,partial=False):
         raw=self.inventory_reader(deepcopy(snapshot))
         if not isinstance(raw,dict) or set(raw)!={'owner_current','groups'} or raw['owner_current']!=snapshot['owner_current'] or not isinstance(raw['groups'],dict) or set(raw['groups'])!=set(GROUP_COUNTS):raise Conflict('FORMAL_CANONICAL_INVENTORY_MISSING')
         result={}
         for group,n in GROUP_COUNTS.items():
             rows=raw['groups'][group]
-            if not isinstance(rows,list) or not rows or (n is not None and len(rows)!=n):raise Conflict('FORMAL_CANONICAL_COUNT_MISMATCH:'+group)
+            if not isinstance(rows,list) or (partial and group=='prior_acceptance' and len(rows)>n) or (not (partial and group=='prior_acceptance') and (not rows or (n is not None and len(rows)!=n))):raise Conflict('FORMAL_CANONICAL_COUNT_MISMATCH:'+group)
             identifiers=set()
             for r in rows:
                 if (not isinstance(r,dict) or set(r)!={'id','source','approved_text_sha256'} or not isinstance(r['id'],str) or not r['id'] or ':' in r['id']
@@ -52,6 +52,31 @@ class FormalAudit:
             proofs[key]={'condition_sha256':digest(requirement),'evidence':out.evidence,'revision':out.revision}
         if missing:raise Conflict('FORMAL_CONDITIONS_UNVERIFIED:'+','.join(missing))
         return {'inventory_sha256':digest(inventory),'binding_sha256':self.binding(snapshot),'evaluated_revision':snapshot.get('revision'),'proofs':proofs,'verified_at':datetime.now(timezone.utc).isoformat()}
+
+    def audit_progress(self,snapshot,deadline=None):
+        """Evaluate approved available originals without granting adoption.
+
+        Only the missing prior-acceptance inventory can be incomplete here.
+        Every available condition still needs canonical approval and independent
+        semantic evidence. The strict full audit and final proof are unchanged.
+        """
+        inventory=self.inventory(snapshot,partial=True);proofs={};unverified={}
+        for key,condition in inventory.items():
+            if deadline is not None and time.monotonic()>=deadline:
+                unverified[key]='BUDGET_EXHAUSTED';continue
+            verify=self.verifiers.get(key)
+            if not callable(verify):unverified[key]='VERIFIER_UNAVAILABLE';continue
+            try:out=verify(deepcopy(condition),deepcopy(snapshot),deadline)
+            except Exception:out=None
+            if (not isinstance(out,Observation) or out.kind!='OBSERVED' or not isinstance(out.evidence,str)
+                    or not out.evidence or not isinstance(out.revision,str) or not out.revision):
+                unverified[key]='INDEPENDENT_CONDITION_UNVERIFIED';continue
+            proofs[key]={'condition_sha256':digest(condition),'evidence':out.evidence,'revision':out.revision}
+        missing=GROUP_COUNTS['prior_acceptance']-sum(k.startswith('prior_acceptance:') for k in inventory)
+        return {'kind':'FORMAL_INDEPENDENT_PROGRESS_ONLY','inventory_sha256':digest(inventory),
+            'binding_sha256':self.binding(snapshot),'evaluated_revision':snapshot['revision'],
+            'verified_conditions':proofs,'unverified_conditions':unverified,'missing_prior_acceptance_count':missing,
+            'formal_accepted':False,'adoption_authorized':False}
 
     def validate_proof(self,snapshot,proof,deadline=None):
         """Never authenticate a proof merely by checking its internal shape.

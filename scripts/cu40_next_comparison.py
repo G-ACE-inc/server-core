@@ -117,3 +117,56 @@ def compare(trials):
             'minimum_candidate':bool(quality and speed_or_intervention),'targets':{k:medians[k] is not None and medians[k]>=v for k,v in [('elapsed_seconds',0.3),('tool_roundtrips',0.3),('master_interventions',0.5)]},
             'raw_medians':{k:{'baseline':median([o[k] for o,n in complete]),'next':median([n[k] for o,n in complete])} for k in ratios} if complete else {},
             'status':'CANDIDATE_NUMERIC_RESULT' if sufficient else 'NOT_MEASURED_OR_INCOMPLETE'}
+
+def compare_original_trials(snapshot, *, inventory_reader, original_reader, inventory_authorizer):
+    """Use the owner's exact approved inventory and immutable trial originals.
+
+    The reader returns original JSON bytes, not caller measurements. Missing or
+    conflicting originals remain in the denominator. This is evidence for the
+    independent comparison criterion, never a formal acceptance or run grant.
+    """
+    import json,hashlib
+    from copy import deepcopy
+    from cu40_next_runtime import digest
+    if not all(callable(x) for x in (inventory_reader,original_reader,inventory_authorizer)):
+        raise Conflict('COMPARISON_ORIGINAL_CAPABILITIES_REQUIRED')
+    inventory=inventory_reader(deepcopy(snapshot))
+    if not isinstance(inventory,list) or not inventory or len(inventory)>200:raise Conflict('COMPARISON_ORIGINAL_INVENTORY_INVALID')
+    pairs=set();keys=set();ids=set()
+    for row in inventory:
+        if (not isinstance(row,dict) or set(row)!={'pair_id','engine','run_identity','ref','sha256'}
+                or row['engine'] not in ('baseline','next') or not all(isinstance(row[k],str) and row[k] for k in ('pair_id','run_identity'))
+                or not isinstance(row['ref'],str) or not row['ref'].startswith('https://github.com/')
+                or not isinstance(row['sha256'],str) or not re.fullmatch(r'[a-f0-9]{64}',row['sha256'])):
+            raise Conflict('COMPARISON_ORIGINAL_INVENTORY_INVALID')
+        key=(row['pair_id'],row['engine'])
+        if key in keys or row['run_identity'] in ids:raise Conflict('COMPARISON_ORIGINAL_RUN_REUSED')
+        keys.add(key);pairs.add(row['pair_id']);ids.add(row['run_identity'])
+    if inventory_authorizer(deepcopy(inventory),deepcopy(snapshot)) is not True:raise Conflict('COMPARISON_ORIGINAL_INVENTORY_UNAUTHORIZED')
+    def unique(rows):
+        out={}
+        for k,v in rows:
+            if k in out:raise ValueError('duplicate')
+            out[k]=v
+        return out
+    def invalid(_):raise ValueError('nonfinite')
+    verified=[];missing=[]
+    for row in inventory:
+        try:
+            raw=original_reader(deepcopy(row),deepcopy(snapshot))
+            if not isinstance(raw,bytes) or len(raw)>1048576 or hashlib.sha256(raw).hexdigest()!=row['sha256']:raise ValueError('original')
+            value=trial(json.loads(raw,object_pairs_hook=unique,parse_constant=invalid))
+            if any(value[k]!=row[k] for k in ('pair_id','engine','run_identity')) or row['ref'] not in value['evidence_refs']:raise ValueError('identity')
+            verified.append(value)
+        except (ValueError,TypeError,KeyError,RuntimeError,OSError):missing.append({'pair_id':row['pair_id'],'engine':row['engine'],'run_identity':row['run_identity']})
+    if inventory_authorizer(deepcopy(inventory),deepcopy(snapshot)) is not True:raise Conflict('COMPARISON_ORIGINAL_AUTHORITY_CHANGED')
+    result=compare(verified);result.update(scope='OWNER_ORIGINAL_TRIALS_ONLY',inventory_sha256=digest(inventory),
+        declared_pairs=len(pairs),missing_originals=missing,formal_accepted=False)
+    # Keep missing engines/pairs visible even if all originals for a pair
+    # were absent. A verified subset cannot be a full comparison candidate.
+    existing={r['pair_id'] for r in result['pairs']}
+    for pair in sorted(pairs-existing):result['pairs'].append({'pair_id':pair,'classification':'ORIGINALS_UNAVAILABLE','baseline_result':'MISSING','next_result':'MISSING'})
+    result['total_pairs']=len(pairs)
+    if missing or len(keys)!=2*len(pairs):
+        result.update(minimum_candidate=False,quality_and_cost_candidate=False,status='NOT_MEASURED_OR_INCOMPLETE',targets={k:False for k in result['targets']})
+    return result

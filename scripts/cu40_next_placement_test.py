@@ -23,6 +23,20 @@ class CandidatePlacementTests(unittest.TestCase):
 
 class CandidateNativeContractTests(unittest.TestCase):
     """Focused candidate CI regression; not a live Host or formal acceptance."""
+    def test_original_comparison_preserves_unavailable_trial_pairs(self):
+        from cu40_next_comparison import compare_original_trials
+        from cu40_next_runtime import Conflict
+        import json,hashlib
+        ref='https://github.com/G-ACE-inc/server-core/issues/445';rows=[];originals={}
+        for i in range(4):
+            for engine in ('baseline','next'):
+                ident=f'{i}-{engine}';value={'pair_id':str(i),'engine':engine,'run_identity':ident,'condition':{'start_sha':'a'*40,'requirements_digest':'b'*64,'model':'same','tools_digest':'c'*64,'authority_digest':'d'*64,'load_band':'same','cost_policy_digest':'e'*64},'result':'COMPLETE','evidence_refs':[ref],'accepted_requirements':['r'],'required_requirements':['r'],'cost':0,'tool_roundtrips':10 if engine=='baseline' else 6,'master_interventions':2 if engine=='baseline' else 1,'master_commands':0,'major_regressions':0,'elapsed_seconds':100 if engine=='baseline' else 60,'active_seconds':40,'wait_seconds':20,'ai_reconnect_seconds':0,'parallel_seconds':10}
+                raw=json.dumps(value).encode();rows.append({'pair_id':str(i),'engine':engine,'run_identity':ident,'ref':ref,'sha256':hashlib.sha256(raw).hexdigest()});originals[ident]=raw
+        args={'inventory_reader':lambda s:rows,'original_reader':lambda r,s:originals.get(r['run_identity']),'inventory_authorizer':lambda *a:True}
+        report=compare_original_trials({'owner_current':ref},**args);self.assertEqual(report['complete_equal_pairs'],4);self.assertTrue(report['minimum_candidate']);self.assertFalse(report['formal_accepted'])
+        originals.pop('3-baseline');originals.pop('3-next');report=compare_original_trials({'owner_current':ref},**args);self.assertEqual(report['complete_equal_pairs'],3);self.assertEqual(report['total_pairs'],4);self.assertEqual(len(report['missing_originals']),2);self.assertFalse(report['minimum_candidate']);self.assertEqual(report['pairs'][-1]['classification'],'ORIGINALS_UNAVAILABLE')
+        with self.assertRaisesRegex(Conflict,'INVENTORY_UNAUTHORIZED'):compare_original_trials({'owner_current':ref},**{**args,'inventory_authorizer':lambda *a:False})
+
     def test_mixed_tool_intervals_are_scope_clock_and_resource_bound(self):
         from cu40_next_parallel import measured_work
         from cu40_next_runtime import digest

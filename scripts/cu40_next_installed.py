@@ -371,6 +371,26 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_host_effect(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
         return {'status':result,'projection':installed._project()}
+    if kind in ('formal-audit-progress','compare-original-trials'):
+        from cu40_next_runtime import digest
+        required={'operation','expected_revision'} if kind=='formal-audit-progress' else {'operation','expected_revision','inventory_reader','original_reader','inventory_authorizer'}
+        if set(owner_control)!=required:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        installed.runtime._assert_write_authority();snapshot=installed.runtime._load()
+        if snapshot['revision']!=owner_control['expected_revision']:raise Conflict('STALE_REVISION')
+        original=installed._read_current_snapshot()
+        if original.get('snapshot_sha256')!=digest(snapshot):raise Conflict('CURRENT_SNAPSHOT_READBACK_MISMATCH')
+        if kind=='formal-audit-progress':
+            from cu40_next_formal import FormalAudit
+            import time
+            audit=installed.runtime.formal_audit
+            if not isinstance(audit,FormalAudit):raise Conflict('FORMAL_ACCEPTANCE_AND_PRODUCTION_AUTHORITY_UNVERIFIED')
+            result=audit.audit_progress(snapshot,deadline=time.monotonic()+installed.runtime.budget_seconds)
+        else:
+            from cu40_next_comparison import compare_original_trials
+            result=compare_original_trials(snapshot,**{k:owner_control[k] for k in ('inventory_reader','original_reader','inventory_authorizer')})
+        installed.runtime._assert_write_authority()
+        if installed.runtime._load()!=snapshot or installed._read_current_snapshot()!=original:raise Conflict('OWNER_EVALUATION_STATE_CHANGED')
+        return result
     if kind=='legacy-handoff':
         from cu40_next_current import deliver_legacy_handoff
         if set(owner_control)!={'operation','expected_revision','legacy_reader','legacy_writer','fence_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')

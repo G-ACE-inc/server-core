@@ -53,3 +53,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(a.verifiers[key](row,s,None).kind,'OBSERVED');self.assertEqual(calls,[req])
         s['turn']['completed_actions']=[];self.assertEqual(a.verifiers[key](row,s,None).kind,'UNKNOWN');self.assertEqual(len(calls),1)
         with self.assertRaisesRegex(Conflict,'INVENTORY_INCOMPLETE'):a.audit(s)
+
+    def test_missing_old_twelve_does_not_prevent_other_independent_evaluation(self):
+        self.inventory['groups']['prior_acceptance']=[]
+        first='additional_acceptance:A01';calls=[]
+        self.verifiers[first]=lambda r,s,d:calls.append(r) or Observation('OBSERVED',OWNER,REV)
+        progress=self.audit().audit_progress(self.snapshot)
+        self.assertEqual(progress['missing_prior_acceptance_count'],12);self.assertEqual(set(progress['verified_conditions']),{first})
+        self.assertEqual(len(progress['unverified_conditions']),47);self.assertFalse(progress['formal_accepted']);self.assertFalse(progress['adoption_authorized']);self.assertEqual(len(calls),1)
+        with self.assertRaisesRegex(Conflict,'FORMAL_CANONICAL_COUNT_MISMATCH:prior_acceptance'):self.audit().audit(self.snapshot)
+        with self.assertRaisesRegex(Conflict,'FORMAL_CANONICAL_AUTHORITY_UNVERIFIED'):self.audit(False).audit_progress(self.snapshot)
