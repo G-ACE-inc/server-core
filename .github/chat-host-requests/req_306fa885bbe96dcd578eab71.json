@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-owner-bounded-control-confirmed-fields-normalized-resource"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_aaea4ad8fcc28124'\nimport os,json,subprocess,pathlib,tempfile,hashlib\nroot=pathlib.Path('/home/admin1/server-core')\nurl='https://github.com/G-ACE-inc/server-core/issues/445'\nr={'signed_receiver_used':False,'status_changed':False,'fields':[]}\ndef run(args,seconds=25):\n try:\n  p=subprocess.run(args,cwd=root,capture_output=True,text=True,timeout=seconds,check=False);return p.returncode,p.stdout\n except (OSError,subprocess.TimeoutExpired):return 124,''\ndef stop(reason):\n r['state']=reason;print(json.dumps(r,sort_keys=True));raise SystemExit(0)\nif root.resolve()!=root or not root.is_dir():stop('OWNER_ROOT_UNVERIFIED')\nfor rel,blob in [('scripts/github_project_control.py','97016ac275d5fc19f74b89b9815d5e2459a49b26'),('operations/github-project-control.json','83942bb746f9c5482a56ccf427aec94fae19f7ef')]:\n if run(['git','hash-object',rel],5)!=(0,blob+'\\n'):stop('SOURCE_PIN_MISMATCH')\nrc,out=run(['gh','api','user','--jq','{login:.login}'],8)\ntry:owner=rc==0 and json.loads(out).get('login')=='seigo-gace'\nexcept ValueError:owner=False\nif not owner:stop('OWNER_IDENTITY_UNVERIFIED')\n# Use the existing bounded controller and its lock, Project identity, allowlist and exact readback.\n# Only three values derived from Current and the verified candidate CI. Wave is not guessed.\nfields=[('Change Unit','CU445'),('Mutation Owner','GPT_CHAT'),('Gate','CI_PASS')]\nwith tempfile.TemporaryDirectory(prefix='cu445-owner-control-') as td:\n files=[]\n for field,value in fields:\n  rid='gpc_'+hashlib.sha256(('cu445-20261211-approved-field:'+field+':'+value).encode()).hexdigest()[:24]\n  p=pathlib.Path(td)/(rid+'.json');p.write_text(json.dumps({'schema':'gace.github-project-control/v1','id':rid,'actor':'seigo-gace','operation':'set_field','item_url':url,'field':field,'value':value}));p.chmod(0o600);files.append((field,value,rid,p))\n  rc,out=run(['python3','-B','scripts/github_project_control.py','--request',str(p),'--validate-only'],5)\n  if rc!=0 or 'RESULT=PASS' not in out or 'MUTATION_PERFORMED=NO' not in out:stop('CONTRACT_VALIDATION_FAILED')\n for field,value,rid,p in files:\n  rc,out=run(['python3','-B','scripts/github_project_control.py','--request',str(p)],25)\n  lines=dict(l.split('=',1) for l in out.splitlines() if '=' in l and l.split('=',1)[0] in ('RESULT','REQUEST_ID','FIELD','VALUE','READBACK','MUTATION_PERFORMED','ERROR'))\n  ok=rc==0 and lines.get('RESULT')=='PASS' and lines.get('REQUEST_ID')==rid and lines.get('FIELD')==field and lines.get('VALUE')==value and lines.get('READBACK')==value\n  r['fields'].append({'field':field,'requested':value,'request_id':rid,'exit':rc,'verified':ok,'readback':lines.get('READBACK') if ok else None,'mutation':lines.get('MUTATION_PERFORMED') if ok else 'UNKNOWN','error':lines.get('ERROR') if not ok else None})\n  if not ok:stop('OWNER_CONTROL_FIELD_NOT_VERIFIED_STOP_NO_REPLAY')\nstop('OWNER_CONTROL_THREE_FIELDS_READBACK_VERIFIED')\nGACE_PY_aaea4ad8fcc28124\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
