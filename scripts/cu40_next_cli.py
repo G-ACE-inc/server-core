@@ -96,6 +96,7 @@ def native_work_view(result):
                     if host:entry.update(host_request_id=progress['request_id'],host_safety='Use original request ID and readback; never resend unknown effects. Only the exact original commit/run may be submitted.')
             work.append(entry)
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
+        'progress_lines':list(result.get('parallel_plan',{}).get('progress_lines',[])),
         'next_step':'EXECUTE_MAPPED_WORK' if work else ('CONTINUE_EXISTING_RUNTIME' if result.get('disposition')=='READY' else result.get('disposition')),
         'batch_submit_cli_args':['--expected-revision',str(rev),'submit-batch'] if sum('submit_cli_args' in x for x in work)>1 else None,
         'completion_is_verified':result.get('verified_complete') is True}}

@@ -22,6 +22,30 @@ class CandidatePlacementTests(unittest.TestCase):
             self.assertIn(b'--active-only',result.stdout)
 
 class CandidateNativeContractTests(unittest.TestCase):
+    def test_progress_slots_stable_and_bounded(self):
+        from cu40_next_parallel import plan_view,update_progress_slots
+        from cu40_next_cli import native_work_view
+        actions={n:{'description':'実装試験','requirements':[],'depends_on':[],'resources':[n],'effect':'observe'} for n in 'abcdef'}
+        s={'goal':{'actions':actions},'goal_identity':'g','revision':1,'turn':{'pending_actions':{'a':'id-a','b':'id-b'},'completed_actions':[]},'intents':{'a':{'id':'id-a','state':'AI_REQUIRED'},'b':{'id':'id-b','state':'IN_FLIGHT'}},'observations':{}}
+        p={'ready_actions':[],'missing_requirements':[]}
+        update_progress_slots({},s)
+        first=plan_view(s,p,[],[],4,live_dispatches={'id-b'})
+        self.assertEqual(first['progress_lines'],['⚪ A：実装試験 — 未着手','🟢 B：実装試験 — 実行中'])
+        self.assertEqual(plan_view(s,p,[],[],4)['progress'][1]['state'],'WAITING')
+        s['revision']=2;s['intents']['a']['state']='OBSERVED';s['observations']['a']={'kind':'OBSERVED','id':'id-a'}
+        s['turn']['completed_actions']=['a'];s['turn']['pending_actions'].pop('a')
+        update_progress_slots(s,s)
+        self.assertEqual(plan_view(s,p,[],[],4)['progress'][0]['state'],'COMPLETE')
+        for n in 'cdef':
+            s['intents'][n]={'id':'id-'+n,'state':'AI_REQUIRED'};s['turn']['pending_actions'][n]='id-'+n
+        update_progress_slots(s,s)
+        out=plan_view(s,p,[],[],4)
+        self.assertEqual(len(out['progress']),5)
+        self.assertEqual(next(x for x in out['progress'] if x['action']=='b')['slot'],'B')
+        self.assertNotIn('a',[x['action'] for x in out['progress']])
+        packet={'schema_version':'cu40-next.status.v1','snapshot_revision':2,'goal_identity':'g','phase':'ACTIVE','parallel_plan':out}
+        self.assertEqual(native_work_view(packet)['native_work']['progress_lines'],out['progress_lines'])
+
     """Focused candidate CI regression; not a live Host or formal acceptance."""
     def test_original_comparison_preserves_unavailable_trial_pairs(self):
         from cu40_next_comparison import compare_original_trials

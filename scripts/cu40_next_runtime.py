@@ -17,7 +17,7 @@ import time
 from typing import Protocol, Callable
 from uuid import uuid4
 from datetime import datetime, timezone
-from cu40_next_parallel import plan_view, measured_work, validate_receipt
+from cu40_next_parallel import plan_view, measured_work, validate_receipt, update_progress_slots
 
 ENGINE = 'cu40-next/v1'
 PRODUCT_CURRENT = 'https://github.com/G-ACE-inc/server-core/issues/445'
@@ -133,6 +133,7 @@ class Runtime:
                 self.release_proof={'evidence':proof.evidence,'source_revision':proof.revision}
         self.planner, self.gate, self.routes = planner, gate, dict(routes)
         self.workers, self.budget_seconds = workers, budget_seconds
+        self._live_dispatches=set()
         self.verifiers = dict(verifiers or {})
         self.acceptance_verifiers = dict(acceptance_verifiers or {})
         self.host_recoverers = dict(host_recoverers or {})
@@ -299,6 +300,7 @@ class Runtime:
         previous=self.store.load()
         if previous.get('revision')!=expected: raise Conflict('CAS_CONFLICT')
         n['revision_lineage']=[*previous.get('revision_lineage',[]), {'revision':expected,'sha256':digest(previous)}]
+        update_progress_slots(previous,n)
         self.store.cas(expected, n)
         return n
 
@@ -422,7 +424,7 @@ class Runtime:
                     disposition=disposition, ready_actions=p['ready_actions'], pending_actions=p['pending_actions'],
                     missing_requirements=p['missing_requirements'], blocked=p['blocked_actions'],
                     mechanical_blocked=machine_blocked,
-                    next_packet=packets, parallel_plan=plan_view(s,p,packets,mechanical,self.workers,mechanical_blocked=machine_blocked), replan_required=bool(review or p['actual_mapping_gaps'] or p['active_dependency_issues'] or p['evidence_review_required'] or p['stalled_actions'] or p['unmapped_actions'] or p['out_of_scope_actions']),
+                    next_packet=packets, parallel_plan=plan_view(s,p,packets,mechanical,self.workers,mechanical_blocked=machine_blocked,live_dispatches=frozenset(self._live_dispatches)), replan_required=bool(review or p['actual_mapping_gaps'] or p['active_dependency_issues'] or p['evidence_review_required'] or p['stalled_actions'] or p['unmapped_actions'] or p['out_of_scope_actions']),
                     continuation_review=review, raw_planner_replan_required=p['replan_needed'],
                     planner_diagnostics={k:deepcopy(p[k]) for k in ('unmapped_requirements','unmapped_actions','dependency_issues','out_of_scope_actions','stalled_actions','reopen_completed_actions','stale_completed_actions','evidence_review_required','deferred_method_alternatives','unknown_pending_resources','next_action','acceptance_pending_requirements','actual_mapping_gaps','active_dependency_issues')},
                     acceptance_evidence=deepcopy(s.get('acceptance_evidence',{})), acceptance_status=deepcopy(s.get('acceptance_status',{})), isolated_complete=s['phase']=='ISOLATED_COMPLETE',
@@ -606,45 +608,68 @@ class Runtime:
                 and callable(self.host_source_reader) and self.host_sender is not None
                 and action.get('verification_route') in self.host_recoverers)
 
-    def _prepare_ready_owner_hosts(self, deadline):
-        """Use the exact existing owner source; retain intent on unavailable input.
-
-        No machine-only packet is returned to GPT and preparation grants no
-        dispatch authority. Reads and CAS may be retried, never a Host effect.
-        """
-        attempted=set()
-        for _ in range(self.workers):
-            if time.monotonic()>=deadline:break
+    def _claim_owner_prepare(self, attempted):
+        """Reserve one existing operation for a worker, without reading source."""
+        for _ in range(5):
             s=self._load()
-            if s['phase']!='ACTIVE':break
+            if s['phase']!='ACTIVE':return None
             p=self._plan(s)
             names=list(dict.fromkeys(list(s['turn'].get('pending_actions',{}))+p['ready_actions']))
-            name=next((n for n in names if n not in attempted and self._owner_host_auto(s['goal']['actions'][n])
-                and self._packet_allowed(s,n) and (n not in s['intents'] or
-                (s['intents'][n]['state']=='AI_REQUIRED' and not s['intents'][n].get('prepared_host') and not s['intents'][n].get('host_prepare_diagnostic')))),None)
-            if name is None:break
-            attempted.add(name);a=s['goal']['actions'][name];i=s['intents'].get(name)
-            try:
+            for name in names:
+                a=s['goal']['actions'][name];i=s['intents'].get(name)
+                if not self._owner_host_auto(a) or not self._packet_allowed(s,name):continue
+                if i and (i['state']!='AI_REQUIRED' or i.get('prepared_host')):continue
+                if ('prepare',name) in attempted:continue
                 if self.route_authorizer('host-prepare',deepcopy(a),deepcopy(i),deepcopy(s['turn'])) is not True:continue
-                self._assert_write_authority()
                 if i is None:
-                    i=self._intent(s,name,p,'AI_REQUIRED')
-                    i['mechanical_prepare']=True
-                    self._save(s,s['revision'])
-                latest=self._load();i=latest['intents'][name]
-                if latest['phase']!='ACTIVE' or i.get('prepared_host'):continue
-                if self.route_authorizer('host-prepare',deepcopy(a),deepcopy(i),deepcopy(latest['turn'])) is not True:continue
-                source=self.host_source_reader(deepcopy(a),deepcopy(i),deadline)
-                self.prepare_host(latest['revision'],name,source)
-            except (Conflict,ValueError,OSError,TypeError,KeyError,RuntimeError):
-                # Do not leak source/error strings, and do not count a failed read as a dispatched effect.
-                for _ in range(3):
-                    latest=self._load();old=latest['intents'].get(name,{})
-                    if not i or old.get('id')!=i.get('id') or old.get('prepared_host') or old.get('state')!='AI_REQUIRED':break
-                    if old.get('host_prepare_diagnostic')=='OWNER_HOST_SOURCE_OR_PREPARATION_UNVERIFIED':break
-                    old['host_prepare_diagnostic']='OWNER_HOST_SOURCE_OR_PREPARATION_UNVERIFIED'
-                    try:self._save(latest,latest['revision']);break
-                    except Conflict:continue
+                    i=self._intent(s,name,p,'AI_REQUIRED');i['mechanical_prepare']=True
+                    s['metrics']['mechanical_prepare_claims']=s['metrics'].get('mechanical_prepare_claims',0)+1
+                    try:self._save(s,s['revision'])
+                    except Conflict:break
+                return name,deepcopy(i),deepcopy(a)
+            else:return None
+        return None
+
+    def _prepare_owner_host(self,name,intent,action,deadline):
+        """Read under the existing operation lock; retry only local CAS."""
+        diagnostic=None
+        try:
+            with self.store.operation_lock(intent['id']) as acquired:
+                if not acquired or time.monotonic()>=deadline:return False
+                s=self._load();i=s['intents'].get(name)
+                if s['phase']!='ACTIVE' or i!=intent or i.get('prepared_host'):return False
+                self._assert_write_authority()
+                if self.route_authorizer('host-prepare',deepcopy(action),deepcopy(i),deepcopy(s['turn'])) is not True:return False
+                source=self.host_source_reader(deepcopy(action),deepcopy(i),deadline)
+            if time.monotonic()>=deadline:return False
+            if not isinstance(source,str) or sha256(source.encode()).hexdigest()!=action['host_request']['source_sha256']:
+                diagnostic='OWNER_HOST_SOURCE_DIGEST_UNVERIFIED'
+            else:
+                for _ in range(5):
+                    if time.monotonic()>=deadline:return False
+                    latest=self._load();i=latest['intents'].get(name,{})
+                    if latest['phase']!='ACTIVE' or i.get('id')!=intent['id'] or i.get('state')!='AI_REQUIRED':return False
+                    if i.get('prepared_host'):return True
+                    if self.route_authorizer('host-prepare',deepcopy(action),deepcopy(i),deepcopy(latest['turn'])) is not True:return False
+                    try:
+                        self.prepare_host(latest['revision'],name,source)
+                        return True
+                    except Conflict as exc:
+                        if str(exc) not in ('STALE_REVISION','CAS_CONFLICT','HOST_PREPARE_BUSY'):raise
+                return False
+        except (Conflict,ValueError,OSError,TypeError,KeyError,RuntimeError):
+            if time.monotonic()>=deadline:return False
+            diagnostic='OWNER_HOST_SOURCE_OR_PREPARATION_UNVERIFIED'
+        # A transient missing original is not terminal and is retried only
+        # on the next advance, using the same intent. No source is exposed.
+        for _ in range(3):
+            latest=self._load();i=latest['intents'].get(name,{})
+            if i.get('id')!=intent['id'] or i.get('prepared_host') or i.get('state')!='AI_REQUIRED':return False
+            if i.get('host_prepare_diagnostic')==diagnostic:return False
+            i['host_prepare_diagnostic']=diagnostic
+            try:self._save(latest,latest['revision']);return False
+            except Conflict:continue
+        return False
 
     def _packets(self, s, p):
         packets=[]
@@ -846,7 +871,9 @@ class Runtime:
                 or time.monotonic()>=deadline or not self._mechanical_allowed(saved,action,entry[1],'dispatch')):return False
         self._assert_write_authority()
         began=time.monotonic_ns();start=datetime.now(timezone.utc).isoformat()
-        result=self._invoke((entry[0],entry[1],entry[2],running),deadline)
+        self._live_dispatches.add(running['id'])
+        try:result=self._invoke((entry[0],entry[1],entry[2],running),deadline)
+        finally:self._live_dispatches.discard(running['id'])
         dispatch_interval={'started_at':start,'ended_at':datetime.now(timezone.utc).isoformat(),'elapsed_ns':time.monotonic_ns()-began}
         return self._settle_same_intent(action,running,result,mechanical=True,dispatch_interval=dispatch_interval)
 
@@ -1013,7 +1040,6 @@ class Runtime:
             # A slow receipt/revalidation must not consume the whole budget
             # before independent GPT work receives its original operation ID.
             if not paused_only:
-                self._prepare_ready_owner_hosts(deadline)
                 self._reserve_ready_gpt(deadline)
             while time.monotonic()<deadline:
                 while count<max_operations and len(active)<self.workers and time.monotonic()<deadline:
@@ -1036,10 +1062,22 @@ class Runtime:
                             future=pool.submit(self._execute_with_slot,lease,self._run_and_settle,entry,deadline)
                         else:
                             pending=next((e for e in self._pending_entries(self._load()) if e[1]['id'] not in attempted),None) if recover_pending else None
-                            if pending is None: break
-                            name,intent,action=pending;identifier=intent['id']
-                            from functools import partial
-                            future=pool.submit(self._execute_with_slot,lease,partial(self._pending_task,paused_only=paused_only),name,intent,action,deadline)
+                            if pending is not None:
+                                name,intent,action=pending;identifier=intent['id']
+                                from functools import partial
+                                future=pool.submit(self._execute_with_slot,lease,partial(self._pending_task,paused_only=paused_only),name,intent,action,deadline)
+                            else:
+                                prep=self._claim_owner_prepare(attempted) if not paused_only else None
+                                if prep is None:break
+                                name,intent,action=prep;identifier=intent['id']
+                                future=pool.submit(self._execute_with_slot,lease,self._prepare_owner_host,name,intent,action,deadline)
+                                attempted.add(('prepare',name))
+                                # A prepared operation can still send/recover in
+                                # this advance; preparation is not an effect.
+                                count+=1;active[future]=(name,identifier)
+                                future.add_done_callback(lambda f,held=lease:held.__exit__(None,None,None) if f.cancelled() else None)
+                                lease=None
+                                continue
                         attempted.add(identifier);count+=1
                         active[future]=(name,identifier)
                         future.add_done_callback(lambda f,held=lease:held.__exit__(None,None,None) if f.cancelled() else None)
@@ -1057,7 +1095,6 @@ class Runtime:
                     try: future.result()
                     except Exception as exc: worker_errors.append({'action':name,'operation_id':identifier,'error':type(exc).__name__,'result':'UNKNOWN'})
                 if not paused_only:
-                    self._prepare_ready_owner_hosts(deadline)
                     gpt_refill.update(self._reserve_ready_gpt(deadline))
         finally:
             # No cancellation of running effects. Persisted IDs and leases stay
@@ -1174,6 +1211,8 @@ class Runtime:
             latest['intents'][action].pop('host_prepare_diagnostic',None)
             latest['intents'][action]['host_stage']='PREPARED_ONLY' if self.host_sender is not None else 'SEND_INTENT_PERSISTED'
             latest['metrics']['host_prepared']=latest['metrics'].get('host_prepared',0)+1
+            if intent.get('mechanical_prepare'):
+                latest['metrics']['mechanical_prepare_completed']=latest['metrics'].get('mechanical_prepare_completed',0)+1
             saved=self._save(latest,expected_revision)
             actual=self._load()
             if actual['intents'][action].get('prepared_host')!=packet:
