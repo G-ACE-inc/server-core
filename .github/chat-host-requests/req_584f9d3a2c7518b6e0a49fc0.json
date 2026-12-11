@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Correct the specific semantic gaps of the completed R1 design-only candidate on its unchanged pinned source. Existing personal CLI, no new production Run or formal API bypass"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/826e4d4403dfa02177860682cc64d89abfaf8df6",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "R1-design-candidate-correction"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; run=\"$base/delivery-826e4d4-20261211\"; source=\"$run/source\"; previous=\"$run/r1-design\"; out=\"$run/r1-design-corrected\"\nhead=826e4d4403dfa02177860682cc64d89abfaf8df6; name=independent-chat-20261128-debug-ai-1\n[ \"$(realpath -e \"$base\")\" = \"$base\" ]; [ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\nactive=$(docker top \"$name\" -eo pid,comm,args)\nif printf '%s\\n' \"$active\" | grep -E '[n]ode (scripts/qualify-command-module\\.cjs|scripts/review-saved-(r2|r7|e03)\\.cjs|scripts/real-debug-suite\\.cjs)' >/dev/null; then printf 'R1_DEFERRED_ACTIVE_BENCHMARK\\n'; exit 0; fi\n[ ! -e \"$out/started\" ] || { printf 'R1_ALREADY_STARTED\\n'; exit 0; }\nmkdir -p \"$out\"; umask 077\npython3 - \"$source\" \"$previous\" \"$out\" \"$head\" <<'PY'\nimport sys,json,pathlib,hashlib,subprocess\nroot,previous,out,head=pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2]),pathlib.Path(sys.argv[3]),sys.argv[4]\ndigest=lambda x:hashlib.sha256(x).hexdigest()\nassert (previous/\"exit\").read_text().strip()==\"0\"\nold_input=(previous/\"input.jsonl\").read_bytes(); old_output=(previous/\"stdout.txt\").read_bytes()\nassert digest(old_input)==\"93a8982c264c4a7406bcdb5936c016eb06636c3358e0221e433053569b563a2f\"\nassert digest(old_output)==\"498beedda83464f9032ed86c8f29e42047096815f0bfba10f65010a738018340\"\npacket=json.loads(old_input); result=json.loads(old_output); assert result[\"state\"]==\"CANDIDATE_ONLY\" and result[\"prompt_file_sha256\"]==digest(old_input)\nassert result[\"selected_candidate\"][\"capability\"]==\"design\" and result[\"calls\"][0][\"output_digest\"]==\"d3ea0868c6f31752e8bc9d68c93dfef6fe4ca27b84c6ea9b1314783f7f8fd93f\"\nspecs=[(\"server/control/read-only-tool-runtime-base.js\",\"const AVAILABLE_TOOLS=\",400),(\"server/control/read-only-tool-runtime-base.js\",\"async function symbolLookup(\",2300),(\"server/control/read-only-tool-runtime-base.js\",\"else if(tool===\\\"symbol.lookup\\\")\",340),(\"server/adapters/typescript-lsp.js\",\"async definition(\",800)]\nfor i,(path,anchor,count) in enumerate(specs):\n raw=subprocess.check_output([\"git\",\"-C\",str(root),\"show\",head+\":\"+path]); text=raw.decode(\"utf8\"); start=text.index(anchor)\n packet[\"evidence\"].append({\"evidence_id\":\"R1_ADDITIONAL_SOURCE_\"+str(i+1),\"observation\":json.dumps({\"revision\":head,\"path\":path,\"sha256\":digest(raw),\"offset_chars\":start,\"excerpt\":text[start:start+count],\"excerpt_only\":True},ensure_ascii=False)})\npacket[\"context\"]+=\" The previous candidate is model-authored diagnostic data only, not evidence or approval. Preserve its supported design decisions and correct these concrete gaps: it proposes all-source parsing despite bounded candidate extraction; its output contract is per-file rather than a specified inventory aggregate; it does not specify the existing TypeScript LSP responsibility, alias preservation, or the handling of package.json fields. Use the actual evidence, do not invent repository-wide semantics or test execution. Prior candidate: \"+json.dumps(result[\"selected_candidate\"],ensure_ascii=False,separators=(\",\",\":\"))\nwith (out/\"input.jsonl\").open(\"x\") as f: f.write(json.dumps(packet,ensure_ascii=False)+\"\\n\")\nPY\ncs=\"/workspace/${source#\"$workspace\"/}\"; co=\"/workspace/${out#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check scripts/qualify-command-module.cjs\nbudget=$(docker exec -w \"$cs\" \"$name\" node -e 'const g=JSON.parse(process.env.DEBUG_AI_COMMAND_MODEL_GATES||\"{}\").deepseek4b;const n=g?.max_output_tokens;if(!Number.isSafeInteger(n)||n<1)process.exit(1);console.log(Math.min(n,4096));')\ntest \"$budget\" -gt 0\n(set -C; printf '%s\\n' \"$head\" > \"$out/started\")\ndocker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" sh -c 'node scripts/qualify-command-module.cjs --personal --deliverable \"$1/input.jsonl\" r1_w3_design QWEN_ONLY \"$2\" 0 600000 > \"$1/stdout.txt\" 2> \"$1/stderr.txt\"; rc=$?; printf \"%s\\n\" \"$rc\" > \"$1/exit\"' sh \"$co\" \"$budget\"\nprintf 'R1_DESIGN_CORRECTION_STARTED=%s\\n' \"$head\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
