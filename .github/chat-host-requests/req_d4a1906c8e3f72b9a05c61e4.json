@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Execute isolated R2 repair with the exact authenticated direct-model answer and saved original source receipts, under the existing benchmark resource guard; no production Run or target source mutation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7624923522",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "R2-authenticated-direct-repair-measurement"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\numask 077\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; run=\"$base/delivery-7efe3ef-20261212\"; source=\"$run/source\"; out=\"$run/scout-direct-repair\"\nhead=7efe3ef0998b0f90e0660dfb3e2e03a23ee61270; name=independent-chat-20261128-debug-ai-1\ntest \"$(realpath -e \"$base\")\" = \"$base\"\nold=\"$base/delivery-8d7579c-20261209/scout\"\nprior=\"$base/delivery-e9fe616-r2-targeted-20261211\"; proof=\"$base/delivery-b208944-20261211/scout-proof/measurement-progress.json\"\ntest \"$(cat \"$prior/exit\")\" = 0\ntest \"$(sha256sum \"$prior/result.json\" | cut -d ' ' -f 1)\" = e85a858a66ff78dcdba49dedaf7c0f3b87ed61c6faedd9ee6b661038c37c8612\ntest \"$(sha256sum \"$prior/input-binding.json\" | cut -d ' ' -f 1)\" = a24e062391100f4d7e4d6080b02012553e86282618a178af6074c3aecec57205\ntest \"$(sha256sum \"$proof\" | cut -d ' ' -f 1)\" = ac9292406264dd2e1b659413142a337c5cfa12d515563fb1a155c6ebe9b7c48c\ntest \"$(cat \"$base/delivery-dfa6b9b-20261211/research-corrected/exit\")\" = 0\nactive=$(docker top \"$name\" -eo pid,args)\nprintf '%s\\n' \"$active\" | head -n1 | grep -Eq 'PID.*(COMMAND|ARGS)'\nif printf '%s\\n' \"$active\" | grep -Eq '[n]ode .*([r]eview-saved-|[r]un\\.cjs|[m]easure[^ ]*\\.cjs|[h]arness[^ ]*\\.cjs|[w]3-revision\\.cjs|[w]2-cache\\.cjs|[r]2-targeted\\.cjs|[q]ualify-command-module\\.cjs|[r]eal-debug-suite\\.cjs)'; then printf 'R2_DEFERRED_EXISTING_MEASUREMENT\\n'; exit 0; fi\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$run\" in \"$workspace\"/*) ;; *) exit 71;; esac\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet f8743cf6e90d9e33887ca4bb78242b8b3bb255d4 \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$run\"; then mkdir \"$run\"; git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\nmkdir -p \"$out\"\ncs=\"/workspace/${source#\"$workspace\"/}\"; co=\"/workspace/${out#\"$workspace\"/}\"; cold=\"/workspace/${old#\"$workspace\"/}\"; cp=\"/workspace/${prior#\"$workspace\"/}\"; cproof=\"/workspace/${proof#\"$workspace\"/}\"\nif ! test -f \"$source/build/native/debugai-durable-lock.node\"; then docker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'; fi\ndocker exec -w \"$cs\" \"$name\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");const p=JSON.parse(fs.readFileSync(\"build/native/debugai-durable-lock.provenance.json\",\"utf8\"));const hash=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");assert.equal(p.node,process.version);assert.equal(p.platform,process.platform);assert.equal(p.arch,process.arch);for(const f of [\"orchestrator/contracts.js\",\"scripts/build-durable-native.cjs\",\"server/native/durable-lock.c\"])assert.equal(hash(f),p.source_sha256[f]);assert.equal(hash(\"build/native/debugai-durable-lock.node\"),p.output.sha256);console.log(\"NATIVE_PROVENANCE_PASS\");'\ndocker exec -w \"$cs\" \"$name\" node --check scripts/review-saved-r2.cjs\nif ! test -e \"$out/started\"; then\n (set -C; printf '%s\\n' \"$head\" > \"$out/started\")\n docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e LORD_R2_DIRECT_BINDING_FILE=\"$cp/input-binding.json\" -e LORD_R2_DIRECT_BINDING_SHA256=a24e062391100f4d7e4d6080b02012553e86282618a178af6074c3aecec57205 -e LORD_R2_DIRECT_RESULT_FILE=\"$cp/result.json\" -e LORD_R2_DIRECT_RESULT_SHA256=e85a858a66ff78dcdba49dedaf7c0f3b87ed61c6faedd9ee6b661038c37c8612 -e LORD_R2_DIRECT_PROOF_FILE=\"$cproof\" -e LORD_R2_DIRECT_PROOF_SHA256=ac9292406264dd2e1b659413142a337c5cfa12d515563fb1a155c6ebe9b7c48c \"$name\" sh -c 'node scripts/review-saved-r2.cjs \"$1\" \"$2\" \"$3\" > \"$2/stdout.txt\" 2> \"$2/stderr.txt\"; rc=$?; printf \"%s\\n\" \"$rc\" > \"$2/exit\"' sh \"$cold\" \"$co\" \"$head\"\n printf 'R2_DIRECT_SAVED_REPAIR_STARTED=%s\\n' \"$head\"\nelse printf 'R2_EXISTING_MEASUREMENT_RETAINED=%s\\n' \"$head\"; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
