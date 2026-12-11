@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-formal-gpt-freecode-use"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_CU445_CT_SUBMIT'\nimport json,pathlib,os,subprocess,tempfile\nroot=pathlib.Path('/home/admin1/server-core');target=root/'.worktrees/cu445';new='a2391cd1704dbfd98f8ed3b07cedccb3cbd1513e';branch='feat/cu445-next-agent-loop';remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1','PYTHONPATH':str(target/'scripts')+':'+str(target)}\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\ndef git(*args,timeout=8):return run(['git','-C',str(target),*args],timeout)\nassert run(['id','-un'])=='admin1' and root.resolve()==root and target.resolve()==target and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nparent=run(['git','-C',str(root),'rev-parse','HEAD']);dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nassert git('rev-parse','--show-toplevel')==str(target) and git('symbolic-ref','--short','HEAD')==branch and git('config','--get','remote.origin.url')==remote and git('status','--porcelain','--untracked-files=no')==''\nold=git('rev-parse','HEAD');assert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==new\nif old!=new:\n git('fetch','--no-tags','--depth=100','origin','refs/heads/'+branch,timeout=20);assert git('rev-parse','FETCH_HEAD')==new\n git('merge-base','--is-ancestor',old,new);git('merge','--ff-only',new)\nassert git('rev-parse','HEAD')==new and git('status','--porcelain','--untracked-files=no')==''\nimport sys,io,contextlib,hashlib\nsys.path[:0]=[str(target/'scripts'),str(target)]\nos.environ['PYTHONPATH']=str(target/'scripts')+':'+str(target)\nos.environ['PYTHONDONTWRITEBYTECODE']='1'\nfrom cu40_next_runtime import Runtime\nfrom cu40_next_isolated_store import IsolatedStore\nfrom cu40_next_adapters import isolated_test_candidate_verifier\nfrom cu40_next_cli import main\nfrom scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate\nowner='https://github.com/G-ACE-inc/server-core/issues/445'\nstate=pathlib.Path('/tmp/cu445-t19-dev-t3h3zxz6');evidence=target/'.cu445-t19-evidence-nrcw4_ug'\nassert state.resolve()==state and evidence.resolve()==evidence and (state/'.cu40-next-test-only').is_file()\nassert all(f.startswith(evidence.name+'/') for f in git('ls-files','--others','--exclude-standard').splitlines())\nspecs=[('owner-root',['scripts/cu40_next_installed.py','scripts/test_cu40_next_owner_install.py'],'test_cu40_next_owner_install.Tests.test_registered_source_and_exact_registry_readback'),('resume-progress',['scripts/cu40_next_cli.py','scripts/cu40_next_placement_test.py'],'cu40_next_placement_test.CandidateNativeContractTests.test_progress_completion_survives_refill_and_delta_omits_unchanged_rows')]\nverifiers={};hashes={}\nfor n,paths,test in specs:\n v,h=isolated_test_candidate_verifier(target,evidence,allowed_tests=[test],source_paths=paths);verifiers[n]=v;hashes[n]=h\nstore=IsolatedStore(state);snap=store.load();name='owner-root';i=snap['intents'][name]\nassert snap['goal_identity']=='14d7c3a7078fdb308d6f6372400a80fb7d81a1310d1e52c64069fe808465061f' and i['id']=='next-e5fe26c94715452793f2454abcec23fd' and i['payload_digest']=='903e6ef36b31a7a7815d99cd49cbec35aada0e767064c30c5626d4d1d404e8c3' and i['state']=='AWAIT_ACCEPTANCE' and snap['revision']==4\nassert git('rev-parse',new+':scripts/cu40_next_installed.py')=='c1d96bda2b97d8c4d70ae879779485d0a15cf888'\nassert git('rev-parse',new+':scripts/test_cu40_next_owner_install.py')=='d72a7183dc18f9e4791ad107939cfe83f64c4e15'\nassert snap['candidates'][name]['result']=={'files':hashes[name]()}\nrt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate,verifiers=verifiers)\nout=io.StringIO()\nwith contextlib.redirect_stdout(out):\n rc=main(['--isolated-dir',str(state),'--source-root',str(target),'--manifest',str(target/'operations/cu40-next-adopted-source-manifest.json'),'--active-only','--expected-revision','4','--action',name,'reconcile'],isolated_runtime=rt)\nresult=json.loads(out.getvalue());snap=store.load();obs=snap['observations'].get(name,{})\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==parent and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==dirty\nprint(json.dumps({'candidate':new,'state':str(state),'revision':snap['revision'],'rc':rc,'observation':obs,'native_work':result.get('native_work'),'error':result.get('error'),'parent_unchanged':True,'formal_acceptance':False},ensure_ascii=False))\nif rc or obs.get('kind')!='OBSERVED':raise SystemExit(rc or 1)\nGACE_PY_CU445_CT_SUBMIT\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
