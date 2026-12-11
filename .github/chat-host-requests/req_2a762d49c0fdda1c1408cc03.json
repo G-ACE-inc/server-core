@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-owner-current-placement-recovery"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_d21e7fe00fec8626'\nimport hashlib,json,pathlib,subprocess,sys\nroot=pathlib.Path('/home/admin1/server-core');target=root/'.worktrees/cu445';head='8467b1797d244fc4d1b894e71ca7bacb5d128f74';branch='feat/cu445-next-agent-loop';item='PVTI_lAHODOQFoM4BEJIIzhQLbT4';owner='https://github.com/G-ACE-inc/server-core/issues/445'\nr={'dispatch_authorized':False,'protected_writer_admitted':False,'mutation_performed':False}\ndef run(args,seconds=8):\n p=subprocess.run(args,cwd=target,capture_output=True,text=True,timeout=seconds,check=False)\n if p.returncode:raise RuntimeError('COMMAND_FAILED')\n return p.stdout.strip()\ntry:\n assert run(['id','-un'])=='admin1' and root.resolve()==root and target.resolve()==target and target.is_relative_to(root) and (target/'.git').is_dir() and not (target/'.git').is_symlink()\n assert run(['git','rev-parse','HEAD'])==head and run(['git','symbolic-ref','--short','HEAD'])==branch and run(['git','config','--get','remote.origin.url'])=='https://github.com/G-ACE-inc/server-core.git' and not run(['git','status','--porcelain'])\n assert run(['git','hash-object','scripts/gace_project_current_recovery.py'])=='aa1f1c9a1f83a02bcf19f63c2c2e29474f6f8af7'\n assert run(['git','hash-object','scripts/cu40_next_runtime.py'])=='8f099d1438ff5f3b29653d1f5e11452b90e24514'\n assert json.loads(run(['gh','api','user','--jq','{login:.login}']))['login']=='seigo-gace'\n # Call the existing candidate Current adapter against the actual owner GitHub API.\n sys.path[:0]=[str(target/'scripts'),str(target)];from cu40_next_current import recover_current\n report=recover_current(owner,'GPT_CHAT','CU445');v=report['current'];assert v['item_id']==item and v['fields']['Wave']=='Wave 2' and v['fields']['Gate']=='CI_PASS' and not report['dispatch_authorized']\n assert hashlib.sha256(v.pop('current_body').encode()).hexdigest()==v['current_body_sha256']\n r.update(state='CURRENT_AND_ISOLATED_PLACEMENT_VERIFIED',project_id=report['project_id'],current=v,placement={'owner_current':owner,'project_item_id':item,'mutation_owner':'GPT_CHAT','change_unit':'CU445','canonical_parent_realpath':str(root),'placement_realpath':str(target),'branch':branch,'head':head},candidate_source_verified=True)\nexcept Exception as e:r.update(state='CURRENT_OR_PLACEMENT_UNVERIFIED',error=type(e).__name__+':'+str(e)[:100] if type(e).__name__ in ('Conflict','RuntimeError','AssertionError','TimeoutExpired') else type(e).__name__)\nprint(json.dumps(r,sort_keys=True))\nGACE_PY_d21e7fe00fec8626\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
