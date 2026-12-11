@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T07-existing-wave-definition-and-gateway-mount-reference"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_166027c5237a21d4'\nimport json,subprocess,pathlib,os\nroot=pathlib.Path('/home/admin1/server-core')\nr={'mutation_performed':False}\ndef run(args,timeout=12):\n try:\n  p=subprocess.run(args,cwd=root,capture_output=True,text=True,timeout=timeout,check=False);return p.returncode,p.stdout\n except (OSError,subprocess.TimeoutExpired):return 124,''\nrc,out=run(['gh','api','user','--jq','{login:.login}'],8)\ntry:r['owner_verified']=rc==0 and json.loads(out).get('login')=='seigo-gace'\nexcept ValueError:r['owner_verified']=False\nif not r['owner_verified']:print(json.dumps(r));raise SystemExit(0)\nquery='query($id:ID!){node(id:$id){... on ProjectV2{id title shortDescription readme fields(first:100){nodes{... on ProjectV2SingleSelectField{name options{name description}}}}}}}'\nrc,out=run(['gh','api','graphql','-f','query='+query,'-f','id=PVT_kwHODOQFoM4BEJII']);r['wave_description_read_exit']=rc\nif rc==0:\n try:\n  d=json.loads(out);n=(d.get('data') or {}).get('node') or {};r['project_verified']=n.get('id')=='PVT_kwHODOQFoM4BEJII' and n.get('title')=='G-ACE Development Platform' and not d.get('errors');r['wave_description']=[{'name':o.get('name'),'description':o.get('description')} for f in (n.get('fields') or {}).get('nodes',[]) if f.get('name')=='Wave' for o in f.get('options',[])];r['wave_document_lines']=[l[:400] for k in ('shortDescription','readme') for l in (n.get(k) or '').splitlines() if 'wave' in l.lower()][:15]\n except (ValueError,TypeError,KeyError):r['wave_description_parse']='UNKNOWN'\n# Existing Gateway deployment mount metadata only; no environment or credential values.\nr['gateway_project_control_secret_mount_references']=[]\nrc,out=run(['docker','ps','--filter','label=com.docker.compose.project=webhook-gateway','--format','{{.ID}}']);r['gateway_metadata_exit']=rc\nif rc==0:\n for cid in out.splitlines():\n  rc,v=run(['docker','inspect','--format','{{json .Mounts}}',cid])\n  if rc!=0:continue\n  try:mounts=json.loads(v)\n  except ValueError:continue\n  for m in mounts:\n   if 'project-control' in str(m.get('Destination','')).lower() or 'project-control' in pathlib.Path(str(m.get('Source',''))).name.lower():\n    ref={'source_path':m.get('Source'),'destination':m.get('Destination'),'read_only':not m.get('RW',True)}\n    if ref not in r['gateway_project_control_secret_mount_references']:r['gateway_project_control_secret_mount_references'].append(ref)\nprint(json.dumps(r,sort_keys=True))\nGACE_PY_166027c5237a21d4\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
