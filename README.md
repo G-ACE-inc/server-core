@@ -35,6 +35,7 @@ SERVER_AI
 
 GPT_CHAT / ChatGPT Work coordinator
   -> operations/github-project-rule-plane.json (GPT_CHAT)
+     [mandatory development_entry on #開発モード / actual registered development: primary CU445, capability-only CU40 supplement, progress contract]
   -> docs/LOAD_SCOPE.md (GPT_CHAT entry)
   -> Rule Plane #17 (adopted operating principles)
   -> docs/G_ACE_WORKSPACE.md §6 (sole CHAT development Work Routine)

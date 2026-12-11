@@ -55,7 +55,10 @@
           "fallback_current": "https://github.com/G-ACE-inc/server-core/issues/40",
           "selection": "CU445_PRIMARY_WHERE_ADMITTED_AND_AVAILABLE_CU40_FALLBACK_FOR_UNAVAILABLE_CAPABILITY",
           "scope": "SAME_GOAL_SINGLE_WRITER_NO_DUPLICATE_EFFECT",
-          "admission": "EXISTING_OWNER_ADMISSION_AND_CU445_ADOPTION_OR_EXPLICITLY_PERMITTED_CANDIDATE_SCOPE_REQUIRED"
+          "admission": "EXISTING_OWNER_ADMISSION_AND_CU445_ADOPTION_OR_EXPLICITLY_PERMITTED_CANDIDATE_SCOPE_REQUIRED",
+          "supplement_policy": "CAPABILITY_ONLY_NO_WHOLE_ENGINE_SWITCH_RETURN_TO_PRIMARY_AS_SOON_AS_AVAILABLE",
+          "primary_unavailable": "USE_ADOPTED_CU40_WORK_ROUTINE_AND_NATIVE_PERMITTED_ACTIONS_FOR_MISSING_CAPABILITIES_KEEP_ORIGINAL_GOAL_AND_PENDING_IDS_NO_FALSE_PRIMARY_EXECUTION",
+          "consume": "ACTUAL_NEXT_PACKET_EXECUTE_OBSERVE_EVALUATE_SUBMIT_ADVANCE_REFILL_WHILE_ELIGIBLE"
         },
         "progress": {
           "contract": "docs/G_ACE_WORKSPACE.md#63-evidence-records-and-communication",
@@ -71,9 +74,29 @@
           ],
           "unobserved": "UNKNOWN",
           "format": "PLAIN_UNICODE_STATUS_LINES",
-          "automatic_tool_summary_is_substitute": false
+          "automatic_tool_summary_is_substitute": false,
+          "required": true
         },
-        "entry_requirement": "Select this route at Manifest load; after the existing scope and admission checks, use the admitted controller and progress contract from the first real operation. Reuse verified context on continuation. Do not wait for a separate Master reminder or treat configuration as execution, adoption or authorization."
+        "entry_requirement": "Mandatory on the actual development trigger and registered development continuation. Apply the Manifest-selected route before dispatch; consume real work and progress outputs from the first operation through completion and refill. If a CU445 capability is not admitted or available, use the existing CU40/Work Routine for that capability and continue permitted work on the same Goal, returning to CU445 when available. Never silently switch the whole mission, stop solely because the new route is unavailable, invent primary execution, replay an unknown effect, or bypass admission. Reuse verified context. No separate Master reminder or additional approval for ordinary admitted work. The contract is an instruction for GPT_CHAT and its existing machine entrypoints, not a platform-wide native CHAT hook or production adoption.",
+        "activation": {
+          "explicit_trigger": "#開発モード",
+          "match": "EXPLICIT_TAG_IN_ACTUAL_DEVELOPMENT_REQUEST_INCLUDING_SUFFIX",
+          "implicit": "REGISTERED_GACE_DEVELOPMENT_OR_ACTIVE_CONTINUATION",
+          "exclude": "QUOTATION_EXPLANATION_HYPOTHETICAL_OR_STANDALONE_ADVICE",
+          "required": true
+        },
+        "load": {
+          "policy": "MANDATORY_ENTRY_BEFORE_FIRST_AFFECTED_DISPATCH",
+          "ordered_refs": [
+            "operations/github-project-rule-plane.json",
+            "docs/LOAD_SCOPE.md",
+            "https://github.com/G-ACE-inc/server-core/issues/17",
+            "docs/G_ACE_WORKSPACE.md#6-development-routine",
+            "OWNING_CU_CURRENT_AND_RELEVANT_ADOPTED_DESIGN_PLAN"
+          ],
+          "continuation": "REUSE_VERIFIED_CONTEXT_REFRESH_ONLY_CHANGED_MISSING_OR_CONFLICTING_ENTRY",
+          "unavailable": "NO_UNVERIFIED_ADMISSION_OR_DESIGN_MUTATION_CONTINUE_INDEPENDENT_PERMITTED_WORK"
+        }
       }
     }
   },

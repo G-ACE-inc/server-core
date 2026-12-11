@@ -22,12 +22,22 @@ entry = p["rule_planes"]["gpt_chat"]["development_entry"]
 assert "development_entry" not in p["rule_planes"]["server_ai"]
 assert entry["apply_on"] == ["DEVELOPMENT_ACTIVATION", "NEW_TASK_OR_CU", "CHAT_HANDOFF_OR_CONTEXT_LOSS", "AFFECTED_ADOPTED_ENTRY_CHANGE"]
 assert entry["routine"] == "docs/G_ACE_WORKSPACE.md#6-development-routine"
+assert entry["activation"]["explicit_trigger"] == "#開発モード"
+assert entry["activation"]["required"] is True
+assert entry["activation"]["implicit"] == "REGISTERED_GACE_DEVELOPMENT_OR_ACTIVE_CONTINUATION"
+assert entry["activation"]["exclude"] == "QUOTATION_EXPLANATION_HYPOTHETICAL_OR_STANDALONE_ADVICE"
+assert entry["load"]["policy"] == "MANDATORY_ENTRY_BEFORE_FIRST_AFFECTED_DISPATCH"
+assert entry["load"]["ordered_refs"] == ["operations/github-project-rule-plane.json", "docs/LOAD_SCOPE.md", "https://github.com/G-ACE-inc/server-core/issues/17", "docs/G_ACE_WORKSPACE.md#6-development-routine", "OWNING_CU_CURRENT_AND_RELEVANT_ADOPTED_DESIGN_PLAN"]
+assert entry["load"]["continuation"] == "REUSE_VERIFIED_CONTEXT_REFRESH_ONLY_CHANGED_MISSING_OR_CONFLICTING_ENTRY"
 assert entry["controller"] == {
     "primary_current": "https://github.com/G-ACE-inc/server-core/issues/445",
     "fallback_current": "https://github.com/G-ACE-inc/server-core/issues/40",
     "selection": "CU445_PRIMARY_WHERE_ADMITTED_AND_AVAILABLE_CU40_FALLBACK_FOR_UNAVAILABLE_CAPABILITY",
     "scope": "SAME_GOAL_SINGLE_WRITER_NO_DUPLICATE_EFFECT",
     "admission": "EXISTING_OWNER_ADMISSION_AND_CU445_ADOPTION_OR_EXPLICITLY_PERMITTED_CANDIDATE_SCOPE_REQUIRED",
+    "supplement_policy": "CAPABILITY_ONLY_NO_WHOLE_ENGINE_SWITCH_RETURN_TO_PRIMARY_AS_SOON_AS_AVAILABLE",
+    "primary_unavailable": "USE_ADOPTED_CU40_WORK_ROUTINE_AND_NATIVE_PERMITTED_ACTIONS_FOR_MISSING_CAPABILITIES_KEEP_ORIGINAL_GOAL_AND_PENDING_IDS_NO_FALSE_PRIMARY_EXECUTION",
+    "consume": "ACTUAL_NEXT_PACKET_EXECUTE_OBSERVE_EVALUATE_SUBMIT_ADVANCE_REFILL_WHILE_ELIGIBLE",
 }
 progress = entry["progress"]
 assert progress["contract"] == "docs/G_ACE_WORKSPACE.md#63-evidence-records-and-communication"
@@ -38,6 +48,12 @@ assert progress["sequence"] == ["EVALUATED_WHOLE_SET", "CONCRETE_INTERMEDIATE_EX
 assert progress["unobserved"] == "UNKNOWN"
 assert progress["format"] == "PLAIN_UNICODE_STATUS_LINES"
 assert progress["automatic_tool_summary_is_substitute"] is False
+assert progress["required"] is True
+entry_workspace = (ROOT / "docs/G_ACE_WORKSPACE.md").read_text(encoding="utf-8")
+assert "mandatory `rule_planes.gpt_chat.development_entry`" in entry_workspace
+assert "return to CU445 as soon as the capability becomes available" in entry_workspace
+assert "The completion-event contract is mandatory at available result boundaries" in entry_workspace
+assert "mandatory development_entry on #開発モード" in (ROOT / "README.md").read_text(encoding="utf-8")
 assert "rule_planes.gpt_chat.development_entry" in (ROOT / "docs/LOAD_SCOPE.md").read_text(encoding="utf-8")
 assert p["authority_model"]["current_control_plane"] == "GITHUB_PROJECT"
 assert p["authority_model"]["server_core_role"] == "BOOTSTRAP_ROUTER_CONTROL_ROOM"
