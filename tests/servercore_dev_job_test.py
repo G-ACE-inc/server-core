@@ -484,7 +484,7 @@ for n,path in enumerate(paths[:2]):
     assert hashlib.sha1(("blob "+str(len(actual))+"\0").encode()+actual).hexdigest()==manifest["blobs"][path]
     envelope = {k:packet[k] for k in ("operation_id","goal_identity","action_digest")}
     envelope["result"]={"actual_path":path}
-    input_path.write_text(json.dumps([envelope]))
+    input_path.write_text(json.dumps({str(n):envelope}))
     s = invoke(["--input",str(input_path),"submit-current"])
     assert s["goal_identity"]==identity
     snap=ProtectedStore(owner,caps["store_authority_reader"]).load()
