@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Locate preserved R2 measurement report and source receipt files by fixed run identity and hashes; metadata only, no model invocation, source acquisition or old Run mutation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7622524753",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "R2-preserved-evidence-path-identification"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"; test \"$(realpath -e \"$base\")\" = \"$base\"\npython3 - \"$base\" <<'PY'\nimport json,sys,pathlib,hashlib\nbase=pathlib.Path(sys.argv[1])\ntarget=\"run_mxfpo6db_26b912fd5d\"; saved_sha=\"e85a858a66ff78dcdba49dedaf7c0f3b87ed61c6faedd9ee6b661038c37c8612\"\nfor d in sorted(base.iterdir()):\n if not d.is_dir() or d.is_symlink() or not d.name.startswith(\"delivery-\"): continue\n for case in sorted(d.iterdir()):\n  if not case.is_dir() or case.is_symlink() or not (\"scout\" in case.name.lower() or \"r2\" in case.name.lower()): continue\n  p=case/\"measurement-result.json\"\n  if not p.is_file() or p.is_symlink() or p.stat().st_size>2097152: continue\n  raw=p.read_bytes()\n  try: j=json.loads(raw)\n  except (ValueError,UnicodeError): continue\n  if j.get(\"runId\")!=target: continue\n  sha=hashlib.sha256(raw).hexdigest()\n  print(json.dumps({\"relative_path\":str(p.relative_to(base)),\"sha256\":sha,\"matches_saved_report\":sha==saved_sha,\"head\":j.get(\"head\"),\"model\":j.get(\"model\"),\"status\":j.get(\"status\"),\"calls\":j.get(\"calls\"),\"duration_ms\":j.get(\"duration_ms\"),\"source_proof_issue_count\":len(j.get(\"source_proof_issues\") or []),\"saved_source_spans_sha256\":j.get(\"saved_source_spans_sha256\"),\"navigation_sha256\":j.get(\"navigation_sha256\"),\"original_role_binding_match\":j.get(\"original_role_binding_match\")}))\n  for q in sorted(case.iterdir()):\n   if q.is_file() and not q.is_symlink() and q.stat().st_size<=2097152 and q.name in (\"measurement-input.json\",\"measurement-progress.json\",\"saved-source-spans.json\",\"source-spans.json\",\"navigation.json\"):\n    print(json.dumps({\"relative_path\":str(q.relative_to(base)),\"sha256\":hashlib.sha256(q.read_bytes()).hexdigest(),\"bytes\":q.stat().st_size}))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
