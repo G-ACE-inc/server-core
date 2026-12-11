@@ -85,7 +85,7 @@ class CandidateNativeContractTests(unittest.TestCase):
             def build(*args,**kwargs):
                 captured.update(kwargs)
                 return SimpleNamespace(store=args[0],workers=4)
-            with patch.object(cli,'strict_json',return_value=manifest),patch.object(cli,'verify_adopted_manifest_authority'),patch.object(cli,'verify_adopted_source_tree',return_value=ROOT),patch.object(cli,'isolated_source_routes',return_value={}),patch.object(cli,'isolated_verifiers',return_value={}),patch.object(cli,'isolated_acceptance_verifiers',return_value={}),patch.object(cli,'live_read_only_routes',return_value=(routes,{})),patch.object(cli,'Runtime',side_effect=build),patch.object(cli,'execute_operation',return_value={'fixture':True}):
+            with patch.object(cli,'strict_json',return_value=manifest),patch.object(cli,'verify_adopted_manifest_authority'),patch.object(cli,'load_pinned_adopted_components',return_value=(None,None,None,None,None)),patch.object(cli,'isolated_source_routes',return_value={}),patch.object(cli,'isolated_verifiers',return_value={}),patch.object(cli,'isolated_acceptance_verifiers',return_value={}),patch.object(cli,'live_read_only_routes',return_value=(routes,{})),patch.object(cli,'Runtime',side_effect=build),patch.object(cli,'execute_operation',return_value={'fixture':True}):
                 self.assertEqual(cli.main(['--isolated-dir',tmp,'--source-root',str(ROOT),'--manifest','fixture','--live-read-only','status']),0)
             self.assertNotIn('host_sender',captured)
             self.assertNotIn('production_admission',captured)
