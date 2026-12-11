@@ -53,8 +53,16 @@ def _evaluation_rows(plan):
 def _evaluation_fingerprints(plan):
     def digest_row(value):
         return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
-    return {digest_row([r.get('slot'),r['action'],r.get('operation_id')]):digest_row({k:v for k,v in r.items() if k not in ('snapshot_revision',)})
-            for r in _evaluation_rows(plan)}
+    fingerprints={}
+    for row in _evaluation_rows(plan):
+        # Revision is display context, not a new completion. A completed row
+        # moving to terminal history on refill is the same observed event.
+        comparable={k:v for k,v in row.items() if k not in ('snapshot_revision','terminal_notification')}
+        revision=row.get('snapshot_revision');line=comparable.get('line')
+        if isinstance(line,str) and type(revision) is int:
+            comparable['line']=line.replace(' ｜ Rev'+str(revision)+' ｜ 理由 ',' ｜ 理由 ',1)
+        fingerprints[digest_row([row.get('slot'),row['action'],row.get('operation_id')])]=digest_row(comparable)
+    return fingerprints
 
 
 def evaluated_progress_updates(result,previous=None):
@@ -66,7 +74,9 @@ def evaluated_progress_updates(result,previous=None):
         fingerprint=_evaluation_fingerprints({'external_evaluation':{'rows':[row]}})
         key,value=next(iter(fingerprint.items()))
         if old.get(key)!=value:changes.append(row)
-    return changes
+    # A caller must consume the terminal event before displaying the new
+    # assignment for its slot. Preserve order inside each group.
+    return sorted(changes,key=lambda row:row.get('state') not in ('COMPLETE','FAILED','COLLECTED'))
 
 
 def progress_cursor(result):

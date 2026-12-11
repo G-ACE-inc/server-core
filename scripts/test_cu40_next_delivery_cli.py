@@ -47,4 +47,28 @@ class DeliveryCliTests(unittest.TestCase):
                 out,err=p.communicate(timeout=12)
             self.assertEqual(p.returncode,0,err.decode());self.assertEqual(IsolatedStore(d).load()['observations']['machine']['kind'],'OBSERVED')
 
+
+class DeliveryCursorTests(unittest.TestCase):
+    def test_evaluated_completion_precedes_refill_without_revision_only_repeats(self):
+        from cu40_next_cli import native_work_view,previous_progress_cursor
+        def row(slot,action,state,rev,terminal=False,verdict='UNKNOWN'):
+            return {'slot':slot,'action':action,'operation_id':'next-'+action,'state':state,
+                    'snapshot_revision':rev,'terminal_notification':terminal,'verdict':verdict,
+                    'line':f'{slot}：{action} {state} ｜ 状態照合 {verdict} ｜ Rev{rev} ｜ 理由 fixture'}
+        def status(rev,rows):
+            return {'schema_version':'cu40-next.status.v1','goal_identity':'g','snapshot_revision':rev,
+                    'phase':'ACTIVE','parallel_plan':{'external_evaluation':{'rows':rows}}}
+        prior=status(1,[row('A','first','NOT_STARTED',1),row('B','steady','COMPLETE',1)])
+        after=status(2,[row('A','next','NOT_STARTED',2),row('B','steady','COMPLETE',2),row('A','first','COMPLETE',2,True,'VERIFIED')])
+        cursor=native_work_view(prior)['native_work']['progress_cursor']
+        previous=previous_progress_cursor(json.dumps(cursor),{'goal_identity':'g','revision':2})
+        n=native_work_view(after,previous)['native_work']
+        self.assertEqual([r['action'] for r in n['evaluated_progress_updates']],['first','next'])
+        self.assertEqual(len(n['evaluated_current_lines']),2)
+        self.assertIn('Rev2',n['evaluated_terminal_lines'][0])
+        later=status(3,[row('A','next','NOT_STARTED',3),row('B','steady','COMPLETE',3),row('A','first','COMPLETE',3,True,'VERIFIED')])
+        self.assertEqual(native_work_view(later,after)['native_work']['evaluated_progress_updates'],[])
+        changed=status(4,[row('A','next','NOT_STARTED',4),row('B','steady','COMPLETE',4,False,'VERIFIED'),row('A','first','COMPLETE',4,True,'VERIFIED')])
+        self.assertEqual([r['action'] for r in native_work_view(changed,later)['native_work']['evaluated_progress_updates']],['steady'])
+
 if __name__=='__main__' and len(sys.argv)==3 and sys.argv[1]=='--child':raise SystemExit(child(pathlib.Path(sys.argv[2])))
