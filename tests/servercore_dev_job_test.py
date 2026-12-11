@@ -327,7 +327,9 @@ class IndependentCheckoutAdmission(Base):
             mod = importlib.util.module_from_spec(spec)
             sys.modules[name] = mod
             self.addCleanup(sys.modules.pop, name, None)
-            spec.loader.exec_module(mod)
+            # A clean checkout is part of the actual admission boundary.
+            with patch.object(sys, "dont_write_bytecode", True):
+                spec.loader.exec_module(mod)
             return mod
         owner = loaded("cu445_fixture_owner", self.root / "scripts/servercore_dev_job_socket.py")
         owner.ROOT = self.root
