@@ -266,6 +266,32 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
             st=rt.claim_gpt(st['snapshot_revision'],name);packet=rt.prepare_host(st['snapshot_revision'],name,src)['prepared_host']
             self.assertEqual(json.loads(packet['request_text'])['chat_decision_checkpoint']['remaining_actions'],[name]);self.assertFalse(packet['dispatch_authorized'])
 
+    def test_installed_owner_entry_binds_registry_without_granting_writer(self):
+        import tempfile, types
+        from unittest.mock import patch
+        from cu40_next_installed import InstalledRuntime, registered_dev_job_admission
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';repo='G-ACE-inc/server-core';session='req_'+'a'*24
+        current={'issue_url':owner,'item_id':'PVTI_fixture','fields':{'Mutation Owner':'GPT_CHAT','Change Unit':'CU445'}}
+        with tempfile.TemporaryDirectory() as d:
+            root=pathlib.Path(d)/'owner';root.mkdir();source=root/'scripts/servercore_dev_job_socket.py';source.parent.mkdir();source.write_text('# test-only owner module\n')
+            def git(*args):return subprocess.run(['git','-C',str(root),*args],check=True,capture_output=True,text=True,timeout=5).stdout.strip()
+            git('init','-q','-b','main');git('remote','add','origin','https://github.com/'+repo+'.git');git('add','scripts');git('-c','user.name=fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture')
+            rev=git('rev-parse','HEAD');candidate=root/'.worktrees/cu445';candidate.mkdir(parents=True)
+            entry={'candidate_binding_sha256':'a'*64,'candidate_primary_root':str(root),'expected_sha':rev,'sessions':[session],'owner_current':owner,'project_item':current['item_id'],'mutation_owner':'GPT_CHAT','change_unit':'CU445'}
+            policy={'registered_repositories':{repo:entry}};checks=[]
+            def select(repository,value,request,p):
+                self.assertEqual((repository,value,request,p),(repo,entry,{'expected_sha':rev,'session':session},policy));return dict(entry)
+            module=types.SimpleNamespace(ROOT=root,__file__=str(source),load_policy=lambda r:policy,select_registered_checkout=select,check_registered_root=lambda e,r:candidate,verify_candidate_origin=lambda *args:checks.append('origin'),check_head=lambda *args:checks.append('head'))
+            admit=registered_dev_job_admission(module,session,candidate)
+            self.assertTrue(admit(current,rev));self.assertEqual(checks,['origin','head'])
+            self.assertFalse(admit({**current,'item_id':'PVTI_wrong'},rev));self.assertFalse(admit(current,'0'*40))
+            entry.pop('candidate_binding_sha256');self.assertFalse(admit(current,rev));entry['candidate_binding_sha256']='a'*64
+            self.assertFalse(registered_dev_job_admission(module,session,root)(current,rev))
+            with patch('cu40_next_installed.registered_dev_job_admission',return_value=admit),patch.object(InstalledRuntime,'__init__',return_value=None) as ctor:
+                InstalledRuntime.from_registered_dev_job(owner_job=module,session=session,owner_admission=lambda c,r:False)
+                self.assertFalse(ctor.call_args.kwargs['owner_admission'](current,rev))
+            source.write_text('# changed outside committed authority\n');self.assertFalse(admit(current,rev))
+
     def test_completed_skip_is_not_positive_coverage(self):
         from cu40_next_adapters import verified_skip_count
         log='test_one (suite.Test.test_one) ... skipped missing input\n\nRan 1 test in 0.001s\n\nOK (skipped=1)\n'

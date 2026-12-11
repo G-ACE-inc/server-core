@@ -36,6 +36,46 @@ def candidate_revision():
     return head
 
 
+def registered_dev_job_admission(owner_job,session,candidate_root):
+    """Bind the owner process to the committed PR450 checkout admission.
+
+    This is only checkout/session authority, never protected-store, dispatch,
+    projection or acceptance authority. The trusted owner must still supply
+    those existing independent capabilities to InstalledRuntime.
+    """
+    candidate_root=Path(candidate_root)
+    def admitted(current,revision):
+        try:
+            parent=Path(owner_job.ROOT)
+            source=parent/'scripts/servercore_dev_job_socket.py'
+            if (parent.resolve(strict=True)!=parent or source.resolve(strict=True)!=source
+                    or Path(owner_job.__file__).resolve(strict=True)!=source):return False
+            def git(*args):
+                return subprocess.run(['git','-C',str(parent),*args],check=True,capture_output=True,timeout=10).stdout
+            if (Path(git('rev-parse','--show-toplevel').decode().strip())!=parent
+                    or git('symbolic-ref','--short','HEAD').strip()!=b'main'
+                    or git('config','--get','remote.origin.url').decode().strip() not in
+                    ('https://github.com/G-ACE-inc/server-core','https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git')
+                    or git('show','HEAD:scripts/servercore_dev_job_socket.py')!=source.read_bytes()):return False
+            repository='G-ACE-inc/server-core'
+            policy=owner_job.load_policy(parent)
+            entry=policy['registered_repositories'][repository]
+            selected=owner_job.select_registered_checkout(repository,entry,{'expected_sha':revision,'session':session},policy)
+            fields=current['fields']
+            if (not selected.get('candidate_binding_sha256') or selected.get('candidate_primary_root')!=str(parent)
+                    or selected['expected_sha']!=revision or session not in selected['sessions']
+                    or selected['owner_current']!=current['issue_url'] or selected['project_item']!=current['item_id']
+                    or selected['mutation_owner']!=fields['Mutation Owner'] or selected['change_unit']!=fields['Change Unit']):return False
+            root=owner_job.check_registered_root(selected,parent)
+            if root!=candidate_root or root.resolve(strict=True)!=root:return False
+            owner_job.verify_candidate_origin(root,repository,selected)
+            owner_job.check_head(root,selected,revision)
+            return True
+        except Exception:
+            return False
+    return admitted
+
+
 class InstalledRuntime:
     """Actual adapter composition; callbacks are deployment-owner capabilities.
 
@@ -129,6 +169,19 @@ class InstalledRuntime:
                     production_admission=admission,formal_audit=formal_audit,
                     trial_verifier=trial_verifier,release_verifier=release_verifier,
                     installed_revision=revision,evidence_refreshers=refreshers,continuation_planner=continuation_planner,source_hashes_reader=source_hashes_reader,work_receipt_reader=work_receipt_reader,workers=workers,budget_seconds=budget_seconds)
+
+    @classmethod
+    def from_registered_dev_job(cls,*,owner_job,session,owner_admission,**capabilities):
+        """Owner-process entry; never invoke this from the untrusted sandbox.
+
+        The existing PR450 registry is an additional condition, not a grant of
+        the independent writer or effect authority supplied by the owner.
+        """
+        if not callable(owner_admission):raise Conflict('INSTALLED_EFFECT_OWNER_CAPABILITIES_REQUIRED')
+        check=registered_dev_job_admission(owner_job,session,Path(__file__).resolve().parent.parent)
+        def admission(current,revision):
+            return check(current,revision) and owner_admission(current,revision) is True
+        return cls(owner_admission=admission,**capabilities)
 
     @classmethod
     def pause_disconnected(cls, *, owner_current, mutation_owner, change_unit, manifest,
