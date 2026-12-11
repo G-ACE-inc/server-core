@@ -1,0 +1,49 @@
+"""Exercise actual isolated CLI pipe delivery before an independent worker settles."""
+import json, os, pathlib, select, subprocess, sys, tempfile, unittest
+from cu40_next_runtime import Runtime, Route
+from cu40_next_isolated_store import IsolatedStore
+from cu40_next_adapters import isolated_source_routes
+from cu40_next_cli import main
+from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+
+
+def child(directory):
+    root=pathlib.Path.cwd();manifest=root/'operations/cu40-next-adopted-source-manifest.json'
+    if not manifest.is_file():manifest=root/'adopted-source-manifest.json'
+    m=json.loads(manifest.read_text());owner=m['owner_current'];rev=m['source_revision'];path=next(iter(m['blobs']))
+    scope={'current':owner,'intent':'isolated CLI pipe delivery regression'}
+    def a(resource,route=None,path=None):
+        return dict(requirements=['r'],depends_on=[],resources=[resource],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=route,source_path=path,source_revision=rev,verification_route='isolated_blob')
+    g=dict(scope=scope,objective='deliver native work before worker settles',requirements={'r':{'status':'MISSING','description':'native pipe delivery'}},actions={'machine':a('machine','gated',path),'gpt':a('gpt')})
+    t=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(g['actions']),independent_actions=[],completed_actions=[])
+    read=isolated_source_routes(root,m['blobs'],rev)['isolated_blob_read'];store=IsolatedStore(directory)
+    def worker(action,intent):
+        if not select.select([sys.stdin],[],[],10)[0] or not sys.stdin.readline():raise RuntimeError('original caller did not release read')
+        return read.run(action,intent)
+    rt=Runtime(store,owner,plan_goal_actions,{'gated':Route(worker)},gate=evaluate,workers=2,budget_seconds=3)
+    s=rt.start(g,t)
+    return main(['--isolated-dir',str(directory),'--source-root',str(root),'--manifest',str(manifest),'--expected-revision',str(s['snapshot_revision']),'advance'],isolated_runtime=rt)
+
+class DeliveryCliTests(unittest.TestCase):
+    def test_pipe_exposes_native_packet_and_evaluation_before_process_exit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n')
+            env={**os.environ};env.pop('PYTHONUNBUFFERED',None)
+            p=subprocess.Popen([sys.executable,'-m','test_cu40_next_delivery_cli','--child',str(d)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env)
+            try:
+                self.assertTrue(select.select([p.stdout],[],[],4)[0],'no flushed CLI result while worker waits')
+                raw=p.stdout.readline();s=json.loads(raw);self.assertIsNone(p.poll())
+                w=next(w for w in s['native_work']['work'] if w['action']=='gpt');self.assertEqual(w['stage'],'EXECUTE_MAPPED_WORK')
+                self.assertEqual(s['execution_contract']['next_operation'],'execute_claimed_gpt_and_reconcile_original_ids')
+                snap=IsolatedStore(d).load();self.assertEqual(snap['intents']['gpt']['id'],w['operation_id'])
+                self.assertNotIn('machine',snap['turn']['completed_actions']);self.assertEqual(s['execution_contract']['continuing_operations'][0]['operation_id'],snap['intents']['machine']['id'])
+                n=s['native_work'];self.assertEqual(n['evaluated_current_lines'],[r['line'] for r in n['external_evaluation']['rows'] if not r['terminal_notification']])
+                self.assertTrue(n['evaluated_current_lines']);self.assertTrue(all('Rev'+str(s['snapshot_revision']) in line and '原本 ' in line and '観測 ' in line and '理由 ' in line for line in n['evaluated_current_lines']))
+                self.assertIn('即時性 UNKNOWN',n['evaluated_summary_line']);self.assertIn('CHAT実働上限 UNKNOWN',n['evaluated_summary_line'])
+            finally:
+                if p.poll() is None:
+                    p.stdin.write(b'release\n');p.stdin.flush()
+                out,err=p.communicate(timeout=12)
+            self.assertEqual(p.returncode,0,err.decode());self.assertEqual(IsolatedStore(d).load()['observations']['machine']['kind'],'OBSERVED')
+
+if __name__=='__main__' and len(sys.argv)==3 and sys.argv[1]=='--child':raise SystemExit(child(pathlib.Path(sys.argv[2])))

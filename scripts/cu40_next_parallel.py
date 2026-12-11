@@ -303,7 +303,10 @@ def evaluate_progress(snapshot, rows, terminal, *, isolated, live_dispatches=(),
             'terminal_notification':row in terminal_rows,
             'receipt_id':r['receipt_id'] if r else None,'scope':r['scope'] if r else None,
             'evaluation_scope':('ISOLATED' if isolated else 'ADMITTED') if isolated is not None else 'UNKNOWN',
-            'line':row['line']+' ｜ 状態照合 '+verdict+' ／ 実働 '+execution})
+            'line':row['line']+' ｜ 状態照合 '+verdict+' ／ 実働 '+execution
+                +' ｜ Rev'+str(snapshot['revision'])+' ｜ 理由 '+reason
+                +' ｜ 観測 '+(observed_at if not historical and _observed_age(observed_at,now) is not None else 'UNKNOWN')
+                +' ｜ 原本 '+(locator or 'UNKNOWN')})
     # Only exact displayed operations count; distinguish implementation/debug,
     # tests, and read-only. A machine worker is not an independent CHAT bundle.
     scope='ISOLATED_TOOL' if isolated else 'ADMITTED_TOOL'
@@ -330,9 +333,14 @@ def evaluate_progress(snapshot, rows, terminal, *, isolated, live_dispatches=(),
             'operation_id':row.get('operation_id'),'verdict':'VERIFIED' if gap is not None and gap>=0 else ('MISMATCH' if gap is not None else 'UNKNOWN'),
             'dispatch_verdict':ev.get('dispatch_verdict','UNKNOWN'),
             'gap_ns':gap,'immediacy_verdict':'UNKNOWN'})
+    refill_verdict='VERIFIED' if refill and all(x['verdict']=='VERIFIED' for x in refill) else ('MISMATCH' if any(x['verdict']=='MISMATCH' for x in refill) else 'UNKNOWN')
+    summary_line=('全体 ｜ 実装重複 '+implementation['verdict']+' ／ 開発重複 '+development['verdict']
+                  +' ／ 補充 '+refill_verdict+' ／ 即時性 UNKNOWN ／ CHAT実働上限 UNKNOWN'
+                  +' ／ 評価範囲 '+('ISOLATED' if isolated else 'ADMITTED' if isolated is not None else 'UNKNOWN'))
     return {'rows':evaluated,'implementation_overlap':implementation,'development_overlap':development,
+            'summary_line':summary_line,
             'chat_bundle_limit_verdict':'UNKNOWN','refill':refill,
-            'refill_verdict':'VERIFIED' if refill and all(x['verdict']=='VERIFIED' for x in refill) else ('MISMATCH' if any(x['verdict']=='MISMATCH' for x in refill) else 'UNKNOWN'),
+            'refill_verdict':refill_verdict,
             'native_inference':'UNKNOWN','chat_delivery':'UNKNOWN','basis':'registered original observations and independent tool receipts; no commit or cursor evidence'}
 
 

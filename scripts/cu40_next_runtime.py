@@ -1066,12 +1066,12 @@ class Runtime:
         if s['phase'] not in ('ACTIVE','MASTER_PAUSED'): return self.status()
         start=time.monotonic();deadline=min(start+self.budget_seconds,_deadline) if _deadline is not None else start+self.budget_seconds;count=0;active={};attempted=set() if _attempted is None else _attempted
         pool=ThreadPoolExecutor(max_workers=self.workers)
-        capacity_wait=False; worker_errors=[]; gpt_refill=set()
+        capacity_wait=False; worker_errors=[]; gpt_refill=set(); completion_event=False; event_delivery=False
         try:
             # A slow receipt/revalidation must not consume the whole budget
             # before independent GPT work receives its original operation ID.
             if not paused_only:
-                self._reserve_ready_gpt(deadline)
+                gpt_refill.update(self._reserve_ready_gpt(deadline))
             while time.monotonic()<deadline:
                 while count<max_operations and len(active)<self.workers and time.monotonic()<deadline:
                     current=self._load()
@@ -1120,19 +1120,32 @@ class Runtime:
                 # Fill available machine slots first, then hand newly unlocked
                 # GPT work back without waiting for unrelated running effects.
                 if gpt_refill: break
+                # Once an operation has produced a durable change, dispatch
+                # ready replacements above and deliver that point-in-time
+                # state even without a newly unlocked GPT packet. Do not wait
+                # for an unrelated slow original solely to return progress.
+                if completion_event and any(not f.done() for f in active):
+                    event_delivery=True
+                    break
                 done,_=wait(active,timeout=max(0,deadline-time.monotonic()),return_when=FIRST_COMPLETED)
                 if not done: break
                 for future in done:
                     name,identifier=active.pop(future)
-                    try: future.result()
-                    except Exception as exc: worker_errors.append({'action':name,'operation_id':identifier,'error':type(exc).__name__,'result':'UNKNOWN'})
+                    try:
+                        if future.result() is True: completion_event=True
+                    except Exception as exc:
+                        worker_errors.append({'action':name,'operation_id':identifier,'error':type(exc).__name__,'result':'UNKNOWN'})
+                        completion_event=True
                 if not paused_only:
                     gpt_refill.update(self._reserve_ready_gpt(deadline))
         finally:
             # No cancellation of running effects. Persisted IDs and leases stay
             # in place until worker settlement or process exit. Cancelled queued
             # work retains its original intent; it cannot create another effect.
-            pool.shutdown(wait=False,cancel_futures=True)
+            # At an intentional event boundary, already claimed replacements
+            # still use the same lease, deadline and dispatch authorization.
+            # Do not cancel them just because the caller received progress.
+            pool.shutdown(wait=False,cancel_futures=not event_delivery)
         if count:
             for _ in range(3):
                 latest=self._load()

@@ -177,6 +177,8 @@ def native_work_view(result,previous=None):
             work.append(entry)
     changes=progress_updates(result,previous)
     evaluated_changes=evaluated_progress_updates(result,previous)
+    external_evaluation=result.get('parallel_plan',{}).get('external_evaluation') or {}
+    evaluated_rows=external_evaluation.get('rows',[])
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
         'progress_lines':list(result.get('parallel_plan',{}).get('progress_lines',[])),
         'progress_updates':changes,'progress_update_lines':[row['line'] for row in changes],
@@ -184,7 +186,10 @@ def native_work_view(result,previous=None):
         'legacy_progress':result.get('parallel_plan',{}).get('legacy_progress',[]),
         'overflow_progress':result.get('parallel_plan',{}).get('overflow_progress',[]),
         'external_evaluation':result.get('parallel_plan',{}).get('external_evaluation'),
-        'evaluated_progress_lines':[r['line'] for r in (result.get('parallel_plan',{}).get('external_evaluation') or {}).get('rows',[])],
+        'evaluated_progress_lines':[r['line'] for r in evaluated_rows],
+        'evaluated_current_lines':[r['line'] for r in evaluated_rows if not r.get('terminal_notification')],
+        'evaluated_terminal_lines':[r['line'] for r in evaluated_rows if r.get('terminal_notification')],
+        'evaluated_summary_line':external_evaluation.get('summary_line'),
         'evaluated_progress_updates':evaluated_changes,
         'evaluated_progress_update_lines':[r['line'] for r in evaluated_changes],
         'next_step':'EXECUTE_MAPPED_WORK' if work else ('CONTINUE_EXISTING_RUNTIME' if result.get('disposition')=='READY' else result.get('disposition')),
@@ -497,7 +502,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
             if result.get('schema_version')=='cu40-next.status.v1':result=project_status(result)
             elif isinstance(result.get('status'),dict) and result['status'].get('schema_version')=='cu40-next.status.v1':
                 result={**result,'status':project_status(result['status'])}
-        print(json.dumps(result,ensure_ascii=False,separators=(',',':')))
+        print(json.dumps(result,ensure_ascii=False,separators=(',',':')),flush=True)
         return 0
     except (RuntimeError, ValueError, OSError, KeyError, TypeError) as e:
         code=str(e) if re.fullmatch(r'[A-Z][A-Z_0-9]{1,100}',str(e)) else type(e).__name__

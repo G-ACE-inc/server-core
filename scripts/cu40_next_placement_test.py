@@ -798,13 +798,15 @@ class Rev430RecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(Conflict,'BOOTSTRAP_SOURCE_MEMBER_INVALID'):restore(target,spec)
             self.assertEqual(list(target.iterdir()),[])
 
-# Run the already committed owner regressions via the existing guard CI entry.
+# Run the committed owner and delivery regressions via the existing guard CI.
 # No extra workflow, dispatch or test-only authority is installed.
 OWNER_TEST_MODULES=('test_cu40_next_owner_readback','test_cu40_next_owner_install',
                     'test_cu40_next_owner_ledger','test_cu40_next_formal_origins')
+DELIVERY_TEST_MODULES=('test_cu40_next_delivery_runtime','test_cu40_next_delivery_cli',
+                       'test_cu40_next_delivery_event')
 
 def load_tests(loader,standard_tests,pattern):
-    for name in OWNER_TEST_MODULES:
+    for name in OWNER_TEST_MODULES+DELIVERY_TEST_MODULES:
         standard_tests.addTests(loader.loadTestsFromName(name))
     return standard_tests
 
@@ -817,7 +819,7 @@ class CandidateOwnerSuiteTests(unittest.TestCase):
                 else:yield item
         actual=list(cases(suite))
         self.assertTrue(actual)
-        self.assertEqual({t.__class__.__module__ for t in actual},set(OWNER_TEST_MODULES))
+        self.assertEqual({t.__class__.__module__ for t in actual},set(OWNER_TEST_MODULES+DELIVERY_TEST_MODULES))
         self.assertTrue(all(isinstance(t,unittest.TestCase) for t in actual))
 
 if __name__=='__main__':unittest.main()
