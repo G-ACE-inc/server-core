@@ -1373,3 +1373,45 @@ def owner_readback_verifier(receipt_route, authorize, *, fallback=None):
         if authorize(action,intent) is not True:return Observation('UNKNOWN',detail='OWNER_READBACK_AUTHORITY_UNVERIFIED')
         return verify(action,intent,candidate)
     return read
+
+def bind_owner_successor(runtime, expected_revision, *, action_name, producer_name, kind, facts, source_revision, original_reader, mapping_authorizer):
+    """Bind only one not-yet-started observation to its actual predecessor.
+
+    An owner-approved criterion is separate from the recovered original. Do not
+    infer a registry/placement/execution result from a successful dispatch. The
+    existing compact replan preserves old mappings and descendant identities.
+    """
+    from copy import deepcopy
+    from cu40_next_runtime import Conflict
+    if not callable(original_reader) or not callable(mapping_authorizer):raise Conflict('OWNER_SUCCESSOR_CAPABILITY_REQUIRED')
+    saved=runtime._load()
+    if saved['revision']!=expected_revision:raise Conflict('STALE_REVISION')
+    old=saved['goal']['actions'].get(action_name);producer=saved['intents'].get(producer_name);observed=saved['observations'].get(producer_name)
+    if (not old or old.get('effect')!='observe' or action_name in saved['intents'] or action_name in saved['turn']['blocked_actions']
+            or old.get('host_request') or producer_name not in old.get('depends_on',[]) or not producer or producer.get('state')!='OBSERVED'
+            or not observed or observed.get('kind')!='OBSERVED' or observed.get('id')!=producer.get('id')):
+        raise Conflict('OWNER_SUCCESSOR_PREDECESSOR_UNVERIFIED')
+    route=next((r for r,kinds in _OWNER_KINDS.items() if kind in kinds),None)
+    if route is None or kind=='candidate_placement' or route not in runtime.routes:raise Conflict('OWNER_SUCCESSOR_KIND_UNSUPPORTED')
+    mapped=deepcopy(old);mapped.update(owner_readback={'kind':kind,'facts':deepcopy(facts)},source_revision=source_revision,
+        verification_route=route,runtime_route=route)
+    if owner_readback_spec(mapped) is None or not isinstance(source_revision,str) or not SHA.fullmatch(source_revision):raise Conflict('OWNER_SUCCESSOR_CRITERION_INVALID')
+    revision_key={'dev_job':'base_sha','service_deploy':'source_sha','dev_job_admission':'expected_sha'}.get(kind)
+    if revision_key is not None and facts.get(revision_key)!=source_revision:raise Conflict('OWNER_SUCCESSOR_SOURCE_MISMATCH')
+    # For an actual request result, correlate its original request, not a new
+    # candidate-selected ID. Other kinds still require independently approved
+    # source identity and semantic comparison below.
+    original_request=producer.get('prepared_host',{}).get('request_id')
+    if kind in ('dev_job','service_deploy'):
+        if not original_request:original_request=(observed.get('progress') or {}).get('request_id')
+        if not original_request or facts.get('request_id')!=original_request:raise Conflict('OWNER_SUCCESSOR_REQUEST_MISMATCH')
+    binding={'goal_identity':saved['goal_identity'],'producer_operation_id':producer['id'],'producer_observation_sha256':digest(observed),
+        'previous_mapping_sha256':digest(old),'new_mapping_sha256':digest(mapped)}
+    if mapping_authorizer(deepcopy(binding)) is not True:raise Conflict('OWNER_SUCCESSOR_MAPPING_UNAUTHORIZED')
+    original=original_reader(deepcopy(mapped),deepcopy(binding))
+    if (not isinstance(original,dict) or set(original)!={'record','source_revision'} or original['source_revision']!=source_revision
+            or owner_original_record(mapped,original['record']) is None):raise Conflict('OWNER_SUCCESSOR_ORIGINAL_UNVERIFIED')
+    if mapping_authorizer(deepcopy(binding)) is not True or runtime._load()['revision']!=expected_revision:raise Conflict('OWNER_SUCCESSOR_AUTHORITY_CHANGED')
+    replacement=action_name+'-bound-'+digest(mapped)[:12]
+    return runtime.replan_dependency(expected_revision,replaced_action=action_name,replacement_name=replacement,replacement=mapped,
+        reason='Bind exact existing owner readback to original observed predecessor and approved criterion.',evidence=observed['evidence'])

@@ -354,9 +354,9 @@ def next_rollback_handoff(runtime, expected_revision):
     legacy=audit_legacy_handoff(goal,turn,runtime.owner)
     current=runtime._plan(snapshot)
     if (legacy['goal_identity']!=snapshot['goal_identity']
-            or legacy['pending']!=snapshot['turn']['pending_actions']
+            or legacy['pending']!=snapshot['turn'].get('pending_actions',{})
             or legacy['missing_requirements']!=current['missing_requirements']
-            or legacy['completed_actions']!=snapshot['turn']['completed_actions']):
+            or legacy['completed_actions']!=snapshot['turn'].get('completed_actions',[])):
         raise Conflict('ROLLBACK_LEGACY_PROJECTION_DRIFT')
     # Do not let a stale readback be used as a new handoff after a settlement.
     if digest(runtime._load())!=checkpoint['snapshot_sha256']:
@@ -371,3 +371,34 @@ def next_rollback_handoff(runtime, expected_revision):
     if not legacy['pending']:
         result['legacy_checkpoint']={'goal':goal,'turn':turn}
     return result
+
+def deliver_legacy_handoff(runtime,expected_revision,*,legacy_reader,legacy_writer,fence_authorizer):
+    """Transfer an exact drained checkpoint through the existing legacy owner.
+
+    A caller cannot grant itself a writer; owner capability must independently
+    attest the source is fenced and destination is exclusive and inactive.
+    The reader returns the original durable checkpoint, not a success flag.
+    Unknown writes are recovered by readback; never replay an effect.
+    """
+    from copy import deepcopy
+    if not all(callable(x) for x in (legacy_reader,legacy_writer,fence_authorizer)):raise Conflict('LEGACY_TRANSFER_CAPABILITY_REQUIRED')
+    handoff=next_rollback_handoff(runtime,expected_revision)
+    checkpoint=handoff.get('legacy_checkpoint')
+    if checkpoint is None:raise Conflict('LEGACY_TRANSFER_PENDING_DRAIN_REQUIRED')
+    original=legacy_reader(runtime.owner)
+    proposal={'owner_current':runtime.owner,'goal_identity':handoff['goal_identity'],'source_revision':expected_revision,
+        'source_sha256':handoff['snapshot_sha256'],'pending_sha256':handoff['pending_sha256'],
+        'destination_checkpoint_sha256':digest(checkpoint),'prior_destination_sha256':digest(original) if original is not None else None}
+    if fence_authorizer(deepcopy(proposal)) is not True:raise Conflict('LEGACY_TRANSFER_FENCE_UNVERIFIED')
+    if original!=checkpoint:
+        # A concurrent destination change must not be overwritten by this call.
+        if legacy_reader(runtime.owner)!=original or next_rollback_handoff(runtime,expected_revision)['snapshot_sha256']!=handoff['snapshot_sha256']:
+            raise Conflict('LEGACY_TRANSFER_SOURCE_OR_DESTINATION_CHANGED')
+        try:legacy_writer(runtime.owner,deepcopy(checkpoint),deepcopy(proposal))
+        except (OSError,RuntimeError,ValueError):
+            # Unknown delivery is distinguished from verified delivery below.
+            pass
+    if legacy_reader(runtime.owner)!=checkpoint:raise Conflict('LEGACY_TRANSFER_READBACK_UNVERIFIED')
+    if fence_authorizer(deepcopy(proposal)) is not True or next_rollback_handoff(runtime,expected_revision)['snapshot_sha256']!=handoff['snapshot_sha256']:
+        raise Conflict('LEGACY_TRANSFER_FENCE_CHANGED')
+    return {**proposal,'legacy_checkpoint_readback_verified':True,'new_writer_activated':False,'dispatch_authorized':False}

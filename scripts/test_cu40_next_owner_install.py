@@ -53,3 +53,21 @@ class Tests(unittest.TestCase):
             with self.assertRaisesRegex(Conflict,'AUTHORITY_UNVERIFIED'):fn(action,intent,lambda *a:False)
             self.assertEqual(read.call_count,1)
             with self.assertRaisesRegex(Conflict,'READER_OVERRIDE_DENIED'):Capture.from_registered_dev_job(owner_job=job,session=session,owner_admission=admit,owner_original_reader=object())
+
+    def test_registered_transfer_invokes_existing_store_and_never_cli_resume(self):
+        from cu40_next_installed import run_registered_owner_transfer
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';revision='a'*40
+        snap={'owner_current':owner,'phase':'MASTER_PAUSED'};binding={'writer_epoch':1}
+        with patch.object(InstalledRuntime,'from_registered_dev_job') as build:
+            obj=build.return_value;obj.owner=owner;obj.runtime.installed_revision=revision
+            obj.restore_fenced_checkpoint.return_value={'phase':'MASTER_PAUSED'}
+            reader=lambda c,r,k:{'snapshot':snap,'binding':binding} if (c,r,k)==(owner,revision,'fenced') else None
+            args=dict(owner_job=object(),session='req_'+'a'*24,owner_admission=lambda *a:False,transfer_authorizer=lambda *a:False)
+            self.assertEqual(run_registered_owner_transfer(checkpoint_reader=reader,transfer_kind='fenced',**args),{'phase':'MASTER_PAUSED'})
+            obj.restore_fenced_checkpoint.assert_called_once_with(binding,snap);obj.main.assert_not_called()
+            obj.restore_fenced_checkpoint.reset_mock()
+            self.assertEqual(run_registered_owner_operation([],owner_control={'operation':'restore-fenced','checkpoint_reader':reader},**args),{'phase':'MASTER_PAUSED'})
+            obj.restore_fenced_checkpoint.assert_called_once_with(binding,snap);obj.main.assert_not_called()
+            with self.assertRaisesRegex(Conflict,'CONTROL_INVALID'):run_registered_owner_operation(['status'],owner_control={'operation':'restore-fenced','checkpoint_reader':reader},**args)
+            with self.assertRaisesRegex(Conflict,'SCOPE_MISMATCH'):run_registered_owner_transfer(checkpoint_reader=lambda *a:{'snapshot':{'owner_current':'wrong'}},transfer_kind='initial',**args)
+            with self.assertRaisesRegex(Conflict,'CAPABILITIES_REQUIRED'):run_registered_owner_transfer(checkpoint_reader=None,transfer_kind='initial',**args)

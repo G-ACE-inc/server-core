@@ -1132,6 +1132,19 @@ class Runtime:
     def submit(self, expected_revision, action, candidate):
         return self.submit_batch(expected_revision,{action:candidate})
 
+    def submit_current(self, candidates):
+        """Accept results from independently finishing callers at the current CAS.
+
+        Existing stage validation binds each candidate to the exact operation,
+        goal and action digest. Retry only the local CAS, never the actual tool.
+        """
+        for _ in range(5):
+            revision=self._load()['revision']
+            try:return self.submit_batch(revision,candidates)
+            except Conflict as exc:
+                if str(exc)!='STALE_REVISION':raise
+        raise Conflict('CANDIDATE_CURRENT_CAS_BUSY')
+
     def submit_batch(self,expected_revision,candidates):
         """One CAS for all validated candidates; a batch is not parallel proof.
         The common CLI advances independent evaluation immediately afterwards.

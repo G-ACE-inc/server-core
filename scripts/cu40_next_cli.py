@@ -91,7 +91,8 @@ def native_work_view(result):
                     entry.update(stage='RECOVER_ORIGINAL_HOST_RESULT' if host else 'EXECUTE_MAPPED_WORK',
                         submit_cli_args=['--expected-revision',str(rev),'--action',action,'submit'],
                         input_required='Actual candidate JSON containing identity and verifier-specific result; pass --input <file>.',
-                        after_submit='Existing CLI runs advance automatically; consume returned next work in this turn. Refresh revision if a worker advanced it.')
+                        after_submit='Existing CLI runs advance automatically; consume returned next work in this turn. Refresh revision if a worker advanced it.',
+                        concurrent_submit_cli_args=['submit-current'],concurrent_input='Map action names to exact candidate envelopes; only local CAS is retried, not the executed tool.')
                     if host:entry.update(host_request_id=progress['request_id'],host_safety='Use original request ID and readback; never resend unknown effects. Only the exact original commit/run may be submitted.')
             work.append(entry)
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
@@ -112,6 +113,13 @@ def execute_operation(runtime,args,manifest,*,project_initial=None):
     elif args.operation=='resume-existing':
         from cu40_next_bootstrap import resume
         result=resume(runtime)
+    elif args.operation=='submit-current':
+        if args.expected_revision is not None:raise Conflict('CURRENT_SUBMIT_REQUIRES_EXACT_CANDIDATE_ONLY')
+        result=runtime.submit_current(strict_json(args.input))
+        try:result=runtime.advance(result['snapshot_revision'])
+        except Conflict as exc:
+            if str(exc)!='STALE_REVISION':raise
+            result=runtime.status()
     elif args.operation=='compare-measurements':
         from cu40_next_comparison import compare
         result=compare(strict_json(args.input))
@@ -242,7 +250,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     p.add_argument('--action')
     p.add_argument('--active-only',action='store_true',help='Return current action and dependency evidence; full historical status remains available without this option')
     p.add_argument('--live-read-only',action='store_true',help='Use existing gh read credentials only; no Host dispatch')
-    p.add_argument('operation',choices=['resume-existing','start','advance','submit','submit-batch','reconcile','refresh-evidence','recover','status','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host','compare-measurements','audit-legacy-handoff','read-project-current','read-current-snapshot','propose-current-checkpoint'])
+    p.add_argument('operation',choices=['resume-existing','start','advance','submit','submit-batch','submit-current','reconcile','refresh-evidence','recover','status','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host','compare-measurements','audit-legacy-handoff','read-project-current','read-current-snapshot','propose-current-checkpoint'])
     args=p.parse_args(argv)
     try:
         if args.max_operations is not None and args.operation!='advance':raise Conflict('ADVANCE_OPERATION_BUDGET_ONLY')
@@ -315,7 +323,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
             raise Conflict('INSTALLED_CURRENT_PROJECTION_REQUIRED')
         # First repair a previous interrupted projection before new effects.
         # Status remains read-only; it never silently mutates Current.
-        updates=args.operation in ('resume-existing','start','advance','submit','submit-batch','reconcile','refresh-evidence','recover','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host')
+        updates=args.operation in ('resume-existing','start','advance','submit','submit-batch','submit-current','reconcile','refresh-evidence','recover','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host')
         def project_or_pending(*,local_applied=False):
             try:return installed_projection()
             except (RuntimeError,ValueError,OSError,KeyError,TypeError):

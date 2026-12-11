@@ -100,7 +100,7 @@ class InstalledRuntime:
                  projection_authorizer,projection_writer=None,
                  acceptance_verifiers,verifiers=None,formal_audit=None,
                  trial_verifier=None,release_verifier=None,resume_authorizer=None,
-                 contabo_writer_read=None,transfer_authorizer=None,evidence_refreshers=None,continuation_planner=None,continuation_catalog_reader=None,source_hashes_reader=None,project_changed_condition_reader=None,project_placement_reader=None,work_receipt_reader=None,owner_original_reader=None,workers=4,budget_seconds=20):
+                 contabo_writer_read=None,transfer_authorizer=None,evidence_refreshers=None,continuation_planner=None,continuation_catalog_reader=None,source_hashes_reader=None,project_changed_condition_reader=None,project_placement_reader=None,work_receipt_reader=None,owner_original_reader=None,formal_binding=None,workers=4,budget_seconds=20):
         self.owner=owner_current
         if owner_original_reader is not None and not callable(owner_original_reader):raise Conflict('OWNER_LOCAL_ORIGINAL_READER_INVALID')
         self._transfer_authorizer=transfer_authorizer
@@ -217,6 +217,12 @@ class InstalledRuntime:
             if continuation_planner is not None:raise Conflict('CONTINUATION_PLANNER_CONFLICT')
             from cu40_next_adapters import reviewed_continuation_catalog
             continuation_planner=reviewed_continuation_catalog(continuation_catalog_reader)
+        if formal_binding is not None:
+            from cu40_next_formal import bind_formal_semantic_verifiers
+            if formal_audit is not None or not isinstance(formal_binding,dict) or set(formal_binding)!={'inventory_reader','inventory_authorizer','criterion_bindings','binding_authorizer'}:
+                raise Conflict('FORMAL_BINDING_COMPOSITION_INVALID')
+            formal_audit=bind_formal_semantic_verifiers(formal_binding['inventory_reader'],formal_binding['inventory_authorizer'],
+                formal_binding['criterion_bindings'],acceptance_verifiers,binding_authorizer=formal_binding['binding_authorizer'])
         if formal_audit is not None and owner_current==PRODUCT_CURRENT:
             import time
             from cu40_next_formal import with_canonical_origins
@@ -331,7 +337,7 @@ class InstalledRuntime:
                     installed_projection=self._project,installed_readback=self._read_current_snapshot)
 
 
-def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,**capabilities):
+def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owner_control=None,**capabilities):
     """Trusted owner-side execution entry for one existing Runtime operation.
 
     The existing owner launcher supplies real capabilities and its admitted
@@ -341,7 +347,29 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,**ca
     """
     installed=InstalledRuntime.from_registered_dev_job(owner_job=owner_job,session=session,
                     owner_admission=owner_admission,**capabilities)
-    return installed.main(argv)
+    if owner_control is None:return installed.main(argv)
+    # Owner-only controls. This parameter is never populated from request JSON.
+    if argv or not isinstance(owner_control,dict):raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+    kind=owner_control.get('operation')
+    if kind in ('restore-initial','restore-fenced'):
+        if set(owner_control)!={'operation','checkpoint_reader'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        reader=owner_control['checkpoint_reader'];transfer_kind='initial' if kind=='restore-initial' else 'fenced'
+        if not callable(reader) or not callable(capabilities.get('transfer_authorizer')):raise Conflict('REGISTERED_TRANSFER_CAPABILITIES_REQUIRED')
+        checkpoint=reader(installed.owner,installed.runtime.installed_revision,transfer_kind)
+        return apply_registered_owner_checkpoint(installed,checkpoint,transfer_kind)
+    if kind=='bind-owner-successor':
+        from cu40_next_adapters import bind_owner_successor
+        if set(owner_control)!={'operation','expected_revision','action_name','producer_name','kind','facts','source_revision','original_reader','mapping_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        installed.runtime._assert_write_authority()
+        if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        result=bind_owner_successor(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
+        return {'status':result,'projection':installed._project()}
+    if kind=='legacy-handoff':
+        from cu40_next_current import deliver_legacy_handoff
+        if set(owner_control)!={'operation','expected_revision','legacy_reader','legacy_writer','fence_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        installed.runtime._assert_write_authority()
+        return deliver_legacy_handoff(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
+    raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
 
 
 def _owner_committed_module(owner_job,module,filename):
@@ -429,3 +457,24 @@ def read_registered_owner_original(action,*,owner_job,session,current,revision,c
         raise Conflict('OWNER_PLACEMENT_ORIGINAL_REQUIRED')
     if read(current,revision)!=binding or owner_admission(deepcopy(current),revision) is not True or readback_authorizer(deepcopy(action),deepcopy(binding)) is not True:raise Conflict('OWNER_ORIGINAL_READBACK_AUTHORITY_CHANGED')
     return deepcopy(result)
+
+def run_registered_owner_transfer(*,owner_job,session,owner_admission,checkpoint_reader,transfer_kind,**capabilities):
+    """Owner-only transfer invocation of the existing InstalledRuntime.
+
+    The transport request must never supply a path, checkpoint bytes or grant.
+    The owning launcher supplies its independently established checkpoint reader
+    and the already existing transfer_authorizer. This does not resume work.
+    """
+    if transfer_kind not in ('initial','fenced') or not callable(checkpoint_reader) or not callable(capabilities.get('transfer_authorizer')):
+        raise Conflict('REGISTERED_TRANSFER_CAPABILITIES_REQUIRED')
+    return run_registered_owner_operation([],owner_job=owner_job,session=session,owner_admission=owner_admission,
+        owner_control={'operation':'restore-'+transfer_kind,'checkpoint_reader':checkpoint_reader},**capabilities)
+
+
+def apply_registered_owner_checkpoint(installed,checkpoint,transfer_kind):
+    if not isinstance(checkpoint,dict) or set(checkpoint)!=({'snapshot'} if transfer_kind=='initial' else {'binding','snapshot'}):
+        raise Conflict('REGISTERED_TRANSFER_ORIGINAL_UNAVAILABLE')
+    if not isinstance(checkpoint['snapshot'],dict) or checkpoint['snapshot'].get('owner_current')!=installed.owner:
+        raise Conflict('REGISTERED_TRANSFER_ORIGINAL_SCOPE_MISMATCH')
+    if transfer_kind=='initial':return installed.restore_initial_checkpoint(checkpoint['snapshot'])
+    return installed.restore_fenced_checkpoint(checkpoint['binding'],checkpoint['snapshot'])

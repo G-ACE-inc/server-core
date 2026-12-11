@@ -161,8 +161,9 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
                 returned=json.loads(fast.stdout)
                 packet=next(w for w in returned['native_work']['work'] if w['action']=='c-deliver')
                 self.assertEqual(packet['stage'],'EXECUTE_MAPPED_WORK');self.assertIsNone(slow.poll());self.assertFalse((root/'slow-done').exists())
-                payload={**packet['candidate_identity'],'result':{'fixture':'real subprocess CLI regression'}};f=root/'candidate.json';f.write_text(json.dumps(payload))
-                done=subprocess.run(base+['--expected-revision',str(store.load()['revision']),'--action','c-deliver','--input',str(f),'submit'],capture_output=True,timeout=4,check=True)
+                payload={**packet['candidate_identity'],'result':{'fixture':'real subprocess CLI regression'}};f=root/'candidate.json';f.write_text(json.dumps({'c-deliver':payload}))
+                self.assertEqual(packet['concurrent_submit_cli_args'],['submit-current'])
+                done=subprocess.run(base+['--input',str(f),'submit-current'],capture_output=True,timeout=4,check=True)
                 snap=store.load();self.assertEqual(snap['observations']['c-deliver']['id'],packet['operation_id']);self.assertEqual((root/'effect-d-next').read_text(),snap['observations']['d-next']['id']);self.assertFalse(json.loads(done.stdout)['verified_complete']);self.assertIsNone(slow.poll())
                 self.assertEqual(snap['intents']['a-slow']['id'],slow_id)
             finally:
@@ -330,6 +331,30 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
             with self.assertRaisesRegex(Conflict,'DEPENDENCY_REBIND_HISTORY_INVALID'):rt._validate_snapshot(bad)
             bad=deepcopy(actual);bad['goal']['actions']['middle']['resources']=['tampered'];bad['mapping_digest']=digest(bad['goal']['actions'])
             with self.assertRaisesRegex(Conflict,'DEPENDENCY_REBIND_HISTORY_INVALID'):rt._validate_snapshot(bad)
+
+    def test_fenced_legacy_handoff_delivers_existing_checkpoint(self):
+        import tempfile
+        from copy import deepcopy
+        from cu40_next_runtime import Runtime,Conflict
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_current import deliver_legacy_handoff
+        from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60'
+        scope={'current':owner,'intent':'isolated owner transfer regression'}
+        action=dict(requirements=['r'],depends_on=[],resources=['r'],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=None,source_revision=rev,verification_route='candidate-test')
+        goal=dict(scope=scope,objective='Verify exact paused legacy handoff',requirements={'r':{'status':'MISSING','description':'CI only'}},actions={'r':action})
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=['r'],independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(root)
+            rt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate);state=rt.start(goal,turn);state=rt.pause(state['snapshot_revision']);before=store.load();target=root/'legacy.json';writes=[]
+            def read(owner):return json.loads(target.read_text()) if target.exists() else None
+            def write(owner,data,proposal):target.write_text(json.dumps(data));writes.append(proposal);raise OSError('lost reply after write')
+            with self.assertRaisesRegex(Conflict,'FENCE_UNVERIFIED'):deliver_legacy_handoff(rt,state['snapshot_revision'],legacy_reader=read,legacy_writer=write,fence_authorizer=lambda p:False)
+            self.assertFalse(target.exists())
+            out=deliver_legacy_handoff(rt,state['snapshot_revision'],legacy_reader=read,legacy_writer=write,fence_authorizer=lambda p:True)
+            self.assertTrue(out['legacy_checkpoint_readback_verified']);self.assertFalse(out['new_writer_activated']);self.assertEqual(store.load(),before)
+            self.assertEqual(plan_goal_actions(read(owner)['turn'],read(owner)['goal'])['goal_identity'],before['goal_identity'])
+            deliver_legacy_handoff(rt,state['snapshot_revision'],legacy_reader=read,legacy_writer=write,fence_authorizer=lambda p:True);self.assertEqual(len(writes),1)
 
     def test_native_mapped_readback_requires_exact_source_and_ci(self):
         from cu40_next_adapters import native_source_effect_verifier

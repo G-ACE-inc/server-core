@@ -99,3 +99,26 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(calls),1)
         a['effect']='observe';a['source_revision']='f'*40
         self.assertEqual(owner_local_original_verifier(read,lambda *a:True)(a,{**i,'payload_digest':digest(a)},{}).detail,'OWNER_LOCAL_SOURCE_REVISION_MISMATCH')
+
+    def test_successor_requires_actual_observed_predecessor_and_exact_original(self):
+        from cu40_next_adapters import bind_owner_successor
+        from cu40_next_runtime import Conflict
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        rt=Mock();rt._load.return_value={'revision':5,'goal_identity':'a'*64,'goal':{'actions':{'read':{'effect':'observe','depends_on':['producer']}}},'intents':{},'observations':{},'turn':{'blocked_actions':{}}}
+        with self.assertRaisesRegex(Conflict,'PREDECESSOR_UNVERIFIED'):
+            bind_owner_successor(rt,5,action_name='read',producer_name='producer',kind='dev_job',facts={},source_revision='a'*40,original_reader=Mock(),mapping_authorizer=Mock())
+        rt.replan_dependency.assert_not_called()
+
+    def test_successor_binds_exact_original_and_keeps_existing_dependency(self):
+        from cu40_next_adapters import bind_owner_successor
+        from cu40_next_runtime import Conflict
+        from unittest.mock import Mock
+        rt=Mock();rt.routes={'owner_execution_readback':Route(lambda *a:None)}
+        rt._load.return_value={'revision':5,'goal_identity':'a'*64,'goal':{'actions':{'read':{'effect':'observe','owner_current':OWNER,'depends_on':['producer'],'source_revision':'f'*40,'requirements':['A01']}}},'intents':{'producer':{'id':'next-'+'1'*32,'state':'OBSERVED','prepared_host':{'request_id':RID}}},'observations':{'producer':{'id':'next-'+'1'*32,'kind':'OBSERVED','evidence':OWNER}},'turn':{'blocked_actions':{}}}
+        args=dict(action_name='read',producer_name='producer',kind='dev_job',facts=self.facts,source_revision=REV,original_reader=lambda *a:{'record':self.record,'source_revision':REV},mapping_authorizer=lambda *a:True)
+        bind_owner_successor(rt,5,**args);kw=rt.replan_dependency.call_args.kwargs
+        self.assertEqual(kw['replaced_action'],'read');self.assertEqual(kw['replacement']['depends_on'],['producer']);self.assertEqual(kw['replacement']['source_revision'],REV);self.assertEqual(kw['replacement']['runtime_route'],'owner_execution_readback')
+        with self.assertRaisesRegex(Conflict,'REQUEST_MISMATCH'):bind_owner_successor(rt,5,**{**args,'facts':{**self.facts,'request_id':'req_'+'3'*24}})
+        with self.assertRaisesRegex(Conflict,'ORIGINAL_UNVERIFIED'):bind_owner_successor(rt,5,**{**args,'original_reader':lambda *a:{'record':{**self.record,'stdout':'bad'},'source_revision':REV}})
+        self.assertEqual(rt.replan_dependency.call_count,1)

@@ -41,3 +41,15 @@ class Tests(unittest.TestCase):
     def test_approved_text_mismatch_not_accepted(self):
         self.inventory['groups']['prior_acceptance'][0]['approved_text_sha256']='0'*64
         with self.assertRaisesRegex(Conflict,'FORMAL_CANONICAL_AUTHORITY_UNVERIFIED'):self.audit().inventory(self.snapshot)
+
+    def test_formal_binding_calls_real_semantic_verifier_and_rejects_missing_work(self):
+        from cu40_next_formal import bind_formal_semantic_verifiers
+        from cu40_next_runtime import digest
+        row=self.inventory['groups']['additional_acceptance'][0];key='additional_acceptance:'+row['id'];calls=[]
+        req={'description':'exact requirement'};s={**self.snapshot,'goal':{'requirements':{'A01':req},'actions':{'real':{'requirements':['A01']}}},'turn':{'completed_actions':['real']},'mapping_history':[]}
+        binding={'requirement_id':'A01','condition_sha256':digest(row),'requirement_sha256':digest(req)}
+        def semantic(r,s):calls.append(r);return Observation('OBSERVED',OWNER,REV)
+        a=bind_formal_semantic_verifiers(lambda s:self.inventory,lambda *a:True,{key:binding},{'A01':semantic},binding_authorizer=lambda *a:True)
+        self.assertEqual(a.verifiers[key](row,s,None).kind,'OBSERVED');self.assertEqual(calls,[req])
+        s['turn']['completed_actions']=[];self.assertEqual(a.verifiers[key](row,s,None).kind,'UNKNOWN');self.assertEqual(len(calls),1)
+        with self.assertRaisesRegex(Conflict,'INVENTORY_INCOMPLETE'):a.audit(s)

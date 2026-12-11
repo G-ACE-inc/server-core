@@ -162,3 +162,33 @@ def with_canonical_origins(audit,api_read):
         except (OSError,RuntimeError,ValueError,KeyError,TypeError):return False
         return True
     return FormalAudit(audit.inventory_reader,authorize,audit.verifiers)
+
+def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criterion_bindings,acceptance_verifiers,*,binding_authorizer):
+    """Use independently installed requirement verifiers for exact approved criteria.
+
+    Each binding is owner-approved for the full criterion digest and requirement
+    definition digest. A similarly named criterion is not sufficient. A missing
+    criterion is deliberately left unverified; prior VERIFIED is not proof.
+    """
+    if not all(callable(v) for v in (inventory_reader,inventory_authorizer,binding_authorizer)) or not isinstance(criterion_bindings,dict):raise Conflict('FORMAL_BINDING_AUTHORITY_REQUIRED')
+    bindings=deepcopy(criterion_bindings);verifiers={}
+    def build(key,entry):
+        def verify(criterion,snapshot,deadline):
+            if (not isinstance(entry,dict) or set(entry)!={'requirement_id','condition_sha256','requirement_sha256'}
+                    or digest(criterion)!=entry['condition_sha256']):return Observation('UNKNOWN',detail='FORMAL_CRITERION_BINDING_MISMATCH')
+            req=entry['requirement_id'];goal=snapshot.get('goal',{});definition=goal.get('requirements',{}).get(req)
+            if definition is None or digest(definition)!=entry['requirement_sha256'] or not callable(acceptance_verifiers.get(req)):
+                return Observation('UNKNOWN',detail='FORMAL_REQUIREMENT_VERIFIER_UNAVAILABLE')
+            retired={n for event in snapshot.get('mapping_history',[]) for n in event.get('retired',[])}
+            linked={n for n,a in goal.get('actions',{}).items() if n not in retired and req in a.get('requirements',[])}
+            if not linked or not linked<=set(snapshot.get('turn',{}).get('completed_actions',[])):
+                return Observation('UNKNOWN',detail='FORMAL_REQUIREMENT_WORK_INCOMPLETE')
+            if binding_authorizer(key,deepcopy(entry),deepcopy(snapshot)) is not True:return Observation('UNKNOWN',detail='FORMAL_BINDING_UNAUTHORIZED')
+            if deadline is not None and time.monotonic()>=deadline:return Observation('UNKNOWN',detail='FORMAL_AUDIT_BUDGET_EXHAUSTED')
+            result=acceptance_verifiers[req](deepcopy(definition),deepcopy(snapshot))
+            if binding_authorizer(key,deepcopy(entry),deepcopy(snapshot)) is not True:return Observation('UNKNOWN',detail='FORMAL_BINDING_AUTHORITY_CHANGED')
+            if not isinstance(result,Observation):return Observation('UNKNOWN',detail='FORMAL_SEMANTIC_RESULT_INVALID')
+            return result
+        return verify
+    for key,entry in bindings.items():verifiers[key]=build(key,entry)
+    return FormalAudit(inventory_reader,inventory_authorizer,verifiers)
