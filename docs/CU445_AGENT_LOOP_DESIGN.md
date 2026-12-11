@@ -174,3 +174,7 @@ Mission状態：NEW→ACTIVE→COMPLETE\_CANDIDATE→VERIFIED\_COMPLETE。ACTIVE
 ## CHAT上の並列実行表示（2026-12-11 Master最新決定）
 
 既存D12/A07にWorkspace §6.2/6.3の最新共通規則を適用する。1 CHATの独立開発実働は最大3系統（A〜C）とし、実行可能なら3系統を維持する。既存の機械Runner/Host容量は変更しない。着手説明→実Tool投入→実開始・戻り結果を根拠に全体表示→個別変化通知→30〜60秒程度を目安とする表示可能時の全体再表示→完了/回収→次作業即投入・全体表示。未着手一覧・予約を実装開始証明にしない。表示は共通規則のUnicodeアイコンと短いplain行、既存progress_lines/progress_update_lines/progress_cursorを利用する。既存実行中操作を取り消し・再送せず元IDを保全し、3系統以内に収束後は上限内で補充する。全受入、実行原本、依存、認可、既存開発優先順位を維持。表示のための製品UI・別管理基盤・無駄な照会を追加せず、CHATへの直接push・一定間隔更新・実推論並列を保証しない。
+
+### 外部評価と連携表示（Master確定・2026-12-11）
+
+既存D06/D07/D09/D11/D12、A04/A05/A07/A10/A13の責務に統合する。1 CHAT最大3系統、開始説明→実投入→外部評価付き開始確認→外部評価付き中間全体/個別更新→回収・評価→即補充、30〜60秒程度は表示可能時の目安。Contabo外部Runtimeが同一Goal/revision/action/operationと真正な開始・生存・終了・原本回収・独立評価を照合し、既存 _status/plan_view/_state/validate_receipt/measured_work/work_receipt_reader/native_work_view/progress_lines/progress_update_lines/progress_cursor を再利用して状態行と判定を同時返却する。各行VERIFIED/UNKNOWN/MISMATCH、別項目で真正な同一clock・非競合資源の実重複と実補充を評価。過去累積・予約・読取・CI・GPT申告を実装並列証拠にしない。真の外部観測がない直接Tool/推論は不明。原本欠落・古い状態は観測時刻/revision・理由を返し、表示cursorは証拠/認可にしない。CHATは生成行を表示し、実画面配送の確認は別。中間判定にGit commitを要求・照合根拠として使用しない。コミット・実差分・必要試験は最終成果判定のみで照合し、通常の必要なSource保存・CIは維持、報告のためだけのcommit禁止。既存正式ownerの原本供給接続と一体で実装し、別台帳・新監視・別UI・余分なTool往復・新認可を追加しない。全既存受入/依存/認可/機械容量を保持する。
