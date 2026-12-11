@@ -335,3 +335,39 @@ def github_issue_projection_writer(current_reader, *, run=None):
         actual=json.loads(result.stdout)
         if actual.get('html_url')!=owner or actual.get('body')!=body:raise Conflict('CURRENT_PROJECTION_WRITE_RESPONSE_UNVERIFIED')
     return write
+
+
+def next_rollback_handoff(runtime, expected_revision):
+    """Read the existing paused writer and project its exact legacy turn.
+
+    Compact dependency history is not readable by pre-compact Runtime binaries.
+    Keep the original snapshot intact; use the adopted CU40 planner's existing
+    goal/turn contract instead. Never activate a writer or drain by resending.
+    """
+    snapshot=runtime._load()
+    if type(expected_revision) is not int or snapshot['revision']!=expected_revision:
+        raise Conflict('STALE_REVISION')
+    checkpoint=paused_handoff_digest(snapshot)
+    goal=runtime._projection(snapshot)
+    from copy import deepcopy
+    turn=deepcopy(snapshot['turn'])
+    legacy=audit_legacy_handoff(goal,turn,runtime.owner)
+    current=runtime._plan(snapshot)
+    if (legacy['goal_identity']!=snapshot['goal_identity']
+            or legacy['pending']!=snapshot['turn']['pending_actions']
+            or legacy['missing_requirements']!=current['missing_requirements']
+            or legacy['completed_actions']!=snapshot['turn']['completed_actions']):
+        raise Conflict('ROLLBACK_LEGACY_PROJECTION_DRIFT')
+    # Do not let a stale readback be used as a new handoff after a settlement.
+    if digest(runtime._load())!=checkpoint['snapshot_sha256']:
+        raise Conflict('ROLLBACK_CHECKPOINT_CHANGED')
+    compact=any('dependency_rebindings' in event for event in snapshot['mapping_history'])
+    result={**checkpoint,'legacy_audit':legacy,'compact_history_present':compact,
+            'precompact_mapping_incompatible':compact,
+            'disposition':legacy['disposition'],'dispatch_authorized':False,
+            'new_writer_activated':False}
+    # Pending operations belong to the original writer. Do not supply an
+    # executable transfer payload until every original operation is settled.
+    if not legacy['pending']:
+        result['legacy_checkpoint']={'goal':goal,'turn':turn}
+    return result

@@ -319,10 +319,33 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
                 self.assertEqual(actual['intents']['independent'],initial['intents']['independent']);self.assertEqual(actual['goal_identity'],initial['goal_identity'])
             self.assertEqual(len(actual['goal']['actions']),6);self.assertEqual(actual['goal_definition'],initial['goal_definition'])
             self.assertEqual(rt.status()['snapshot_revision'],actual['revision'])
+            from cu40_next_current import next_rollback_handoff
+            paused=rt.pause(actual['revision']);saved=store.load()
+            result=next_rollback_handoff(rt,paused['snapshot_revision'])
+            self.assertTrue(result['compact_history_present'])
+            self.assertEqual(result['legacy_audit']['pending'],saved['turn']['pending_actions'])
+            self.assertNotIn('legacy_checkpoint',result)
+            self.assertFalse(result['dispatch_authorized']);self.assertEqual(saved,store.load())
             bad=deepcopy(actual);bad['mapping_history'][-1]['dependency_rebindings']['middle']['before']['resources']=['tampered']
             with self.assertRaisesRegex(Conflict,'DEPENDENCY_REBIND_HISTORY_INVALID'):rt._validate_snapshot(bad)
             bad=deepcopy(actual);bad['goal']['actions']['middle']['resources']=['tampered'];bad['mapping_digest']=digest(bad['goal']['actions'])
             with self.assertRaisesRegex(Conflict,'DEPENDENCY_REBIND_HISTORY_INVALID'):rt._validate_snapshot(bad)
+
+    def test_native_mapped_readback_requires_exact_source_and_ci(self):
+        from cu40_next_adapters import native_source_effect_verifier
+        from cu40_next_runtime import Route,Observation,digest
+        rev='a'*40;calls=[]
+        def read(a,i):
+            calls.append('source');return Observation('OBSERVED','https://github.com/G-ACE-inc/server-core/blob/'+rev+'/scripts/example.py',rev)
+        def ci(a,i):
+            calls.append('ci');return Observation('OBSERVED','https://github.com/G-ACE-inc/server-core/actions/runs/1',rev)
+        verify=native_source_effect_verifier({'source_blob_read':Route(read),'ci_read':Route(ci)})
+        fields={'source_revision':rev,'source_path':'scripts/example.py','source_blob':'b'*40,'required_ci':[{'run_id':1}]}
+        a={**fields,'effect':'observe'};i={'payload_digest':digest(a)}
+        self.assertEqual(verify(a,i,{**fields,'source_blob':'c'*40}).kind,'UNKNOWN');self.assertFalse(calls)
+        self.assertEqual(verify(a,i,fields).kind,'OBSERVED');self.assertEqual(calls,['source','ci'])
+        a['effect']='mutate';self.assertEqual(verify(a,{'payload_digest':digest(a)},fields).kind,'UNKNOWN')
+        self.assertEqual(calls,['source','ci'])
 
     def test_installed_owner_entry_binds_registry_without_granting_writer(self):
         import tempfile, types

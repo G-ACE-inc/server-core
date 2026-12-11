@@ -117,7 +117,14 @@ def execute_operation(runtime,args,manifest,*,project_initial=None):
         result=compare(strict_json(args.input))
     elif args.operation=='audit-legacy-handoff':
         from cu40_next_current import audit_legacy_handoff
-        payload=strict_json(args.input);result=audit_legacy_handoff(payload['goal'],payload['turn'],runtime.owner)
+        if args.input is None:
+            from cu40_next_current import next_rollback_handoff
+            result=next_rollback_handoff(runtime,args.expected_revision)
+            # The protected checkpoint is not exported through a public CLI.
+            # An admitted owner uses the same function internally for transfer.
+            if not runtime.isolated:result.pop('legacy_checkpoint',None)
+        else:
+            payload=strict_json(args.input);result=audit_legacy_handoff(payload['goal'],payload['turn'],runtime.owner)
     elif args.operation=='read-project-current':
         if not args.live_read_only: raise Conflict('LIVE_READ_ONLY_REQUIRED')
         from cu40_next_current import recover_current

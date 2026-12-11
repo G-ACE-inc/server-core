@@ -1122,3 +1122,39 @@ def isolated_patch_work_reader(root, evidence_root, baseline_hashes):
             return receipt if check.returncode==0 else None
         except (ValueError,KeyError,TypeError,OSError,IndexError,subprocess.SubprocessError):return None
     return verify
+
+
+def native_source_effect_verifier(routes, owner_verifier=None):
+    """Read back an explicitly mapped GitHub source effect, not candidate claims.
+
+    Only mappings with an exact revision/path/blob AND required CI inventory
+    use this existing read-only route. Other native effects require their own
+    independently installed owner verifier; no positive generic fallback.
+    """
+    source=routes.get('source_blob_read'); ci=routes.get('ci_read')
+    if any(route is not None and route.effect!='observe' for route in (source,ci)):
+        raise ValueError('NATIVE_SOURCE_READ_ONLY_REQUIRED')
+    fields=('source_revision','source_path','source_blob','required_ci')
+    def verify(action,intent,candidate):
+        mapped=action.get('effect')=='observe' and all(action.get(k) for k in fields)
+        if not mapped:
+            if callable(owner_verifier):return owner_verifier(action,intent,candidate)
+            return Observation('UNKNOWN',detail='NATIVE_EFFECT_OWNER_READBACK_REQUIRED')
+        if action.get('runtime_route') not in (None,'source_blob_read','ci_read'):
+            return Observation('UNKNOWN',detail='NATIVE_SOURCE_ROUTE_MISMATCH')
+        if (intent.get('payload_digest')!=digest(action)
+                or candidate!={k:action[k] for k in fields}):
+            return Observation('UNKNOWN',detail='NATIVE_SOURCE_CANDIDATE_BINDING_MISMATCH')
+        if source is None or ci is None:
+            return Observation('UNKNOWN',detail='NATIVE_SOURCE_READBACK_UNAVAILABLE')
+        original=source.run(action,intent)
+        if original.kind!='OBSERVED' or original.revision!=action['source_revision']:
+            # A source lookup mismatch is not proof of an executed effect failure.
+            return Observation('UNKNOWN',original.evidence,original.revision,'NATIVE_SOURCE_ORIGINAL_UNVERIFIED')
+        checks=ci.run(action,intent)
+        if checks.kind!='OBSERVED':return checks
+        if checks.revision!=original.revision:
+            return Observation('UNKNOWN',detail='NATIVE_SOURCE_CI_REVISION_MISMATCH')
+        return Observation('OBSERVED',original.evidence,original.revision,
+            'NATIVE_MAPPED_SOURCE_AND_CI_READBACK',progress={'source':original.detail,'ci_evidence':checks.evidence,'ci_detail':checks.detail})
+    return verify

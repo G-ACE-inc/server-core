@@ -145,6 +145,8 @@ class InstalledRuntime:
         self._read_current_snapshot=read_current_snapshot
         routes,recoverers=live_read_only_routes(include_recovery=True,contabo_writer_read=contabo_writer_read)
         all_verifiers=dict(verifiers or {})
+        from cu40_next_adapters import native_source_effect_verifier
+        all_verifiers['native_effect_readback']=native_source_effect_verifier(routes,all_verifiers.get('native_effect_readback'))
         refreshers=dict(evidence_refreshers or {})
         if project_changed_condition_reader is not None or project_placement_reader is not None:
             from cu40_next_adapters import project_evidence_refresher
