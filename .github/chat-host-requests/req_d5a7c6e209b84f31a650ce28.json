@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Read the latest terminal state and checkpoint of the already admitted R4 measurement; no new inference"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7624923522",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "R4-existing-run-terminal-recovery"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\npython3 -B - <<'PY'\nimport pathlib,hashlib,json\nbase=pathlib.Path.cwd()/'artifacts/benchmark-runs'\nfor lane,rel,names in [('r4-next','delivery-dfa6b9b-20261211/research-corrected',('started','exit','measurement-progress.json','measurement-result.json','measurement-calls.jsonl','measurement-failures.jsonl','stderr.txt','stdout.txt'))]:\n d=base/rel; row={'lane':lane,'terminal':(d/'exit').is_file(),'files':{}}\n for n in names:\n  p=d/n\n  if p.is_file() and not p.is_symlink():\n   b=p.read_bytes();v={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}\n   if n in ('started','exit','stderr.txt'):v['text']=b.decode('utf8')[:1000]\n   if n=='measurement-result.json' and b:\n    x=json.loads(b);v.update(status=x.get('status'),research_status=(x.get('result') or {}).get('research_status'),calls=x.get('calls'))\n   if n=='measurement-progress.json' and b:\n    x=json.loads(b);rr=x.get('progress',{}).get('research_recovery',{});v.update(status=x.get('status'),calls=x.get('calls'),reconcile=bool(rr.get('source_repair',{}).get('reconcile')),fold=bool(rr.get('fold')))\n   if n=='measurement-failures.jsonl' and b:v['text']=b.decode('utf8')[-4000:]\n   row['files'][n]=v\n print(json.dumps(row,ensure_ascii=False))\nPY\nname=independent-chat-20261128-debug-ai-1\nactive=$(docker top \"$name\" -eo pid,comm,args)\nif printf '%s\\n' \"$active\" | grep -E '[n]ode (scripts/review-saved-(r4|r7)\\.cjs|scripts/qualify-command-module\\.cjs|scripts/real-debug-suite\\.cjs)' >/dev/null; then printf 'R4_EXISTING_BENCHMARK_GUARD=OCCUPIED\\n'; else printf 'R4_EXISTING_BENCHMARK_GUARD=IDLE\\n'; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
