@@ -42,6 +42,54 @@ class Tests(unittest.TestCase):
         result=verify(a,i,c);self.assertEqual(result.kind,'OBSERVED');self.assertFalse(result.progress['formal_acceptance'])
         record['candidate_binding_sha256']='0'*64;self.assertEqual(verify(a,i,c).kind,'UNKNOWN')
 
+    def test_typed_owner_admission_reserves_only_readback_and_refills(self):
+        from copy import deepcopy
+        from cu40_next_runtime import Runtime,digest,Observation,Route
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_installed import registered_admission_terminal_verifier
+        from test_cu40_next import OWNER,PLANNER,GATE,fixture,REV
+        g,t=fixture();a=deepcopy(g['actions']['read-a']);new='b'*40
+        facts={'owner_current':OWNER,'project_item':'PVTI_fixture','mutation_owner':'GPT_CHAT','change_unit':'CU445','repository':'G-ACE-inc/server-core','root':'/home/admin1/server-core/.worktrees/cu445','branch':'feat/cu445-next-agent-loop','expected_sha':new,'session':'req_'+'3'*24,'candidate_binding_sha256':'4'*64,'owner_revision':'5'*40,'policy_sha256':'6'*64}
+        a.update(effect='mutate',source_revision=new,runtime_route=None,verification_route='owner_placement_readback',owner_readback={'kind':'dev_job_admission','facts':facts})
+        follow={**deepcopy(g['actions']['read-b']),'depends_on':['admission'],'runtime_route':'read'}
+        g['actions']={'admission':a,'follow':follow};t.update(mutation_scope='routine_fix',remaining_actions=list(g['actions']),design_status='DESIGN_NOT_APPLICABLE')
+        allowed=[False];proof=[None];reads=[];follow_calls=[]
+        def authorize(stage,action,intent,turn):return stage=='owner-readback' and allowed[0] and turn['pending_actions'].get(intent['action'])==intent['id']
+        def read(action,intent,candidate):reads.append(intent['id']);return deepcopy(proof[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(root)
+            verify=registered_admission_terminal_verifier(read,lambda a,i:authorize('owner-readback',a,i,store.load()['turn']))
+            r=Runtime(store,OWNER,PLANNER,{'read':Route(lambda a,i:(follow_calls.append(i['id']),Observation('OBSERVED',OWNER,REV))[1])},gate=GATE,verifiers={'owner_placement_readback':verify},route_authorizer=authorize)
+            s=r.start(g,t);before=store.load()
+            with self.assertRaisesRegex(Conflict,'READBACK_UNAUTHORIZED'):r.reserve_owner_admission_readback(s['snapshot_revision'],'admission')
+            self.assertEqual(store.load(),before);allowed[0]=True
+            s=r.reserve_owner_admission_readback(s['snapshot_revision'],'admission');i=store.load()['intents']['admission'];self.assertTrue(i['owner_admission_readback_only']);self.assertEqual(i['state'],'AWAIT_ACCEPTANCE')
+            self.assertEqual(s['snapshot_revision'],r.reserve_owner_admission_readback(s['snapshot_revision'],'admission')['snapshot_revision'])
+            self.assertEqual(store.load()['metrics']['gpt_claims'],0);self.assertEqual(store.load()['metrics']['gpt_submissions'],0)
+            s=r.reconcile(s['snapshot_revision'],'admission');self.assertEqual(store.load()['observations']['admission']['kind'],'UNKNOWN');self.assertFalse(follow_calls)
+            record={**facts,'operation_id':i['id'],'payload_digest':i['payload_digest'],'goal_identity':i['binding']['goal_identity'],'candidate_digest':digest({}),'decision_evidence':OWNER,'dispatch_authorized':False,'protected_writer_admitted':False,'dispatch_performed':False,'state':'REGISTERED_DEV_JOB_READBACK','registration_present':True}
+            proof[0]={'record':record,'source_revision':new};allowed[0]=False
+            s=r.reconcile(s['snapshot_revision'],'admission');self.assertEqual(store.load()['intents']['admission']['state'],'AWAIT_ACCEPTANCE');self.assertEqual(reads,[i['id']])
+            allowed[0]=True;s=r.reconcile(s['snapshot_revision'],'admission');self.assertEqual(store.load()['intents']['admission']['state'],'OBSERVED');self.assertIn('follow',s['ready_actions']);self.assertEqual(reads,[i['id'],i['id']]);self.assertFalse(store.load()['observations']['admission']['progress']['formal_acceptance'])
+            s=r.advance(s['snapshot_revision']);self.assertEqual(len(follow_calls),1);self.assertEqual(store.load()['intents']['admission']['id'],i['id']);self.assertFalse(s['verified_complete'])
+
+    def test_pinned_dependency_namespace_denies_provider_shadow(self):
+        from cu40_next_adapters import load_pinned_adopted_components
+        from test_cu40_next import ROOT,MANIFEST
+        import sys
+        before=list(sys.path)
+        try:
+            planner,*_=load_pinned_adopted_components(ROOT,MANIFEST['blobs'])
+            self.assertEqual(planner.__module__,'scripts.github_project_chat_turn_gate')
+            module=types.SimpleNamespace(__file__='/different-provider/scripts/github_project_control.py')
+            with patch.dict(sys.modules,{'scripts.github_project_control':module}):
+                with self.assertRaisesRegex(ValueError,'PINNED_IMPORT_ORIGIN_MISMATCH'):load_pinned_adopted_components(ROOT,MANIFEST['blobs'])
+            # Current provider's independently loaded top-level module does not
+            # replace a pinned scripts.* dependency.
+            with patch.dict(sys.modules,{'github_project_control':module}):
+                self.assertIs(load_pinned_adopted_components(ROOT,MANIFEST['blobs'])[0],planner)
+        finally:sys.path[:]=before
+
     def test_registered_source_and_exact_registry_readback(self):
         repo='G-ACE-inc/server-core';owner='https://github.com/'+repo+'/issues/445';session='req_'+'a'*24
         current={'issue_url':owner,'item_id':'PVTI_fixture','fields':{'Mutation Owner':'GPT_CHAT','Change Unit':'CU445'}}

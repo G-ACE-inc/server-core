@@ -11,7 +11,7 @@ import sys
 from cu40_next_runtime import Runtime, Conflict, PRODUCT_CURRENT
 from cu40_next_protected_store import ProtectedStore
 from cu40_next_adapters import (verify_adopted_manifest_authority,
-    verify_adopted_source_tree, adopted_components, live_read_only_routes, host_contract_reader)
+    load_pinned_adopted_components, live_read_only_routes, host_contract_reader)
 from cu40_next_host_packet import github_request_publish, prepared_host_verifier
 from cu40_next_current import recover_current, github_issue_projection_writer
 
@@ -180,13 +180,8 @@ class InstalledRuntime:
         if not all(callable(x) for x in (store_authority_reader,owner_admission,route_authorizer,projection_authorizer)):
             raise Conflict('INSTALLED_EFFECT_OWNER_CAPABILITIES_REQUIRED')
         verified=verify_adopted_manifest_authority(self.manifest)
-        root=verify_adopted_source_tree(source_root,verified['blobs'])
         revision=candidate_revision()
-        sys.path.insert(0,str(root))
-        planner,gate,*_=adopted_components()
-        for name in ('scripts.github_project_chat_turn_gate','scripts.chat_cu_continuation'):
-            if Path(sys.modules[name].__file__).resolve()!=root/(name.replace('.','/')+'.py'):
-                raise Conflict('PINNED_IMPORT_ORIGIN_MISMATCH')
+        planner,gate,*_=load_pinned_adopted_components(source_root,verified['blobs'])
         def current_reader(owner):
             return recover_current(owner,mutation_owner,change_unit)['current']
         current=current_reader(owner_current)
@@ -367,11 +362,8 @@ class InstalledRuntime:
         verified=verify_adopted_manifest_authority(manifest)
         if owner_current==PRODUCT_CURRENT and owner_current!=verified['owner_current']:
             raise Conflict('INSTALLED_OWNER_MISMATCH')
-        root=verify_adopted_source_tree(source_root,verified['blobs']); revision=candidate_revision()
-        sys.path.insert(0,str(root)); planner,gate,*_=adopted_components()
-        for name in ('scripts.github_project_chat_turn_gate','scripts.chat_cu_continuation'):
-            if Path(sys.modules[name].__file__).resolve()!=root/(name.replace('.','/')+'.py'):
-                raise Conflict('PINNED_IMPORT_ORIGIN_MISMATCH')
+        revision=candidate_revision()
+        planner,gate,*_=load_pinned_adopted_components(source_root,verified['blobs'])
         store=ProtectedStore(owner_current,store_authority_reader)
         if store.binding['mutation_owner']!=mutation_owner or store.binding['change_unit']!=change_unit:
             raise Conflict('INSTALLED_STORE_CURRENT_OWNER_MISMATCH')
@@ -432,6 +424,16 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         if not callable(reader) or not callable(capabilities.get('transfer_authorizer')):raise Conflict('REGISTERED_TRANSFER_CAPABILITIES_REQUIRED')
         checkpoint=reader(installed.owner,installed.runtime.installed_revision,transfer_kind)
         return apply_registered_owner_checkpoint(installed,checkpoint,transfer_kind)
+    if kind=='reconcile-owner-admission':
+        if set(owner_control)!={'operation','expected_revision','action_name'} or not callable(capabilities.get('admission_original_reader')):
+            raise Conflict('OWNER_ADMISSION_READBACK_CAPABILITY_REQUIRED')
+        installed.runtime._assert_write_authority()
+        if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        name=owner_control['action_name']
+        status=installed.runtime.reserve_owner_admission_readback(owner_control['expected_revision'],name)
+        if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        status=installed.runtime.reconcile(status['snapshot_revision'],name)
+        return {'status':status,'projection':installed._project()}
     if kind=='bind-owner-successor':
         from cu40_next_adapters import bind_owner_successor
         if set(owner_control)!={'operation','expected_revision','action_name','producer_name','kind','facts','source_revision','original_reader','mapping_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')

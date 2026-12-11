@@ -1326,6 +1326,44 @@ class Runtime:
         if s['revision']!=expected_revision:raise Conflict('STALE_REVISION')
         self._save(s,s['revision']);return self.status()
 
+    def reserve_owner_admission_readback(self, expected_revision, action):
+        """Reserve a typed, already externally decided admission for readback only.
+
+        No Host effect is run, and the empty candidate is a correlation envelope,
+        not evidence. Only the installed owner entry invokes this; the existing
+        independent verifier settles the exact operation and may return UNKNOWN.
+        """
+        from cu40_next_adapters import owner_readback_spec
+        self._assert_write_authority()
+        s=self._load()
+        if s['revision']!=expected_revision:raise Conflict('STALE_REVISION')
+        mapping=s['goal']['actions'].get(action,{})
+        spec=owner_readback_spec(mapping)
+        if (not self.product_scope or s['phase']!='ACTIVE' or not spec or spec['kind']!='dev_job_admission'
+                or mapping.get('effect')!='mutate' or mapping.get('runtime_route') is not None
+                or mapping.get('host_request') is not None or mapping.get('verification_route')!='owner_placement_readback'
+                or spec['facts']['expected_sha']!=mapping.get('source_revision')
+                or not callable(self.route_authorizer) or not callable(self.verifiers.get('owner_placement_readback'))
+                or not self._packet_allowed(s,action)):
+            raise Conflict('OWNER_ADMISSION_READBACK_MAPPING_INVALID')
+        prior=s['intents'].get(action)
+        if prior is not None:
+            if (prior.get('state') not in ('AWAIT_ACCEPTANCE','OBSERVED','FAILED')
+                    or prior.get('owner_admission_readback_only') is not True
+                    or prior.get('payload_digest')!=digest(mapping)):
+                raise Conflict('OWNER_ADMISSION_READBACK_EXISTING_INTENT')
+            return self.status()
+        plan=self._plan(s)
+        if action not in plan['ready_actions']:raise Conflict('ACTION_NOT_READY')
+        intent=self._intent(s,action,plan,'AWAIT_ACCEPTANCE')
+        intent['owner_admission_readback_only']=True
+        if self.route_authorizer('owner-readback',deepcopy(mapping),deepcopy(intent),deepcopy(s['turn'])) is not True:
+            raise Conflict('OWNER_ADMISSION_READBACK_UNAUTHORIZED')
+        s['candidates'][action]={'operation_id':intent['id'],'goal_identity':s['goal_identity'],
+                                 'action_digest':intent['payload_digest'],'result':{}}
+        self._save(s,expected_revision)
+        return self.status()
+
     def reconcile(self, expected_revision, action):
         s=self._load()
         if s['revision']!=expected_revision: raise Conflict('STALE_REVISION')

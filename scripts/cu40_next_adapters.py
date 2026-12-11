@@ -161,6 +161,47 @@ def verify_adopted_source_tree(root,manifest):
     return base
 
 
+def load_pinned_adopted_components(root, manifest):
+    """Reuse the adopted CU40 implementation from its verified, separate root.
+
+    A newer owner provider can coexist in the process, but must not shadow
+    pinned scripts.* modules. Never replace an already-loaded wrong module or
+    re-pin the older source to the provider's current revision.
+    """
+    import sys
+    from pathlib import Path
+    from importlib.machinery import PathFinder
+    base=verify_adopted_source_tree(root,manifest)
+    original=list(sys.path)
+    if not sys.path or sys.path[0]!=str(base):sys.path.insert(0,str(base))
+    def check():
+        spec=PathFinder.find_spec('scripts',sys.path)
+        if spec is None or spec.origin is not None or not spec.submodule_search_locations:
+            raise ValueError('PINNED_IMPORT_NAMESPACE_MISMATCH')
+        expected=base/'scripts'
+        if Path(next(iter(spec.submodule_search_locations))).resolve()!=expected:
+            raise ValueError('PINNED_IMPORT_NAMESPACE_MISMATCH')
+        package=sys.modules.get('scripts')
+        if package is not None:
+            paths=list(getattr(package,'__path__',()))
+            if getattr(package,'__file__',None) is not None or not paths or Path(paths[0]).resolve()!=expected:
+                raise ValueError('PINNED_IMPORT_NAMESPACE_MISMATCH')
+        for name in manifest:
+            if not name.startswith('scripts/') or not name.endswith('.py'):continue
+            module=name[:-3].replace('/','.')
+            loaded=sys.modules.get(module)
+            if loaded is not None and (not getattr(loaded,'__file__',None) or Path(loaded.__file__).resolve()!=base/name):
+                raise ValueError('PINNED_IMPORT_ORIGIN_MISMATCH:'+module)
+    try:
+        check()
+        result=adopted_components()
+        check()
+        return result
+    except BaseException:
+        sys.path[:]=original
+        raise
+
+
 def existing_host_receipt_route(api_read, restore_read, private_read, resume, *, contabo_writer_read=None, owner_semantics=False):
     """Observe an *existing* request through adopted artifact and continuation readers.
 
