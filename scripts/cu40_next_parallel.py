@@ -38,6 +38,7 @@ def _state(snapshot,name,plan,blocked,live):
     state=i.get('state');host=i.get('host_stage')
     if state=='FAILED' and o.get('kind')=='FAILED' and o.get('id')==i.get('id'):return 'FAILED','EXECUTION_OR_VERIFICATION_FAILED'
     if name in snapshot['turn'].get('completed_actions',[]) and o.get('kind')=='OBSERVED' and o.get('id')==i.get('id'):return 'COMPLETE',None
+    if host=='ORIGINAL_OUTPUT_VERIFIED' and re.fullmatch(r'[0-9a-f]{64}',str(i.get('host_progress',{}).get('streams_sha256',''))):return 'COLLECTED','INDIVIDUAL_EVALUATION_PENDING'
     if host=='RECEIPT_VERIFIED_OUTPUT_PENDING':return 'WAITING','RECEIPT_COLLECTED_ORIGINAL_OUTPUT_PENDING'
     if state=='AWAIT_ACCEPTANCE':
         # Candidate submission alone is not an original tool receipt.
@@ -98,6 +99,8 @@ def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocke
         n=slots[slot];i=intents.get(n,{})
         status,reason=_state(snapshot,n,plan,mechanical_blocked,live_dispatches)
         glyph,label=LABELS[status];name=_work_name(n,actions[n],i)
+        if status in ('BLOCKED','UNKNOWN'):
+            label+='（'+{'OWNER_HOST_SOURCE_READER_UNCONNECTED':'原本読取未接続','OWNER_HOST_SOURCE_REFERENCE_UNBOUND':'原本参照未設定','OWNER_HOST_TRANSPORT_UNCONNECTED':'送信回収未接続','MECHANICAL_ROUTE_NOT_ADMITTED':'認可未確認','MECHANICAL_ROUTE_UNCONNECTED':'実行経路未接続','HOST_PREPARATION_UNVERIFIED':'準備未確認','PLANNER_BLOCKED':'依存条件未成立','ORIGINAL_RESULT_UNVERIFIED':'原本未確認'}.get(reason,'条件未確認')+'）'
         progress.append({'slot':slot,'action':n,'operation_id':i.get('id'),'state':status,'reason':reason,
                          'mechanical_prepare':bool(i.get('mechanical_prepare') and not i.get('prepared_host')),
                          'line':f'{glyph} {slot}：{name} — {label}'})

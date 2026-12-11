@@ -135,7 +135,7 @@ def prepared_host_verifier(receipt_route):
             return Observation('FAILED',detail='HOST_CANDIDATE_INVALID')
         if not SHA.fullmatch(str(candidate['commit_sha'])) or type(candidate['run_id']) is not int or candidate['run_id']<=0:
             return Observation('FAILED',detail='HOST_CANDIDATE_PROVENANCE_INVALID')
-        mapped={**action,'source_revision':candidate['commit_sha'],'request_id':packet['request_id'],
+        mapped={**action,'effect':'observe','source_revision':candidate['commit_sha'],'request_id':packet['request_id'],
                 'request_blob':packet['request_blob'],'run_id':candidate['run_id'],
                 'expected_request_sha256':packet['request_sha256'], 'expected_command_sha256':packet['selected_command_sha256'],
                 'require_host_success':True}

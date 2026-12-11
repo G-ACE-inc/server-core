@@ -267,7 +267,7 @@ class Runtime:
             if 'prepared_host' in intent:
                 from cu40_next_host_packet import validate_prepared
                 validate_prepared(intent['prepared_host'],g['actions'][name],intent,s['turn'])
-                if intent.get('host_stage','SEND_INTENT_PERSISTED') not in ('PREPARED_ONLY','SEND_INTENT_PERSISTED','COMMIT_OBSERVED','RUN_LOCATED','RUN_ACTIVE','RUN_ENDED_RECEIPT_PENDING','RECEIPT_VERIFIED_OUTPUT_PENDING','EVALUATED'):
+                if intent.get('host_stage','SEND_INTENT_PERSISTED') not in ('PREPARED_ONLY','SEND_INTENT_PERSISTED','COMMIT_OBSERVED','RUN_LOCATED','RUN_ACTIVE','RUN_ENDED_RECEIPT_PENDING','RECEIPT_VERIFIED_OUTPUT_PENDING','ORIGINAL_OUTPUT_VERIFIED','EVALUATED'):
                     raise Conflict('HOST_STAGE_INVALID')
         transfers=s.get('writer_transfers',[])
         if not isinstance(transfers,list):raise Conflict('WRITER_TRANSFER_HISTORY_INVALID')
@@ -966,9 +966,10 @@ class Runtime:
             result=checked_observation(action,intent,result)
             if result.kind=='UNKNOWN' and result.progress and intent.get('prepared_host'):
                 progress=result.progress; packet=intent['prepared_host']
-                stages={'PREPARED_ONLY':-1,'SEND_INTENT_PERSISTED':0,'COMMIT_OBSERVED':1,'RUN_LOCATED':2,'RUN_ACTIVE':3,'RUN_ENDED_RECEIPT_PENDING':4,'RECEIPT_VERIFIED_OUTPUT_PENDING':5}
+                stages={'PREPARED_ONLY':-1,'SEND_INTENT_PERSISTED':0,'COMMIT_OBSERVED':1,'RUN_LOCATED':2,'RUN_ACTIVE':3,'RUN_ENDED_RECEIPT_PENDING':4,'RECEIPT_VERIFIED_OUTPUT_PENDING':5,'ORIGINAL_OUTPUT_VERIFIED':6}
                 if (progress.get('request_id')!=packet['request_id'] or progress.get('stage') not in stages
                     or not re.fullmatch(r'[0-9a-f]{40}',str(progress.get('commit_sha','')))
+                    or (progress.get('stage')=='ORIGINAL_OUTPUT_VERIFIED' and not re.fullmatch(r'[0-9a-f]{64}',str(progress.get('streams_sha256',''))))
                     or (progress.get('stage')!='COMMIT_OBSERVED' and (type(progress.get('run_id')) is not int or progress['run_id']<=0))):
                     return False
                 for _ in range(5):

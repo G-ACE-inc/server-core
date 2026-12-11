@@ -242,7 +242,7 @@ def existing_host_receipt_route(api_read, restore_read, private_read, resume, *,
                     return Observation('UNKNOWN',detail='OWNER_ORIGINAL_OUTPUT_INCOMPLETE')
                 owner_result=owner_original_output(action,archive,proof)
                 if owner_result is None:
-                    return Observation('UNKNOWN',observed.get('evidence_url',''),rev,'OWNER_ORIGINAL_FACTS_UNVERIFIED')
+                    return Observation('UNKNOWN',observed.get('evidence_url',''),rev,'OWNER_ORIGINAL_FACTS_UNVERIFIED',progress={'request_id':rid,'streams_sha256':digest(proof['streams']),'original_output_verified':True})
         proof=observed.get('verified_host_output')
         if not isinstance(proof,dict) or proof.get('output_complete') is not True or proof.get('request_id')!=rid:
             return Observation('UNKNOWN',detail='ORIGINAL_OUTPUT_INCOMPLETE')
@@ -426,6 +426,11 @@ def prepared_host_recovery(api_read, receipt_route):
         try: result=verify(action,intent,{'commit_sha':rev,'run_id':run['run_id']})
         except Exception: return Observation('UNKNOWN',detail='HOST_RESULT_READBACK_UNAVAILABLE',progress=progress)
         if result.kind=='UNKNOWN' and result.detail=='ORIGINAL_OUTPUT_INCOMPLETE': progress['stage']='RECEIPT_VERIFIED_OUTPUT_PENDING'
+        elif (result.kind=='UNKNOWN' and result.detail=='OWNER_ORIGINAL_FACTS_UNVERIFIED'
+                and isinstance(result.progress,dict) and result.progress.get('request_id')==packet['request_id']
+                and result.progress.get('original_output_verified') is True
+                and re.fullmatch(r'[0-9a-f]{64}',str(result.progress.get('streams_sha256','')))):
+            progress.update(stage='ORIGINAL_OUTPUT_VERIFIED',streams_sha256=result.progress['streams_sha256'])
         from dataclasses import replace
         return replace(result,progress=progress)
     return recover

@@ -234,6 +234,31 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
             self.assertNotIn('conflict',snap['intents']);self.assertEqual(len(state['parallel_plan']['awaiting_verification_or_readback']),5)
             self.assertTrue(all(snap['intents'][n]==i and i['state']=='AWAIT_ACCEPTANCE' for n,i in original.items()))
 
+    def test_prepared_mutation_receipt_is_observe_only_and_preserves_failure_binding(self):
+        from cu40_next_host_packet import prepared_host_verifier
+        from cu40_next_runtime import Route,verified_failure,digest
+        rev='a'*40;action={'effect':'mutate','source_revision':'b'*40}
+        packet={'request_id':'req_'+'c'*24,'request_blob':'d'*40,'request_sha256':'e'*64,'selected_command_sha256':'f'*64}
+        intent={'id':'next-'+'0'*32,'payload_digest':digest(action),'prepared_host':packet}
+        def observe(mapped,original):
+            self.assertEqual(mapped['effect'],'observe')
+            self.assertEqual(mapped['request_id'],packet['request_id'])
+            self.assertEqual(original,intent)
+            return verified_failure(mapped,original,'fixture',rev,'fixture failure')
+        result=prepared_host_verifier(Route(observe))(action,intent,{'commit_sha':rev,'run_id':1})
+        self.assertEqual(result.failure_binding,verified_failure(action,intent,'fixture',rev,'fixture failure').failure_binding)
+        self.assertEqual(action['effect'],'mutate')
+
+    def test_collected_requires_verified_original_not_receipt_only(self):
+        from cu40_next_parallel import plan_view
+        a={'description':'原本確認','requirements':[],'depends_on':[],'resources':['r'],'effect':'observe'}
+        s={'goal':{'actions':{'a':a}},'goal_identity':'g','revision':1,'turn':{'pending_actions':{'a':'id-a'},'completed_actions':[]},'intents':{'a':{'id':'id-a','state':'AI_REQUIRED','host_stage':'RECEIPT_VERIFIED_OUTPUT_PENDING'}},'observations':{}}
+        p={'ready_actions':[],'missing_requirements':[]}
+        self.assertEqual(plan_view(s,p,[],[],4)['progress'][0]['state'],'WAITING')
+        s['intents']['a'].update(host_stage='ORIGINAL_OUTPUT_VERIFIED',host_progress={'streams_sha256':'a'*64})
+        self.assertEqual(plan_view(s,p,[],[],4)['progress_lines'],['📥 A：原本確認 — 回収済み'])
+        self.assertNotIn('a',s['turn']['completed_actions'])
+
     def test_owner_preparation_workers_overlap_with_distinct_operation_ids(self):
         import tempfile, hashlib, threading
         from copy import deepcopy
