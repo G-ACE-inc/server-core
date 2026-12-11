@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-formal-gpt-freecode-use"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_CU445_CONTABO_T19'\nimport json,pathlib,os,subprocess,tempfile\nroot=pathlib.Path('/home/admin1/server-core');target=root/'.worktrees/cu445';new='63091909b81cac675edce7a932860d435e3f22e8';branch='feat/cu445-next-agent-loop';remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1','PYTHONPATH':str(target/'scripts')+':'+str(target)}\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\ndef git(*args,timeout=8):return run(['git','-C',str(target),*args],timeout)\nassert run(['id','-un'])=='admin1' and root.resolve()==root and target.resolve()==target and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nparent=run(['git','-C',str(root),'rev-parse','HEAD']);dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nassert git('rev-parse','--show-toplevel')==str(target) and git('symbolic-ref','--short','HEAD')==branch and git('config','--get','remote.origin.url')==remote and git('status','--porcelain')==''\nold=git('rev-parse','HEAD');assert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==new\nif old!=new:\n git('fetch','--no-tags','--depth=100','origin','refs/heads/'+branch,timeout=20);assert git('rev-parse','FETCH_HEAD')==new\n git('merge-base','--is-ancestor',old,new);git('merge','--ff-only',new)\nassert git('rev-parse','HEAD')==new and git('status','--porcelain')==''\nowner='https://github.com/G-ACE-inc/server-core/issues/445';scope={'current':owner,'intent':'CU445 T19 Contabo isolated read-only actual source verification; no production authority'}\nstate=pathlib.Path(tempfile.mkdtemp(prefix='cu445-t19-'));(state/'.cu40-next-test-only').write_text('TEST ONLY\\n')\nactions={}\nfor name,path,blob,label in [('progress','scripts/cu40_next_parallel.py','9754090a75138b53c2042b447e62cdb096f7688e','進捗更新原本照合'),('cli','scripts/cu40_next_cli.py','e5990d3812c3cc175e9aa1e1758463c29dbcb2a3','CLI接続原本照合')]:\n actions[name]=dict(requirements=['r'],depends_on=[],resources=['source:'+path],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route='source_blob_read',source_revision=new,source_path=path,source_blob=blob,description=label)\ngoal=dict(scope=scope,objective='Read actual changed progress and CLI sources from Contabo Runtime',requirements={'r':{'status':'MISSING','description':'Isolated real read only; not formal acceptance'}},actions=actions)\nturn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(actions),independent_actions=[],completed_actions=[])\ninp=state/'mission.json';inp.write_text(json.dumps({'goal':goal,'turn':turn}))\ncli=['python3','-B',str(target/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(target),'--manifest',str(target/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','--active-only']\nq=subprocess.run(cli+['--input',str(inp),'start'],cwd=target,env=env,capture_output=True,text=True,timeout=25)\nresult=json.loads(q.stdout)\nif q.returncode:print(json.dumps({'stage':'start','error':result.get('error'),'state':str(state)}));raise SystemExit(q.returncode)\nsnap=json.loads((state/'snapshot.json').read_text());out={k:{'id':v['id'],'kind':v['kind'],'evidence':v['evidence'],'detail':v['detail'],'interval':v.get('dispatch_interval')} for k,v in snap['observations'].items()}\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==parent and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==dirty\nprint(json.dumps({'candidate':new,'isolated_mission':str(state),'revision':snap['revision'],'observations':out,'progress_lines':result.get('native_work',{}).get('progress_lines',[]),'progress_update_lines':result.get('native_work',{}).get('progress_update_lines',[]),'parent_unchanged':True,'formal_acceptance':False},ensure_ascii=False))\nif set(out)!=set(actions) or any(v['kind']!='OBSERVED' for v in out.values()):raise SystemExit(1)\nGACE_PY_CU445_CONTABO_T19\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
