@@ -234,6 +234,37 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
             self.assertNotIn('conflict',snap['intents']);self.assertEqual(len(state['parallel_plan']['awaiting_verification_or_readback']),5)
             self.assertTrue(all(snap['intents'][n]==i and i['state']=='AWAIT_ACCEPTANCE' for n,i in original.items()))
 
+    def test_owner_preparation_workers_overlap_with_distinct_operation_ids(self):
+        import tempfile, hashlib, threading
+        from copy import deepcopy
+        from cu40_next_runtime import Runtime, Observation
+        from cu40_next_isolated_store import IsolatedStore
+        from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60';scope={'current':owner,'intent':'isolated concurrent owner preparation fixture'}
+        names=['one','two']
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='routine_fix',design_status='DESIGN_VERIFIED',design_adoption='PROPOSED_PR',implementation_context='proposed_pr_staging',source_design_aligned=True,rule_full_read=True,remaining_actions=names,independent_actions=[],completed_actions=[])
+        source='print("isolated fixture only")\n'
+        actions={}
+        for name,resource in zip(names,['observe:old-resource','repo:g-ace-inc/server-core']):
+            cp=deepcopy(turn);cp['remaining_actions']=[name]
+            draft=dict(chat_decision_checkpoint=cp,bounded_host_request=dict(enabled=True,command_id='host.command',repository='G-ACE-inc/server-core',expected_sha=rev,repo_sha=rev,parallel_resources=[resource]),gitops_request={'enabled':False},source_reflect_request={'enabled':False})
+            actions[name]=dict(requirements=['r'],depends_on=[],resources=[resource],owner_current=owner,intent=scope['intent'],effect='mutate',runtime_route=None,source_revision=rev,verification_route='prepared_host_receipt',owner_host_source_ref='fixture:'+name,host_request=dict(draft=draft,language='python',source_sha256=hashlib.sha256(source.encode()).hexdigest()))
+        goal=dict(scope=scope,objective='Prepare two independent commands concurrently',requirements={'r':{'status':'MISSING','description':'CI fixture only'}},actions=actions)
+        barrier=threading.Barrier(2);reads=[];sends=[]
+        def reader(a,i,deadline):
+            reads.append(i['id']);barrier.wait(timeout=5);return source
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(root)
+            rt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate,workers=2,budget_seconds=20,route_authorizer=lambda *a:True,host_source_reader=reader,host_sender=lambda a,i:sends.append(i['id']),host_recoverers={'prepared_host_receipt':lambda a,i:Observation('UNKNOWN',detail='fixture no real receipt')})
+            st=rt.start(goal,turn);rt.advance(st['snapshot_revision'],max_operations=2,auto_finish=False)
+            snap=store.load()
+            self.assertEqual(len(set(reads)),2)
+            self.assertEqual({snap['intents'][n]['id'] for n in names},set(reads))
+            self.assertTrue(all(snap['intents'][n].get('prepared_host') and snap['intents'][n].get('mechanical_prepare') for n in names))
+            self.assertEqual(snap['metrics']['mechanical_prepare_completed'],2)
+            self.assertEqual(sends,[])
+            self.assertEqual(rt.status()['next_packet'],[])
+
     def test_old_unknown_slots_yield_to_new_active_work(self):
         from cu40_next_parallel import plan_view,update_progress_slots
         actions={n:{'description':'実装試験','requirements':[],'depends_on':[],'resources':[n],'effect':'observe'} for n in 'abcdef'}
