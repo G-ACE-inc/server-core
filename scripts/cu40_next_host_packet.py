@@ -42,6 +42,7 @@ def assemble_host_packet(action, intent, turn, source, *, assemble=None):
     if (not isinstance(checkpoint,dict) or checkpoint.get('scope')!=turn.get('scope')
             or checkpoint.get('scope')!={'current':action['owner_current'],'intent':action['intent']}
             or checkpoint.get('profile')!='GPT_CHAT' or checkpoint.get('phase')!='START'
+            or checkpoint.get('remaining_actions')!=[intent.get('action')]
             or checkpoint.get('mutation_scope')!=turn.get('mutation_scope')
             or not isinstance(bounded,dict) or bounded.get('enabled') is not True
             or bounded.get('command_id')!='host.command' or 'command' in bounded

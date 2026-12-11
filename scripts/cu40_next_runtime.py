@@ -1377,6 +1377,17 @@ class Runtime:
             a=deepcopy(actions[name]);a['depends_on']=[aliases.get(dep,dep) for dep in a['depends_on']]
             if 'current_evidence_dependencies' in a:a['current_evidence_dependencies']=[aliases.get(dep,dep) for dep in a['current_evidence_dependencies']]
             add[new]=a
+        # A Host draft is part of the mapped operation identity, not just a
+        # dependency label. Rebind only unstarted replacements; old prepared
+        # packets and their original receipt bindings remain untouched.
+        for old_name,new_name in aliases.items():
+            action=add[new_name]
+            if action.get('verification_route')!='prepared_host_receipt':continue
+            try:checkpoint=action['host_request']['draft']['chat_decision_checkpoint']
+            except (KeyError,TypeError):raise Conflict('DEPENDENCY_HOST_CHECKPOINT_INVALID') from None
+            if checkpoint.get('remaining_actions') not in ([old_name],[new_name]):
+                raise Conflict('DEPENDENCY_HOST_CHECKPOINT_INVALID')
+            checkpoint['remaining_actions']=[new_name]
         return self.replan(expected_revision,add_actions=add,retire_actions=list(aliases),reason=reason,evidence=evidence)
 
     def audit_acceptance(self,expected_revision, *, deadline=None):
