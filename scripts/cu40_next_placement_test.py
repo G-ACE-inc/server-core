@@ -289,6 +289,15 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
             self.assertEqual(snap['metrics']['mechanical_prepare_completed'],2)
             self.assertEqual(sends,[])
             self.assertEqual(rt.status()['next_packet'],[])
+            ids=set(reads)
+            rt.advance(snap['revision'],max_operations=2,auto_finish=False)
+            sent=store.load()
+            self.assertEqual(set(sends),ids)
+            self.assertEqual(len(sends),2)
+            self.assertEqual(sent['metrics']['host_send_intents'],2)
+            rt.advance(sent['revision'],max_operations=2,auto_finish=False)
+            self.assertEqual(len(sends),2)
+            self.assertEqual({store.load()['intents'][n]['id'] for n in names},ids)
 
     def test_old_unknown_slots_yield_to_new_active_work(self):
         from cu40_next_parallel import plan_view,update_progress_slots

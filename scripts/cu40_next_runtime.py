@@ -920,6 +920,7 @@ class Runtime:
                         # Preflight is distinct from authority and occurs before any send intent.
                         # Historical sent/unknown packets still follow original receipt recovery.
                         from cu40_next_preflight import require_host_preflight, classify_preflight
+                        current_proof=None
                         try:
                             require_host_preflight(intent['prepared_host'],action)
                             if self.current_host_contract_reader is not None:
@@ -929,7 +930,6 @@ class Runtime:
                                     or current_proof.get('request_id')!=packet['request_id'] or current_proof.get('request_sha256')!=packet['request_sha256']
                                     or not re.fullmatch(r'[a-f0-9]{40}',str(current_proof.get('revision'))) or not re.fullmatch(r'[a-f0-9]{40}',str(current_proof.get('blob')))):
                                     raise Conflict('HOST_CURRENT_CONTRACT_EVIDENCE_INVALID')
-                                latest['intents'][name]['current_host_contract']=deepcopy(current_proof)
 
                         except (ValueError, RuntimeError, OSError, KeyError, TypeError) as exc:
                             detail='HOST_PREFLIGHT_REQUIRED:'+classify_preflight(exc)
@@ -938,12 +938,24 @@ class Runtime:
                             latest['intents'][name]['preflight_diagnostic']=detail
                             latest['metrics']['host_preflight_rejections']=latest['metrics'].get('host_preflight_rejections',0)+1
                             self._save(latest,latest['revision']);return True
-                        latest['intents'][name].pop('preflight_diagnostic',None)
-                        latest['metrics']['host_preflight_verified']=latest['metrics'].get('host_preflight_verified',0)+1
-                        latest['intents'][name]['host_stage']='SEND_INTENT_PERSISTED'
-                        latest['intents'][name]['send_intent_at']=datetime.now(timezone.utc).isoformat()
-                        latest['metrics']['host_send_intents']=latest['metrics'].get('host_send_intents',0)+1
-                        intent=self._save(latest,latest['revision'])['intents'][name]
+                        # Retry only the durable local transition under the same
+                        # operation lock. Other workers may advance the snapshot;
+                        # none may change this operation or cause a second send.
+                        for _ in range(5):
+                            latest=self._load()
+                            if (latest['phase']!='ACTIVE' or latest['intents'].get(name)!=intent
+                                    or time.monotonic()>=deadline or not self._packet_allowed(latest,name)
+                                    or self.route_authorizer('host-dispatch',deepcopy(action),deepcopy(intent),deepcopy(latest['turn'])) is not True):return False
+                            if current_proof is not None:latest['intents'][name]['current_host_contract']=deepcopy(current_proof)
+                            latest['intents'][name].pop('preflight_diagnostic',None)
+                            latest['metrics']['host_preflight_verified']=latest['metrics'].get('host_preflight_verified',0)+1
+                            latest['intents'][name]['host_stage']='SEND_INTENT_PERSISTED'
+                            latest['intents'][name]['send_intent_at']=datetime.now(timezone.utc).isoformat()
+                            latest['metrics']['host_send_intents']=latest['metrics'].get('host_send_intents',0)+1
+                            try:
+                                intent=self._save(latest,latest['revision'])['intents'][name];break
+                            except Conflict:continue
+                        else:return False
                         saved=self._load()
                         if saved['intents'].get(name)!=intent or saved['phase']!='ACTIVE':return False
                         # Check authority again at the actual call boundary. An
