@@ -234,6 +234,19 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
             self.assertNotIn('conflict',snap['intents']);self.assertEqual(len(state['parallel_plan']['awaiting_verification_or_readback']),5)
             self.assertTrue(all(snap['intents'][n]==i and i['state']=='AWAIT_ACCEPTANCE' for n,i in original.items()))
 
+    def test_old_unknown_slots_yield_to_new_active_work(self):
+        from cu40_next_parallel import plan_view,update_progress_slots
+        actions={n:{'description':'実装試験','requirements':[],'depends_on':[],'resources':[n],'effect':'observe'} for n in 'abcdef'}
+        s={'goal':{'actions':actions},'goal_identity':'g','revision':1,'turn':{'pending_actions':{n:'id-'+n for n in 'abcde'},'completed_actions':[]},'intents':{n:{'id':'id-'+n,'state':'UNKNOWN'} for n in 'abcde'},'observations':{}}
+        update_progress_slots({},s)
+        s['intents']['f']={'id':'id-f','state':'AI_REQUIRED'};s['turn']['pending_actions']['f']='id-f'
+        update_progress_slots(s,s)
+        self.assertEqual(s['progress_slots']['A'],'f')
+        self.assertEqual(len(s['turn']['pending_actions']),6)
+        out=plan_view(s,{'ready_actions':[],'missing_requirements':[]},[],[],4)
+        self.assertEqual(out['progress'][0]['state'],'NOT_STARTED')
+        self.assertEqual(len(out['progress']),5)
+
     def test_host_native_stage_never_treats_preparation_as_execution(self):
         from cu40_next_cli import native_work_view
         from copy import deepcopy

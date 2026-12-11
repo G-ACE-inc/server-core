@@ -621,8 +621,9 @@ class Runtime:
                 if i and (i['state']!='AI_REQUIRED' or i.get('prepared_host')):continue
                 if ('prepare',name) in attempted:continue
                 if self.route_authorizer('host-prepare',deepcopy(a),deepcopy(i),deepcopy(s['turn'])) is not True:continue
-                if i is None:
-                    i=self._intent(s,name,p,'AI_REQUIRED');i['mechanical_prepare']=True
+                if i is None or not i.get('mechanical_prepare'):
+                    if i is None:i=self._intent(s,name,p,'AI_REQUIRED')
+                    i['mechanical_prepare']=True
                     s['metrics']['mechanical_prepare_claims']=s['metrics'].get('mechanical_prepare_claims',0)+1
                     try:self._save(s,s['revision'])
                     except Conflict:break
@@ -1061,7 +1062,8 @@ class Runtime:
                             entry=batch[0];name=entry[0];identifier=entry[3]['id']
                             future=pool.submit(self._execute_with_slot,lease,self._run_and_settle,entry,deadline)
                         else:
-                            pending=next((e for e in self._pending_entries(self._load()) if e[1]['id'] not in attempted),None) if recover_pending else None
+                            occupied={identifier for _,identifier in active.values()}
+                            pending=next((e for e in self._pending_entries(self._load()) if e[1]['id'] not in attempted and e[1]['id'] not in occupied),None) if recover_pending else None
                             if pending is not None:
                                 name,intent,action=pending;identifier=intent['id']
                                 from functools import partial

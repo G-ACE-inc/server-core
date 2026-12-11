@@ -57,12 +57,20 @@ def update_progress_slots(previous,snapshot):
     retired={n for h in snapshot.get('mapping_history',[]) for n in h['retired']}
     old=previous.get('progress_slots',{})
     slots={slot:n for slot,n in old.items() if slot in SLOTS and n in actions and n not in retired}
+    intents=snapshot.get('intents',{})
+    observations=snapshot.get('observations',{})
+    def held(n):
+        return intents.get(n,{}).get('state')=='UNKNOWN' or observations.get(n,{}).get('kind')=='UNKNOWN'
     waiting=[n for n in pending if n not in slots.values() and n not in retired]
+    waiting.sort(key=held)
     for slot in SLOTS:
         if slot not in slots and waiting:slots[slot]=waiting.pop(0)
     for slot in SLOTS:
         if not waiting:break
         if slot in slots and slots[slot] not in pending:slots[slot]=waiting.pop(0)
+    for slot in SLOTS:
+        if not waiting or held(waiting[0]):break
+        if slot in slots and held(slots[slot]):slots[slot]=waiting.pop(0)
     snapshot['progress_slots']=slots
 
 def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocked=None,live_dispatches=()):
@@ -74,12 +82,16 @@ def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocke
     working = [n for n in reserved if intents[n]['state']=='AI_REQUIRED']
     selected = list(dict.fromkeys(mechanical[:workers] + working + [p['action'] for p in packets if p['claim_required']][:max(0,5-len(working))]))
     mechanical_blocked=mechanical_blocked or {}
-    view={'goal':snapshot['goal'],'turn':snapshot['turn'],'mapping_history':snapshot.get('mapping_history',[])}
+    view={'goal':snapshot['goal'],'turn':snapshot['turn'],'mapping_history':snapshot.get('mapping_history',[]),'intents':intents,'observations':observations}
     update_progress_slots(snapshot,view)
     slots=view['progress_slots']
     ready=[n for n in dict.fromkeys(selected+list(mechanical_blocked)) if n in actions and n not in retired and n not in slots.values()]
     for slot in SLOTS:
         if slot not in slots and ready:slots[slot]=ready.pop(0)
+    for slot in SLOTS:
+        if not ready:break
+        if slot in slots and _state(snapshot,slots[slot],plan,mechanical_blocked,live_dispatches)[0] in ('UNKNOWN','BLOCKED'):
+            slots[slot]=ready.pop(0)
     progress=[]
     for slot in SLOTS:
         if slot not in slots:continue
