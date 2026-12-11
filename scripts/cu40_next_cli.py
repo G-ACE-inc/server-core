@@ -147,8 +147,10 @@ def native_work_view(result,previous=None):
     # both; a prepared packet is never evidence of an authorized or sent effect.
     if result.get('schema_version')!='cu40-next.status.v1':
         status=result.get('status');prepared=result.get('prepared_host')
-        if isinstance(status,dict) and status.get('schema_version')=='cu40-next.status.v1' and isinstance(prepared,dict):
-            return {**result,'status':native_work_view(status,previous),'prepared_host_instruction':{
+        if isinstance(status,dict) and status.get('schema_version')=='cu40-next.status.v1':
+            projected={**result,'status':native_work_view(status,previous)}
+            if not isinstance(prepared,dict):return projected
+            return {**projected,'prepared_host_instruction':{
                 'request_id':prepared['request_id'],'path':prepared['path'],'request_sha256':prepared['request_sha256'],
                 'dispatch_authorized':False,'next_step':'READ_EXISTING_REQUEST_OR_OWNER_ADMITTED_CREATE_ONLY',
                 'instruction':'Use exact saved packet through the existing authorized connector. Read back the unique request path first. If it exists, recover the same commit and run; if absent, create only with actual admission. Unknown outcome is not permission to resend.'}}
@@ -344,6 +346,15 @@ def active_status_view(result, snapshot):
     return view
 
 
+def prior_native_progress(runtime, *, snapshot=None):
+    """Snapshot-only display baseline shared by CLI and trusted owner controls."""
+    if snapshot is None:snapshot=runtime.store.load()
+    if not isinstance(snapshot,dict) or not snapshot:return None
+    from cu40_next_parallel import plan_view
+    return {'goal_identity':snapshot['goal_identity'],'parallel_plan':plan_view(snapshot,
+        {'ready_actions':[],'missing_requirements':[]},[],[],runtime.workers,isolated=runtime.isolated)}
+
+
 def main(argv=None, *, installed_runtime=None, installed_manifest=None, installed_projection=None, installed_readback=None, isolated_runtime=None):
     p=argparse.ArgumentParser()
     p.add_argument('--isolated-dir',required=installed_runtime is None)
@@ -458,11 +469,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         # Snapshot-only baseline; do not call remote admission/Planner just
         # to compute display differences. Terminal rows survive same-call refill.
         prior_snapshot=runtime.store.load()
-        previous=None
-        if prior_snapshot:
-            from cu40_next_parallel import plan_view
-            prior_view=plan_view(prior_snapshot,{'ready_actions':[],'missing_requirements':[]},[],[],runtime.workers,isolated=runtime.isolated)
-            previous={'goal_identity':prior_snapshot['goal_identity'],'parallel_plan':prior_view}
+        previous=prior_native_progress(runtime, snapshot=prior_snapshot)
         if args.progress_cursor is not None:
             # Missing/invalid display cursor must not block an otherwise
             # authorized operation. Fall back to the current full projection.

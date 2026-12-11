@@ -428,27 +428,33 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         if set(owner_control)!={'operation','expected_revision','action_name'} or not callable(capabilities.get('admission_original_reader')):
             raise Conflict('OWNER_ADMISSION_READBACK_CAPABILITY_REQUIRED')
         installed.runtime._assert_write_authority()
+        from cu40_next_cli import prior_native_progress,native_work_view
+        previous=prior_native_progress(installed.runtime)
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         name=owner_control['action_name']
         status=installed.runtime.reserve_owner_admission_readback(owner_control['expected_revision'],name)
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         status=installed.runtime.reconcile(status['snapshot_revision'],name)
-        return {'status':status,'projection':installed._project()}
+        return native_work_view({'status':status,'projection':installed._project()},previous)
     if kind=='bind-owner-successor':
         from cu40_next_adapters import bind_owner_successor
         if set(owner_control)!={'operation','expected_revision','action_name','producer_name','kind','facts','source_revision','original_reader','mapping_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         installed.runtime._assert_write_authority()
+        from cu40_next_cli import prior_native_progress,native_work_view
+        previous=prior_native_progress(installed.runtime)
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_successor(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
-        return {'status':result,'projection':installed._project()}
+        return native_work_view({'status':result,'projection':installed._project()},previous)
     if kind=='bind-owner-host-effect':
         from cu40_next_adapters import bind_owner_host_effect
         required={'operation','expected_revision','action_name','verification_name','source_revision','draft','language','source','authority_evidence','mapping_authorizer'}
         if set(owner_control) not in (required,required|{'source_ref'}):raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         installed.runtime._assert_write_authority()
+        from cu40_next_cli import prior_native_progress,native_work_view
+        previous=prior_native_progress(installed.runtime)
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_host_effect(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
-        return {'status':result,'projection':installed._project()}
+        return native_work_view({'status':result,'projection':installed._project()},previous)
     if kind in ('formal-audit-progress','compare-original-trials'):
         from cu40_next_runtime import digest
         required={'operation','expected_revision'} if kind=='formal-audit-progress' else {'operation','expected_revision','inventory_reader','original_reader','inventory_authorizer'}
