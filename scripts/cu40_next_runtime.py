@@ -32,6 +32,15 @@ class Conflict(RuntimeError):
     pass
 
 
+def rebound_dependencies(action, previous, replacement):
+    """Change only unstarted direct dependency references, not action identity."""
+    result=deepcopy(action)
+    for key in ('depends_on','current_evidence_dependencies'):
+        if key in result:
+            result[key]=[replacement if dep==previous else dep for dep in result[key]]
+    return result
+
+
 class Store(Protocol):
     """Existing owner-scoped atomic state adapter; never a second live store."""
     def load(self) -> dict: ...
@@ -187,7 +196,25 @@ class Runtime:
         if not isinstance(history,list): raise Conflict('MAPPING_HISTORY_INVALID')
         additions=[name for item in history for name in item.get('added',[])]
         if len(set(additions))!=len(additions) or set(additions)-set(g['actions']): raise Conflict('MAPPING_HISTORY_INVALID')
-        initial={name:a for name,a in g['actions'].items() if name not in additions}
+        # Legacy history retains every original definition in actions. Compact
+        # rebinds preserve the exact prior definition in that same history.
+        # Reverse the rebinds to recover the version at original introduction.
+        introduced=dict(g['actions'])
+        for event in reversed(history):
+            if 'dependency_rebindings' not in event:continue
+            changes=event['dependency_rebindings']
+            if (not isinstance(changes,dict) or not changes or len(event['retired'])!=1 or len(event['added'])!=1):
+                raise Conflict('DEPENDENCY_REBIND_HISTORY_INVALID')
+            previous,replacement=event['retired'][0],event['added'][0]
+            for name,record in changes.items():
+                if (name not in introduced or name in (previous,replacement) or not isinstance(record,dict)
+                        or set(record)!={'before','after'} or not isinstance(record['before'],dict)
+                        or previous not in record['before'].get('depends_on',[])
+                        or record['after']!=rebound_dependencies(record['before'],previous,replacement)
+                        or introduced[name]!=record['after']):
+                    raise Conflict('DEPENDENCY_REBIND_HISTORY_INVALID')
+                introduced[name]=record['before']
+        initial={name:a for name,a in introduced.items() if name not in additions}
         if digest(initial)!=definition['actions_digest']: raise Conflict('ORIGINAL_MAPPING_DRIFT')
         if set(s.get('acceptance_evidence',{}))-set(g['requirements']): raise Conflict('ACCEPTANCE_SCOPE_INVALID')
         if type(s.get('revision')) is not int or s['revision']<0:
@@ -213,7 +240,11 @@ class Runtime:
                     or set(event.get('retired',[]))-set(reconstructed) or set(event.get('retired',[]))&seen_retired):
                 raise Conflict('MAPPING_HISTORY_CHAIN_INVALID')
             seen_retired.update(event.get('retired',[]));last_revision=event_rev
-            reconstructed.update({name:g['actions'][name] for name in event['added']})
+            for name,record in event.get('dependency_rebindings',{}).items():
+                if name in seen_retired or name not in reconstructed or reconstructed[name]!=record['before']:
+                    raise Conflict('DEPENDENCY_REBIND_HISTORY_INVALID')
+                reconstructed[name]=record['after']
+            reconstructed.update({name:introduced[name] for name in event['added']})
         if reconstructed!=g['actions'] or any(name not in s['turn'].get('blocked_actions',{}) for name in retired):
             raise Conflict('MAPPING_HISTORY_CHAIN_INVALID')
         for name in completed:
@@ -1265,7 +1296,7 @@ class Runtime:
             return effect(old,old_name)==effect(new,new_name)
         except (KeyError,TypeError,ValueError):return False
 
-    def replan(self,expected_revision, *, add_actions, retire_actions, reason, evidence, completed_replacements=None):
+    def replan(self,expected_revision, *, add_actions, retire_actions, reason, evidence, completed_replacements=None, _dependency_rebind=None):
         """Append a verified changed route; never erase old methods, requirements or pending IDs."""
         s=self._load()
         if s['revision']!=expected_revision: raise Conflict('STALE_REVISION')
@@ -1311,9 +1342,28 @@ class Runtime:
             previous=g['actions'][name]
             replacements=[a for a in add_actions.values() if a.get('effect')==previous.get('effect') and set(previous['requirements'])<=set(a.get('requirements',[]))]
             if not replacements and name not in completed_replacements: raise Conflict('REPLAN_RETIRED_EFFECT_OR_COVERAGE_LOST')
-        # Any active downstream operation still depending on a retired step
-        # would be left without its prerequisite. Require its mapped replacement.
-        if any(set(a['depends_on'])&set(retire_actions) for name,a in g['actions'].items()
+        # Only this dependency-repair path can rebind existing definitions.
+        # Check the entire active closure for begun operations, but modify only
+        # direct descendants; their own identities and deeper DAG stay stable.
+        rebindings={}
+        if _dependency_rebind is not None:
+            previous,replacement=_dependency_rebind
+            if retire_actions!=[previous] or set(add_actions)!={replacement} or completed_replacements:
+                raise Conflict('DEPENDENCY_REBIND_INVALID')
+            retired={name for event in s['mapping_history'] for name in event['retired']}
+            frontier={previous};descendants=set()
+            while frontier:
+                found={name for name,a in g['actions'].items() if name not in retired|descendants|{previous}
+                       and set(a['depends_on'])&frontier}
+                if found&set(s['intents']):raise Conflict('DEPENDENCY_DESCENDANT_ALREADY_STARTED')
+                descendants.update(found);frontier=found
+            for name in descendants:
+                a=g['actions'][name]
+                if previous in a['depends_on']:
+                    rebindings[name]={'before':deepcopy(a),'after':rebound_dependencies(a,previous,replacement)}
+        # Any other active downstream reference to a retired action is invalid.
+        if any(set(rebindings.get(name,{}).get('after',a)['depends_on'])&set(retire_actions)
+               for name,a in g['actions'].items()
                if name not in retire_actions and name not in s['turn'].get('blocked_actions',{})):
             raise Conflict('REPLAN_DOWNSTREAM_DEPENDENCY_LOST')
         def substantive(item):
@@ -1321,11 +1371,12 @@ class Runtime:
         failed=[g['actions'][name] for name,obs in s['observations'].items() if obs['kind']=='FAILED']
         if any(substantive(a)==substantive(old) for a in add_actions.values() for old in failed):
             raise Conflict('UNCHANGED_FAILED_METHOD_REPLAN_DENIED')
-        impacted={r for a in list(add_actions.values())+[g['actions'][name] for name in retire_actions] for r in a['requirements']}
+        impacted={r for a in list(add_actions.values())+[g['actions'][name] for name in retire_actions]+[record['before'] for record in rebindings.values()] for r in a['requirements']}
         for key in impacted:
             old_proof=s['acceptance_evidence'].pop(key,None)
             if old_proof: s.setdefault('acceptance_history',[]).append({'requirement':key,'proof':old_proof,'reason':'MAPPING_CHANGED','revision':s['revision']})
             s.setdefault('acceptance_status',{})[key]='REVALIDATION_REQUIRED'
+        g['actions'].update({name:record['after'] for name,record in rebindings.items()})
         g['actions'].update(deepcopy(add_actions)); s['turn']['remaining_actions'].extend(add_actions)
         for name in retire_actions:
             if name in unstarted:
@@ -1339,6 +1390,7 @@ class Runtime:
             s['turn'].setdefault('blocked_actions',{})[name]='RETIRED_BY_REPLAN: '+reason
         s['mapping_history'].append(dict(revision=s['revision'],before=s['mapping_digest'],added=list(add_actions),retired=list(retire_actions),historically_completed_retired=sorted(set(retire_actions)&completed),reason=reason,evidence=evidence))
         if completed_replacements:s['mapping_history'][-1]['completed_replacements']=deepcopy(completed_replacements)
+        if rebindings:s['mapping_history'][-1]['dependency_rebindings']=deepcopy(rebindings)
         s['mapping_digest']=digest(g['actions'])
         plan=self._plan(s)
         active_requirements={r for name,a in g['actions'].items() if name not in s['turn'].get('blocked_actions',{}) for r in a['requirements']}
@@ -1360,35 +1412,18 @@ class Runtime:
         if s['revision']!=expected_revision:raise Conflict('STALE_REVISION')
         if replaced_action not in s['goal']['actions'] or replacement_name in s['goal']['actions']:
             raise Conflict('DEPENDENCY_REPLACEMENT_INVALID')
-        actions=s['goal']['actions'];retired={name for ev in s['mapping_history'] for name in ev['retired']}
-        aliases={replaced_action:replacement_name};add={replacement_name:deepcopy(replacement)}
+        replacement=deepcopy(replacement)
         if replaced_action in replacement.get('depends_on',[]):raise Conflict('REPLACEMENT_DEPENDS_ON_RETIRED')
-        # Transitively reconstruct only work not begun. Already executed or
-        # uncertain descendants need explicit effect/evidence review, never replay.
-        changed=True
-        while changed:
-            changed=False
-            for name,a in actions.items():
-                if name in aliases or name in retired or not set(a['depends_on'])&set(aliases):continue
-                if name in s['intents']:raise Conflict('DEPENDENCY_DESCENDANT_ALREADY_STARTED')
-                aliases[name]=name+'-replan-'+digest([name,replacement_name,expected_revision])[:12];changed=True
-        for name,new in aliases.items():
-            if name==replaced_action:continue
-            a=deepcopy(actions[name]);a['depends_on']=[aliases.get(dep,dep) for dep in a['depends_on']]
-            if 'current_evidence_dependencies' in a:a['current_evidence_dependencies']=[aliases.get(dep,dep) for dep in a['current_evidence_dependencies']]
-            add[new]=a
-        # A Host draft is part of the mapped operation identity, not just a
-        # dependency label. Rebind only unstarted replacements; old prepared
-        # packets and their original receipt bindings remain untouched.
-        for old_name,new_name in aliases.items():
-            action=add[new_name]
-            if action.get('verification_route')!='prepared_host_receipt':continue
-            try:checkpoint=action['host_request']['draft']['chat_decision_checkpoint']
+        # The replaced action really gets a new identity; an unstarted
+        # descendant's identity does not change just because a prerequisite did.
+        if replacement.get('verification_route')=='prepared_host_receipt':
+            try:checkpoint=replacement['host_request']['draft']['chat_decision_checkpoint']
             except (KeyError,TypeError):raise Conflict('DEPENDENCY_HOST_CHECKPOINT_INVALID') from None
-            if checkpoint.get('remaining_actions') not in ([old_name],[new_name]):
+            if checkpoint.get('remaining_actions') not in ([replaced_action],[replacement_name]):
                 raise Conflict('DEPENDENCY_HOST_CHECKPOINT_INVALID')
-            checkpoint['remaining_actions']=[new_name]
-        return self.replan(expected_revision,add_actions=add,retire_actions=list(aliases),reason=reason,evidence=evidence)
+            checkpoint['remaining_actions']=[replacement_name]
+        return self.replan(expected_revision,add_actions={replacement_name:replacement},retire_actions=[replaced_action],
+                           reason=reason,evidence=evidence,_dependency_rebind=(replaced_action,replacement_name))
 
     def audit_acceptance(self,expected_revision, *, deadline=None):
         """Run configured independent verifiers, never trust a caller VERIFIED field."""

@@ -283,13 +283,46 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
             rt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate,verifiers={'fixture':lambda a,i,c:Observation('OBSERVED',owner,rev)})
             st=rt.start(goal,turn);replacement={**base,'resources':['corrected-prerequisite']}
             st=rt.replan_dependency(st['snapshot_revision'],replaced_action='prerequisite',replacement_name='corrected',replacement=replacement,reason='independent dependency corrected',evidence=owner)
-            snap=store.load();name=next(n for n in snap['mapping_history'][-1]['added'] if n!='corrected')
-            self.assertEqual(snap['goal']['actions']['host'],host);self.assertEqual(snap['goal']['actions'][name]['depends_on'],['corrected'])
+            snap=store.load();name='host';event=snap['mapping_history'][-1]
+            self.assertEqual(event['added'],['corrected']);self.assertEqual(event['retired'],['prerequisite'])
+            self.assertEqual(event['dependency_rebindings']['host']['before'],host);self.assertEqual(snap['goal']['actions'][name]['depends_on'],['corrected'])
+            self.assertEqual(event['dependency_rebindings']['host']['after'],snap['goal']['actions'][name])
+            self.assertEqual(rt.status()['snapshot_revision'],st['snapshot_revision'])
             self.assertEqual(snap['goal']['actions'][name]['host_request']['draft']['chat_decision_checkpoint']['remaining_actions'],[name])
             st=rt.claim_gpt(st['snapshot_revision'],'corrected');i=store.load()['intents']['corrected']
             st=rt.submit(st['snapshot_revision'],'corrected',dict(operation_id=i['id'],goal_identity=snap['goal_identity'],action_digest=i['payload_digest'],result={'fixture':True}));st=rt.reconcile(st['snapshot_revision'],'corrected')
             st=rt.claim_gpt(st['snapshot_revision'],name);packet=rt.prepare_host(st['snapshot_revision'],name,src)['prepared_host']
             self.assertEqual(json.loads(packet['request_text'])['chat_decision_checkpoint']['remaining_actions'],[name]);self.assertFalse(packet['dispatch_authorized'])
+
+    def test_compact_dependency_history_replays_repeated_rebinds_and_rejects_tamper(self):
+        import tempfile
+        from copy import deepcopy
+        from cu40_next_runtime import Runtime, Conflict, digest
+        from cu40_next_isolated_store import IsolatedStore
+        from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60'
+        scope={'current':owner,'intent':'compact dependency regression'}
+        def action(name,deps):
+            return dict(requirements=['r'],depends_on=deps,resources=[name],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=None,source_revision=rev,verification_route='fixture')
+        actions={'root':action('root',[]),'middle':action('middle',['root']),'tail':action('tail',['middle']),'independent':action('independent',[])}
+        goal=dict(scope=scope,objective='Retain exact original and direct dependency changes',requirements={'r':{'status':'MISSING','description':'CI fixture only'}},actions=actions)
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(actions),independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(root)
+            rt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate)
+            state=rt.start(goal,turn);state=rt.claim_gpt(state['snapshot_revision'],'independent');initial=store.load()
+            for old,new in [('root','fixed1'),('fixed1','fixed2')]:
+                state=rt.replan_dependency(state['snapshot_revision'],replaced_action=old,replacement_name=new,replacement=action(new,[]),reason='changed prerequisite',evidence=owner)
+                actual=store.load();event=actual['mapping_history'][-1]
+                self.assertEqual(event['added'],[new]);self.assertEqual(event['retired'],[old]);self.assertEqual(set(event['dependency_rebindings']),{'middle'})
+                self.assertEqual(actual['goal']['actions']['middle']['depends_on'],[new]);self.assertEqual(actual['goal']['actions']['tail'],actions['tail'])
+                self.assertEqual(actual['intents']['independent'],initial['intents']['independent']);self.assertEqual(actual['goal_identity'],initial['goal_identity'])
+            self.assertEqual(len(actual['goal']['actions']),6);self.assertEqual(actual['goal_definition'],initial['goal_definition'])
+            self.assertEqual(rt.status()['snapshot_revision'],actual['revision'])
+            bad=deepcopy(actual);bad['mapping_history'][-1]['dependency_rebindings']['middle']['before']['resources']=['tampered']
+            with self.assertRaisesRegex(Conflict,'DEPENDENCY_REBIND_HISTORY_INVALID'):rt._validate_snapshot(bad)
+            bad=deepcopy(actual);bad['goal']['actions']['middle']['resources']=['tampered'];bad['mapping_digest']=digest(bad['goal']['actions'])
+            with self.assertRaisesRegex(Conflict,'DEPENDENCY_REBIND_HISTORY_INVALID'):rt._validate_snapshot(bad)
 
     def test_installed_owner_entry_binds_registry_without_granting_writer(self):
         import tempfile, types
