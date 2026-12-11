@@ -17,7 +17,7 @@ import time
 from typing import Protocol, Callable
 from uuid import uuid4
 from datetime import datetime, timezone
-from cu40_next_parallel import plan_view, measured_work, validate_receipt, update_progress_slots
+from cu40_next_parallel import CHAT_LANE_LIMIT, plan_view, measured_work, validate_receipt, update_progress_slots
 
 ENGINE = 'cu40-next/v1'
 PRODUCT_CURRENT = 'https://github.com/G-ACE-inc/server-core/issues/445'
@@ -424,7 +424,7 @@ class Runtime:
                     disposition=disposition, ready_actions=p['ready_actions'], pending_actions=p['pending_actions'],
                     missing_requirements=p['missing_requirements'], blocked=p['blocked_actions'],
                     mechanical_blocked=machine_blocked,
-                    next_packet=packets, parallel_plan=plan_view(s,p,packets,mechanical,self.workers,mechanical_blocked=machine_blocked,live_dispatches=frozenset(self._live_dispatches)), replan_required=bool(review or p['actual_mapping_gaps'] or p['active_dependency_issues'] or p['evidence_review_required'] or p['stalled_actions'] or p['unmapped_actions'] or p['out_of_scope_actions']),
+                    next_packet=packets, parallel_plan=plan_view(s,p,packets,mechanical,self.workers,mechanical_blocked=machine_blocked,live_dispatches=frozenset(self._live_dispatches),isolated=self.isolated), replan_required=bool(review or p['actual_mapping_gaps'] or p['active_dependency_issues'] or p['evidence_review_required'] or p['stalled_actions'] or p['unmapped_actions'] or p['out_of_scope_actions']),
                     continuation_review=review, raw_planner_replan_required=p['replan_needed'],
                     planner_diagnostics={k:deepcopy(p[k]) for k in ('unmapped_requirements','unmapped_actions','dependency_issues','out_of_scope_actions','stalled_actions','reopen_completed_actions','stale_completed_actions','evidence_review_required','deferred_method_alternatives','unknown_pending_resources','next_action','acceptance_pending_requirements','actual_mapping_gaps','active_dependency_issues')},
                     acceptance_evidence=deepcopy(s.get('acceptance_evidence',{})), acceptance_status=deepcopy(s.get('acceptance_status',{})), isolated_complete=s['phase']=='ISOLATED_COMPLETE',
@@ -674,6 +674,7 @@ class Runtime:
 
     def _packets(self, s, p):
         packets=[]
+        remaining=max(0,CHAT_LANE_LIMIT-sum(i['state']=='AI_REQUIRED' and not i.get('mechanical_prepare') for i in s['intents'].values()))
         names=list(dict.fromkeys([name for name,i in s['intents'].items() if i['state']=='AI_REQUIRED']+p['ready_actions']))
         for name in names:
             if not self._packet_allowed(s,name): continue
@@ -686,6 +687,9 @@ class Runtime:
             if not intent and self._mechanical_allowed(s,name,route,'claim'): continue
             if self.trial_proof is not None and action['effect']=='mutate':
                 if self.route_authorizer is None or self.route_authorizer('trial-gpt-packet',deepcopy(action),deepcopy(intent),deepcopy(s['turn'])) is not True:continue
+            if intent is None:
+                if remaining<=0:continue
+                remaining-=1
             packets.append(dict(action=name, goal_identity=s['goal_identity'], owner_current=self.owner,
                                 snapshot_revision=s['revision'], purpose=s['goal']['objective'],
                                 action_digest=digest(action), operation_id=intent['id'] if intent else None,
@@ -716,12 +720,12 @@ class Runtime:
         p=self._plan(s)
         if s['phase']!='ACTIVE' or action not in p['ready_actions'] or action in s['intents'] or not self._packet_allowed(s,action):
             raise Conflict('ACTION_NOT_READY')
+        # Legacy reservations drain with their original IDs; submitted
+        # candidates retain resources but no longer occupy GPT slots.
+        if sum(i['state']=='AI_REQUIRED' and not i.get('mechanical_prepare') for i in s['intents'].values())>=CHAT_LANE_LIMIT:
+            raise Conflict('GPT_CLAIM_CAPACITY_REACHED')
         if not any(x['action']==action and x['claim_required'] for x in self._packets(s,p)):
             raise Conflict('NOT_GPT_ACTION')
-        # Submitted candidates retain pending resource ownership, but no
-        # longer occupy a GPT execution slot. Verifiers have separate limits.
-        if sum(i['state']=='AI_REQUIRED' and not i.get('mechanical_prepare') for i in s['intents'].values())>=5:
-            raise Conflict('GPT_CLAIM_CAPACITY_REACHED')
         self._intent(s,action,p,'AI_REQUIRED')
         s['metrics']['gpt_claims']=s['metrics'].get('gpt_claims',0)+1
         self._save(s,s['revision']); return self.status()
@@ -733,7 +737,7 @@ class Runtime:
         pending resource constraints and the existing bounded claim capacity.
         """
         claimed=[]
-        for _ in range(5):
+        for _ in range(CHAT_LANE_LIMIT):
             if time.monotonic()>=deadline:break
             latest=self._load()
             if latest['phase']!='ACTIVE':break

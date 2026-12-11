@@ -104,7 +104,8 @@ class CandidateNativeContractTests(unittest.TestCase):
         actions={n:{'description':'実装試験','requirements':[],'depends_on':[],'resources':[n],'effect':'observe'} for n in 'abcdef'}
         s={'goal':{'actions':actions},'goal_identity':'g','revision':1,'turn':{'pending_actions':{n:'id-'+n for n in 'abcde'},'completed_actions':[]},'intents':{n:{'id':'id-'+n,'state':'AI_REQUIRED'} for n in 'abcde'},'observations':{}}
         p={'ready_actions':[],'missing_requirements':[]}
-        update_progress_slots({},s)
+        s['progress_slots']={slot:n for slot,n in zip('ABCDE','abcde')}
+        update_progress_slots(s,s)
         def status(s):
             return {'schema_version':'cu40-next.status.v1','snapshot_revision':s['revision'],'goal_identity':'g','phase':'ACTIVE','parallel_plan':plan_view(s,p,[],[],4)}
         before=status(s);previous=deepcopy(s)
@@ -148,13 +149,56 @@ class CandidateNativeContractTests(unittest.TestCase):
             s['intents'][n]={'id':'id-'+n,'state':'AI_REQUIRED'};s['turn']['pending_actions'][n]='id-'+n
         update_progress_slots(s,s)
         out=plan_view(s,p,[],[],4)
-        self.assertEqual(len(out['progress']),5)
+        self.assertEqual(len(out['progress']),3)
+        self.assertEqual(len(out['overflow_progress']),2)
         self.assertEqual(next(x for x in out['progress'] if x['action']=='b')['slot'],'B')
         self.assertNotIn('a',[x['action'] for x in out['progress']])
         packet={'schema_version':'cu40-next.status.v1','snapshot_revision':2,'goal_identity':'g','phase':'ACTIVE','parallel_plan':out}
         self.assertEqual(native_work_view(packet)['native_work']['progress_lines'],out['progress_lines'])
 
     """Focused candidate CI regression; not a live Host or formal acceptance."""
+
+    def test_external_progress_does_not_certify_local_live_or_claim(self):
+        from cu40_next_parallel import plan_view
+        a={'description':'実装作業','requirements':[],'depends_on':[],'resources':['r'],'effect':'observe'}
+        s={'goal':{'actions':{'a':a}},'goal_identity':'g','revision':3,
+           'turn':{'pending_actions':{'a':'id-a'},'completed_actions':[]},
+           'intents':{'a':{'id':'id-a','state':'IN_FLIGHT'}},'observations':{}}
+        p={'ready_actions':[],'missing_requirements':[]}
+        out=plan_view(s,p,[],[],4,live_dispatches={'id-a'},isolated=True)
+        ev=out['external_evaluation']
+        self.assertEqual(out['progress'][0]['state'],'RUNNING')
+        self.assertEqual(ev['rows'][0]['verdict'],'UNKNOWN')
+        self.assertEqual(ev['implementation_overlap']['verdict'],'UNKNOWN')
+        self.assertEqual(ev['refill_verdict'],'UNKNOWN')
+        s['turn']['pending_actions']['a']='different'
+        self.assertEqual(plan_view(s,p,[],[],4,isolated=True)['external_evaluation']['rows'][0]['verdict'],'MISMATCH')
+
+
+    def test_legacy_five_slots_preserve_operation_ids_and_drain(self):
+        from cu40_next_parallel import plan_view,update_progress_slots
+        actions={n:{'description':'実装作業','requirements':[],'depends_on':[],'resources':[n],'effect':'observe'} for n in 'abcdef'}
+        s={'goal':{'actions':actions},'goal_identity':'g','revision':1,
+           'turn':{'pending_actions':{n:'id-'+n for n in 'abcde'},'completed_actions':[]},
+           'intents':{n:{'id':'id-'+n,'state':'AI_REQUIRED'} for n in 'abcde'},
+           'observations':{},'progress_slots':dict(zip('ABCDE','abcde'))}
+        p={'ready_actions':['f'],'missing_requirements':[]}
+        out=plan_view(s,p,[],[],4,isolated=True)
+        self.assertEqual(len(out['selected_actions']),3)
+        self.assertEqual([x['operation_id'] for x in out['legacy_progress']],['id-d','id-e'])
+        self.assertEqual(out['reserved_actions'],list('abcde'))
+        self.assertEqual(out['mechanical_worker_limit'],4)
+        from copy import deepcopy
+        previous=deepcopy(s)
+        s['revision']=2;s['turn']['pending_actions'].pop('e')
+        s['turn']['completed_actions'].append('e')
+        s['intents']['e']['state']='OBSERVED';s['observations']['e']={'kind':'OBSERVED','id':'id-e'}
+        update_progress_slots(previous,s)
+        out=plan_view(s,p,[],[],4,isolated=True)
+        self.assertEqual([x['operation_id'] for x in out['legacy_progress']],['id-d'])
+        self.assertEqual(s['progress_terminal']['E']['operation_id'],'id-e')
+        self.assertEqual(next(x for x in out['external_evaluation']['rows'] if x['operation_id']=='id-e')['verdict'],'UNKNOWN')
+
     def test_original_comparison_preserves_unavailable_trial_pairs(self):
         from cu40_next_comparison import compare_original_trials
         from cu40_next_runtime import Conflict
@@ -331,15 +375,19 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
         with tempfile.TemporaryDirectory() as tmp:
             path=pathlib.Path(tmp);(path/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(path)
             rt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate)
-            state=rt.start(goal,turn);state=rt.advance(state['snapshot_revision']);self.assertEqual(len(state['next_packet']),5)
+            state=rt.start(goal,turn);state=rt.advance(state['snapshot_revision']);self.assertEqual(len(state['next_packet']),3)
+            from cu40_next_runtime import Conflict
+            fourth=next(n for n in actions if n not in store.load()['intents'])
+            with self.assertRaisesRegex(Conflict,'GPT_CLAIM_CAPACITY_REACHED'):rt.claim_gpt(state['snapshot_revision'],fourth)
+            self.assertEqual(state['parallel_plan']['mechanical_worker_limit'],4)
             candidates={p['action']:{**{k:p[k] for k in ('operation_id','goal_identity','action_digest')},'result':{'fixture':'pending verification'}} for p in state['next_packet']}
             state=rt.submit_batch(state['snapshot_revision'],candidates)
             original=store.load()['intents'];extra={f'new{i}':action(f'new{i}') for i in range(6)};extra['conflict']=action('old0')
             state=rt.replan(state['snapshot_revision'],add_actions=extra,retire_actions=[],reason='Independent work while prior candidates await verification',evidence=owner)
-            self.assertEqual(len(state['parallel_plan']['selected_actions']),5)
+            self.assertEqual(len(state['parallel_plan']['selected_actions']),3)
             state=rt.advance(state['snapshot_revision']);snap=store.load()
-            self.assertEqual(sum(i['state']=='AI_REQUIRED' for i in snap['intents'].values()),5)
-            self.assertNotIn('conflict',snap['intents']);self.assertEqual(len(state['parallel_plan']['awaiting_verification_or_readback']),5)
+            self.assertEqual(sum(i['state']=='AI_REQUIRED' for i in snap['intents'].values()),3)
+            self.assertNotIn('conflict',snap['intents']);self.assertEqual(len(state['parallel_plan']['awaiting_verification_or_readback']),3)
             self.assertTrue(all(snap['intents'][n]==i and i['state']=='AWAIT_ACCEPTANCE' for n,i in original.items()))
 
     def test_prepared_mutation_receipt_is_observe_only_and_preserves_failure_binding(self):
@@ -418,7 +466,8 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
         self.assertEqual(len(s['turn']['pending_actions']),6)
         out=plan_view(s,{'ready_actions':[],'missing_requirements':[]},[],[],4)
         self.assertEqual(out['progress'][0]['state'],'NOT_STARTED')
-        self.assertEqual(len(out['progress']),5)
+        self.assertEqual(len(out['progress']),3)
+        self.assertEqual(len(out['overflow_progress']),3)
 
     def test_host_native_stage_never_treats_preparation_as_execution(self):
         from cu40_next_cli import native_work_view

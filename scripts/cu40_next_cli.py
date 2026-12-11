@@ -151,6 +151,10 @@ def native_work_view(result,previous=None):
         'progress_lines':list(result.get('parallel_plan',{}).get('progress_lines',[])),
         'progress_updates':changes,'progress_update_lines':[row['line'] for row in changes],
         'progress_cursor':progress_cursor(result),
+        'legacy_progress':result.get('parallel_plan',{}).get('legacy_progress',[]),
+        'overflow_progress':result.get('parallel_plan',{}).get('overflow_progress',[]),
+        'external_evaluation':result.get('parallel_plan',{}).get('external_evaluation'),
+        'evaluated_progress_lines':[r['line'] for r in (result.get('parallel_plan',{}).get('external_evaluation') or {}).get('rows',[])],
         'next_step':'EXECUTE_MAPPED_WORK' if work else ('CONTINUE_EXISTING_RUNTIME' if result.get('disposition')=='READY' else result.get('disposition')),
         'batch_submit_cli_args':['--expected-revision',str(rev),'submit-batch'] if sum('submit_cli_args' in x for x in work)>1 else None,
         'completion_is_verified':result.get('verified_complete') is True}}

@@ -11,7 +11,9 @@ import re
 WORK_KINDS = {'IMPLEMENTATION_TOOL', 'DEBUG_TOOL', 'TEST_TOOL', 'READ_TOOL'}
 HEX = re.compile(r'[0-9a-f]{64}\Z')
 
-SLOTS='ABCDE'
+CHAT_LANE_LIMIT=3
+SLOTS='ABC'
+LEGACY_SLOTS='ABCDE'
 TERMINAL={'COMPLETE','FAILED'}
 LABELS={'FAILED':('❌','失敗'),'COMPLETE':('✅','完了'),'COLLECTED':('📥','回収済み'),
         'RUNNING':('🟢','実行中'),'WAITING':('🔵','結果待ち'),'UNKNOWN':('🟡','保留'),
@@ -53,11 +55,11 @@ def _state(snapshot,name,plan,blocked,live):
     return 'NOT_STARTED',None
 
 def update_progress_slots(previous,snapshot):
-    """Persist at most five display assignments in the existing snapshot."""
+    """Keep legacy assignments for drain/readback; allocate only A-C."""
     actions=snapshot['goal']['actions'];pending=snapshot['turn'].get('pending_actions',{})
     retired={n for h in snapshot.get('mapping_history',[]) for n in h['retired']}
     old=previous.get('progress_slots',{})
-    slots={slot:n for slot,n in old.items() if slot in SLOTS and n in actions and n not in retired}
+    slots={slot:n for slot,n in old.items() if slot in LEGACY_SLOTS and n in actions and n not in retired and (slot in SLOTS or n in pending)}
     intents=snapshot.get('intents',{})
     observations=snapshot.get('observations',{})
     def held(n):
@@ -76,7 +78,7 @@ def update_progress_slots(previous,snapshot):
     # a bounded view of existing observations, not an additional work ledger.
     terminal=dict(previous.get('progress_terminal',{}))
     for slot,name in old.items():
-        if slot not in SLOTS or name not in actions:continue
+        if slot not in LEGACY_SLOTS or name not in actions:continue
         state,_=_state(snapshot,name,{}, {}, ())
         if state not in TERMINAL:continue
         intent=intents.get(name,{})
@@ -85,17 +87,17 @@ def update_progress_slots(previous,snapshot):
         glyph,label=LABELS[state]
         terminal[slot]={'slot':slot,'action':name,'operation_id':intent.get('id'),'state':state,
             'revision':snapshot['revision'],'line':f'{glyph} {slot}：{_work_name(name,actions[name],intent)} — {label}'}
-    snapshot['progress_terminal']={slot:terminal[slot] for slot in SLOTS if slot in terminal}
+    snapshot['progress_terminal']={slot:terminal[slot] for slot in LEGACY_SLOTS if slot in terminal}
     snapshot['progress_slots']=slots
 
-def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocked=None,live_dispatches=()):
+def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocked=None,live_dispatches=(),isolated=None):
     actions = snapshot['goal']['actions']; intents = snapshot['intents']
     observations = snapshot['observations']; completed = set(snapshot['turn'].get('completed_actions', []))
     retired = {n for h in snapshot.get('mapping_history', []) for n in h['retired']}
     pending = snapshot['turn'].get('pending_actions', {})
     reserved = [n for n in pending if intents[n]['state'] in ('AI_REQUIRED','AWAIT_ACCEPTANCE') and not intents[n].get('mechanical_prepare')]
     working = [n for n in reserved if intents[n]['state']=='AI_REQUIRED']
-    selected = list(dict.fromkeys(mechanical[:workers] + working + [p['action'] for p in packets if p['claim_required']][:max(0,5-len(working))]))
+    selected = list(dict.fromkeys(working + [p['action'] for p in packets if p['claim_required']] + mechanical[:workers]))[:CHAT_LANE_LIMIT]
     mechanical_blocked=mechanical_blocked or {}
     view={'goal':snapshot['goal'],'turn':snapshot['turn'],'mapping_history':snapshot.get('mapping_history',[]),'intents':intents,'observations':observations,'revision':snapshot['revision']}
     update_progress_slots(snapshot,view)
@@ -107,17 +109,20 @@ def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocke
         if not ready:break
         if slot in slots and _state(snapshot,slots[slot],plan,mechanical_blocked,live_dispatches)[0] in ('UNKNOWN','BLOCKED'):
             slots[slot]=ready.pop(0)
-    progress=[]
-    for slot in SLOTS:
-        if slot not in slots:continue
-        n=slots[slot];i=intents.get(n,{})
+    progress=[];legacy=[];overflow=[]
+    displayed=list(slots.items())+[(None,n) for n in pending if n not in slots.values()]
+    for slot,n in displayed:
+        i=intents.get(n,{})
         status,reason=_state(snapshot,n,plan,mechanical_blocked,live_dispatches)
         glyph,label=LABELS[status];name=_work_name(n,actions[n],i)
         if status in ('BLOCKED','UNKNOWN'):
             label+='（'+{'OWNER_HOST_SOURCE_READER_UNCONNECTED':'原本読取未接続','OWNER_HOST_SOURCE_REFERENCE_UNBOUND':'原本参照未設定','OWNER_HOST_TRANSPORT_UNCONNECTED':'送信回収未接続','MECHANICAL_ROUTE_NOT_ADMITTED':'認可未確認','MECHANICAL_ROUTE_UNCONNECTED':'実行経路未接続','HOST_PREPARATION_UNVERIFIED':'準備未確認','PLANNER_BLOCKED':'依存条件未成立','ORIGINAL_RESULT_UNVERIFIED':'原本未確認'}.get(reason,'条件未確認')+'）'
-        progress.append({'slot':slot,'action':n,'operation_id':i.get('id'),'state':status,'reason':reason,
-                         'mechanical_prepare':bool(i.get('mechanical_prepare') and not i.get('prepared_host')),
-                         'line':f'{glyph} {slot}：{name} — {label}'})
+        row={'slot':slot,'action':n,'operation_id':i.get('id'),'state':status,'reason':reason,
+             'mechanical_prepare':bool(i.get('mechanical_prepare') and not i.get('prepared_host')),
+             'line':f'{glyph} {slot or "回収"}：{name} — {label}'}
+        (overflow if slot is None else legacy if slot not in SLOTS else progress).append(row)
+    progress.sort(key=lambda row:row['slot'])
+    evaluation=evaluate_progress(snapshot,progress+legacy+overflow,view['progress_terminal'],isolated=isolated)
     lanes = []
     for n in selected:
         a = actions[n]; i = intents.get(n, {}); o = observations.get(n, {})
@@ -130,12 +135,82 @@ def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocke
                       'method': deepcopy(a.get('method_choice')), 'next_dependencies': [k for k,v in actions.items() if k not in retired|completed and n in v['depends_on']],
                       'actual_execution': deepcopy(o.get('work_execution')), 'reservation_is_execution': False})
     return {'goal_identity':snapshot['goal_identity'], 'snapshot_revision':snapshot['revision'],
-            'selected_actions': selected, 'reserved_actions': reserved, 'mechanical_preparation_actions':[n for n in pending if intents[n].get('mechanical_prepare') and not intents[n].get('prepared_host')], 'progress':progress, 'progress_lines':[x['line'] for x in progress], 'progress_terminal':list(view['progress_terminal'].values()), 'awaiting_verification_or_readback':[n for n in reserved if n not in working], 'ready_actions':list(plan['ready_actions']), 'lanes':lanes,
-            'mechanical_worker_limit':workers,'gpt_reservation_limit':5,
+            'selected_actions': selected, 'reserved_actions': reserved, 'mechanical_preparation_actions':[n for n in pending if intents[n].get('mechanical_prepare') and not intents[n].get('prepared_host')], 'progress':progress, 'progress_lines':[x['line'] for x in progress], 'progress_terminal':list(view['progress_terminal'].values()), 'legacy_progress':legacy, 'overflow_progress':overflow, 'external_evaluation':evaluation, 'mechanical_actions':mechanical[:workers], 'awaiting_verification_or_readback':[n for n in reserved if n not in working], 'ready_actions':list(plan['ready_actions']), 'lanes':lanes,
+            'mechanical_worker_limit':workers,'gpt_reservation_limit':CHAT_LANE_LIMIT,
             'remaining_requirements':list(plan['missing_requirements']),
             'actual_independent_gpt_inference':'UNKNOWN',
             'under_three_reason': 'DEPENDENCY_RESOURCE_OR_READY_CAPACITY' if len(selected)<3 else None,
             'instruction':'Explain these mapped lanes before materially changed implementation, dispatch actual admitted operations, then reconcile original IDs and refill; do not infer execution from reservation.'}
+
+
+def evaluate_progress(snapshot, rows, terminal, *, isolated):
+    """Evaluate current identity and independently recorded execution separately.
+
+    A local worker flag or persisted send stage is not a remote live receipt.
+    Existing independently verified terminal receipts are usable only in their
+    own scope; the display cursor is deliberately not an evidence input.
+    """
+    actions=snapshot['goal']['actions'];intents=snapshot['intents']
+    observations=snapshot['observations'];pending=snapshot['turn'].get('pending_actions',{})
+    completed=set(snapshot['turn'].get('completed_actions',[]))
+    metrics=measured_work(snapshot)
+    duplicates=set(metrics['reused_receipt_ids'])
+    def receipt(name):
+        o=observations.get(name,{})
+        if isolated is None or o.get('kind')!='OBSERVED':return None
+        i=intents.get(name,{})
+        if o.get('id')!=i.get('id'):return None
+        r=validate_receipt(o.get('work_execution'),actions.get(name,{}),i,isolated=isolated)
+        return r if r and r['receipt_id'] not in duplicates else None
+    evaluated=[];current_receipts={}
+    # Retain terminal notifications after a slot is refilled. They are checked
+    # against their own operation, never the replacement's identity.
+    terminal_rows=[row for row in terminal.values() if not any(x.get('operation_id')==row.get('operation_id') and x['action']==row['action'] for x in rows)]
+    for row in rows+terminal_rows:
+        n=row['action'];i=intents.get(n,{});o=observations.get(n,{})
+        ident=row.get('operation_id');state=row['state'];r=receipt(n)
+        historical=row in terminal_rows and ident!=i.get('id')
+        mismatch=not historical and (ident!=i.get('id') or (n in pending and pending[n]!=ident)
+                  or (state=='COMPLETE' and (n not in completed or o.get('kind')!='OBSERVED' or o.get('id')!=ident))
+                  or (state=='FAILED' and (o.get('kind')!='FAILED' or o.get('id')!=ident)))
+        observed_at=o.get('observed_at')
+        if historical:verdict,reason='UNKNOWN','HISTORICAL_OPERATION_NO_CURRENT_RECEIPT';r=None
+        elif mismatch:verdict,reason='MISMATCH','SNAPSHOT_OPERATION_OR_RESULT_CONTRADICTION'
+        elif state=='COMPLETE' and r and observed_at:
+            verdict,reason='VERIFIED','INDEPENDENT_TERMINAL_TOOL_RECEIPT'
+            current_receipts[n]=r
+        else:verdict,reason='UNKNOWN','NO_INDEPENDENT_CURRENT_STATE_RECEIPT'
+        evaluated.append({'slot':row.get('slot'),'action':n,'operation_id':ident,
+            'goal_identity':snapshot['goal_identity'],'snapshot_revision':snapshot['revision'],
+            'state':state,'verdict':verdict,'reason':reason,'observed_at':observed_at if not historical else None,'terminal_notification':row in terminal_rows,
+            'receipt_id':r['receipt_id'] if r else None,'scope':r['scope'] if r else None,
+            'line':row['line']+' ｜ 状態照合 '+verdict})
+    # Measure only the exact displayed completed operations, never all-history
+    # counters, read-only/CI work, claims, or mixed clock/scope intervals.
+    impl={n:r for n,r in current_receipts.items() if r['kind'] in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')}
+    scoped={**snapshot,'observations':{n:observations[n] for n in impl}}
+    scope='ISOLATED_TOOL' if isolated else 'ADMITTED_TOOL'
+    m=measured_work(scoped)['all_kinds_by_scope'][scope]
+    overlap='UNKNOWN'
+    if m['conflicting_overlap_seconds']:overlap='MISMATCH'
+    elif m['overlap_seconds'] and m['max_simultaneous']<=CHAT_LANE_LIMIT:overlap='VERIFIED'
+    elif m['max_simultaneous'] and m['max_simultaneous']>CHAT_LANE_LIMIT:overlap='MISMATCH'
+    refill=[]
+    for row in rows:
+        previous=terminal.get(row.get('slot'),{})
+        n=row['action'];old=previous.get('action')
+        if not old or old==n:continue
+        a=receipt(old);b=receipt(n)
+        verified=bool(a and b and previous.get('operation_id')==a['operation_id']
+                      and row.get('operation_id')==b['operation_id']
+                      and a['clock_id']==b['clock_id'] and a['scope']==b['scope']
+                      and a['ended_ns']<=b['started_ns']
+                      and b['kind'] in ('IMPLEMENTATION_TOOL','DEBUG_TOOL'))
+        refill.append({'slot':row['slot'],'previous_operation_id':previous.get('operation_id'),
+            'operation_id':row.get('operation_id'),'verdict':'VERIFIED' if verified else 'UNKNOWN'})
+    return {'rows':evaluated,'implementation_overlap':{'verdict':overlap,'scope':scope if isolated is not None else None,'metrics':m},
+            'refill':refill,'refill_verdict':'VERIFIED' if refill and all(x['verdict']=='VERIFIED' for x in refill) else 'UNKNOWN',
+            'native_inference':'UNKNOWN','chat_delivery':'UNKNOWN','basis':'independent tool receipts only; no commit or cursor evidence'}
 
 
 def validate_receipt(receipt, action, intent, *, isolated):
@@ -172,6 +247,7 @@ def measured_work(snapshot):
         if o.get('kind')!='OBSERVED': continue
         r=o.get('work_execution')
         if not r: continue
+        if not isinstance(r,dict):rejected.append(name);continue
         a=snapshot.get('goal',{}).get('actions',{}).get(name,{})
         i=snapshot.get('intents',{}).get(name,{})
         verified=validate_receipt(r,a,i,isolated=r.get('scope')=='ISOLATED_TOOL')
