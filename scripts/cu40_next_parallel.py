@@ -81,33 +81,43 @@ def measured_work(snapshot):
         if verified['receipt_id'] in seen: duplicate.add(verified['receipt_id'])
         seen.add(verified['receipt_id']);rows.append((name,verified))
     rows=[(n,r) for n,r in rows if r['receipt_id'] not in duplicate]
-    result={}
-    for kind in WORK_KINDS:
-        group=[r for _,r in rows if r['kind']==kind]; overlap=0; peak=0; conflicts=0
+    def summarize(group):
+        overlap=0; mixed=0; peak=0; conflicts=0
         for clock,scope in {(r['clock_id'],r['scope']) for r in group}:
             events=[]
             for r in group:
                 if r['clock_id']==clock and r['scope']==scope:
-                    events.extend([(r['started_ns'],1,r['receipt_id'],set(r['resources'])),(r['ended_ns'],-1,r['receipt_id'],set(r['resources']))])
+                    events.extend([(r['started_ns'],1,r['receipt_id'],r),(r['ended_ns'],-1,r['receipt_id'],r)])
             active={}; previous=None
             for timestamp,at in groupby(sorted(events,key=lambda e:(e[0],e[1])),key=lambda e:e[0]):
                 if previous is not None and timestamp>previous and active:
                     resources=set(); shared=False
-                    for values in active.values():
+                    for receipt in active.values():
+                        values=set(receipt['resources'])
                         if resources&values: shared=True
                         resources.update(values)
                     if shared: conflicts+=timestamp-previous
                     else:
                         peak=max(peak,len(active))
                         if len(active)>1: overlap+=timestamp-previous
-                for _,sign,ident,res in at:
-                    if sign==1: active[ident]=res
+                        if len({r['kind'] for r in active.values()})>1: mixed+=timestamp-previous
+                for _,sign,ident,receipt in at:
+                    if sign==1: active[ident]=receipt
                     else: active.pop(ident,None)
                 previous=timestamp
-        result[kind]={'observed_count':len(group), 'max_simultaneous':peak if group else None,
-                      'overlap_seconds':overlap/1e9 if group else None,
-                      'conflicting_overlap_seconds':conflicts/1e9 if group else None}
+        return {'observed_count':len(group), 'max_simultaneous':peak if group else None,
+                'overlap_seconds':overlap/1e9 if group else None,
+                'mixed_kind_overlap_seconds':mixed/1e9 if group else None,
+                'conflicting_overlap_seconds':conflicts/1e9 if group else None}
+    receipts=[r for _,r in rows]
+    # Keep historical per-kind metrics, but use the all-kind view for an
+    # independent development claim. A conflict across kinds invalidates
+    # that interval in the all-kind view even when a per-kind view is clean.
+    result={kind:{k:v for k,v in summarize([r for r in receipts if r['kind']==kind]).items()
+                  if k!='mixed_kind_overlap_seconds'} for kind in WORK_KINDS}
+    combined={scope:summarize([r for r in receipts if r['scope']==scope])
+              for scope in ('ISOLATED_TOOL','ADMITTED_TOOL')}
     missing=[n for n,a in snapshot.get('goal',{}).get('actions',{}).items() if a.get('work_kind') in WORK_KINDS and snapshot.get('observations',{}).get(n,{}).get('kind')=='OBSERVED' and n not in {x for x,_ in rows}]
-    return {'by_kind':result,'unverified_execution_actions':missing,'invalid_actions':rejected,'reused_receipt_ids':sorted(duplicate),
+    return {'by_kind':result,'all_kinds_by_scope':combined,'unverified_execution_actions':missing,'invalid_actions':rejected,'reused_receipt_ids':sorted(duplicate),
             'scope_counts':{scope:sum(r['scope']==scope for _,r in rows) for scope in ('ISOLATED_TOOL','ADMITTED_TOOL')},
             'basis':'independently read tool receipts, same clock and disjoint resources; not GPT inference or product acceptance'}

@@ -23,6 +23,31 @@ class CandidatePlacementTests(unittest.TestCase):
 
 class CandidateNativeContractTests(unittest.TestCase):
     """Focused candidate CI regression; not a live Host or formal acceptance."""
+    def test_mixed_tool_intervals_are_scope_clock_and_resource_bound(self):
+        from cu40_next_parallel import measured_work
+        from cu40_next_runtime import digest
+        snapshot={'goal':{'actions':{}},'intents':{},'observations':{}}
+        def add(n,kind,start,end,resource,clock='same',scope='ISOLATED_TOOL'):
+            action={'work_kind':kind,'resources':[resource],'work_paths':[n]}
+            intent={'id':'next-'+n,'payload_digest':digest(action)}
+            receipt=dict(operation_id=intent['id'],action_digest=intent['payload_digest'],kind=kind,clock_id=clock,
+                         started_ns=start,ended_ns=end,receipt_id=digest(n),resources=[resource],before={n:'0'*64},
+                         after={n:'1'*64},scope=scope,exit_code=0)
+            snapshot['goal']['actions'][n]=action;snapshot['intents'][n]=intent
+            snapshot['observations'][n]=dict(kind='OBSERVED',id=intent['id'],work_execution=receipt)
+        add('code','IMPLEMENTATION_TOOL',0,20,'source')
+        add('test','TEST_TOOL',5,15,'test')
+        add('debug','DEBUG_TOOL',10,25,'source')
+        add('read','READ_TOOL',20,30,'read')
+        add('other-clock','READ_TOOL',0,30,'other',clock='other')
+        add('admitted','TEST_TOOL',0,30,'admitted',scope='ADMITTED_TOOL')
+        m=measured_work(snapshot);i=m['all_kinds_by_scope']['ISOLATED_TOOL'];a=m['all_kinds_by_scope']['ADMITTED_TOOL']
+        self.assertEqual(i,dict(observed_count=5,max_simultaneous=2,overlap_seconds=10e-9,mixed_kind_overlap_seconds=10e-9,conflicting_overlap_seconds=10e-9))
+        self.assertEqual(a['overlap_seconds'],0);self.assertEqual(a['max_simultaneous'],1)
+        self.assertEqual(m['by_kind']['IMPLEMENTATION_TOOL']['overlap_seconds'],0)
+        snapshot['observations']['test']['work_execution']['receipt_id']=snapshot['observations']['code']['work_execution']['receipt_id']
+        self.assertEqual(measured_work(snapshot)['all_kinds_by_scope']['ISOLATED_TOOL']['observed_count'],3)
+
     def test_gpt_submit_runs_next_actual_runtime_operation(self):
         import tempfile
         from types import SimpleNamespace
