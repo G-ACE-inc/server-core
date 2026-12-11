@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T06-T07-contabo-owner-entry-live"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_5ffa8b63485b2d5a'\nimport json, pathlib, os, subprocess\nroot=pathlib.Path('/home/admin1/server-core');target=root/'.worktrees/cu445';old='040d829c3eb5a49d991351aea168c6afda586de2';new='5236feccf208a1b66c9cb4afef3c74b9543b545d';branch='feat/cu445-next-agent-loop';remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1'}\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env,check=False)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\ndef git(*args,timeout=8):return run(['git','-C',str(target),*args],timeout)\nassert run(['id','-un'])=='admin1' and root.resolve()==root and target.resolve()==target and target.is_dir() and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nparent_head=run(['git','-C',str(root),'rev-parse','HEAD']);parent_dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no']);assert git('rev-parse','--show-toplevel')==str(target) and git('rev-parse','HEAD')==old and git('symbolic-ref','--short','HEAD')==branch and git('config','--get','remote.origin.url')==remote and git('status','--porcelain')==''\nassert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==new\ngit('fetch','--no-tags','--depth=2','origin','refs/heads/'+branch,timeout=20);assert git('rev-parse','FETCH_HEAD')==new and git('rev-parse',new+'^')==old\nassert set(git('diff','--name-only',old,new).splitlines())=={'scripts/cu40_next_installed.py','scripts/cu40_next_placement_test.py'}\ngit('merge','--ff-only',new);assert git('rev-parse','HEAD')==new and git('status','--porcelain')==''\nassert git('rev-parse',new+':scripts/cu40_next_installed.py')=='940c649b321ecaa517aa52f30c4b29151e987a48' and git('rev-parse',new+':scripts/cu40_next_placement_test.py')=='bc19785373dd2fc7200e589c74a44b4f1932d8e1'\nreg=subprocess.run(['python3','-B','-m','unittest','scripts.cu40_next_placement_test.CandidateNativeContractTests.test_installed_owner_entry_binds_registry_without_granting_writer'],cwd=target,env=env,capture_output=True,text=True,timeout=20,check=False)\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==parent_head and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==parent_dirty\nprint(json.dumps({'candidate_sha':new,'parent_unchanged':True,'regression_exit':reg.returncode,'regression_pass':reg.returncode==0,'regression_test':'installed_owner_entry_binds_registry_without_granting_writer','formal_acceptance':False},sort_keys=True))\nif reg.returncode:raise SystemExit(reg.returncode)\nimport importlib.util,sys\nowner_path=root/'scripts/servercore_dev_job_socket.py'\nassert run(['git','-C',str(root),'hash-object',str(owner_path)])==run(['git','-C',str(root),'rev-parse','HEAD:scripts/servercore_dev_job_socket.py'])\nspec=importlib.util.spec_from_file_location('owner_dev_job',owner_path);owner_job=importlib.util.module_from_spec(spec);spec.loader.exec_module(owner_job)\nsys.path.insert(0,str(target/'scripts'));sys.path.insert(0,str(target))\nfrom cu40_next_installed import registered_dev_job_admission\npolicy=owner_job.load_policy(root);entry=policy['registered_repositories']['G-ACE-inc/server-core'];current={'issue_url':'https://github.com/G-ACE-inc/server-core/issues/445','item_id':'PVTI_lAHODOQFoM4BEJIIzhQLbT4','fields':{'Mutation Owner':'GPT_CHAT','Change Unit':'CU445'}}\nactual_admission=registered_dev_job_admission(owner_job,'req_0f1a53c9d8b42766e4450001',target)(current,new)\nprint(json.dumps({'owner_entry_registry_present':bool(entry.get('isolated_checkouts')),'owner_entry_admitted':actual_admission,'writer_started':False,'dispatch_performed':False,'owner_source_blob':run(['git','-C',str(root),'rev-parse','HEAD:scripts/servercore_dev_job_socket.py'])},sort_keys=True))\nGACE_PY_5ffa8b63485b2d5a\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
