@@ -13,7 +13,7 @@ if __name__ == '__main__' and __package__ == 'scripts':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cu40_next_runtime import Runtime, Conflict, prepared_host_action
 from cu40_next_isolated_store import IsolatedStore
-from cu40_next_adapters import isolated_source_routes, isolated_verifiers, isolated_acceptance_verifiers, observation_routes, adopted_components, verify_adopted_source_tree, live_read_only_routes, verify_adopted_manifest_authority
+from cu40_next_adapters import isolated_source_routes, isolated_verifiers, isolated_acceptance_verifiers, observation_routes, load_pinned_adopted_components, live_read_only_routes, verify_adopted_manifest_authority
 
 
 def strict_json(path):
@@ -393,12 +393,9 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                     print(json.dumps(prepared));return 1
             manifest=strict_json(args.manifest)
             verify_adopted_manifest_authority(manifest)
-            root=verify_adopted_source_tree(args.source_root,manifest['blobs'])
-            # Require the actual imported namespace to resolve inside the verified tree.
-            sys.path.insert(0,str(root))
-            from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
-            import scripts.github_project_chat_turn_gate as adopted_gate
-            if Path(adopted_gate.__file__).resolve()!=root/'scripts/github_project_chat_turn_gate.py': raise Conflict('PINNED_IMPORT_ORIGIN_MISMATCH')
+            # Both native CLI entrypoints reuse the same fixed dependency tree
+            # and namespace checks. A provider import must never shadow it.
+            plan_goal_actions,evaluate,*_=load_pinned_adopted_components(args.source_root,manifest['blobs'])
             store=IsolatedStore(args.isolated_dir)
             routes=isolated_source_routes(args.source_root,manifest['blobs'],manifest['source_revision'])
             recoverers={}

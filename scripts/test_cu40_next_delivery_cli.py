@@ -71,4 +71,38 @@ class DeliveryCursorTests(unittest.TestCase):
         changed=status(4,[row('A','next','NOT_STARTED',4),row('B','steady','COMPLETE',4,False,'VERIFIED'),row('A','first','COMPLETE',4,True,'VERIFIED')])
         self.assertEqual([r['action'] for r in native_work_view(changed,later)['native_work']['evaluated_progress_updates']],['steady'])
 
+class EntryOriginTests(unittest.TestCase):
+    def invoke_actual_entry(self, shadow):
+        import contextlib, io, types
+        from unittest.mock import patch
+        root=pathlib.Path.cwd();manifest=root/'operations/cu40-next-adopted-source-manifest.json'
+        if not manifest.is_file():manifest=root/'adopted-source-manifest.json'
+        m=json.loads(manifest.read_text());owner=m['owner_current']
+        scope={'current':owner,'intent':'actual CLI pinned import origin regression'}
+        action=dict(requirements=['r'],depends_on=[],resources=['origin'],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=None,source_revision=m['source_revision'],verification_route='isolated_blob')
+        goal=dict(scope=scope,objective='verify native entry source origin',requirements={'r':{'status':'MISSING','description':'entry origin'}},actions={'read':action})
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=['read'],independent_actions=[],completed_actions=[])
+        before=list(sys.path)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n')
+                inp=d/'start.json';inp.write_text(json.dumps(dict(goal=goal,turn=turn)))
+                out=io.StringIO()
+                # A distinct module already loaded by a current provider must
+                # not be accepted as the adopted scripts.* dependency.
+                bad=types.SimpleNamespace(__file__=str(d/'github_project_control.py'))
+                changes={'scripts.github_project_control':bad} if shadow else {}
+                with patch.dict(sys.modules,changes),contextlib.redirect_stdout(out):
+                    rc=main(['--isolated-dir',str(d),'--source-root',str(root),'--manifest',str(manifest),'--input',str(inp),'start'])
+                result=json.loads(out.getvalue().splitlines()[-1]);saved=IsolatedStore(d).load()
+                if shadow:
+                    self.assertEqual(rc,1);self.assertFalse(saved);self.assertFalse(result['verified_complete'])
+                else:
+                    self.assertEqual(rc,0,result);self.assertTrue(saved)
+                    self.assertEqual(result['native_work']['work'][0]['stage'],'EXECUTE_MAPPED_WORK')
+        finally:sys.path[:]=before
+
+    def test_actual_cli_uses_pinned_namespace(self):self.invoke_actual_entry(False)
+    def test_actual_cli_rejects_loaded_provider_shadow_before_write(self):self.invoke_actual_entry(True)
+
 if __name__=='__main__' and len(sys.argv)==3 and sys.argv[1]=='--child':raise SystemExit(child(pathlib.Path(sys.argv[2])))
