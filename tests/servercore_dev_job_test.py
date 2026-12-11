@@ -367,6 +367,29 @@ class IndependentCheckoutAdmission(Base):
             with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITIES_REQUIRED"):
                 owner.run_owner_operation(**opts)
             caps["work_receipt_reader"]=lambda *a:None
+            # Actual committed provider entry is mandatory; a historical
+            # receipt may omit it but a current owner launch may not.
+            mp = self.root / "operations/github-project-rule-plane.json"
+            original = mp.read_text(encoding="utf-8")
+            for change, error in (("missing", "OWNER_RUNTIME_DEVELOPMENT_ENTRY_REQUIRED"),
+                                  ("fallback", "OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID"),
+                                  ("progress", "OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID")):
+                doc = json.loads(original)
+                profile = doc["rule_planes"]["gpt_chat"]
+                if change == "missing":
+                    profile.pop("development_entry")
+                elif change == "fallback":
+                    profile["development_entry"]["controller"]["primary_unavailable"] = "SWITCH_WHOLE_ENGINE"
+                else:
+                    profile["development_entry"]["progress"]["completion"] = "FINAL_ONLY"
+                mp.write_text(json.dumps(doc), encoding="utf-8")
+                run_git(self.root, "add", str(mp))
+                run_git(self.root, "commit", "-qm", "negative development entry fixture")
+                with self.assertRaisesRegex(owner.JobError,error):
+                    owner.run_owner_operation(**opts)
+            mp.write_text(original, encoding="utf-8")
+            run_git(self.root, "add", str(mp))
+            run_git(self.root, "commit", "-qm", "restore development entry fixture")
             source.write_text("# dirty\n")
             with self.assertRaisesRegex(owner.JobError,"OWNER_RUNTIME_SOURCE_UNVERIFIED"):
                 owner.run_owner_operation(**opts)

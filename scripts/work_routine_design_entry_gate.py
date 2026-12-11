@@ -137,9 +137,14 @@ def manifest_development_entry(doc: dict, profile: str):
             or controller.get("admission") != "EXISTING_OWNER_ADMISSION_AND_CU445_ADOPTION_OR_EXPLICITLY_PERMITTED_CANDIDATE_SCOPE_REQUIRED"
             or controller.get("supplement_policy") != "CAPABILITY_ONLY_NO_WHOLE_ENGINE_SWITCH_RETURN_TO_PRIMARY_AS_SOON_AS_AVAILABLE"
             or controller.get("consume") != "ACTUAL_NEXT_PACKET_EXECUTE_OBSERVE_EVALUATE_SUBMIT_ADVANCE_REFILL_WHILE_ELIGIBLE"
+            or controller.get("primary_unavailable") != "USE_ADOPTED_CU40_WORK_ROUTINE_AND_NATIVE_PERMITTED_ACTIONS_FOR_MISSING_CAPABILITIES_KEEP_ORIGINAL_GOAL_AND_PENDING_IDS_NO_FALSE_PRIMARY_EXECUTION"
             or activation.get("required") is not True
+            or activation.get("explicit_trigger") != "#開発モード"
+            or activation.get("implicit") != "REGISTERED_GACE_DEVELOPMENT_OR_ACTIVE_CONTINUATION"
             or load.get("policy") != "MANDATORY_ENTRY_BEFORE_FIRST_AFFECTED_DISPATCH"
             or progress.get("required") is not True
+            or progress.get("initial") != "FIRST_OBSERVED_DISPATCH_OR_RETURN"
+            or progress.get("completion") != "EACH_STREAM_COMPLETION_RECOVERY_OR_FAILURE"
             or progress.get("chat_stream_limit") != 3
             or progress.get("machine_capacity") != "UNCHANGED"
             or progress.get("unobserved") != "UNKNOWN"
