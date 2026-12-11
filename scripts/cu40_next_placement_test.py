@@ -22,6 +22,25 @@ class CandidatePlacementTests(unittest.TestCase):
             self.assertIn(b'--active-only',result.stdout)
 
 class CandidateNativeContractTests(unittest.TestCase):
+    def test_isolated_candidate_verifier_resolves_exact_scripts_module(self):
+        import tempfile,hashlib
+        from cu40_next_adapters import isolated_test_candidate_verifier
+        from cu40_next_runtime import digest
+        with tempfile.TemporaryDirectory() as tmp:
+            base=pathlib.Path(tmp);(base/'scripts').mkdir();out=base/'out';out.mkdir()
+            source=base/'scripts/test_exact_local.py'
+            source.write_text('import unittest\nclass Tests(unittest.TestCase):\n    def test_ok(self):\n        self.assertEqual(2+2,4)\n')
+            test='test_exact_local.Tests.test_ok'
+            verify,hashes=isolated_test_candidate_verifier(base,out,allowed_tests=[test],source_paths=['scripts/test_exact_local.py'])
+            action={'expected_tests':[test]};intent={'id':'next-'+'1'*32,'payload_digest':digest(action)}
+            o=verify(action,intent,{'files':hashes()})
+            self.assertEqual(o.kind,'OBSERVED');self.assertIn('scripts/test_exact_local.py',o.progress['preflight']['source'])
+            self.assertEqual(o.progress['preflight']['module_roots'],[str(base),str(base/'scripts')])
+            (base/'test_exact_local.py').write_text('raise RuntimeError("must not run ambiguous module")\n')
+            other={'id':'next-'+'2'*32,'payload_digest':digest(action)}
+            self.assertNotEqual(verify(action,other,{'files':hashes()}).kind,'OBSERVED')
+            self.assertFalse((out/(other['id']+'-candidate.txt')).exists())
+
     def test_live_isolated_cli_installs_exact_native_source_verifier_only(self):
         import tempfile
         from unittest.mock import patch

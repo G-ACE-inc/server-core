@@ -51,20 +51,26 @@ def require_host_preflight(packet,action):
     return True
 
 
-def validate_test_argv(argv,root,suite,allowed):
+def validate_test_argv(argv,root,suite,allowed,*,module_roots=None):
     """The only admitted local development execution here is existing unittest.
     No user-supplied shell or alternate execution; argv and actual files bound.
     """
     from scripts.chat_host_command_prepare import validate_command,check_python
     start=time.monotonic();root=Path(root).resolve(strict=True)
     if not suite or not set(suite)<=set(allowed) or argv!=[sys.executable,'-m','unittest','-v',*suite]:raise Conflict('PREFLIGHT_LOCAL_TEST_ARGV_INVALID')
+    roots=tuple(Path(p) for p in (module_roots if module_roots is not None else (root,)))
+    if not roots or roots[0]!=root or len(set(roots))!=len(roots) or any(p.resolve(strict=True)!=p or not p.is_relative_to(root) or not p.is_dir() for p in roots):
+        raise Conflict('PREFLIGHT_LOCAL_TEST_MODULE_ROOT_INVALID')
     files={}; parsed={}; selectors={}
     for target in suite:
         # These are explicitly admitted local unittest selectors, not arbitrary
         # module paths, options or shell fragments. Never import code to inspect it.
         if not isinstance(target,str) or not re.fullmatch(r'[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){0,2}',target):
             raise Conflict('PREFLIGHT_LOCAL_TEST_ARGV_INVALID')
-        parts=target.split('.');name=parts[0]+'.py'; path=root/name
+        parts=target.split('.');module=parts[0]+'.py'
+        candidates=[base/module for base in roots if (base/module).exists() or (base/module).is_symlink()]
+        if len(candidates)!=1:raise Conflict('PREFLIGHT_LOCAL_TEST_SOURCE_MISSING' if not candidates else 'PREFLIGHT_LOCAL_TEST_MODULE_AMBIGUOUS')
+        path=candidates[0];name=path.relative_to(root).as_posix()
         if path.resolve()!=path or not path.is_file():raise Conflict('PREFLIGHT_LOCAL_TEST_SOURCE_MISSING')
         if name not in parsed:
             raw=path.read_bytes();check_python(raw);files[name]=_sha(raw);parsed[name]=ast.parse(raw)
@@ -86,7 +92,7 @@ def validate_test_argv(argv,root,suite,allowed):
     # The shell representation is checked, but the actual execution is argv without shell.
     validation=validate_command(shlex.join(argv))
     return {'method':'ADOPTED_BASH_PYTHON_SYNTAX_AND_EXACT_UNITTEST_ARGV','argv_sha256':digest(argv),'cwd':str(root),
-        'source':files,'selectors':selectors,'python':sys.version.split()[0],'syntax_sha256':validation['command_sha256'],
+        'source':files,'selectors':selectors,'module_roots':[str(p) for p in roots],'python':sys.version.split()[0],'syntax_sha256':validation['command_sha256'],
         'elapsed_seconds':time.monotonic()-start,'authorization_granted':False}
 
 

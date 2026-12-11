@@ -912,6 +912,7 @@ def isolated_test_candidate_verifier(root,evidence_root,*,allowed_tests,source_p
     base=Path(root).resolve(strict=True);out=Path(evidence_root).resolve(strict=True)
     if not out.is_relative_to(base) or out==base:raise ValueError('LOCAL_EVIDENCE_ROOT_INVALID')
     allowed=set(allowed_tests);paths=tuple(source_paths)
+    module_roots=(base,base/'scripts') if (base/'scripts').is_dir() else (base,)
     def hashes():
         result={}
         for name in paths:
@@ -937,7 +938,7 @@ def isolated_test_candidate_verifier(root,evidence_root,*,allowed_tests,source_p
             if budget<=0:return Observation('UNKNOWN',detail='LOCAL_TEST_BUDGET_EXHAUSTED')
             from cu40_next_preflight import validate_test_argv
             argv=[sys.executable,'-m','unittest','-v',*suite]
-            try:preflight=validate_test_argv(argv,base,suite,allowed)
+            try:preflight=validate_test_argv(argv,base,suite,allowed,module_roots=module_roots)
             except (ValueError,RuntimeError,OSError) as exc:
                 from cu40_next_preflight import classify_preflight
                 category=classify_preflight(exc)
@@ -953,7 +954,10 @@ def isolated_test_candidate_verifier(root,evidence_root,*,allowed_tests,source_p
                 return Observation('UNKNOWN',ref,digest(before),'LOCAL_CANDIDATE_PREFLIGHT_UNVERIFIED:'+category)
             budget=min(35,intent.get('io_deadline_monotonic',start+35)-time.monotonic())
             if budget<=0:return Observation('UNKNOWN',detail='LOCAL_TEST_BUDGET_EXHAUSTED')
-            try:run=subprocess.run(argv,cwd=base,capture_output=True,timeout=budget)
+            # Match the statically verified import roots exactly; do not inherit
+            # a caller-controlled PYTHONPATH or a different module location.
+            env={**os.environ,'PYTHONPATH':os.pathsep.join(map(str,module_roots)),'PYTHONDONTWRITEBYTECODE':'1','PYTHONNOUSERSITE':'1'}
+            try:run=subprocess.run(argv,cwd=base,capture_output=True,timeout=budget,env=env)
             except subprocess.TimeoutExpired as exc:
                 raw=(exc.stdout or b'')+(exc.stderr or b'');ref='isolated-sha256:'+hashlib.sha256(raw).hexdigest()
                 info={'operation_id':identifier,'action_digest':digest(action),'source':before,'suite':suite,'exit':None,'timed_out':True,'elapsed_seconds':round(time.monotonic()-start,6),'log':ref,'preflight':preflight}
