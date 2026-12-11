@@ -143,7 +143,8 @@ def manifest_development_entry(doc: dict, profile: str):
             or activation.get("implicit") != "REGISTERED_GACE_DEVELOPMENT_OR_ACTIVE_CONTINUATION"
             or load.get("policy") != "MANDATORY_ENTRY_BEFORE_FIRST_AFFECTED_DISPATCH"
             or progress.get("required") is not True
-            or progress.get("initial") != "FIRST_OBSERVED_DISPATCH_OR_RETURN"
+            or progress.get("initial") not in ("FIRST_OBSERVED_DISPATCH_OR_RETURN",
+                                               "DISPATCH_ELIGIBLE_THEN_COMBINED_EXPLANATION_AND_EVALUATED_WHOLE_SET")
             or progress.get("completion") != "EACH_STREAM_COMPLETION_RECOVERY_OR_FAILURE"
             or progress.get("chat_stream_limit") != 3
             or progress.get("machine_capacity") != "UNCHANGED"
