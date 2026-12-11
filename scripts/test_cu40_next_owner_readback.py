@@ -122,3 +122,25 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(Conflict,'REQUEST_MISMATCH'):bind_owner_successor(rt,5,**{**args,'facts':{**self.facts,'request_id':'req_'+'3'*24}})
         with self.assertRaisesRegex(Conflict,'ORIGINAL_UNVERIFIED'):bind_owner_successor(rt,5,**{**args,'original_reader':lambda *a:{'record':{**self.record,'stdout':'bad'},'source_revision':REV}})
         self.assertEqual(rt.replan_dependency.call_count,1)
+
+    def test_owner_effect_binding_separates_receipt_from_semantic_verification(self):
+        from cu40_next_adapters import bind_owner_host_effect
+        from cu40_next_runtime import Conflict
+        from unittest.mock import Mock
+        rt=Mock();rt.installed_revision=REV
+        scope={'current':OWNER,'intent':'approved fixture'}
+        effect={'effect':'mutate','owner_current':OWNER,'intent':scope['intent'],'depends_on':['pre'],'resources':['repo:g-ace-inc/server-core'],'requirements':['T10'],'runtime_route':None,'verification_route':'owner_execution_readback','source_revision':'f'*40}
+        read={'effect':'observe','verification_route':'owner_execution_readback','depends_on':['write'],'requirements':['T11']}
+        turn={'scope':scope,'mutation_scope':'routine_fix','blocked_actions':{}}
+        saved={'revision':5,'phase':'ACTIVE','goal_identity':'a'*64,'goal':{'actions':{'write':effect,'read':read}},'intents':{},'turn':turn}
+        rt._load.return_value=saved
+        d={'chat_decision_checkpoint':{'scope':scope,'mutation_scope':'routine_fix','profile':'GPT_CHAT','phase':'START','remaining_actions':['write']},'bounded_host_request':{'enabled':True,'command_id':'host.command','repository':REPO,'expected_sha':REV,'parallel_resources':effect['resources']},'gitops_request':{'enabled':False},'source_reflect_request':{'enabled':False}}
+        approved=[];args=dict(action_name='write',verification_name='read',source_revision=REV,draft=d,language='python',source='print(1)',authority_evidence=OWNER,mapping_authorizer=lambda b:approved.append(b) or True)
+        with self.assertRaisesRegex(Conflict,'MAPPING_UNAUTHORIZED'):bind_owner_host_effect(rt,5,**{**args,'mapping_authorizer':lambda *a:False})
+        with self.assertRaisesRegex(Conflict,'HOST_CONTRACT_INVALID'):bind_owner_host_effect(rt,5,**{**args,'source':'if :'})
+        saved['intents']['write']={'id':'next-'+'a'*32}
+        with self.assertRaisesRegex(Conflict,'STAGE_NOT_BINDABLE'):bind_owner_host_effect(rt,5,**args)
+        saved['intents'].clear();rt.replan_dependency.assert_not_called()
+        bind_owner_host_effect(rt,5,**args);kw=rt.replan_dependency.call_args.kwargs;new=kw['replacement']
+        self.assertEqual(new['depends_on'],['pre']);self.assertEqual(new['requirements'],['T10']);self.assertEqual(new['verification_route'],'prepared_host_receipt');self.assertNotIn('owner_readback',new)
+        self.assertEqual(approved[0]['new_mapping_sha256'],digest(new));self.assertEqual(approved[0]['semantic_mapping_sha256'],digest(read));self.assertEqual(approved[0],approved[1]);self.assertEqual(d['chat_decision_checkpoint']['remaining_actions'],['write'])

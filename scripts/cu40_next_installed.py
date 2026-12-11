@@ -364,6 +364,13 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_successor(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
         return {'status':result,'projection':installed._project()}
+    if kind=='bind-owner-host-effect':
+        from cu40_next_adapters import bind_owner_host_effect
+        if set(owner_control)!={'operation','expected_revision','action_name','verification_name','source_revision','draft','language','source','authority_evidence','mapping_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        installed.runtime._assert_write_authority()
+        if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        result=bind_owner_host_effect(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
+        return {'status':result,'projection':installed._project()}
     if kind=='legacy-handoff':
         from cu40_next_current import deliver_legacy_handoff
         if set(owner_control)!={'operation','expected_revision','legacy_reader','legacy_writer','fence_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')

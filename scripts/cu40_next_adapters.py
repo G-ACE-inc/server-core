@@ -1415,3 +1415,55 @@ def bind_owner_successor(runtime, expected_revision, *, action_name, producer_na
     replacement=action_name+'-bound-'+digest(mapped)[:12]
     return runtime.replan_dependency(expected_revision,replaced_action=action_name,replacement_name=replacement,replacement=mapped,
         reason='Bind exact existing owner readback to original observed predecessor and approved criterion.',evidence=observed['evidence'])
+
+def bind_owner_host_effect(runtime, expected_revision, *, action_name, verification_name, source_revision, draft, language, source, authority_evidence, mapping_authorizer):
+    """Bind the approved concrete effect, before reserving a Host request.
+
+    The execution receipt and downstream semantic observation are separate.
+    Only the trusted owner entry supplies the command and approval. A mapping
+    is not a dispatch grant; the existing send-time authorizer remains required.
+    """
+    from copy import deepcopy
+    from hashlib import sha256
+    from cu40_next_runtime import Conflict
+    from scripts.chat_host_command_prepare import validate_command, python_command
+    if not callable(mapping_authorizer):raise Conflict('OWNER_EFFECT_MAPPING_AUTHORITY_REQUIRED')
+    saved=runtime._load()
+    if saved['revision']!=expected_revision:raise Conflict('STALE_REVISION')
+    old=saved['goal']['actions'].get(action_name);verify=saved['goal']['actions'].get(verification_name);turn=saved['turn']
+    blocked=turn.get('blocked_actions',{});intents=saved['intents']
+    if (saved['phase']!='ACTIVE' or not old or not verify or old.get('effect')!='mutate' or verify.get('effect')!='observe'
+            or old.get('runtime_route') is not None or old.get('verification_route') not in OWNER_READBACK_ROUTES
+            or old.get('host_request') is not None or old.get('owner_readback') is not None
+            or verify.get('verification_route') not in OWNER_READBACK_ROUTES or verify.get('host_request') is not None
+            or action_name not in verify.get('depends_on',[]) or action_name in intents or verification_name in intents
+            or action_name in blocked or verification_name in blocked or turn.get('mutation_scope')=='read_only'):
+        raise Conflict('OWNER_EFFECT_STAGE_NOT_BINDABLE')
+    if (not isinstance(source_revision,str) or not SHA.fullmatch(source_revision)
+            or runtime.installed_revision not in (None,source_revision)
+            or not isinstance(authority_evidence,str) or not authority_evidence.startswith('https://')
+            or language not in ('bash','python') or not isinstance(source,str) or not source.strip() or len(source.encode())>180000):
+        raise Conflict('OWNER_EFFECT_SOURCE_OR_APPROVAL_INVALID')
+    d=deepcopy(draft)
+    try:
+        checkpoint=d['chat_decision_checkpoint'];request=d['bounded_host_request']
+        if (set(d)!={'chat_decision_checkpoint','bounded_host_request','gitops_request','source_reflect_request'}
+                or checkpoint.get('scope')!=turn.get('scope') or checkpoint.get('scope')!={'current':old['owner_current'],'intent':old['intent']}
+                or checkpoint.get('profile')!='GPT_CHAT' or checkpoint.get('phase')!='START' or checkpoint.get('remaining_actions')!=[action_name]
+                or checkpoint.get('mutation_scope')!=turn.get('mutation_scope') or request.get('enabled') is not True
+                or request.get('command_id')!='host.command' or 'command' in request or request.get('repository')!=REPO
+                or sorted(request['parallel_resources'])!=sorted(old['resources'])
+                or d['gitops_request']!={'enabled':False} or d['source_reflect_request']!={'enabled':False}):
+            raise ValueError('scope')
+        normalized=source.replace('\r\n','\n');validate_command(python_command(normalized) if language=='python' else normalized)
+    except (ValueError,KeyError,TypeError,AttributeError):raise Conflict('OWNER_EFFECT_HOST_CONTRACT_INVALID') from None
+    mapped=deepcopy(old);mapped.update(source_revision=source_revision,runtime_route=None,verification_route='prepared_host_receipt',
+        host_request={'draft':d,'language':language,'source_sha256':sha256(source.encode()).hexdigest()})
+    replacement=action_name+'-host-'+digest(mapped)[:12];checkpoint['remaining_actions']=[replacement]
+    binding={'goal_identity':saved['goal_identity'],'previous_action':action_name,'replacement_action':replacement,
+        'previous_mapping_sha256':digest(old),'new_mapping_sha256':digest(mapped),'semantic_action':verification_name,
+        'semantic_mapping_sha256':digest(verify),'authority_evidence':authority_evidence}
+    if mapping_authorizer(deepcopy(binding)) is not True:raise Conflict('OWNER_EFFECT_MAPPING_UNAUTHORIZED')
+    if runtime._load()['revision']!=expected_revision or mapping_authorizer(deepcopy(binding)) is not True:raise Conflict('OWNER_EFFECT_MAPPING_AUTHORITY_CHANGED')
+    return runtime.replan_dependency(expected_revision,replaced_action=action_name,replacement_name=replacement,replacement=mapped,
+        reason='Bind exact approved Host effect; independent semantic observation remains required.',evidence=authority_evidence)
