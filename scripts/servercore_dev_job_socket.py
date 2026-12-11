@@ -530,6 +530,85 @@ def handle_request(value, *, root=ROOT, **kwargs):
     return execute(request, entry, policy, registered_root, **kwargs)
 
 
+def run_owner_operation(*, session, expected_sha, owner_runtime, owner_job, project_control, root=ROOT):
+    """Trusted owner-process entry; deliberately not connected to Handler or CLI.
+
+    No candidate import, registry mutation, permission creation or Docker
+    dispatch occurs here. The existing owner supplies a reviewed, preloaded
+    entry and genuine capabilities from its own process. InstalledRuntime
+    independently checks its admission, Writer and effect boundaries.
+    """
+    import sys
+    from copy import deepcopy
+    root = Path(root)
+    if (root != Path(owner_job.ROOT) or not REQ_ID.fullmatch(str(session))
+            or not SHA.fullmatch(str(expected_sha))):
+        raise JobError("OWNER_RUNTIME_EXACT_SESSION_REQUIRED")
+    if (not isinstance(owner_runtime, dict) or set(owner_runtime) != {
+            "entry", "argv", "owner_admission", "capabilities", "owner_control", "current_reader"}):
+        raise JobError("OWNER_RUNTIME_CAPABILITIES_REQUIRED")
+    policy = load_policy(root)
+    repository = "G-ACE-inc/server-core"
+    owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+    entry = select_registered_checkout(repository, policy["registered_repositories"][repository],
+                                      {"session": session, "expected_sha": expected_sha}, policy)
+    if (not entry.get("candidate_binding_sha256") or entry.get("owner_current") != owner
+            or entry.get("change_unit") != "CU445" or entry.get("mutation_owner") != "GPT_CHAT"
+            or entry.get("expected_sha") != expected_sha or session not in entry.get("sessions", [])):
+        raise JobError("OWNER_RUNTIME_EXACT_SESSION_REQUIRED")
+    candidate = check_registered_root(entry, root)
+    check_head(candidate, entry, expected_sha)
+    verify_candidate_origin(candidate, repository, entry)
+    run = owner_runtime["entry"]
+    module = sys.modules.get(getattr(run, "__module__", ""))
+    source = candidate / "scripts/cu40_next_installed.py"
+    if (not callable(run) or module is None
+            or getattr(module, "run_registered_owner_operation", None) is not run
+            or not getattr(module, "__file__", None)
+            or source.resolve(strict=True) != source
+            or Path(module.__file__).resolve(strict=True) != source
+            or committed_text(candidate, "scripts/cu40_next_installed.py") != source.read_text(encoding="utf-8")):
+        raise JobError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+    # Reject tracked and untracked candidate script changes before entry.
+    dirty = git(candidate, "status", "--porcelain", "--untracked-files=all", "--", "scripts")
+    if dirty.returncode or dirty.stdout.strip():
+        raise JobError("OWNER_RUNTIME_SOURCE_DIRTY")
+    for trusted, filename in ((owner_job, "servercore_dev_job_socket.py"),
+                              (project_control, "github_project_control.py")):
+        path = root / "scripts" / filename
+        if (not getattr(trusted, "__file__", None) or path.resolve(strict=True) != path
+                or Path(trusted.__file__).resolve(strict=True) != path
+                or committed_text(root, "scripts/" + filename) != path.read_text(encoding="utf-8")):
+            raise JobError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+    contract = json.loads(committed_text(root, "operations/github-project-control.json"))
+    capabilities = project_control.bind_registered_owner_capabilities(entry, owner_runtime["capabilities"])
+    current_reader = owner_runtime["current_reader"]
+    authorize = owner_runtime["owner_admission"]
+    argv = owner_runtime["argv"]
+    if (not callable(current_reader) or not callable(authorize)
+            or not isinstance(argv, (tuple, list)) or any(not isinstance(x, str) for x in argv)):
+        raise JobError("OWNER_RUNTIME_CAPABILITIES_REQUIRED")
+    # Retain actual independent owner admission; the Project read is a
+    # necessary identity check, not permission to operate.
+    def admission(current, revision):
+        if revision != expected_sha or not isinstance(current, dict):
+            return False
+        if not project_control.registered_owner_current_matches(entry, current):
+            return False
+        latest = load_policy(root)
+        selected = select_registered_checkout(repository, latest["registered_repositories"][repository],
+                                             {"session": session, "expected_sha": revision}, latest)
+        if selected != entry:
+            return False
+        check_head(candidate, entry, revision)
+        project_control.read_registered_owner_project(entry, contract)
+        return authorize(deepcopy(current), revision) is True
+    if not admission(current_reader(owner), expected_sha):
+        raise JobError("OWNER_RUNTIME_ADMISSION_DENIED")
+    return run(list(argv), owner_job=owner_job, session=session, owner_admission=admission,
+               owner_control=owner_runtime["owner_control"], **capabilities)
+
+
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
         self.connection.settimeout(60)

@@ -50,6 +50,25 @@ class BootstrapTests(unittest.TestCase):
             with self.assertRaisesRegex(m.AdmissionError, message):
                 m.preflight(HEAD)
 
+    def test_trusted_owner_entry_is_separate_from_service_install(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        owner = SimpleNamespace(ROOT=m.ROOT, run_owner_operation=Mock(return_value={"test": True}))
+        control = object()
+        payload = object()
+        with patch.object(m, "preflight") as check, patch.object(m, "systemctl_user") as ctl:
+            self.assertEqual(m.run_registered_owner_operation(HEAD, session="req_"+"a"*24,
+                expected_sha="b"*40, owner_runtime=payload, owner_job=owner, project_control=control), {"test": True})
+            check.assert_called_once_with(HEAD)
+            ctl.assert_not_called()
+            owner.run_owner_operation.assert_called_once_with(session="req_"+"a"*24,
+                expected_sha="b"*40, owner_runtime=payload, owner_job=owner, project_control=control, root=m.ROOT)
+        with patch.object(m, "preflight", side_effect=m.AdmissionError("SOURCE_HEAD_MISMATCH")):
+            with self.assertRaisesRegex(m.AdmissionError, "SOURCE_HEAD_MISMATCH"):
+                m.run_registered_owner_operation(HEAD, session="req_"+"a"*24,
+                    expected_sha="b"*40, owner_runtime=payload, owner_job=owner, project_control=control)
+        self.assertEqual(owner.run_owner_operation.call_count, 1)
+
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):
             m.preflight(HEAD)

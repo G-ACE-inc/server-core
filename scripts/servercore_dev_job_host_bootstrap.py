@@ -92,6 +92,21 @@ def preflight(expected_head):
         raise AdmissionError("UNIT_SYMLINK_DENIED")
 
 
+def run_registered_owner_operation(expected_head, *, session, expected_sha, owner_runtime,
+                                   owner_job, project_control):
+    """Entry for the existing trusted owner, not the sandbox systemd service.
+
+    No install, restart, dynamic candidate import or caller JSON is involved.
+    Source review and real capability supply remain the owner's responsibility.
+    """
+    preflight(expected_head)
+    if Path(owner_job.ROOT) != ROOT:
+        raise AdmissionError("OWNER_RUNTIME_PROVIDER_ROOT_MISMATCH")
+    return owner_job.run_owner_operation(session=session, expected_sha=expected_sha,
+                                        owner_runtime=owner_runtime, owner_job=owner_job,
+                                        project_control=project_control, root=ROOT)
+
+
 def systemctl_user(*args):
     try:
         result = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=30)

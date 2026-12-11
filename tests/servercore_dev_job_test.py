@@ -110,6 +110,24 @@ class Base(unittest.TestCase):
         self.assertEqual(len(self.fake.calls), before, "denied request must not start a container")
 
 
+class TrustedOwnerLaunch(unittest.TestCase):
+    def test_socket_request_cannot_select_owner_operation(self):
+        with self.assertRaisesRegex(job.JobError, "REQUEST_SHAPE_INVALID"):
+            job.validate({"schema": job.SCHEMA, "owner_runtime": {}}, {})
+
+    def test_missing_or_unregistered_owner_capability_does_not_invoke(self):
+        from types import SimpleNamespace
+        root = Path("/owner")
+        owner = SimpleNamespace(ROOT=root)
+        with patch.object(job, "load_policy", return_value={"registered_repositories":{"G-ACE-inc/server-core":{"owner":"G-ACE-inc","root":str(root)}}}):
+            with self.assertRaisesRegex(job.JobError, "OWNER_RUNTIME_CAPABILITIES_REQUIRED"):
+                job.run_owner_operation(session="req_"+"a"*24, expected_sha="b"*40,
+                    owner_runtime={}, owner_job=owner, project_control=None, root=root)
+            with self.assertRaisesRegex(job.JobError, "OWNER_RUNTIME_EXACT_SESSION_REQUIRED"):
+                job.run_owner_operation(session="req_"+"a"*24, expected_sha="b"*40,
+                    owner_runtime=dict.fromkeys(("entry","argv","owner_admission","capabilities","owner_control","current_reader")),
+                    owner_job=owner, project_control=None, root=root)
+
 class ProvisionerPositive(Base):
     def test_sandbox_shape_is_fixed_and_minimal(self):
         result = self.go(self.request(argv=["python3", "-c", "print(1)"]))
