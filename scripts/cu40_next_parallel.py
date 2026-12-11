@@ -163,6 +163,32 @@ def _original_locator(value, isolated):
     return None
 
 
+def _owner_ledger_locator(action,intent,observation,isolated):
+    """Consume the existing authenticated owner-local verifier result.
+
+    A hash alone or a result from an isolated store is not owner evidence.
+    This is status evidence only, not an independent development receipt.
+    """
+    value=observation.get('evidence')
+    if not isinstance(value,str) or not value.startswith('owner-ledger-sha256:') or isolated is not False:
+        return None,None
+    from cu40_next_runtime import digest
+    from cu40_next_adapters import owner_readback_spec
+    spec=owner_readback_spec(action);progress=observation.get('progress')
+    if (spec is None or action.get('effect')!='observe' or action.get('host_request')
+            or intent.get('prepared_host') or intent.get('payload_digest')!=digest(action)
+            or observation.get('kind')!='OBSERVED' or observation.get('id')!=intent.get('id')
+            or observation.get('revision')!=action.get('source_revision')
+            or observation.get('detail')!='OWNER_LOCAL_ORIGINAL_READBACK'
+            or not isinstance(progress,dict)
+            or set(progress)!={'kind','facts_sha256','formal_acceptance','record_sha256','operation_id'}
+            or progress['kind']!=spec['kind'] or progress['facts_sha256']!=digest(spec['facts'])
+            or progress['formal_acceptance'] is not False or progress['operation_id']!=intent.get('id')
+            or not HEX.fullmatch(str(progress['record_sha256'])) or value!='owner-ledger-sha256:'+progress['record_sha256']):
+        return None,'OWNER_LEDGER_OBSERVATION_BINDING_MISMATCH'
+    return value,None
+
+
 def _host_state_evidence(snapshot,intent,now):
     """Validate the existing registered readback, never a send or commit alone.
 
@@ -227,14 +253,19 @@ def evaluate_progress(snapshot, rows, terminal, *, isolated, live_dispatches=(),
         observed_at=o.get('observed_at');age=_observed_age(observed_at,now)
         host,host_error=_host_state_evidence(snapshot,i,now) if state in ('WAITING','COLLECTED') else (None,None)
         original_locator=_original_locator(o.get('evidence'),isolated)
+        ledger_locator,ledger_error=_owner_ledger_locator(actions.get(n,{}),i,o,isolated) if state=='COMPLETE' else (None,None)
         kind=None;locator=None;execution='UNKNOWN';dispatch='UNKNOWN'
         local_worker=state=='RUNNING' and ident in live_dispatches
         if historical:verdict,reason='UNKNOWN','HISTORICAL_OPERATION_NO_CURRENT_RECEIPT';r=None
         elif mismatch:verdict,reason='MISMATCH','SNAPSHOT_OPERATION_OR_RESULT_CONTRADICTION'
+        elif ledger_error:verdict,reason='MISMATCH',ledger_error
         elif state=='COMPLETE' and r and age is not None:
             verdict,reason='VERIFIED','INDEPENDENT_TERMINAL_TOOL_RECEIPT'
             kind='TOOL_RECEIPT';locator='sha256:'+r['receipt_id']
             execution=dispatch='VERIFIED';current_receipts[n]=r
+        elif state=='COMPLETE' and ledger_locator and age is not None:
+            verdict,reason='VERIFIED','REGISTERED_OWNER_ORIGINAL_READBACK'
+            kind='OWNER_LOCAL_ORIGINAL';locator=ledger_locator
         elif state=='COMPLETE' and original_locator and age is not None and isinstance(o.get('revision'),str) and o['revision']:
             # This is the trusted Runtime's already recorded result evaluation,
             # not independent work timing or proof of native inference.
@@ -262,7 +293,7 @@ def evaluate_progress(snapshot, rows, terminal, *, isolated, live_dispatches=(),
                 verdict,reason='MISMATCH','HOST_COLLECTION_STAGE_MISMATCH'
             else:verdict,reason='VERIFIED','HOST_STATE_AT_OBSERVATION_TIME'
         else:verdict,reason='UNKNOWN','NO_INDEPENDENT_CURRENT_STATE_RECEIPT'
-        if locator and not (re.fullmatch(r'(?:isolated-)?sha256:[0-9a-f]{64}',str(locator)) or re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+/(?:actions/runs/\d+|issues/\d+(?:#issuecomment-\d+)?)',str(locator))):
+        if locator and not (re.fullmatch(r'(?:isolated-|owner-ledger-)?sha256:[0-9a-f]{64}',str(locator)) or re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+/(?:actions/runs/\d+|issues/\d+(?:#issuecomment-\d+)?)',str(locator))):
             locator=None
         evaluated.append({'slot':row.get('slot'),'action':n,'operation_id':ident,
             'goal_identity':snapshot['goal_identity'],'snapshot_revision':snapshot['revision'],

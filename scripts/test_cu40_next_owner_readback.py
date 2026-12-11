@@ -144,3 +144,22 @@ class Tests(unittest.TestCase):
         bind_owner_host_effect(rt,5,**args);kw=rt.replan_dependency.call_args.kwargs;new=kw['replacement']
         self.assertEqual(new['depends_on'],['pre']);self.assertEqual(new['requirements'],['T10']);self.assertEqual(new['verification_route'],'prepared_host_receipt');self.assertNotIn('owner_readback',new)
         self.assertEqual(approved[0]['new_mapping_sha256'],digest(new));self.assertEqual(approved[0]['semantic_mapping_sha256'],digest(read));self.assertEqual(approved[0],approved[1]);self.assertEqual(d['chat_decision_checkpoint']['remaining_actions'],['write'])
+
+    def test_external_evaluation_consumes_owner_local_verifier_result_not_work_receipt(self):
+        from datetime import datetime,timezone
+        from cu40_next_adapters import owner_local_original_verifier
+        from cu40_next_parallel import evaluate_progress
+        a=deepcopy(self.action);a.pop('host_request');a.update(effect='observe',source_revision=REV,resources=['r'])
+        i={'id':'next-'+'1'*32,'payload_digest':digest(a),'state':'OBSERVED'}
+        result=owner_local_original_verifier(lambda *args:{'record':self.record,'source_revision':REV},lambda *args:True)(a,i,{})
+        self.assertEqual(result.kind,'OBSERVED')
+        o={**result.__dict__,'id':i['id'],'observed_at':datetime.now(timezone.utc).isoformat()}
+        s={'goal':{'actions':{'read':a}},'goal_identity':'a'*64,'revision':5,'turn':{'pending_actions':{},'completed_actions':['read']},'intents':{'read':i},'observations':{'read':o}}
+        rows=[{'slot':'A','action':'read','operation_id':i['id'],'state':'COMPLETE','line':'complete'}]
+        def row(isolated=False):return evaluate_progress(s,rows,{},isolated=isolated)['rows'][0]
+        ev=row();self.assertEqual(ev['verdict'],'VERIFIED');self.assertEqual(ev['evidence_kind'],'OWNER_LOCAL_ORIGINAL');self.assertEqual(ev['locator'],result.evidence)
+        self.assertEqual(ev['execution_verdict'],'UNKNOWN');self.assertEqual(ev['dispatch_verdict'],'UNKNOWN')
+        self.assertEqual(row(True)['verdict'],'UNKNOWN')
+        o['progress']={**o['progress'],'operation_id':'other'}
+        self.assertEqual(row()['verdict'],'MISMATCH')
+        o['progress']=None;self.assertEqual(row()['verdict'],'MISMATCH')

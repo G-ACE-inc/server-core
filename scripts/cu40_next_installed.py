@@ -249,13 +249,14 @@ class InstalledRuntime:
                     installed_revision=revision,evidence_refreshers=refreshers,continuation_planner=continuation_planner,source_hashes_reader=source_hashes_reader,work_receipt_reader=work_receipt_reader,workers=workers,budget_seconds=budget_seconds)
 
     @classmethod
-    def from_registered_dev_job(cls,*,owner_job,session,owner_admission,deploy_owner=None,**capabilities):
+    def from_registered_dev_job(cls,*,owner_job,session,owner_admission,deploy_owner=None,checkpoint_original_reader=None,**capabilities):
         """Owner-process entry; never invoke this from the untrusted sandbox.
 
         The existing PR450 registry is an additional condition, not a grant of
         the independent writer or effect authority supplied by the owner.
         """
         if not callable(owner_admission):raise Conflict('INSTALLED_EFFECT_OWNER_CAPABILITIES_REQUIRED')
+        if checkpoint_original_reader is not None and not callable(checkpoint_original_reader):raise Conflict('OWNER_CHECKPOINT_ORIGINAL_READER_INVALID')
         check=registered_dev_job_admission(owner_job,session,Path(__file__).resolve().parent.parent)
         def admission(current,revision):
             return check(current,revision) and owner_admission(current,revision) is True
@@ -277,7 +278,7 @@ class InstalledRuntime:
             record=read_registered_owner_original(action,owner_job=owner_job,session=session,current=current,
                 revision=revision,candidate_root=candidate_root,owner_admission=owner_admission,
                 readback_authorizer=lambda a,b: a==action and authorize(a,intent) is True,
-                deploy_owner=deploy_owner,installed=installed)
+                deploy_owner=deploy_owner,installed=installed,checkpoint_original_reader=checkpoint_original_reader)
             kind=spec['kind']; key={'dev_job':'base_sha','service_deploy':'source_sha','dev_job_admission':'expected_sha'}.get(kind)
             return {'record':record,'source_revision':record.get(key) if key is not None else revision}
         installed=cls(owner_admission=admission,owner_original_reader=read_original,**capabilities)
@@ -450,8 +451,59 @@ def _read_owner_private_record(root,path):
     return result
 
 
+def read_registered_checkpoint_original(installed,facts,reader=None):
+    """Resolve the fixed checkpoint, not whatever revision the read operation creates.
+
+    The original reader is an existing owner capability, never a CLI field.
+    It returns the retained original protected snapshot and its independently
+    read projection record. No new archive or reconstructed projection is proof.
+    """
+    from cu40_next_runtime import digest
+    from cu40_next_current import host_projection,validate_projection
+    import re
+    store=installed.runtime.store
+    store.assert_authority()
+    saved=store.load()
+    pin={'revision':facts['snapshot_revision'],'sha256':facts['snapshot_sha256']}
+    if (saved.get('owner_current')!=facts['owner_current'] or saved.get('goal_identity')!=facts['goal_identity']):
+        raise Conflict('OWNER_CHECKPOINT_ORIGINAL_SCOPE_MISMATCH')
+    if pin=={'revision':saved['revision'],'sha256':digest(saved)}:
+        return installed._read_current_snapshot()
+    if pin not in saved.get('revision_lineage',[]):raise Conflict('OWNER_CHECKPOINT_ORIGINAL_NOT_ANCESTOR')
+    if not callable(reader):raise Conflict('OWNER_CHECKPOINT_ORIGINAL_READER_UNAVAILABLE')
+    original=reader(deepcopy(facts))
+    if not isinstance(original,dict) or set(original)!={'snapshot','record'}:raise Conflict('OWNER_CHECKPOINT_ORIGINAL_UNAVAILABLE')
+    snapshot=original['snapshot'];record=original['record']
+    if (not isinstance(snapshot,dict) or not isinstance(record,dict)
+            or snapshot.get('revision')!=pin['revision'] or digest(snapshot)!=pin['sha256']
+            or snapshot.get('owner_current')!=facts['owner_current'] or snapshot.get('goal_identity')!=facts['goal_identity']):
+        raise Conflict('OWNER_CHECKPOINT_ORIGINAL_DIGEST_MISMATCH')
+    installed.runtime._validate_snapshot(snapshot)
+    projection=validate_projection(record.get('projection'))
+    if projection.get('schema')!='cu40-next.current-checkpoint.v2':raise Conflict('OWNER_CHECKPOINT_ORIGINAL_PROJECTION_INVALID')
+    # A prior fenced writer is valid only in the same protected namespace and
+    # in the epoch proved by the current writer's immutable transfer history.
+    epoch=store.binding['writer_epoch']
+    for event in saved.get('writer_transfers',[]):
+        if pin['revision']<=event['source_revision']:
+            epoch=event['from_epoch'];break
+    locator={'namespace':store.binding['namespace'],'writer_epoch':epoch,'snapshot_sha256':pin['sha256']}
+    if (projection!=host_projection(snapshot,locator) or record.get('revision')!=pin['revision']
+            or record.get('snapshot_sha256')!=pin['sha256'] or record.get('protected_store_readback_verified') is not True
+            or record.get('dispatch_authorized') is not False or record.get('atomic_writer_verified') is not False
+            or not isinstance(record.get('current_body_sha256'),str)
+            or not re.fullmatch(r'[a-f0-9]{64}',record['current_body_sha256'])):
+        raise Conflict('OWNER_CHECKPOINT_ORIGINAL_PROJECTION_MISMATCH')
+    store.assert_authority();latest=store.load()
+    if (latest.get('goal_identity')!=saved['goal_identity'] or pin not in latest.get('revision_lineage',[])):
+        raise Conflict('OWNER_CHECKPOINT_ORIGINAL_LINEAGE_CHANGED')
+    return {'projection':deepcopy(projection),'revision':pin['revision'],'snapshot_sha256':pin['sha256'],
+            'current_body_sha256':record['current_body_sha256'],'protected_store_readback_verified':True,
+            'atomic_writer_verified':False,'dispatch_authorized':False}
+
+
 def read_registered_owner_original(action,*,owner_job,session,current,revision,candidate_root,
-                                   owner_admission,readback_authorizer,deploy_owner=None,installed=None):
+                                   owner_admission,readback_authorizer,deploy_owner=None,installed=None,checkpoint_original_reader=None):
     """Owner-local, read-only entry to the adopted exact receipt ledgers.
 
     Supply the already admitted session and independent owner authorization in
@@ -484,7 +536,7 @@ def read_registered_owner_original(action,*,owner_job,session,current,revision,c
         if any(result.get(k)!=facts[k] for k in ('request_id','repository','service','source_sha')):raise Conflict('OWNER_ORIGINAL_RECEIPT_IDENTITY_MISMATCH')
     elif kind=='runtime_checkpoint':
         if not isinstance(installed,InstalledRuntime) or installed.owner!=current['issue_url'] or installed.runtime.installed_revision!=revision:raise Conflict('OWNER_INSTALLED_RUNTIME_UNVERIFIED')
-        result=installed._read_current_snapshot()
+        result=read_registered_checkpoint_original(installed,facts,checkpoint_original_reader)
     else:
         # Existing Project placement operation can predate admission. It uses
         # its own verified original; never synthesize it from a registry.
