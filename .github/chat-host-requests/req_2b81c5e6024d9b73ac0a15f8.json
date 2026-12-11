@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-formal-gpt-freecode-use"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_CU445_CT_DEV'\nimport json,pathlib,os,subprocess,tempfile\nroot=pathlib.Path('/home/admin1/server-core');target=root/'.worktrees/cu445';new='77e598936b3df03467a404018ad33a2861bf8b86';branch='feat/cu445-next-agent-loop';remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1','PYTHONPATH':str(target/'scripts')+':'+str(target)}\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\ndef git(*args,timeout=8):return run(['git','-C',str(target),*args],timeout)\nassert run(['id','-un'])=='admin1' and root.resolve()==root and target.resolve()==target and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nparent=run(['git','-C',str(root),'rev-parse','HEAD']);dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nassert git('rev-parse','--show-toplevel')==str(target) and git('symbolic-ref','--short','HEAD')==branch and git('config','--get','remote.origin.url')==remote and git('status','--porcelain')==''\nold=git('rev-parse','HEAD');assert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==new\nif old!=new:\n git('fetch','--no-tags','--depth=100','origin','refs/heads/'+branch,timeout=20);assert git('rev-parse','FETCH_HEAD')==new\n git('merge-base','--is-ancestor',old,new);git('merge','--ff-only',new)\nassert git('rev-parse','HEAD')==new and git('status','--porcelain')==''\nimport sys,io,contextlib\nsys.path[:0]=[str(target/'scripts'),str(target)]\nfrom cu40_next_runtime import Runtime\nfrom cu40_next_isolated_store import IsolatedStore\nfrom cu40_next_adapters import isolated_test_candidate_verifier\nfrom cu40_next_cli import main\nfrom scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate\nowner='https://github.com/G-ACE-inc/server-core/issues/445';scope={'current':owner,'intent':'CU445 T19 isolated actual development: Contabo owner placement and reconnect progress correction; no formal admission'}\nstate=pathlib.Path(tempfile.mkdtemp(prefix='cu445-t19-dev-'));(state/'.cu40-next-test-only').write_text('TEST ONLY\\n')\nevidence=pathlib.Path(tempfile.mkdtemp(prefix='.cu445-t19-evidence-',dir=target))\nspecs=[('owner-root',['scripts/cu40_next_installed.py','scripts/test_cu40_next_owner_install.py'],'test_cu40_next_owner_install.Tests.test_registered_source_and_exact_registry_readback','Contabo正式起動元の固定'),('resume-progress',['scripts/cu40_next_cli.py','scripts/cu40_next_placement_test.py'],'cu40_next_placement_test.CandidateNativeContractTests.test_progress_completion_survives_refill_and_delta_omits_unchanged_rows','切断後の進捗復元')]\nactions={};verifiers={}\nfor n,paths,test,label in specs:\n v,_=isolated_test_candidate_verifier(target,evidence,allowed_tests=[test],source_paths=paths);verifiers[n]=v\n actions[n]=dict(requirements=['r'],depends_on=[] if n=='owner-root' else ['owner-root'],resources=['source:'+f for f in paths],owner_current=owner,intent=scope['intent'],effect='mutate',runtime_route=None,source_revision=new,verification_route=n,work_paths=paths,expected_tests=[test],work_kind='IMPLEMENTATION_TOOL',description=label)\ngoal=dict(scope=scope,objective='Fix actual owner placement and reconnect progress gaps',requirements={'r':{'status':'MISSING','description':'Isolated actual development only; not formal acceptance'}},actions=actions)\nturn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='routine_fix',design_status='DESIGN_VERIFIED',design_adoption='PROPOSED_PR',implementation_context='proposed_pr_staging',source_design_aligned=True,rule_full_read=True,remaining_actions=list(actions),completed_actions=[],independent_actions=[])\ninp=state/'mission.json';inp.write_text(json.dumps({'goal':goal,'turn':turn}))\nrt=Runtime(IsolatedStore(state),owner,plan_goal_actions,{},gate=evaluate,verifiers=verifiers)\nout=io.StringIO()\nwith contextlib.redirect_stdout(out):\n rc=main(['--isolated-dir',str(state),'--source-root',str(target),'--manifest',str(target/'operations/cu40-next-adopted-source-manifest.json'),'--active-only','--input',str(inp),'start'],isolated_runtime=rt)\nresult=json.loads(out.getvalue());snap=rt.store.load()\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==parent and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==dirty\nprint(json.dumps({'candidate':new,'state':str(state),'evidence':str(evidence),'revision':snap.get('revision'),'rc':rc,'native_work':result.get('native_work'),'error':result.get('error'),'formal_acceptance':False},ensure_ascii=False))\nif rc or not result.get('native_work',{}).get('work'):raise SystemExit(rc or 1)\nGACE_PY_CU445_CT_DEV\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
