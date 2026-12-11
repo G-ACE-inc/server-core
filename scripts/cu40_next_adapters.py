@@ -451,6 +451,12 @@ def zero_search_route(api_read, download_archive):
     def observe(a,i):
         issue,run_id,artifact_id=(a.get(k) for k in ('zero_issue','zero_run_id','zero_artifact_id'))
         rid=a.get('request_id'); rev=a.get('source_revision')
+        # Legacy submitted ZERO candidates carry the Host revision separately
+        # from the ZERO workflow revision. Bind the saved artifact digest and
+        # independently resolve the original search run, never a new search.
+        archive_sha=a.get('zero_archive_sha256')
+        if archive_sha is not None and not re.fullmatch(r'[0-9a-f]{64}',str(archive_sha)):
+            return Observation('UNKNOWN',detail='ZERO_ORIGINAL_ARCHIVE_DIGEST_INVALID')
         if (any(type(x) is not int or x<=0 for x in (issue,run_id,artifact_id)) or not re.fullmatch(r'req_[0-9a-f]{24}',str(rid)) or not SHA.fullmatch(str(rev))):
             return Observation('FAILED',detail='ZERO_MAPPING_INVALID')
         url=f'https://github.com/{repo}/actions/runs/{run_id}'
@@ -458,6 +464,14 @@ def zero_search_route(api_read, download_archive):
         try:
             req=read(f'repos/{repo}/issues/{issue}');run=read(f'repos/{repo}/actions/runs/{run_id}')
             body=json.loads(req['body'],object_pairs_hook=_unique_pairs)
+            if archive_sha is not None:
+                # The old mapping's source_revision belongs to the Host.
+                # Keep the mapped Host revision untouched; the actual ZERO
+                # run supplies its own immutable source identity.
+                actual_rev=run.get('head_sha')
+                if not isinstance(actual_rev,str) or not SHA.fullmatch(actual_rev):
+                    return Observation('UNKNOWN',url,rev,'ZERO_ORIGINAL_RUN_REVISION_UNVERIFIED')
+                rev=actual_rev
             if (req.get('number')!=issue or req.get('user',{}).get('login')!='seigo-gace' or not req.get('title','').startswith('[TGZERO]')
                 or body.get('kind')!='tgserver-zero-search' or body.get('repo')!=REPO or body.get('stream')!='default'
                 or body.get('query')!=rid or body.get('mode')!='search' or not body.get('purpose')
@@ -475,6 +489,8 @@ def zero_search_route(api_read, download_archive):
             if len(matches)!=1:return Observation('UNKNOWN',url,rev,'ZERO_ARTIFACT_UNVERIFIED')
             expected=matches[0].get('digest','')
             if not re.fullmatch(r'sha256:[0-9a-f]{64}',expected):return Observation('UNKNOWN',url,rev,'ZERO_ARTIFACT_DIGEST_MISSING')
+            if archive_sha is not None and expected!='sha256:'+archive_sha:
+                return Observation('UNKNOWN',url,rev,'ZERO_ORIGINAL_ARCHIVE_DIGEST_MISMATCH')
             with download_archive(repo,artifact_id,i) as path:
                 p=Path(path)
                 if p.is_symlink() or not p.is_file() or p.stat().st_size>16*1024*1024:raise ValueError('ZERO_ARCHIVE_INVALID')
@@ -1168,13 +1184,33 @@ def native_source_effect_verifier(routes, owner_verifier=None):
     use this existing read-only route. Other native effects require their own
     independently installed owner verifier; no positive generic fallback.
     """
-    source=routes.get('source_blob_read'); ci=routes.get('ci_read')
-    if any(route is not None and route.effect!='observe' for route in (source,ci)):
+    source=routes.get('source_blob_read'); ci=routes.get('ci_read'); zero=routes.get('zero_search_read')
+    if any(route is not None and route.effect!='observe' for route in (source,ci,zero)):
         raise ValueError('NATIVE_SOURCE_READ_ONLY_REQUIRED')
     fields=('source_revision','source_path','source_blob','required_ci')
     def verify(action,intent,candidate):
         mapped=action.get('effect')=='observe' and all(action.get(k) for k in fields)
         if not mapped:
+            # Compatibility for the already submitted T22 ZERO candidate:
+            # its immutable request ID remains in the original action and
+            # its original artifact locator/digest remains in the candidate.
+            # No new mapping, operation, search, or authority is created.
+            if (action.get('effect')=='observe' and action.get('verification_route')=='native_effect_readback'
+                    and action.get('runtime_route') is None and 'T22' in action.get('requirements',[])
+                    and any(isinstance(x,str) and x.startswith('zero:') for x in action.get('resources',[]))
+                    and isinstance(candidate,dict) and set(candidate)=={'issue','run_id','artifact_id','sha256','request_id'}):
+                if (intent.get('payload_digest')!=digest(action) or candidate['request_id']!=action.get('request_id')
+                        or any(type(candidate[k]) is not int or candidate[k]<=0 for k in ('issue','run_id','artifact_id'))
+                        or not re.fullmatch(r'[0-9a-f]{64}',str(candidate['sha256']))):
+                    return Observation('UNKNOWN',detail='ZERO_ORIGINAL_CANDIDATE_BINDING_MISMATCH')
+                if zero is None or zero.recover is None:return Observation('UNKNOWN',detail='ZERO_ORIGINAL_READBACK_UNAVAILABLE')
+                query={**action,'zero_issue':candidate['issue'],'zero_run_id':candidate['run_id'],
+                       'zero_artifact_id':candidate['artifact_id'],'zero_archive_sha256':candidate['sha256']}
+                # The route is read-only; a failed input is not an original
+                # execution failure. Preserve the original intent for recovery.
+                observed=zero.recover(query,intent)
+                if observed.kind=='FAILED':return Observation('UNKNOWN',observed.evidence,observed.revision,observed.detail)
+                return observed
             if callable(owner_verifier):return owner_verifier(action,intent,candidate)
             return Observation('UNKNOWN',detail='NATIVE_EFFECT_OWNER_READBACK_REQUIRED')
         if action.get('runtime_route') not in (None,'source_blob_read','ci_read'):

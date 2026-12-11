@@ -22,6 +22,29 @@ class CandidatePlacementTests(unittest.TestCase):
             self.assertIn(b'--active-only',result.stdout)
 
 class CandidateNativeContractTests(unittest.TestCase):
+    def test_native_zero_original_candidate_recovery_is_read_only(self):
+        from cu40_next_adapters import native_source_effect_verifier
+        from cu40_next_runtime import Route,Observation,digest
+        calls=[]
+        def forbidden(a,i):raise AssertionError('must not dispatch another search')
+        def recover(a,i):
+            calls.append((a,i))
+            return Observation('UNKNOWN','https://github.com/seigo-gace/TGserver/actions/runs/1','b'*40,'ZERO_NO_HITS:INCONCLUSIVE_INDEX_COVERAGE_UNPROVEN')
+        verify=native_source_effect_verifier({'zero_search_read':Route(forbidden,recover=recover)})
+        action={'effect':'observe','verification_route':'native_effect_readback','runtime_route':None,'requirements':['T22'],
+                'resources':['zero:cu445'],'request_id':'req_'+'a'*24,'source_revision':'a'*40}
+        intent={'id':'next-'+'b'*32,'payload_digest':digest(action)}
+        candidate={'issue':1,'run_id':2,'artifact_id':3,'sha256':'c'*64,'request_id':action['request_id']}
+        result=verify(action,intent,candidate)
+        self.assertEqual(result.kind,'UNKNOWN')
+        self.assertEqual(result.detail,'ZERO_NO_HITS:INCONCLUSIVE_INDEX_COVERAGE_UNPROVEN')
+        self.assertEqual(calls[0][0]['zero_archive_sha256'],candidate['sha256'])
+        self.assertEqual(calls[0][0]['source_revision'],action['source_revision'])
+        self.assertEqual(calls[0][1],intent)
+        self.assertEqual(verify(action,intent,{**candidate,'request_id':'req_'+'d'*24}).detail,'ZERO_ORIGINAL_CANDIDATE_BINDING_MISMATCH')
+        self.assertEqual(verify({**action,'effect':'mutate'},intent,candidate).kind,'UNKNOWN')
+        self.assertEqual(len(calls),1)
+
     def test_isolated_candidate_verifier_resolves_exact_scripts_module(self):
         import tempfile,hashlib
         from cu40_next_adapters import isolated_test_candidate_verifier
