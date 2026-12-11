@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-contabo-equivalent-cancellation-candidate"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_3515717e6ca35ec7'\nimport json, pathlib, os, subprocess\nroot=pathlib.Path('/home/admin1/server-core');target=root/'.worktrees/cu445';old='6c32dc68a85f207a8b7a10f26dffa4b6bd798206';new='8467b1797d244fc4d1b894e71ca7bacb5d128f74';branch='feat/cu445-next-agent-loop';remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1'}\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env,check=False)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\ndef git(*args,timeout=8):return run(['git','-C',str(target),*args],timeout)\nassert run(['id','-un'])=='admin1' and root.resolve()==root and target.resolve()==target and target.is_dir() and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nparent_head=run(['git','-C',str(root),'rev-parse','HEAD']);parent_dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no']);assert git('rev-parse','--show-toplevel')==str(target) and git('rev-parse','HEAD')==old and git('symbolic-ref','--short','HEAD')==branch and git('config','--get','remote.origin.url')==remote and git('status','--porcelain')==''\nassert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==new\ngit('fetch','--no-tags','--depth=2','origin','refs/heads/'+branch,timeout=20);assert git('rev-parse','FETCH_HEAD')==new and git('rev-parse',new+'^')==old\nassert set(git('diff','--name-only',old,new).splitlines())=={'scripts/cu40_next_runtime.py','scripts/cu40_next_placement_test.py'}\ngit('merge','--ff-only',new);assert git('rev-parse','HEAD')==new and git('status','--porcelain')==''\nassert git('rev-parse',new+':scripts/cu40_next_runtime.py')=='8f099d1438ff5f3b29653d1f5e11452b90e24514' and git('rev-parse',new+':scripts/cu40_next_placement_test.py')=='78fd323fe1f5820ad34c078b8ab2f069d44950d1'\nreg=subprocess.run(['python3','-B','-m','unittest','scripts.cu40_next_placement_test.CandidateNativeContractTests.test_completed_equivalent_mutation_retires_only_unprepared_reservation'],cwd=target,env=env,capture_output=True,text=True,timeout=20,check=False)\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==parent_head and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==parent_dirty\nprint(json.dumps({'candidate_sha':new,'parent_unchanged':True,'regression_exit':reg.returncode,'regression_pass':reg.returncode==0,'regression_test':'completed_equivalent_mutation_retires_only_unprepared_reservation','formal_acceptance':False},sort_keys=True))\nif reg.returncode:raise SystemExit(reg.returncode)\nGACE_PY_3515717e6ca35ec7\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
