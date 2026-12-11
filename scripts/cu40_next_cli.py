@@ -2,6 +2,7 @@
 The standalone entry remains isolated until an actual admitted deployment exists.
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -45,21 +46,47 @@ def load_bootstrap_spec(path):
     return spec
 
 
+def _evaluation_rows(plan):
+    return (plan.get('external_evaluation') or {}).get('rows',[])
+
+
+def _evaluation_fingerprints(plan):
+    def digest_row(value):
+        return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+    return {digest_row([r.get('slot'),r['action'],r.get('operation_id')]):digest_row({k:v for k,v in r.items() if k not in ('snapshot_revision',)})
+            for r in _evaluation_rows(plan)}
+
+
+def evaluated_progress_updates(result,previous=None):
+    plan=result.get('parallel_plan',{})
+    prior=(previous or {}).get('parallel_plan',{})
+    old=prior.get('evaluation_fingerprints',_evaluation_fingerprints(prior)) if previous and previous.get('goal_identity')==result.get('goal_identity') else {}
+    changes=[]
+    for row in _evaluation_rows(plan):
+        fingerprint=_evaluation_fingerprints({'external_evaluation':{'rows':[row]}})
+        key,value=next(iter(fingerprint.items()))
+        if old.get(key)!=value:changes.append(row)
+    return changes
+
+
 def progress_cursor(result):
     """Bounded display-only cursor; the existing snapshot remains authoritative."""
     plan=result.get('parallel_plan',{})
     def rows(key):
         return [{k:row[k] for k in ('slot','action','operation_id','state','line') if k in row}
                 for row in plan.get(key,[])][:5]
+    fingerprints=_evaluation_fingerprints(plan)
     return {'goal_identity':result['goal_identity'],'snapshot_revision':result['snapshot_revision'],
-            'progress':rows('progress'),'progress_terminal':rows('progress_terminal')}
+            'progress':rows('progress'),'progress_terminal':rows('progress_terminal'),
+            'evaluation_fingerprints':fingerprints if len(fingerprints)<=64 else {}}
 
 def previous_progress_cursor(raw,snapshot):
     """Use only for comparing display lines after a disconnected CLI response."""
     if not isinstance(raw,str) or len(raw.encode())>16384:return None
     try:cursor=json.loads(raw)
     except (ValueError,TypeError):return None
-    if (not isinstance(cursor,dict) or set(cursor)!={'goal_identity','snapshot_revision','progress','progress_terminal'}
+    required={'goal_identity','snapshot_revision','progress','progress_terminal'}
+    if (not isinstance(cursor,dict) or set(cursor) not in (required,required|{'evaluation_fingerprints'})
             or cursor['goal_identity']!=snapshot.get('goal_identity')
             or type(cursor['snapshot_revision']) is not int
             or not 0<=cursor['snapshot_revision']<=snapshot.get('revision',-1)):return None
@@ -74,7 +101,9 @@ def previous_progress_cursor(raw,snapshot):
                     or row['operation_id'] is not None and (not isinstance(row['operation_id'],str) or len(row['operation_id'])>128)):
                 return None
             slots.add(row['slot'])
-    return {'goal_identity':cursor['goal_identity'],'parallel_plan':{k:cursor[k] for k in ('progress','progress_terminal')}}
+    fingerprints=cursor.get('evaluation_fingerprints',{})
+    if not isinstance(fingerprints,dict) or len(fingerprints)>64 or any(not re.fullmatch(r'[0-9a-f]{64}',str(k)) or not isinstance(v,str) or not re.fullmatch(r'[0-9a-f]{64}',v) for k,v in fingerprints.items()):return None
+    return {'goal_identity':cursor['goal_identity'],'parallel_plan':{**{k:cursor[k] for k in ('progress','progress_terminal')},'evaluation_fingerprints':fingerprints}}
 
 def progress_updates(result,previous=None):
     """Project changed plain rows without claiming new execution evidence."""
@@ -147,6 +176,7 @@ def native_work_view(result,previous=None):
                     if host:entry.update(host_request_id=progress['request_id'],host_safety='Use original request ID and readback; never resend unknown effects. Only the exact original commit/run may be submitted.')
             work.append(entry)
     changes=progress_updates(result,previous)
+    evaluated_changes=evaluated_progress_updates(result,previous)
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
         'progress_lines':list(result.get('parallel_plan',{}).get('progress_lines',[])),
         'progress_updates':changes,'progress_update_lines':[row['line'] for row in changes],
@@ -155,6 +185,8 @@ def native_work_view(result,previous=None):
         'overflow_progress':result.get('parallel_plan',{}).get('overflow_progress',[]),
         'external_evaluation':result.get('parallel_plan',{}).get('external_evaluation'),
         'evaluated_progress_lines':[r['line'] for r in (result.get('parallel_plan',{}).get('external_evaluation') or {}).get('rows',[])],
+        'evaluated_progress_updates':evaluated_changes,
+        'evaluated_progress_update_lines':[r['line'] for r in evaluated_changes],
         'next_step':'EXECUTE_MAPPED_WORK' if work else ('CONTINUE_EXISTING_RUNTIME' if result.get('disposition')=='READY' else result.get('disposition')),
         'batch_submit_cli_args':['--expected-revision',str(rev),'submit-batch'] if sum('submit_cli_args' in x for x in work)>1 else None,
         'completion_is_verified':result.get('verified_complete') is True}}
@@ -417,7 +449,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         previous=None
         if prior_snapshot:
             from cu40_next_parallel import plan_view
-            prior_view=plan_view(prior_snapshot,{'ready_actions':[],'missing_requirements':[]},[],[],runtime.workers)
+            prior_view=plan_view(prior_snapshot,{'ready_actions':[],'missing_requirements':[]},[],[],runtime.workers,isolated=runtime.isolated)
             previous={'goal_identity':prior_snapshot['goal_identity'],'parallel_plan':prior_view}
         if args.progress_cursor is not None:
             # Missing/invalid display cursor must not block an otherwise

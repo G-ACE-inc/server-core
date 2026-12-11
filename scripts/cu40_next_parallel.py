@@ -6,6 +6,7 @@ model reasoning is never inferred from that operation.
 """
 from copy import deepcopy
 from itertools import groupby
+from datetime import datetime, timezone
 import re
 
 WORK_KINDS = {'IMPLEMENTATION_TOOL', 'DEBUG_TOOL', 'TEST_TOOL', 'READ_TOOL'}
@@ -122,7 +123,7 @@ def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocke
              'line':f'{glyph} {slot or "回収"}：{name} — {label}'}
         (overflow if slot is None else legacy if slot not in SLOTS else progress).append(row)
     progress.sort(key=lambda row:row['slot'])
-    evaluation=evaluate_progress(snapshot,progress+legacy+overflow,view['progress_terminal'],isolated=isolated)
+    evaluation=evaluate_progress(snapshot,progress+legacy+overflow,view['progress_terminal'],isolated=isolated,live_dispatches=live_dispatches)
     lanes = []
     for n in selected:
         a = actions[n]; i = intents.get(n, {}); o = observations.get(n, {})
@@ -143,7 +144,56 @@ def plan_view(snapshot, plan, packets, mechanical, workers, *, mechanical_blocke
             'instruction':'Explain these mapped lanes before materially changed implementation, dispatch actual admitted operations, then reconcile original IDs and refill; do not infer execution from reservation.'}
 
 
-def evaluate_progress(snapshot, rows, terminal, *, isolated):
+def _observed_age(value, now):
+    if not isinstance(value,str):return None
+    try:
+        parsed=datetime.fromisoformat(value.replace('Z','+00:00'))
+        if parsed.tzinfo is None:return None
+        seconds=(now-parsed).total_seconds()
+        return seconds if seconds>=0 else None
+    except (ValueError,TypeError,OverflowError):return None
+
+
+def _original_locator(value, isolated):
+    if not isinstance(value,str) or isolated is None:return None
+    if isolated and re.fullmatch(r'isolated-sha256:[0-9a-f]{64}',value):return value
+    if re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+/(?:actions/runs/\d+|issues/\d+#issuecomment-\d+)',value):return value
+    # A commit, caller assertion, bare issue or missing original cannot
+    # certify an intermediate evaluation.
+    return None
+
+
+def _host_state_evidence(snapshot,intent,now):
+    """Validate the existing registered readback, never a send or commit alone.
+
+    The run observation is not a remote host-process heartbeat. Mutable run
+    states older than one display interval are not current liveness evidence.
+    """
+    from cu40_next_runtime import digest
+    progress=intent.get('host_progress');proof=intent.get('host_progress_observation')
+    if not isinstance(progress,dict) or not isinstance(proof,dict):return None,None
+    stage=progress.get('stage');packet=intent.get('prepared_host',{})
+    if (proof.get('goal_identity')!=snapshot['goal_identity']
+            or proof.get('operation_id')!=intent.get('id')
+            or proof.get('action_digest')!=intent.get('payload_digest')
+            or proof.get('progress_digest')!=digest(progress)
+            or not isinstance(packet,dict) or progress.get('request_id')!=packet.get('request_id')
+            or not re.fullmatch(r'req_[0-9a-f]{24}',str(progress.get('request_id','')))
+            or stage!=intent.get('host_stage')):
+        return None,'HOST_OBSERVATION_BINDING_MISMATCH'
+    if stage not in ('RUN_LOCATED','RUN_ACTIVE','RUN_ENDED_RECEIPT_PENDING','RECEIPT_VERIFIED_OUTPUT_PENDING','ORIGINAL_OUTPUT_VERIFIED'):
+        return None,None
+    run=progress.get('run_id');age=_observed_age(proof.get('observed_at'),now)
+    if type(run) is not int or run<=0 or age is None:return None,'HOST_OBSERVATION_RUN_OR_TIME_INVALID'
+    if stage=='ORIGINAL_OUTPUT_VERIFIED' and not HEX.fullmatch(str(progress.get('streams_sha256',''))):
+        return None,'HOST_ORIGINAL_DIGEST_MISMATCH'
+    return {'stage':stage,'observed_at':proof['observed_at'],'age_seconds':age,
+            'locator':f'https://github.com/G-ACE-inc/server-core/actions/runs/{run}',
+            'request_id':progress['request_id'],
+            'stale':stage in ('RUN_LOCATED','RUN_ACTIVE') and age>60},None
+
+
+def evaluate_progress(snapshot, rows, terminal, *, isolated, live_dispatches=(), now=None):
     """Evaluate current identity and independently recorded execution separately.
 
     A local worker flag or persisted send stage is not a remote live receipt.
@@ -153,6 +203,7 @@ def evaluate_progress(snapshot, rows, terminal, *, isolated):
     actions=snapshot['goal']['actions'];intents=snapshot['intents']
     observations=snapshot['observations'];pending=snapshot['turn'].get('pending_actions',{})
     completed=set(snapshot['turn'].get('completed_actions',[]))
+    now=now or datetime.now(timezone.utc)
     metrics=measured_work(snapshot)
     duplicates=set(metrics['reused_receipt_ids'])
     def receipt(name):
@@ -173,44 +224,85 @@ def evaluate_progress(snapshot, rows, terminal, *, isolated):
         mismatch=not historical and (ident!=i.get('id') or (n in pending and pending[n]!=ident)
                   or (state=='COMPLETE' and (n not in completed or o.get('kind')!='OBSERVED' or o.get('id')!=ident))
                   or (state=='FAILED' and (o.get('kind')!='FAILED' or o.get('id')!=ident)))
-        observed_at=o.get('observed_at')
+        observed_at=o.get('observed_at');age=_observed_age(observed_at,now)
+        host,host_error=_host_state_evidence(snapshot,i,now) if state in ('WAITING','COLLECTED') else (None,None)
+        original_locator=_original_locator(o.get('evidence'),isolated)
+        kind=None;locator=None;execution='UNKNOWN';dispatch='UNKNOWN'
+        local_worker=state=='RUNNING' and ident in live_dispatches
         if historical:verdict,reason='UNKNOWN','HISTORICAL_OPERATION_NO_CURRENT_RECEIPT';r=None
         elif mismatch:verdict,reason='MISMATCH','SNAPSHOT_OPERATION_OR_RESULT_CONTRADICTION'
-        elif state=='COMPLETE' and r and observed_at:
+        elif state=='COMPLETE' and r and age is not None:
             verdict,reason='VERIFIED','INDEPENDENT_TERMINAL_TOOL_RECEIPT'
-            current_receipts[n]=r
+            kind='TOOL_RECEIPT';locator='sha256:'+r['receipt_id']
+            execution=dispatch='VERIFIED';current_receipts[n]=r
+        elif state=='COMPLETE' and original_locator and age is not None and isinstance(o.get('revision'),str) and o['revision']:
+            # This is the trusted Runtime's already recorded result evaluation,
+            # not independent work timing or proof of native inference.
+            verdict,reason='VERIFIED','RECORDED_ORIGINAL_RESULT_EVALUATION'
+            kind='ORIGINAL_RESULT';locator=original_locator
+        elif state=='FAILED' and o.get('failure_binding') and age is not None:
+            from cu40_next_runtime import Observation,checked_observation
+            original=Observation('FAILED',o.get('evidence'),o.get('revision'),o.get('detail'),failure_binding=o['failure_binding'])
+            valid=checked_observation(actions[n],i,original).kind=='FAILED'
+            if valid and original_locator:
+                verdict,reason='VERIFIED','INDEPENDENT_FAILURE_OBSERVATION'
+                kind='VERIFIED_FAILURE';locator=original_locator
+                # A failed CI, input rejection or verification is not by
+                # itself a receipt of independent development execution.
+            elif not valid:verdict,reason='MISMATCH','FAILURE_BINDING_MISMATCH'
+            else:verdict,reason='UNKNOWN','FAILURE_ORIGINAL_LOCATOR_UNVERIFIED'
+        elif host_error:
+            verdict,reason='MISMATCH',host_error
+        elif host and state in ('WAITING','COLLECTED'):
+            observed_at=host['observed_at'];age=host['age_seconds']
+            kind='REGISTERED_HOST_RUN_READBACK';locator=host['locator']
+            dispatch='VERIFIED_RUN_OBSERVED'
+            if host['stale']:verdict,reason='UNKNOWN','HOST_RUN_OBSERVATION_STALE'
+            elif state=='COLLECTED' and host['stage']!='ORIGINAL_OUTPUT_VERIFIED':
+                verdict,reason='MISMATCH','HOST_COLLECTION_STAGE_MISMATCH'
+            else:verdict,reason='VERIFIED','HOST_STATE_AT_OBSERVATION_TIME'
         else:verdict,reason='UNKNOWN','NO_INDEPENDENT_CURRENT_STATE_RECEIPT'
+        if locator and not (re.fullmatch(r'(?:isolated-)?sha256:[0-9a-f]{64}',str(locator)) or re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+/(?:actions/runs/\d+|issues/\d+(?:#issuecomment-\d+)?)',str(locator))):
+            locator=None
         evaluated.append({'slot':row.get('slot'),'action':n,'operation_id':ident,
             'goal_identity':snapshot['goal_identity'],'snapshot_revision':snapshot['revision'],
-            'state':state,'verdict':verdict,'reason':reason,'observed_at':observed_at if not historical else None,'terminal_notification':row in terminal_rows,
+            'state':state,'verdict':verdict,'reason':reason,'observed_at':observed_at if not historical else None,
+            'evidence_kind':kind,'locator':locator,'execution_verdict':execution,'dispatch_verdict':dispatch,
+            'local_worker_observed':local_worker,'remote_host_liveness':'UNKNOWN',
+            'terminal_notification':row in terminal_rows,
             'receipt_id':r['receipt_id'] if r else None,'scope':r['scope'] if r else None,
-            'line':row['line']+' ｜ 状態照合 '+verdict})
-    # Measure only the exact displayed completed operations, never all-history
-    # counters, read-only/CI work, claims, or mixed clock/scope intervals.
-    impl={n:r for n,r in current_receipts.items() if r['kind'] in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')}
-    scoped={**snapshot,'observations':{n:observations[n] for n in impl}}
+            'evaluation_scope':('ISOLATED' if isolated else 'ADMITTED') if isolated is not None else 'UNKNOWN',
+            'line':row['line']+' ｜ 状態照合 '+verdict+' ／ 実働 '+execution})
+    # Only exact displayed operations count; distinguish implementation/debug,
+    # tests, and read-only. A machine worker is not an independent CHAT bundle.
     scope='ISOLATED_TOOL' if isolated else 'ADMITTED_TOOL'
-    m=measured_work(scoped)['all_kinds_by_scope'][scope]
-    overlap='UNKNOWN'
-    if m['conflicting_overlap_seconds']:overlap='MISMATCH'
-    elif m['overlap_seconds'] and m['max_simultaneous']<=CHAT_LANE_LIMIT:overlap='VERIFIED'
-    elif m['max_simultaneous'] and m['max_simultaneous']>CHAT_LANE_LIMIT:overlap='MISMATCH'
+    def overlap_for(kinds):
+        scoped={**snapshot,'observations':{n:observations[n] for n,r in current_receipts.items() if r['kind'] in kinds}}
+        m=measured_work(scoped)['all_kinds_by_scope'][scope]
+        verdict='MISMATCH' if m['conflicting_overlap_seconds'] else ('VERIFIED' if m['overlap_seconds'] else 'UNKNOWN')
+        return {'verdict':verdict,'scope':scope if isolated is not None else None,'metrics':m,'live_coverage':'UNKNOWN'}
+    implementation=overlap_for(('IMPLEMENTATION_TOOL','DEBUG_TOOL'))
+    development=overlap_for(('IMPLEMENTATION_TOOL','DEBUG_TOOL','TEST_TOOL'))
     refill=[]
+    by_id={(r['action'],r['operation_id']):r for r in evaluated if not r['terminal_notification']}
     for row in rows:
         previous=terminal.get(row.get('slot'),{})
         n=row['action'];old=previous.get('action')
         if not old or old==n:continue
-        a=receipt(old);b=receipt(n)
-        verified=bool(a and b and previous.get('operation_id')==a['operation_id']
-                      and row.get('operation_id')==b['operation_id']
-                      and a['clock_id']==b['clock_id'] and a['scope']==b['scope']
-                      and a['ended_ns']<=b['started_ns']
-                      and b['kind'] in ('IMPLEMENTATION_TOOL','DEBUG_TOOL'))
+        a=receipt(old);b=receipt(n);ev=by_id.get((n,row.get('operation_id')),{})
+        gap=None
+        if (a and b and previous.get('operation_id')==a['operation_id']
+                and row.get('operation_id')==b['operation_id'] and a['clock_id']==b['clock_id']
+                and a['scope']==b['scope'] and b['kind'] in ('IMPLEMENTATION_TOOL','DEBUG_TOOL','TEST_TOOL')):
+            gap=b['started_ns']-a['ended_ns']
         refill.append({'slot':row['slot'],'previous_operation_id':previous.get('operation_id'),
-            'operation_id':row.get('operation_id'),'verdict':'VERIFIED' if verified else 'UNKNOWN'})
-    return {'rows':evaluated,'implementation_overlap':{'verdict':overlap,'scope':scope if isolated is not None else None,'metrics':m},
-            'refill':refill,'refill_verdict':'VERIFIED' if refill and all(x['verdict']=='VERIFIED' for x in refill) else 'UNKNOWN',
-            'native_inference':'UNKNOWN','chat_delivery':'UNKNOWN','basis':'independent tool receipts only; no commit or cursor evidence'}
+            'operation_id':row.get('operation_id'),'verdict':'VERIFIED' if gap is not None and gap>=0 else ('MISMATCH' if gap is not None else 'UNKNOWN'),
+            'dispatch_verdict':ev.get('dispatch_verdict','UNKNOWN'),
+            'gap_ns':gap,'immediacy_verdict':'UNKNOWN'})
+    return {'rows':evaluated,'implementation_overlap':implementation,'development_overlap':development,
+            'chat_bundle_limit_verdict':'UNKNOWN','refill':refill,
+            'refill_verdict':'VERIFIED' if refill and all(x['verdict']=='VERIFIED' for x in refill) else ('MISMATCH' if any(x['verdict']=='MISMATCH' for x in refill) else 'UNKNOWN'),
+            'native_inference':'UNKNOWN','chat_delivery':'UNKNOWN','basis':'registered original observations and independent tool receipts; no commit or cursor evidence'}
 
 
 def validate_receipt(receipt, action, intent, *, isolated):

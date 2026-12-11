@@ -175,6 +175,64 @@ class CandidateNativeContractTests(unittest.TestCase):
         self.assertEqual(plan_view(s,p,[],[],4,isolated=True)['external_evaluation']['rows'][0]['verdict'],'MISMATCH')
 
 
+    def test_host_readback_evaluation_changes_without_state_or_line_change(self):
+        from datetime import datetime,timezone,timedelta
+        from cu40_next_parallel import plan_view,evaluate_progress
+        from cu40_next_cli import native_work_view,previous_progress_cursor
+        from cu40_next_runtime import digest
+        from copy import deepcopy
+        a={'description':'原本確認','requirements':[],'depends_on':[],'resources':['r'],'effect':'observe'}
+        rid='req_'+'a'*24;now=datetime.now(timezone.utc)
+        i={'id':'id-a','state':'AI_REQUIRED','payload_digest':digest(a),'host_stage':'RUN_ACTIVE',
+           'prepared_host':{'request_id':rid},'host_progress':{'request_id':rid,'stage':'RUN_ACTIVE','run_id':1}}
+        s={'goal':{'actions':{'a':a}},'goal_identity':'g','revision':1,
+           'turn':{'pending_actions':{'a':'id-a'},'completed_actions':[]},'intents':{'a':i},'observations':{}}
+        p={'ready_actions':[],'missing_requirements':[]}
+        def status():
+            return {'schema_version':'cu40-next.status.v1','snapshot_revision':s['revision'],'goal_identity':'g','phase':'ACTIVE','parallel_plan':plan_view(s,p,[],[],4,isolated=True)}
+        before=status();self.assertEqual(before['parallel_plan']['external_evaluation']['rows'][0]['verdict'],'UNKNOWN')
+        i['host_progress_observation']={'goal_identity':'g','operation_id':'id-a','action_digest':digest(a),
+            'progress_digest':digest(i['host_progress']),'observed_at':now.isoformat()}
+        s['revision']=2;after=status()
+        self.assertEqual(after['parallel_plan']['progress_lines'],before['parallel_plan']['progress_lines'])
+        row=after['parallel_plan']['external_evaluation']['rows'][0]
+        self.assertEqual(row['verdict'],'VERIFIED');self.assertEqual(row['execution_verdict'],'UNKNOWN')
+        self.assertEqual(row['dispatch_verdict'],'VERIFIED_RUN_OBSERVED')
+        self.assertEqual(row['remote_host_liveness'],'UNKNOWN')
+        cursor=native_work_view(before)['native_work']['progress_cursor']
+        previous=previous_progress_cursor(json.dumps(cursor),s)
+        view=native_work_view(after,previous)['native_work']
+        self.assertEqual(view['progress_updates'],[])
+        self.assertEqual(view['evaluated_progress_updates'],[row])
+        self.assertEqual(native_work_view(after,after)['native_work']['evaluated_progress_updates'],[])
+        i['host_progress_observation']['observed_at']=(now-timedelta(seconds=61)).isoformat()
+        self.assertEqual(status()['parallel_plan']['external_evaluation']['rows'][0]['verdict'],'UNKNOWN')
+        i['host_progress_observation']['operation_id']='other'
+        self.assertEqual(status()['parallel_plan']['external_evaluation']['rows'][0]['verdict'],'MISMATCH')
+
+    def test_terminal_result_evaluation_never_substitutes_for_work_receipt(self):
+        from datetime import datetime,timezone
+        from cu40_next_parallel import plan_view
+        from cu40_next_runtime import digest,verified_failure
+        a={'description':'実装試験','requirements':[],'depends_on':[],'resources':['r'],'effect':'observe','work_kind':'TEST_TOOL'}
+        i={'id':'id-a','state':'OBSERVED','payload_digest':digest(a)}
+        o={'kind':'OBSERVED','id':'id-a','revision':'b'*40,'observed_at':datetime.now(timezone.utc).isoformat(),
+           'evidence':'isolated-sha256:'+'a'*64}
+        s={'goal':{'actions':{'a':a}},'goal_identity':'g','revision':1,
+           'turn':{'pending_actions':{},'completed_actions':['a']},'intents':{'a':i},'observations':{'a':o},'progress_slots':{'A':'a'}}
+        p={'ready_actions':[],'missing_requirements':[]}
+        def row(isolated=True):return plan_view(s,p,[],[],4,isolated=isolated)['external_evaluation']['rows'][0]
+        self.assertEqual(row()['verdict'],'VERIFIED');self.assertEqual(row()['execution_verdict'],'UNKNOWN')
+        self.assertEqual(row(False)['verdict'],'UNKNOWN')
+        o['evidence']='https://github.com/G-ACE-inc/server-core/commit/'+'b'*40
+        self.assertEqual(row()['verdict'],'UNKNOWN')
+        i['state']='FAILED';s['turn']['completed_actions']=[]
+        failure=verified_failure(a,i,'isolated-sha256:'+'d'*64,'b'*40,'fixture failure',category='INPUT_REJECTED')
+        o.update(kind='FAILED',evidence=failure.evidence,revision=failure.revision,detail=failure.detail,failure_binding=failure.failure_binding)
+        self.assertEqual(row()['verdict'],'VERIFIED');self.assertEqual(row()['execution_verdict'],'UNKNOWN')
+        o['failure_binding']['operation_id']='other'
+        self.assertEqual(row()['verdict'],'MISMATCH')
+
     def test_legacy_five_slots_preserve_operation_ids_and_drain(self):
         from cu40_next_parallel import plan_view,update_progress_slots
         actions={n:{'description':'実装作業','requirements':[],'depends_on':[],'resources':[n],'effect':'observe'} for n in 'abcdef'}

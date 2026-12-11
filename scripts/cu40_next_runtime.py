@@ -993,8 +993,21 @@ class Runtime:
                     if old!=intent: return False
                     previous=old.get('host_progress',{})
                     if (previous and (previous.get('commit_sha')!=progress['commit_sha'] or (previous.get('run_id') and previous['run_id']!=progress.get('run_id')))) or stages.get(old.get('host_stage'),0)>stages[progress['stage']]: return False
-                    if previous==progress: return False
+                    if previous==progress and old.get('host_progress_observation'):
+                        # Refresh only from a real repeated read, not a timer.
+                        # Immutable stages do not need timestamp-only writes.
+                        if progress['stage'] not in ('RUN_LOCATED','RUN_ACTIVE'):return False
+                        try:
+                            observed=datetime.fromisoformat(old['host_progress_observation']['observed_at'])
+                            if 0<=(datetime.now(timezone.utc)-observed).total_seconds()<30:return False
+                        except (ValueError,TypeError,KeyError,OverflowError):pass
                     old['host_stage']=progress['stage'];old['host_progress']=deepcopy(progress)
+                    # This comes only from the registered recovery reader, not
+                    # from a candidate, cursor, send intent or local worker flag.
+                    old['host_progress_observation']={'goal_identity':current['goal_identity'],
+                        'operation_id':intent['id'],'action_digest':intent['payload_digest'],
+                        'observed_at':datetime.now(timezone.utc).isoformat(),
+                        'progress_digest':digest(progress)}
                     try: self._save(current,current['revision']);return True
                     except Conflict: continue
                 return False
