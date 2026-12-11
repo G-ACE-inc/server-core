@@ -100,8 +100,9 @@ class InstalledRuntime:
                  projection_authorizer,projection_writer=None,
                  acceptance_verifiers,verifiers=None,formal_audit=None,
                  trial_verifier=None,release_verifier=None,resume_authorizer=None,
-                 contabo_writer_read=None,transfer_authorizer=None,evidence_refreshers=None,continuation_planner=None,continuation_catalog_reader=None,source_hashes_reader=None,project_changed_condition_reader=None,project_placement_reader=None,work_receipt_reader=None,workers=4,budget_seconds=20):
+                 contabo_writer_read=None,transfer_authorizer=None,evidence_refreshers=None,continuation_planner=None,continuation_catalog_reader=None,source_hashes_reader=None,project_changed_condition_reader=None,project_placement_reader=None,work_receipt_reader=None,owner_original_reader=None,workers=4,budget_seconds=20):
         self.owner=owner_current
+        if owner_original_reader is not None and not callable(owner_original_reader):raise Conflict('OWNER_LOCAL_ORIGINAL_READER_INVALID')
         self._transfer_authorizer=transfer_authorizer
         self.manifest=deepcopy(manifest)
         if not all(callable(x) for x in (store_authority_reader,owner_admission,route_authorizer,projection_authorizer)):
@@ -177,7 +178,7 @@ class InstalledRuntime:
         # caller-selectable route table. Recovery never authorizes redispatch.
         original=routes.pop('_owner_original_receipt',None)
         if original is not None:
-            from cu40_next_adapters import OWNER_READBACK_ROUTES,owner_readback_verifier
+            from cu40_next_adapters import OWNER_READBACK_ROUTES,owner_readback_verifier,owner_local_original_verifier
             from cu40_next_runtime import digest,Observation
             def authorize_readback(action,intent):
                 store.assert_authority()
@@ -190,7 +191,22 @@ class InstalledRuntime:
                 # command and criterion, separately from host-dispatch.
                 return route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(saved['turn'])) is True
             for name in OWNER_READBACK_ROUTES:
-                all_verifiers[name]=owner_readback_verifier(original,authorize_readback,fallback=all_verifiers.get(name))
+                fallback=all_verifiers.get(name)
+                if owner_original_reader is not None:
+                    local=owner_local_original_verifier(owner_original_reader,authorize_readback,fallback=fallback)
+                    # Only the exact mapped read-only action is eligible for
+                    # automatic ledger observation. Never route a mutate action
+                    # or a prepared Host request through the local reader.
+                    from cu40_next_runtime import Route
+                    def local_route(action,intent,local=local,name=name):
+                        if (action.get('effect')!='observe' or action.get('runtime_route')!=name
+                                or action.get('verification_route')!=name or action.get('host_request')):
+                            return Observation('UNKNOWN',detail='OWNER_LOCAL_ROUTE_MAPPING_INVALID')
+                        return local(action,intent,{})
+                    if name in routes:raise Conflict('INSTALLED_OWNER_LOCAL_ROUTE_OVERRIDE_DENIED')
+                    routes[name]=Route(local_route,recover=local_route)
+                    fallback=local
+                all_verifiers[name]=owner_readback_verifier(original,authorize_readback,fallback=fallback)
                 recover=recoverers.get(name)
                 if recover is not None:
                     def read_original(action,intent,recover=recover):
@@ -221,7 +237,7 @@ class InstalledRuntime:
                     installed_revision=revision,evidence_refreshers=refreshers,continuation_planner=continuation_planner,source_hashes_reader=source_hashes_reader,work_receipt_reader=work_receipt_reader,workers=workers,budget_seconds=budget_seconds)
 
     @classmethod
-    def from_registered_dev_job(cls,*,owner_job,session,owner_admission,**capabilities):
+    def from_registered_dev_job(cls,*,owner_job,session,owner_admission,deploy_owner=None,**capabilities):
         """Owner-process entry; never invoke this from the untrusted sandbox.
 
         The existing PR450 registry is an additional condition, not a grant of
@@ -234,7 +250,26 @@ class InstalledRuntime:
         if 'contabo_writer_read' not in capabilities:
             from cu40_next_adapters import contabo_writer_local_read
             capabilities['contabo_writer_read']=contabo_writer_local_read
-        return cls(owner_admission=admission,**capabilities)
+        if 'owner_original_reader' in capabilities:raise Conflict('REGISTERED_OWNER_LOCAL_READER_OVERRIDE_DENIED')
+        candidate_root=Path(__file__).resolve().parent.parent
+        # This closure is supplied by the actual owner process and connected
+        # to the exact registered session. It is never selected by CLI JSON.
+        def read_original(action,intent,authorize):
+            from cu40_next_adapters import owner_readback_spec
+            spec=owner_readback_spec(action)
+            if spec is None:raise Conflict('OWNER_ORIGINAL_MAPPING_INVALID')
+            if authorize(action,intent) is not True:raise Conflict('OWNER_ORIGINAL_READBACK_AUTHORITY_UNVERIFIED')
+            revision=candidate_revision()
+            if revision!=installed.runtime.installed_revision:raise Conflict('INSTALLED_CANDIDATE_SOURCE_CHANGED')
+            current=recover_current(capabilities['owner_current'],capabilities['mutation_owner'],capabilities['change_unit'])['current']
+            record=read_registered_owner_original(action,owner_job=owner_job,session=session,current=current,
+                revision=revision,candidate_root=candidate_root,owner_admission=owner_admission,
+                readback_authorizer=lambda a,b: a==action and authorize(a,intent) is True,
+                deploy_owner=deploy_owner,installed=installed)
+            kind=spec['kind']; key={'dev_job':'base_sha','service_deploy':'source_sha','dev_job_admission':'expected_sha'}.get(kind)
+            return {'record':record,'source_revision':record.get(key) if key is not None else revision}
+        installed=cls(owner_admission=admission,owner_original_reader=read_original,**capabilities)
+        return installed
 
     @classmethod
     def pause_disconnected(cls, *, owner_current, mutation_owner, change_unit, manifest,

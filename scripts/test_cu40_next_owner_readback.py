@@ -71,3 +71,31 @@ class Tests(unittest.TestCase):
         route=Route(lambda a,i:Observation('UNKNOWN'))
         self.assertEqual(owner_readback_verifier(route,lambda a,i:False,fallback=fallback)(action,intent,{}).kind,'UNKNOWN');self.assertFalse(calls)
         self.assertEqual(owner_readback_verifier(route,lambda a,i:True,fallback=fallback)(action,intent,{}).kind,'OBSERVED');self.assertEqual(len(calls),1)
+
+    def test_owner_local_original_reuses_semantic_criteria_without_candidate_proof(self):
+        from cu40_next_adapters import owner_local_original_verifier
+        a=deepcopy(self.action);a.pop('host_request');a.update(effect='observe',source_revision=REV)
+        i={'id':'next-'+'1'*32,'payload_digest':digest(a)};calls=[]
+        def read(a,i,auth):
+            calls.append(i['id']);self.assertTrue(auth(a,i))
+            return {'record':deepcopy(self.record),'source_revision':REV}
+        verify=owner_local_original_verifier(read,lambda *args:True)
+        o=verify(a,i,{})
+        self.assertEqual(o.kind,'OBSERVED');self.assertEqual(o.revision,REV)
+        self.assertEqual(o.evidence,'owner-ledger-sha256:'+digest(self.record))
+        self.assertEqual(o.progress['facts_sha256'],digest(self.facts));self.assertFalse(o.progress['formal_acceptance'])
+        self.assertNotIn('stdout',o.progress);self.assertEqual(calls,[i['id']])
+        self.assertEqual(verify(a,i,{'state':'PASS'}).kind,'UNKNOWN');self.assertEqual(len(calls),1)
+        self.record['stdout']='tampered';self.assertEqual(verify(a,i,{}).kind,'UNKNOWN')
+
+    def test_owner_local_scope_and_authority_failure_never_dispatch(self):
+        from cu40_next_adapters import owner_local_original_verifier
+        a=deepcopy(self.action);a.pop('host_request');a.update(effect='observe',source_revision=REV)
+        i={'id':'next-'+'1'*32,'payload_digest':digest(a)};calls=[]
+        def read(*args):calls.append('read');return {'record':self.record,'source_revision':REV}
+        self.assertEqual(owner_local_original_verifier(read,lambda *a:False)(a,i,{}).kind,'UNKNOWN');self.assertFalse(calls)
+        auth=iter((True,False));self.assertEqual(owner_local_original_verifier(read,lambda *a:next(auth))(a,i,{}).detail,'OWNER_READBACK_AUTHORITY_CHANGED')
+        a['effect']='mutate';self.assertEqual(owner_local_original_verifier(read,lambda *a:True)(a,{**i,'payload_digest':digest(a)},{}).kind,'UNKNOWN')
+        self.assertEqual(len(calls),1)
+        a['effect']='observe';a['source_revision']='f'*40
+        self.assertEqual(owner_local_original_verifier(read,lambda *a:True)(a,{**i,'payload_digest':digest(a)},{}).detail,'OWNER_LOCAL_SOURCE_REVISION_MISMATCH')

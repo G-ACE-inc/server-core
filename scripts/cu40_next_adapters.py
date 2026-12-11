@@ -1263,6 +1263,22 @@ def owner_original_output(action,archive,proof):
         def reject(_):raise ValueError('NONFINITE_OWNER_OUTPUT')
         out=json.loads(raw,object_pairs_hook=unique,parse_constant=reject)
         if not isinstance(out,dict):return None
+        result=owner_original_record(action,out)
+        return {**result,'stdout_sha256':meta['sha256']} if result is not None else None
+    except (OSError,ValueError,KeyError,TypeError,RuntimeError,zipfile.BadZipFile):return None
+
+
+
+def owner_original_record(action,out):
+    """Shared semantic criteria for an authenticated archive or owner-local ledger.
+
+    This validates facts only; the caller must independently establish the
+    original's provenance and authority. No candidate chooses a ledger path.
+    """
+    from hashlib import sha256
+    spec=owner_readback_spec(action)
+    if spec is None or not isinstance(out,dict):return None
+    try:
         kind=spec['kind']; facts=spec['facts']
         if kind=='dev_job':
             if (type(out.get('job_exit')) is not int or out['job_exit']!=0 or
@@ -1289,8 +1305,49 @@ def owner_original_output(action,archive,proof):
             if out.get('state')!='CURRENT_AND_ISOLATED_PLACEMENT_VERIFIED' or out.get('candidate_source_verified') is not True or out.get('dispatch_authorized') is not False:return None
             actual=out.get('placement')
         if not isinstance(actual,dict) or any(k not in actual or type(actual[k]) is not type(v) or actual[k]!=v for k,v in facts.items()):return None
-        return {'kind':kind,'facts_sha256':digest(facts),'stdout_sha256':meta['sha256'],'formal_acceptance':False}
-    except (OSError,ValueError,KeyError,TypeError,RuntimeError,zipfile.BadZipFile):return None
+        return {'kind':kind,'facts_sha256':digest(facts),'formal_acceptance':False}
+    except (ValueError,KeyError,TypeError,RuntimeError):return None
+
+
+def owner_local_original_verifier(reader,authorize,*,fallback=None):
+    """Read an explicitly mapped existing record, never dispatch a Host effect.
+
+    The installed owner reader supplies the original record and actual source
+    revision. The exact pending action is checked before and after reading.
+    The candidate is deliberately empty: facts are in the persisted mapping.
+    """
+    if not callable(reader) or not callable(authorize):raise ValueError('OWNER_LOCAL_CAPABILITY_INVALID')
+    def verify(action,intent,candidate):
+        spec=owner_readback_spec(action)
+        local=(spec is not None and spec['kind']!='candidate_placement'
+            and action.get('effect')=='observe' and not action.get('host_request')
+            and not intent.get('prepared_host')
+            and action.get('runtime_route') in (None,action.get('verification_route')))
+        if intent.get('payload_digest')!=digest(action):return Observation('UNKNOWN',detail='OWNER_LOCAL_ACTION_BINDING_MISMATCH')
+        if authorize(action,intent) is not True:return Observation('UNKNOWN',detail='OWNER_READBACK_AUTHORITY_UNVERIFIED')
+        if not local:
+            if callable(fallback):return fallback(action,intent,candidate)
+            return Observation('UNKNOWN',detail='OWNER_LOCAL_ORIGINAL_MAPPING_UNSUPPORTED')
+        if candidate!={}:return Observation('UNKNOWN',detail='OWNER_LOCAL_CANDIDATE_MUST_BE_EMPTY')
+        try:
+            proof=reader(action,intent,authorize)
+            if not isinstance(proof,dict) or set(proof)!={'record','source_revision'}:
+                return Observation('UNKNOWN',detail='OWNER_LOCAL_ORIGINAL_UNAVAILABLE')
+            revision=proof['source_revision']; record=proof['record']
+            if not isinstance(revision,str) or not SHA.fullmatch(revision) or revision!=action.get('source_revision'):
+                return Observation('UNKNOWN',detail='OWNER_LOCAL_SOURCE_REVISION_MISMATCH')
+            kind=spec['kind']; revision_key={'dev_job':'base_sha','service_deploy':'source_sha','dev_job_admission':'expected_sha'}.get(kind)
+            if revision_key is not None and (not isinstance(record,dict) or record.get(revision_key)!=revision):
+                return Observation('UNKNOWN',detail='OWNER_LOCAL_SOURCE_REVISION_MISMATCH')
+            semantic=owner_original_record(action,record)
+            if semantic is None:return Observation('UNKNOWN',detail='OWNER_LOCAL_ORIGINAL_FACTS_UNVERIFIED')
+            record_sha=digest(record)
+            if authorize(action,intent) is not True:return Observation('UNKNOWN',detail='OWNER_READBACK_AUTHORITY_CHANGED')
+            return Observation('OBSERVED','owner-ledger-sha256:'+record_sha,revision,'OWNER_LOCAL_ORIGINAL_READBACK',
+                progress={**semantic,'record_sha256':record_sha,'operation_id':intent['id']})
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError):
+            return Observation('UNKNOWN',detail='OWNER_LOCAL_ORIGINAL_UNAVAILABLE')
+    return verify
 
 
 def owner_readback_verifier(receipt_route, authorize, *, fallback=None):

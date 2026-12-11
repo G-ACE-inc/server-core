@@ -34,3 +34,22 @@ class Tests(unittest.TestCase):
             self.assertEqual(run_registered_owner_operation(['status'],owner_job=owner,session='fixture',owner_admission=auth,store_authority_reader=capability),7)
             build.assert_called_once_with(owner_job=owner,session='fixture',owner_admission=auth,store_authority_reader=capability)
             build.return_value.main.assert_called_once_with(['status'])
+
+    def test_registered_entry_supplies_exact_owner_local_reader(self):
+        from cu40_next_runtime import digest
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40;session='req_'+'2'*24
+        current={'issue_url':owner,'item_id':'PVTI_fixture'};job=object();admit=lambda c,r:True;auth=lambda a,i:True
+        facts={'request_id':'req_'+'1'*24,'session':session,'repository':'G-ACE-inc/server-core','project_item':'PVTI_fixture','base_sha':rev,'candidate_binding_sha256':'b'*64,'workspace_head':rev,'stdout_sha256':'c'*64,'changed':[]}
+        action={'owner_current':owner,'effect':'observe','source_revision':rev,'verification_route':'owner_execution_readback','owner_readback':{'kind':'dev_job','facts':facts}}
+        intent={'id':'next-'+'1'*32,'payload_digest':digest(action)}
+        got={}
+        class Capture(InstalledRuntime):
+            def __init__(self,**kwargs):got.update(kwargs);self.runtime=types.SimpleNamespace(installed_revision=rev)
+        with patch('cu40_next_installed.candidate_revision',return_value=rev),patch('cu40_next_installed.recover_current',return_value={'current':current}),patch('cu40_next_installed.read_registered_owner_original',return_value=facts) as read:
+            instance=Capture.from_registered_dev_job(owner_job=job,session=session,owner_admission=admit,owner_current=owner,mutation_owner='GPT_CHAT',change_unit='CU445')
+            fn=got['owner_original_reader'];self.assertEqual(fn(action,intent,auth),{'record':facts,'source_revision':rev})
+            kwargs=read.call_args.kwargs;self.assertIs(kwargs['owner_job'],job);self.assertIs(kwargs['installed'],instance);self.assertEqual(kwargs['session'],session)
+            self.assertTrue(kwargs['readback_authorizer'](action,{}));self.assertFalse(kwargs['readback_authorizer']({**action,'effect':'mutate'},{}))
+            with self.assertRaisesRegex(Conflict,'AUTHORITY_UNVERIFIED'):fn(action,intent,lambda *a:False)
+            self.assertEqual(read.call_count,1)
+            with self.assertRaisesRegex(Conflict,'READER_OVERRIDE_DENIED'):Capture.from_registered_dev_job(owner_job=job,session=session,owner_admission=admit,owner_original_reader=object())
