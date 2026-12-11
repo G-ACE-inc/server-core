@@ -295,6 +295,80 @@ class IndependentCheckoutAdmission(Base):
             job.verify_candidate_origin(other, "G-ACE-inc/server-core", entry)
 
 
+    def test_trusted_owner_launch_with_committed_candidate_and_revocation(self):
+        # Real separate git roots and committed test-only registry. The
+        # preloaded entry is an isolated test implementation, not a real grant.
+        from types import SimpleNamespace
+        repo = "G-ACE-inc/server-core"
+        candidate = self.candidate()
+        other = Path(candidate["root"])
+        other.parent.mkdir()
+        subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(self.root), str(other)], check=True, capture_output=True)
+        run_git(other, "checkout", "-q", "-b", candidate["branch"])
+        run_git(other, "remote", "set-url", "origin", "https://github.com/"+repo+".git")
+        (other / "scripts").mkdir(exist_ok=True)
+        source = other / "scripts/cu40_next_installed.py"
+        source.write_text("def run_registered_owner_operation(argv, **kw):\n    return argv, kw\n")
+        run_git(other, "add", "scripts")
+        run_git(other, "commit", "-qm", "candidate")
+        candidate["expected_sha"] = head(other)
+        contract = json.loads((self.root / job.CONTRACT_REL).read_text())
+        contract["dev_job"]["registered_repositories"][repo]["isolated_checkouts"] = [candidate]
+        (self.root / job.CONTRACT_REL).write_text(json.dumps(contract))
+        (self.root / "scripts").mkdir(exist_ok=True)
+        for filename in ("servercore_dev_job_socket.py", "github_project_control.py"):
+            shutil.copyfile(ROOT / "scripts" / filename, self.root / "scripts" / filename)
+        shutil.copyfile(ROOT / "operations/github-project-control.json", self.root / "operations/github-project-control.json")
+        # Exclude the independent clone from the primary committed tree.
+        run_git(self.root, "add", "operations", "scripts")
+        run_git(self.root, "commit", "-qm", "isolated owner contract")
+        def loaded(name, path):
+            spec = importlib.util.spec_from_file_location(name, path)
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[name] = mod
+            self.addCleanup(sys.modules.pop, name, None)
+            spec.loader.exec_module(mod)
+            return mod
+        owner = loaded("cu445_fixture_owner", self.root / "scripts/servercore_dev_job_socket.py")
+        owner.ROOT = self.root
+        control = loaded("cu445_fixture_control", self.root / "scripts/github_project_control.py")
+        entry = loaded("cu445_fixture_candidate", source)
+        current = {"issue_url":candidate["owner_current"],"item_id":candidate["project_item"],
+                   "fields":{"Mutation Owner":"GPT_CHAT","Change Unit":"CU445"}}
+        admitted = [True]
+        readers = ("store_authority_reader", "route_authorizer", "projection_authorizer",
+                   "admission_original_reader", "checkpoint_original_reader", "work_receipt_reader",
+                   "owner_host_source_reader", "transfer_authorizer")
+        caps = {k:lambda *a:None for k in readers}
+        caps.update(owner_current=current["issue_url"],mutation_owner="GPT_CHAT",change_unit="CU445",
+                    source_root=self.root,manifest={},acceptance_verifiers={"test":lambda *a:False})
+        payload = {"entry":entry.run_registered_owner_operation,"argv":["status"],
+                   "owner_admission":lambda c,r:admitted[0],"capabilities":caps,
+                   "owner_control":None,"current_reader":lambda url:current}
+        opts = dict(session=candidate["sessions"][0], expected_sha=candidate["expected_sha"],
+                    owner_runtime=payload, owner_job=owner, project_control=control, root=self.root)
+        with patch.object(control,"verify_project_identity"), patch.object(control,"find_item_id",return_value=current["item_id"]), patch.object(control,"read_field_value",side_effect=lambda item,field,contract:current["fields"][field]):
+            argv, passed = owner.run_owner_operation(**opts)
+            self.assertEqual(argv,["status"])
+            self.assertIs(passed["store_authority_reader"],caps["store_authority_reader"])
+            self.assertIs(passed["admission_original_reader"],caps["admission_original_reader"])
+            self.assertTrue(passed["owner_admission"](current,candidate["expected_sha"]))
+            admitted[0]=False
+            self.assertFalse(passed["owner_admission"](current,candidate["expected_sha"]))
+            with self.assertRaisesRegex(owner.JobError,"OWNER_RUNTIME_ADMISSION_DENIED"):
+                owner.run_owner_operation(**opts)
+            admitted[0]=True
+            with self.assertRaisesRegex(owner.JobError,"ISOLATED_CHECKOUT_SESSION_OR_SHA_DENIED"):
+                owner.run_owner_operation(**{**opts,"session":"req_"+"c"*24})
+            caps.pop("work_receipt_reader")
+            with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITIES_REQUIRED"):
+                owner.run_owner_operation(**opts)
+            caps["work_receipt_reader"]=lambda *a:None
+            source.write_text("# dirty\n")
+            with self.assertRaisesRegex(owner.JobError,"OWNER_RUNTIME_SOURCE_UNVERIFIED"):
+                owner.run_owner_operation(**opts)
+        self.assertFalse(self.fake.calls)
+
     def test_candidate_nested_placement_rejects_sibling_linked_and_symlink(self):
         c = self.candidate()
         c["root"] = str(self.root.parent / "server-core-cu445")
