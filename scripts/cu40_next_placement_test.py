@@ -316,6 +316,28 @@ class Rev430RecoveryTests(unittest.TestCase):
         r={'schema_version':'cu40-next.status.v1','snapshot_revision':42,'goal_identity':'g','phase':'ACTIVE','disposition':'AI_REQUIRED','next_packet':[p],'host_progress':{'host':{'stage':'PREPARED_ONLY','request_id':'req-original'}}}
         for diag,stage in [('PREFLIGHT_EVIDENCE_REQUIRED','REPREPARE_HOST_BEFORE_SEND'),('PREPARE:TARGET_CONTRACT_UNVERIFIED','INSPECT_HOST_CONTRACT_BEFORE_REPREPARE')]:
             p['preflight_diagnostic']=diag;w=native_work_view(r)['native_work']['work'][0];self.assertEqual(w['stage'],stage);self.assertEqual(w['cli_args'],['--expected-revision','42','--action','host','prepare-host']);self.assertEqual(w['operation_id'],'next-original');self.assertEqual(w['host_request_id'],'req-original');self.assertNotIn('submit_cli_args',w);self.assertFalse(w['execution_is_observed'])
+    def test_bootstrap_relocated_sidecars_keep_digest_and_existing_pin(self):
+        import tempfile,hashlib
+        from cu40_next_cli import load_bootstrap_spec
+        from cu40_next_bootstrap import restore
+        from cu40_next_runtime import Conflict
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);source=root/'previous';source.mkdir();new=root/'download';new.mkdir()
+            target=root/'target';target.mkdir(mode=0o700)
+            spec={'candidate':str(source/'candidate.zip'),'continuation':str(source/'continuation.zip'),
+                  'candidate_sha256':hashlib.sha256(b'expected').hexdigest(),'continuation_sha256':'1'*64}
+            locator=new/'bootstrap.json';locator.write_text(json.dumps(spec))
+            self.assertEqual(load_bootstrap_spec(locator),spec)
+            (new/'candidate.zip').write_bytes(b'wrong');(new/'continuation.zip').write_bytes(b'wrong')
+            moved=load_bootstrap_spec(locator);self.assertEqual(moved['candidate'],str(new/'candidate.zip'))
+            self.assertEqual(moved['continuation'],str(new/'continuation.zip'));self.assertEqual(moved['candidate_sha256'],spec['candidate_sha256'])
+            with self.assertRaisesRegex(Conflict,'BOOTSTRAP_ARCHIVE_DIGEST_MISMATCH'):restore(target,moved)
+            self.assertFalse(list(target.iterdir()))
+            (source/'candidate.zip').write_bytes(b'wrong original')
+            self.assertEqual(load_bootstrap_spec(locator)['candidate'],str(source/'candidate.zip'))
+            spec['candidate']='candidate.zip';locator.write_text(json.dumps(spec))
+            self.assertEqual(load_bootstrap_spec(locator)['candidate'],str(new/'candidate.zip'))
+
     def test_unverified_embedded_archive_is_rejected_before_write(self):
         import tempfile,hashlib,zipfile
         from cu40_next_bootstrap import restore

@@ -26,6 +26,25 @@ def strict_json(path):
     return json.loads(Path(path).read_text(encoding='utf-8'),object_pairs_hook=pairs,parse_constant=reject)
 
 
+def load_bootstrap_spec(path):
+    """Resolve exact archive sidecars when the original CHAT path is absent.
+
+    The existing restore still verifies every digest before writing. Never
+    search other directories or substitute an existing mismatching archive.
+    """
+    locator=Path(path).resolve(strict=True)
+    spec=strict_json(locator)
+    for role in ('candidate','continuation'):
+        original=Path(spec[role])
+        if not original.is_absolute():
+            original=locator.parent/original
+        if not original.is_file():
+            sidecar=locator.parent/original.name
+            if sidecar.is_file():original=sidecar
+        spec[role]=str(original)
+    return spec
+
+
 def native_work_view(result):
     """Return the next actual GPT operation using the existing CLI contract.
 
@@ -245,7 +264,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
             if args.bootstrap_spec:
                 if args.operation!='resume-existing':raise Conflict('BOOTSTRAP_RESUME_ONLY')
                 from cu40_next_bootstrap import restore
-                spec=strict_json(args.bootstrap_spec)
+                spec=load_bootstrap_spec(args.bootstrap_spec)
                 if Path(args.isolated_dir).resolve()!=Path(args.source_root).resolve()/spec['snapshot_path'].rsplit('/',1)[0]:raise Conflict('BOOTSTRAP_STATE_LOCATION_MISMATCH')
                 prepared=restore(args.source_root,spec)
                 if prepared['kind']=='AI_REQUIRED':
