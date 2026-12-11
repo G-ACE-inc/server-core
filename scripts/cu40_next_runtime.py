@@ -1231,27 +1231,72 @@ class Runtime:
             raise Conflict('MASTER_RESUME_AUTHORIZATION_REQUIRED')
         s['phase']='ACTIVE';saved=self._save(s,s['revision']);return self.advance(saved['revision']) if advance else self.status()
 
-    def replan(self,expected_revision, *, add_actions, retire_actions, reason, evidence):
+    def _completed_host_replacement(self,s,old_name,new_name,plan):
+        """A verified, byte-bound equivalent Host effect already completed.
+
+        Only the resource declaration and human description/action label may
+        differ. This does not authorize an effect or accept a requirement.
+        """
+        actions=s['goal']['actions']; old=actions[old_name]; new=actions.get(new_name)
+        i=s['intents'].get(new_name,{}); o=s['observations'].get(new_name,{})
+        if (not isinstance(new,dict) or old_name==new_name
+                or new_name not in s['turn'].get('completed_actions',[])
+                or new_name in s['turn'].get('blocked_actions',{})
+                or any(new_name in plan.get(k,[]) for k in ('stale_completed_actions','reopen_completed_actions','evidence_review_required'))
+                or self._current_evidence_gaps(s,new_name)
+                or i.get('state')!='OBSERVED' or i.get('host_stage')!='EVALUATED'
+                or not i.get('prepared_host') or i.get('payload_digest')!=digest(new)
+                or i.get('binding',{}).get('goal_identity')!=s['goal_identity']
+                or o.get('kind')!='OBSERVED' or o.get('id')!=i.get('id')
+                or o.get('revision')!=new.get('source_revision') or not o.get('evidence')
+                or new_name not in s['candidates']):
+            return False
+        if any(a.get('effect')!='mutate' or a.get('verification_route')!='prepared_host_receipt'
+               or a.get('runtime_route') is not None for a in (old,new)):
+            return False
+        def effect(a,name):
+            v=deepcopy(a);v.pop('description',None);resources=v.pop('resources',None)
+            spec=v['host_request'];draft=spec['draft'];checkpoint=draft['chat_decision_checkpoint'];bounded=draft['bounded_host_request']
+            if sorted(bounded.pop('parallel_resources'))!=sorted(resources) or checkpoint.pop('remaining_actions')!=[name]:
+                raise ValueError('HOST_REPLACEMENT_BINDING_INVALID')
+            if not re.fullmatch(r'[a-f0-9]{64}',spec['source_sha256']):raise ValueError('HOST_REPLACEMENT_SOURCE_INVALID')
+            return v
+        try:
+            return effect(old,old_name)==effect(new,new_name)
+        except (KeyError,TypeError,ValueError):return False
+
+    def replan(self,expected_revision, *, add_actions, retire_actions, reason, evidence, completed_replacements=None):
         """Append a verified changed route; never erase old methods, requirements or pending IDs."""
         s=self._load()
         if s['revision']!=expected_revision: raise Conflict('STALE_REVISION')
-        if s['phase']!='ACTIVE' or not isinstance(add_actions,dict) or not add_actions or not isinstance(retire_actions,list) or not isinstance(reason,str) or not reason.strip() or not isinstance(evidence,str) or not evidence.strip():
+        completed_replacements={} if completed_replacements is None else completed_replacements
+        if s['phase']!='ACTIVE' or not isinstance(add_actions,dict) or not isinstance(completed_replacements,dict) or not (add_actions or completed_replacements) or not isinstance(retire_actions,list) or not isinstance(reason,str) or not reason.strip() or not isinstance(evidence,str) or not evidence.strip():
             raise Conflict('REPLAN_INPUT_INVALID')
         digest(add_actions)
         g=s['goal']; old=set(g['actions']); pending=set(s['turn'].get('pending_actions',{})); completed=set(s['turn'].get('completed_actions',[]))
         original_plan=self._plan(s)
         stale_observations={name for name in original_plan['reopen_completed_actions']
                             if g['actions'][name]['effect']=='observe'}
-        # A reserved read-only manual Host operation cannot have dispatched
+        # A reserved manual Host operation cannot have dispatched
         # without a persisted prepared packet. Permit a mapped replacement
         # only in that proven pre-effect state; preserve the original ID.
+        # A mutation additionally requires an already verified equivalent effect.
         unstarted=set(retire_actions)&pending
+        if set(completed_replacements)-unstarted or any(not isinstance(v,str) or v in retire_actions for v in completed_replacements.values()):
+            raise Conflict('REPLAN_COMPLETED_REPLACEMENT_INVALID')
         for name in unstarted:
             a=g['actions'][name]; i=s['intents'][name]
-            if (a.get('effect')!='observe' or a.get('verification_route')!='prepared_host_receipt'
+            if (a.get('verification_route')!='prepared_host_receipt'
                     or a.get('runtime_route') is not None or a.get('owner_current')!=self.owner
                     or i.get('state')!='AI_REQUIRED' or 'prepared_host' in i or 'host_stage' in i
                     or name in s['candidates'] or name in s['observations']):
+                raise Conflict('REPLAN_EXISTING_OR_PENDING_ACTION')
+            if a.get('effect')=='mutate':
+                if (name not in completed_replacements or set(i)-{'id','state','binding','payload_digest','action','created_at'}
+                        or any(h.get('action')==name for h in s.get('observation_history',[]))
+                        or not self._completed_host_replacement(s,name,completed_replacements[name],original_plan)):
+                    raise Conflict('REPLAN_COMPLETED_REPLACEMENT_UNVERIFIED')
+            elif a.get('effect')!='observe' or name in completed_replacements:
                 raise Conflict('REPLAN_EXISTING_OR_PENDING_ACTION')
         if set(add_actions)&old or set(retire_actions)-old or (set(retire_actions)&completed)-stale_observations:
             raise Conflict('REPLAN_EXISTING_OR_PENDING_ACTION')
@@ -1265,7 +1310,7 @@ class Runtime:
         for name in retire_actions:
             previous=g['actions'][name]
             replacements=[a for a in add_actions.values() if a.get('effect')==previous.get('effect') and set(previous['requirements'])<=set(a.get('requirements',[]))]
-            if not replacements: raise Conflict('REPLAN_RETIRED_EFFECT_OR_COVERAGE_LOST')
+            if not replacements and name not in completed_replacements: raise Conflict('REPLAN_RETIRED_EFFECT_OR_COVERAGE_LOST')
         # Any active downstream operation still depending on a retired step
         # would be left without its prerequisite. Require its mapped replacement.
         if any(set(a['depends_on'])&set(retire_actions) for name,a in g['actions'].items()
@@ -1285,11 +1330,15 @@ class Runtime:
         for name in retire_actions:
             if name in unstarted:
                 s['intents'][name].update(state='CANCELLED_UNSTARTED',cancelled_at=datetime.now(timezone.utc).isoformat(),cancelled_reason=reason,cancelled_evidence=evidence)
+                if name in completed_replacements:
+                    replacement=completed_replacements[name]; proof=s['observations'][replacement]
+                    s['intents'][name]['completed_replacement']={'action':replacement,'operation_id':proof['id'],'observation_sha256':digest(proof),'evidence':proof['evidence']}
                 s['turn']['pending_actions'].pop(name);s['turn']['pending_bindings'].pop(name)
             if name in completed:
                 s['turn']['completed_actions'].remove(name)
             s['turn'].setdefault('blocked_actions',{})[name]='RETIRED_BY_REPLAN: '+reason
         s['mapping_history'].append(dict(revision=s['revision'],before=s['mapping_digest'],added=list(add_actions),retired=list(retire_actions),historically_completed_retired=sorted(set(retire_actions)&completed),reason=reason,evidence=evidence))
+        if completed_replacements:s['mapping_history'][-1]['completed_replacements']=deepcopy(completed_replacements)
         s['mapping_digest']=digest(g['actions'])
         plan=self._plan(s)
         active_requirements={r for name,a in g['actions'].items() if name not in s['turn'].get('blocked_actions',{}) for r in a['requirements']}

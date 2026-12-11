@@ -205,6 +205,41 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
                 with self.assertRaisesRegex(Conflict,'REPLAN_PENDING_OPERATION_BUSY'):rt.replan(state['snapshot_revision'],**args)
             state=rt.replan(state['snapshot_revision'],**args);after=store.load();self.assertNotIn('host',state['pending_actions']);self.assertNotIn('host',after['observations']);self.assertEqual(after['intents']['host']['id'],before['id']);self.assertEqual(after['intents']['host']['binding'],before['binding']);self.assertEqual(after['intents']['host']['state'],'CANCELLED_UNSTARTED')
 
+    def test_completed_equivalent_mutation_retires_only_unprepared_reservation(self):
+        import tempfile, hashlib
+        from copy import deepcopy
+        from cu40_next_runtime import Runtime, Conflict, Observation, Route
+        from cu40_next_isolated_store import IsolatedStore
+        from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60';scope={'current':owner,'intent':'candidate-only equivalent mutation cancellation'}
+        source='print("candidate fixture only")\n'
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='routine_fix',design_status='DESIGN_VERIFIED',design_adoption='PROPOSED_PR',implementation_context='proposed_pr_staging',source_design_aligned=True,rule_full_read=True,remaining_actions=['old','replacement'],independent_actions=[],completed_actions=[])
+        def action(name,resource,body=source):
+            cp=deepcopy(turn);cp['remaining_actions']=[name]
+            draft=dict(chat_decision_checkpoint=cp,bounded_host_request=dict(enabled=True,command_id='host.command',repository='G-ACE-inc/server-core',expected_sha=rev,repo_sha=rev,parallel_resources=[resource]),gitops_request={'enabled':False},source_reflect_request={'enabled':False})
+            return dict(requirements=['r'],depends_on=[],resources=[resource],owner_current=owner,intent=scope['intent'],effect='mutate',runtime_route=None,source_revision=rev,verification_route='prepared_host_receipt',host_request=dict(draft=draft,language='python',source_sha256=hashlib.sha256(body.encode()).hexdigest()))
+        for scenario in ('equivalent','different-source','prepared-original','unverified-replacement'):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as tmp:
+                path=pathlib.Path(tmp);(path/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(path)
+                replacement_source=source+'# different\n' if scenario=='different-source' else source
+                old=action('old','observe:old-resource');new=action('replacement','repo:g-ace-inc/server-core',replacement_source)
+                goal=dict(scope=scope,objective='Preserve actual effect history',requirements={'r':{'status':'MISSING','description':'fixture only'}},actions={'old':old,'replacement':new})
+                rt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate,verifiers={'prepared_host_receipt':lambda a,i,c:Observation('OBSERVED',owner,rev,'fixture independent receipt') if scenario!='unverified-replacement' else Observation('UNKNOWN',detail='fixture missing receipt')})
+                state=rt.start(goal,turn);state=rt.claim_gpt(state['snapshot_revision'],'old');state=rt.claim_gpt(state['snapshot_revision'],'replacement')
+                if scenario=='prepared-original':state=rt.prepare_host(state['snapshot_revision'],'old',source)['status']
+                state=rt.prepare_host(state['snapshot_revision'],'replacement',replacement_source)['status'];before=store.load();i=before['intents']['replacement']
+                state=rt.submit(before['revision'],'replacement',dict(operation_id=i['id'],goal_identity=before['goal_identity'],action_digest=i['payload_digest'],result={'fixture':'receipt'}));state=rt.reconcile(state['snapshot_revision'],'replacement');before=store.load()
+                args=dict(add_actions={},retire_actions=['old'],reason='verified equivalent resource correction',evidence=owner,completed_replacements={'old':'replacement'})
+                if scenario!='equivalent':
+                    with self.assertRaises(Conflict):rt.replan(before['revision'],**args)
+                    self.assertEqual(store.load(),before);continue
+                with store.operation_lock(before['intents']['old']['id']) as acquired:
+                    self.assertTrue(acquired)
+                    with self.assertRaisesRegex(Conflict,'REPLAN_PENDING_OPERATION_BUSY'):rt.replan(before['revision'],**args)
+                state=rt.replan(before['revision'],**args);after=store.load()
+                self.assertEqual(after['intents']['old']['state'],'CANCELLED_UNSTARTED');self.assertEqual(after['intents']['old']['id'],before['intents']['old']['id']);self.assertEqual(after['observations']['replacement'],before['observations']['replacement']);self.assertEqual(after['goal_identity'],before['goal_identity']);self.assertNotIn('old',state['pending_actions']);self.assertFalse(state['verified_complete']);self.assertFalse(state['next_packet'])
+                with self.assertRaises(Conflict):rt.prepare_host(state['snapshot_revision'],'old',source)
+
     def test_completed_skip_is_not_positive_coverage(self):
         from cu40_next_adapters import verified_skip_count
         log='test_one (suite.Test.test_one) ... skipped missing input\n\nRan 1 test in 0.001s\n\nOK (skipped=1)\n'
