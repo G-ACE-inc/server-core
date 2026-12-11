@@ -41,7 +41,40 @@
       "consumer_surfaces": [
         "GPT_CHAT",
         "CHATGPT_WORK_ORCHESTRATOR"
-      ]
+      ],
+      "development_entry": {
+        "apply_on": [
+          "DEVELOPMENT_ACTIVATION",
+          "NEW_TASK_OR_CU",
+          "CHAT_HANDOFF_OR_CONTEXT_LOSS",
+          "AFFECTED_ADOPTED_ENTRY_CHANGE"
+        ],
+        "routine": "docs/G_ACE_WORKSPACE.md#6-development-routine",
+        "controller": {
+          "primary_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+          "fallback_current": "https://github.com/G-ACE-inc/server-core/issues/40",
+          "selection": "CU445_PRIMARY_WHERE_ADMITTED_AND_AVAILABLE_CU40_FALLBACK_FOR_UNAVAILABLE_CAPABILITY",
+          "scope": "SAME_GOAL_SINGLE_WRITER_NO_DUPLICATE_EFFECT",
+          "admission": "EXISTING_OWNER_ADMISSION_AND_CU445_ADOPTION_OR_EXPLICITLY_PERMITTED_CANDIDATE_SCOPE_REQUIRED"
+        },
+        "progress": {
+          "contract": "docs/G_ACE_WORKSPACE.md#63-evidence-records-and-communication",
+          "chat_stream_limit": 3,
+          "machine_capacity": "UNCHANGED",
+          "initial": "FIRST_OBSERVED_DISPATCH_OR_RETURN",
+          "completion": "EACH_STREAM_COMPLETION_RECOVERY_OR_FAILURE",
+          "sequence": [
+            "EVALUATED_WHOLE_SET",
+            "CONCRETE_INTERMEDIATE_EXPLANATION",
+            "ACTUAL_ELIGIBLE_REFILL",
+            "EVALUATED_WHOLE_SET_AFTER_REFILL"
+          ],
+          "unobserved": "UNKNOWN",
+          "format": "PLAIN_UNICODE_STATUS_LINES",
+          "automatic_tool_summary_is_substitute": false
+        },
+        "entry_requirement": "Select this route at Manifest load; after the existing scope and admission checks, use the admitted controller and progress contract from the first real operation. Reuse verified context on continuation. Do not wait for a separate Master reminder or treat configuration as execution, adoption or authorization."
+      }
     }
   },
   "authority_model": {

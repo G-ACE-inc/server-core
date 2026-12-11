@@ -16,6 +16,29 @@ assert p["rule_planes"]["server_ai"]["payload_class"] == "MINIMAL"
 assert p["rule_planes"]["gpt_chat"]["payload_class"] == "EXTENDED"
 assert p["rule_planes"]["gpt_chat"]["server_ai_default_load"] is False
 assert p["rule_planes"]["gpt_chat"]["server_core_load_mode"] == "WORK_ROUTINE_ENTRY_AND_RELEVANT_DEPENDENCIES"
+# Manifest startup routing is GPT_CHAT-only; actual client use and admission
+# still require independent live evidence.
+entry = p["rule_planes"]["gpt_chat"]["development_entry"]
+assert "development_entry" not in p["rule_planes"]["server_ai"]
+assert entry["apply_on"] == ["DEVELOPMENT_ACTIVATION", "NEW_TASK_OR_CU", "CHAT_HANDOFF_OR_CONTEXT_LOSS", "AFFECTED_ADOPTED_ENTRY_CHANGE"]
+assert entry["routine"] == "docs/G_ACE_WORKSPACE.md#6-development-routine"
+assert entry["controller"] == {
+    "primary_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+    "fallback_current": "https://github.com/G-ACE-inc/server-core/issues/40",
+    "selection": "CU445_PRIMARY_WHERE_ADMITTED_AND_AVAILABLE_CU40_FALLBACK_FOR_UNAVAILABLE_CAPABILITY",
+    "scope": "SAME_GOAL_SINGLE_WRITER_NO_DUPLICATE_EFFECT",
+    "admission": "EXISTING_OWNER_ADMISSION_AND_CU445_ADOPTION_OR_EXPLICITLY_PERMITTED_CANDIDATE_SCOPE_REQUIRED",
+}
+progress = entry["progress"]
+assert progress["contract"] == "docs/G_ACE_WORKSPACE.md#63-evidence-records-and-communication"
+assert progress["chat_stream_limit"] == 3 and progress["machine_capacity"] == "UNCHANGED"
+assert progress["initial"] == "FIRST_OBSERVED_DISPATCH_OR_RETURN"
+assert progress["completion"] == "EACH_STREAM_COMPLETION_RECOVERY_OR_FAILURE"
+assert progress["sequence"] == ["EVALUATED_WHOLE_SET", "CONCRETE_INTERMEDIATE_EXPLANATION", "ACTUAL_ELIGIBLE_REFILL", "EVALUATED_WHOLE_SET_AFTER_REFILL"]
+assert progress["unobserved"] == "UNKNOWN"
+assert progress["format"] == "PLAIN_UNICODE_STATUS_LINES"
+assert progress["automatic_tool_summary_is_substitute"] is False
+assert "rule_planes.gpt_chat.development_entry" in (ROOT / "docs/LOAD_SCOPE.md").read_text(encoding="utf-8")
 assert p["authority_model"]["current_control_plane"] == "GITHUB_PROJECT"
 assert p["authority_model"]["server_core_role"] == "BOOTSTRAP_ROUTER_CONTROL_ROOM"
 assert p["authority_model"]["full_gpt_rule_payload_in_server_ai_context_forbidden"] is True
