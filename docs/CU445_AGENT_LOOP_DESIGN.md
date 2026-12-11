@@ -81,7 +81,7 @@ Mission状態：NEW→ACTIVE→COMPLETE\_CANDIDATE→VERIFIED\_COMPLETE。ACTIVE
 - 正本Goal・要求一覧・snapshotは既存owning Currentの既存保存形式に互換投影。次世代専用engine/mission namespace（同じ既存保存基盤内）で旧CU40と書込所有を分ける。Currentのサイズ上限に沿い既存private Artifactに詳細、Currentにhashとlocator。第二DB・同じGoalの二重writer禁止。
 - 原子性：実行前に同一Goal、revision、owner、resource、request ID、payload digestの意図を既存永続化経路に保存/readback、CAS又は既存等価排他を確認してclaim。write→send間のcrashはまず既存request/run/ledger照合。send→receipt間は再送禁止。照合できず副作用不明なら同操作を保留。既存のidempotency保証が実証できない操作は自動化しない。照合後、結果確定と状態更新を比較更新。重複・順序逆転・stale versionを拒否。既存保護者の許可を先に検証。lock/leaseは実行権限ではない。永続化/CAS実装が既存資産に存在しない場合は所有範囲内の最小adapterを設計し、実証前に自動dispatch禁止。
 - DAGを依存閉包で選択。複数代替routeは同一受入・effectのものだけ。REUSE→CONFIGURE→PUBLIC\_ASSET→TOOL→IMPLEMENTを既定比較順とし、総残作業/待ち/統合コストの最小経路を選ぶ。異なる必要責務は競合routeにしない。既存failed\_methodsのmethod\_key、condition、revisionで再試行抑止。新しい実証ある方法のみ再投入。
-- GPTが主担当として3〜5独立作業束を作る。機械Runnerの並列とGPTの思考並列を混同しない。既存Hostは契約上最大4、実測済み枠・資源lock・サービス排他を優先。依存/共有ファイル/同一repo書込/同一service/データ競合は直列。Toolの実並列は利用可能な機能でのみ主張。1本のGPT思考を複数AIに見せない。待機中は独立実装・試験を進める。不足時に不要作業で枠を埋めない。
+- GPTが主担当として1 CHATあたり最大3独立作業束を作る（可能な場合は3、依存・認可・資源不足時は理由を示して可能数を実行）。Masterの4 CHAT並行運用に伴うCHAT負荷制限であり、既存外部Runtime/Host機械処理の能力・資源上限は維持する。機械Runnerの並列とGPTの思考並列を混同しない。既存Hostは契約上最大4、実測済み枠・資源lock・サービス排他を優先。依存/共有ファイル/同一repo書込/同一service/データ競合は直列。Toolの実並列は利用可能な機能でのみ主張。1本のGPT思考を複数AIに見せない。待機中は独立実装・試験を進める。不足時に不要作業で枠を埋めない。
 - advanceはbounded loop：readyの機械処理を開始→観測→評価→再計画→再投入。時間/回数は実測・既存Tool制約内の調整値。初期は1回のHost command上限より短い処理予算（上限取得後設定）、未完で返る場合は理由・pending・ready・次packetを返しGPTが同ターンで続行。無限リトライ、人工的な待ち時間、同一失敗条件の再実行禁止。非同期の受付済み処理は既存基盤で継続するがGPT思考は自動再起動しない。
 
 # 8. 証拠・受入・再試行
@@ -98,7 +98,7 @@ Mission状態：NEW→ACTIVE→COMPLETE\_CANDIDATE→VERIFIED\_COMPLETE。ACTIVE
 | A04 | 連続機械処理 | 1 advanceで2以上の実操作・観測・次操作を行う。既存権限で実証 |
 | A05 | AI\_REQUIRED/resume | GPTが具体的実装→候補submit→原本検証→次工程。同一Goal |
 | A06 | 状態整合 | 二重claim/重複/競合/古い状態/unknown receiptを拒否、crash 3境界復旧 |
-| A07 | 並列実働 | 独立3〜5候補、実行可能数を実測、重複なし、依存待ち中に有意な別作業 |
+| A07 | 並列実働 | 1 CHATあたり独立3作業束を上限として実行可能数を実測、重複なし、依存待ち中に有意な別作業。既存機械並列能力の検証を維持 |
 | A08 | 規則と保護 | 未達finish拒否、権限不足/Scope drift/secret/別CU誤操作/未採用設計拒否 |
 | A09 | 失敗から改善 | 同条件反復禁止、実証付き別方法・独立工程継続、元目的復帰 |
 | A10 | 正しい証拠 | original stdout/stderr・Unicode/hash、CI/run/Host/ZERO・未決/古いreceiptを適切に処理 |
@@ -171,6 +171,6 @@ Mission状態：NEW→ACTIVE→COMPLETE\_CANDIDATE→VERIFIED\_COMPLETE。ACTIVE
 - 作業の状態履歴と実成果を区別し、既存replanの最小影響範囲を使用する。完了済み証拠を再利用し、依存先の別名生成や過去作業の再生成を成果としない。個別要求の独立判定を全体採用判定から分離し、正式条件の不足は保持する。
 - A07/A13の判定は自発的な着手前説明と同一応答中の実Tool実行、独立した有意な作業の重複、CI/Host待機中の別作業、完了枠の補充、Masterの追加介入の実証を用いる。既存計測では同種Toolと異種Toolの重複を区別し、同一clock・非競合資源の実原本を使用。予約、短いpatch適用、CI内部並列、説明を独立開発全体の証明にしない。実CHATの推論並列は証明不能なら不明とする。新しい管理基盤・規則・認可gateは追加しない。
 
-## CHAT上の並列実行表示（2026-12-11 Master決定）
+## CHAT上の並列実行表示（2026-12-11 Master最新決定）
 
-既存D12/A07の実行報告方式として、着手前の簡潔な作業説明に続き、実Toolの起動・結果に基づくアイコン付き作業別表示（○ 未着手、▶ 実行中、◷ 結果待ち、✓ 回収済み、✓ 完了、! 失敗・保留）をCHAT上に出す。説明・予約を着手扱いせず、回収と検証完了を区別する。各作業の完了・回収時に次の実行可能な作業を簡潔に説明し、空いた枠へ直ちに投入して最新表示を追記する。未解放の依存や認可境界は維持し、全系統の終了やMasterの再指示を待たない。表示は短い作業名と状態のみでよい。自動更新・実推論並列を捏造せず、既存CHATの応答内で実行状態が判明した都度報告する。製品Source・UI・新規管理基盤・受入条件・既存開発優先順位は変更しない。
+既存D12/A07にWorkspace §6.2/6.3の最新共通規則を適用する。1 CHATの独立開発実働は最大3系統（A〜C）とし、実行可能なら3系統を維持する。既存の機械Runner/Host容量は変更しない。着手説明→実Tool投入→実開始・戻り結果を根拠に全体表示→個別変化通知→30〜60秒程度を目安とする表示可能時の全体再表示→完了/回収→次作業即投入・全体表示。未着手一覧・予約を実装開始証明にしない。表示は共通規則のUnicodeアイコンと短いplain行、既存progress_lines/progress_update_lines/progress_cursorを利用する。既存実行中操作を取り消し・再送せず元IDを保全し、3系統以内に収束後は上限内で補充する。全受入、実行原本、依存、認可、既存開発優先順位を維持。表示のための製品UI・別管理基盤・無駄な照会を追加せず、CHATへの直接push・一定間隔更新・実推論並列を保証しない。
