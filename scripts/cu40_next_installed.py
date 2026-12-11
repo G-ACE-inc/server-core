@@ -307,3 +307,90 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,**ca
     installed=InstalledRuntime.from_registered_dev_job(owner_job=owner_job,session=session,
                     owner_admission=owner_admission,**capabilities)
     return installed.main(argv)
+
+
+def _owner_committed_module(owner_job,module,filename):
+    """The owner process, not the candidate sandbox, selects this module."""
+    try:
+        parent=Path(owner_job.ROOT);source=parent/'scripts'/filename
+        if parent.resolve(strict=True)!=parent or source.resolve(strict=True)!=source or Path(module.__file__).resolve(strict=True)!=source:return False
+        def git(*args):return subprocess.run(['git','-C',str(parent),*args],check=True,capture_output=True,timeout=10).stdout
+        return (Path(git('rev-parse','--show-toplevel').decode().strip())==parent
+            and git('symbolic-ref','--short','HEAD').strip()==b'main'
+            and git('config','--get','remote.origin.url').decode().strip() in ('https://github.com/G-ACE-inc/server-core','https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git')
+            and git('show','HEAD:scripts/'+filename)==source.read_bytes())
+    except Exception:return False
+
+
+def _read_owner_private_record(root,path):
+    """Read an existing private Writer record, never create or recover by replay."""
+    import os,stat,json
+    root=Path(root);path=Path(path)
+    if root.resolve(strict=True)!=root or path.parent!=root or not root.is_dir():raise Conflict('OWNER_ORIGINAL_LEDGER_PATH_INVALID')
+    ds=root.stat()
+    if ds.st_uid!=os.geteuid() or ds.st_mode&0o077:raise Conflict('OWNER_ORIGINAL_LEDGER_AUTHORITY_REQUIRED')
+    dfd=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        if (os.fstat(dfd).st_dev,os.fstat(dfd).st_ino)!=(ds.st_dev,ds.st_ino):raise Conflict('OWNER_ORIGINAL_LEDGER_PLACEMENT_CHANGED')
+        fd=os.open(path.name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=dfd)
+        with os.fdopen(fd,'rb') as handle:
+            before=os.fstat(handle.fileno())
+            if not stat.S_ISREG(before.st_mode) or before.st_uid!=os.geteuid() or before.st_mode&0o077 or not 0<before.st_size<=256*1024:raise Conflict('OWNER_ORIGINAL_LEDGER_RECORD_INVALID')
+            raw=handle.read(256*1024+1);after=os.fstat(handle.fileno())
+            if len(raw)!=before.st_size or (before.st_size,before.st_mtime_ns,before.st_ctime_ns)!=(after.st_size,after.st_mtime_ns,after.st_ctime_ns):raise Conflict('OWNER_ORIGINAL_LEDGER_CHANGED')
+            current=os.stat(path.name,dir_fd=dfd,follow_symlinks=False)
+            if (current.st_dev,current.st_ino)!=(before.st_dev,before.st_ino):raise Conflict('OWNER_ORIGINAL_LEDGER_CHANGED')
+    finally:os.close(dfd)
+    def unique(pairs):
+        result={}
+        for key,value in pairs:
+            if key in result:raise ValueError('OWNER_LEDGER_DUPLICATE_KEY')
+            result[key]=value
+        return result
+    def reject(_):raise ValueError('OWNER_LEDGER_NONFINITE')
+    result=json.loads(raw.decode('utf-8'),object_pairs_hook=unique,parse_constant=reject)
+    if not isinstance(result,dict):raise Conflict('OWNER_ORIGINAL_LEDGER_RECORD_INVALID')
+    return result
+
+
+def read_registered_owner_original(action,*,owner_job,session,current,revision,candidate_root,
+                                   owner_admission,readback_authorizer,deploy_owner=None,installed=None):
+    """Owner-local, read-only entry to the adopted exact receipt ledgers.
+
+    Supply the already admitted session and independent owner authorization in
+    the existing owner process. No external caller supplies a filesystem path,
+    a registry entry, a writer epoch, an arbitrary command or a new permission.
+    The result is original operation data; it must still traverse the existing
+    authenticated private output/readback verifier and independent audit.
+    """
+    from cu40_next_adapters import owner_readback_spec
+    spec=owner_readback_spec(action)
+    if spec is None or not callable(owner_admission) or not callable(readback_authorizer):raise Conflict('OWNER_ORIGINAL_READBACK_AUTHORITY_REQUIRED')
+    if current.get('issue_url')!=action.get('owner_current'):raise Conflict('OWNER_ORIGINAL_READBACK_SCOPE_MISMATCH')
+    read=registered_dev_job_readback(owner_job,session,candidate_root)
+    binding=read(current,revision)
+    if binding is None or owner_admission(deepcopy(current),revision) is not True or readback_authorizer(deepcopy(action),deepcopy(binding)) is not True:raise Conflict('OWNER_ORIGINAL_READBACK_AUTHORITY_UNVERIFIED')
+    facts=spec['facts'];kind=spec['kind']
+    if kind=='dev_job_admission':
+        result=binding
+    elif kind=='dev_job':
+        if (facts['session']!=session or facts['base_sha']!=revision or facts['project_item']!=binding['project_item']
+                or facts['candidate_binding_sha256']!=binding['candidate_binding_sha256']):raise Conflict('OWNER_ORIGINAL_READBACK_SCOPE_MISMATCH')
+        root=Path(owner_job.STATE_DIR);record,_,_=owner_job.state_paths(root,facts['request_id'],session)
+        result=_read_owner_private_record(root,record)
+        fields=('request_id','session','repository','project_item','base_sha','candidate_binding_sha256')
+        if any(result.get(k)!=facts[k] for k in fields):raise Conflict('OWNER_ORIGINAL_RECEIPT_IDENTITY_MISMATCH')
+    elif kind=='service_deploy':
+        if deploy_owner is None or not _owner_committed_module(owner_job,deploy_owner,'servercore_service_deploy_socket.py'):raise Conflict('OWNER_DEPLOY_MODULE_UNVERIFIED')
+        root=Path(deploy_owner.RESULT_DIR);record=deploy_owner.result_path(facts['request_id'])
+        result=_read_owner_private_record(root,record)
+        if any(result.get(k)!=facts[k] for k in ('request_id','repository','service','source_sha')):raise Conflict('OWNER_ORIGINAL_RECEIPT_IDENTITY_MISMATCH')
+    elif kind=='runtime_checkpoint':
+        if not isinstance(installed,InstalledRuntime) or installed.owner!=current['issue_url'] or installed.runtime.installed_revision!=revision:raise Conflict('OWNER_INSTALLED_RUNTIME_UNVERIFIED')
+        result=installed._read_current_snapshot()
+    else:
+        # Existing Project placement operation can predate admission. It uses
+        # its own verified original; never synthesize it from a registry.
+        raise Conflict('OWNER_PLACEMENT_ORIGINAL_REQUIRED')
+    if read(current,revision)!=binding or owner_admission(deepcopy(current),revision) is not True or readback_authorizer(deepcopy(action),deepcopy(binding)) is not True:raise Conflict('OWNER_ORIGINAL_READBACK_AUTHORITY_CHANGED')
+    return deepcopy(result)

@@ -1,0 +1,73 @@
+"""Owner receipt semantics: actual ZIP bytes, isolated fixture authority only."""
+import hashlib,json,tempfile,unittest,zipfile
+from pathlib import Path
+from copy import deepcopy
+from cu40_next_adapters import owner_original_output,owner_readback_spec,owner_readback_verifier
+from cu40_next_runtime import Observation,Route,digest
+
+OWNER='https://github.com/G-ACE-inc/server-core/issues/445'
+REV='a'*40
+RID='req_'+'1'*24
+SESSION='req_'+'2'*24
+REPO='G-ACE-inc/server-core'
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.zip=Path(self.tmp.name)/'output.zip'
+        self.record={'request_id':RID,'session':SESSION,'repository':REPO,'project_item':'PVTI_fixture','base_sha':REV,'candidate_binding_sha256':'b'*64,'workspace_head':REV,'stdout':'test output\n','changed':[' M example.py'],'job_exit':0,'timed_out':False,'output_limit_exceeded':False,'workspace_budget_exceeded':False,'stdout_truncated':False,'stderr_truncated':False}
+        self.facts={k:self.record[k] for k in ('request_id','session','repository','project_item','base_sha','candidate_binding_sha256','workspace_head','changed')}
+        self.facts['stdout_sha256']=hashlib.sha256(self.record['stdout'].encode()).hexdigest()
+        self.action={'owner_current':OWNER,'verification_route':'owner_execution_readback','owner_readback':{'kind':'dev_job','facts':self.facts},'host_request':{'fixture':True}}
+    def original(self,record,raw=None):
+        raw=json.dumps(record).encode() if raw is None else raw
+        with zipfile.ZipFile(self.zip,'w') as z:z.writestr('stdout.txt',raw);z.writestr('stderr.txt',b'')
+        return {'streams':{'stdout':{'bytes':len(raw),'chars':len(raw.decode()),'sha256':hashlib.sha256(raw).hexdigest()},'stderr':{'bytes':0}}}
+    def test_exact_original_dev_job_facts(self):
+        result=owner_original_output(self.action,self.zip,self.original(self.record))
+        self.assertEqual(result['kind'],'dev_job');self.assertEqual(result['facts_sha256'],digest(self.facts));self.assertFalse(result['formal_acceptance'])
+    def test_wrong_session_revision_output_and_nonzero_rejected(self):
+        for key,value in [('session','req_'+'3'*24),('base_sha','f'*40),('stdout','different'),('job_exit',1),('stdout_truncated',True),('changed',[])]:
+            record={**self.record,key:value};self.assertIsNone(owner_original_output(self.action,self.zip,self.original(record)),key)
+    def test_original_stream_hash_and_duplicate_fields(self):
+        proof=self.original(self.record);proof['streams']['stdout']['sha256']='0'*64
+        self.assertIsNone(owner_original_output(self.action,self.zip,proof))
+        raw=b'{"request_id":"fake",'+json.dumps(self.record).encode()[1:]
+        self.assertIsNone(owner_original_output(self.action,self.zip,self.original(None,raw)))
+    def test_service_deploy_original_requires_live_identity(self):
+        facts={'request_id':RID,'repository':REPO,'service':'fixture','source_sha':REV,'compose_digest':'c'*64,'compose_override_digests':[],'container_id':'d'*12,'created_image':'2026-12-11T01:23:45.123456789Z|sha256:'+'e'*64,'http_health':'HTTP_200'}
+        action={'owner_current':OWNER,'verification_route':'owner_deploy_readback','owner_readback':{'kind':'service_deploy','facts':facts}}
+        record={**facts,'state':'SERVICE_DEPLOY_PASS','after':{'container_id':facts['container_id'],'created_image':facts['created_image']}}
+        self.assertIsNotNone(owner_original_output(action,self.zip,self.original(record)))
+        record['after']['created_image']='2026-12-11T01:23:45.123456789Z|sha256:'+'0'*64
+        self.assertIsNone(owner_original_output(action,self.zip,self.original(record)))
+        record={'state':'SERVICE_DEPLOY_PASS'};self.assertIsNone(owner_original_output(action,self.zip,self.original(record)))
+        facts['created_image']='sha256:'+'e'*64;self.assertIsNone(owner_readback_spec(action))
+    def test_placement_does_not_become_admission(self):
+        facts={'owner_current':OWNER,'project_item_id':'PVTI_fixture','mutation_owner':'GPT_CHAT','change_unit':'CU445','branch':'feat/cu445-next-agent-loop','head':REV,'placement_realpath':'/fixture/.worktrees/cu445','canonical_parent_realpath':'/fixture'}
+        action={'owner_current':OWNER,'verification_route':'owner_placement_readback','owner_readback':{'kind':'candidate_placement','facts':facts}}
+        record={'state':'CURRENT_AND_ISOLATED_PLACEMENT_VERIFIED','candidate_source_verified':True,'dispatch_authorized':False,'placement':facts,'protected_writer_admitted':False}
+        self.assertEqual(owner_original_output(action,self.zip,self.original(record))['kind'],'candidate_placement')
+        admission={'owner_current':OWNER,'project_item':'PVTI_fixture','mutation_owner':'GPT_CHAT','change_unit':'CU445','repository':REPO,'root':'/fixture/.worktrees/cu445','branch':facts['branch'],'expected_sha':REV,'session':SESSION,'candidate_binding_sha256':'b'*64,'owner_revision':'c'*40,'policy_sha256':'d'*64}
+        action['owner_readback']={'kind':'dev_job_admission','facts':admission}
+        self.assertIsNone(owner_original_output(action,self.zip,self.original(record)))
+        record={**admission,'state':'REGISTERED_DEV_JOB_READBACK','dispatch_authorized':False,'protected_writer_admitted':False}
+        self.assertEqual(owner_original_output(action,self.zip,self.original(record))['kind'],'dev_job_admission')
+        record['protected_writer_admitted']=True
+        self.assertIsNone(owner_original_output(action,self.zip,self.original(record)))
+    def test_no_owner_authority_or_packet_no_positive(self):
+        calls=[];route=Route(lambda a,i:calls.append(a) or Observation('OBSERVED',OWNER,REV))
+        verifier=owner_readback_verifier(route,lambda a,i:False)
+        intent={'id':'next-'+'1'*32,'payload_digest':digest(self.action),'prepared_host':{'request_id':RID}}
+        self.assertEqual(verifier(self.action,intent,{}).kind,'UNKNOWN');self.assertFalse(calls)
+        verifier=owner_readback_verifier(route,lambda a,i:True)
+        intent.pop('prepared_host');self.assertEqual(verifier(self.action,intent,{}).detail,'OWNER_ORIGINAL_PACKET_REQUIRED');self.assertFalse(calls)
+        bad=deepcopy(self.action);bad['owner_readback']['facts']={'state':'PASS'}
+        self.assertIsNone(owner_readback_spec(bad))
+
+    def test_legacy_owner_verifier_requires_separate_authority(self):
+        calls=[];action=dict(self.action);action.pop('host_request');intent={'id':'next-'+'1'*32,'payload_digest':digest(action)}
+        fallback=lambda a,i,c:calls.append(a) or Observation('OBSERVED',OWNER,REV)
+        route=Route(lambda a,i:Observation('UNKNOWN'))
+        self.assertEqual(owner_readback_verifier(route,lambda a,i:False,fallback=fallback)(action,intent,{}).kind,'UNKNOWN');self.assertFalse(calls)
+        self.assertEqual(owner_readback_verifier(route,lambda a,i:True,fallback=fallback)(action,intent,{}).kind,'OBSERVED');self.assertEqual(len(calls),1)

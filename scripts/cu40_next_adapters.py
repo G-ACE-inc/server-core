@@ -1229,7 +1229,10 @@ def owner_readback_spec(action):
     if facts.get('owner_current',action.get('owner_current'))!=action.get('owner_current'):return None
     if facts.get('repository',REPO)!=REPO:return None
     if kind=='runtime_checkpoint' and facts['phase'] not in ('ACTIVE','MASTER_PAUSED','VERIFIED_COMPLETE'):return None
-    if kind=='service_deploy' and (not re.fullmatch(r'[a-f0-9]{64}',facts['container_id']) or not re.fullmatch(r'sha256:[a-f0-9]{64}',facts['created_image'])):return None
+    # The adopted service deploy writer returns Docker's actual Created|Image
+    # identity, not Image alone; Compose can return a 12-64 digit container ID.
+    if kind=='service_deploy' and (not re.fullmatch(r'[a-f0-9]{12,64}',facts['container_id'])
+            or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})\|sha256:[a-f0-9]{64}',facts['created_image'])):return None
     return spec
 
 
@@ -1305,7 +1308,10 @@ def owner_readback_verifier(receipt_route, authorize, *, fallback=None):
         if intent.get('payload_digest')!=digest(action):return Observation('UNKNOWN',detail='OWNER_READBACK_ACTION_BINDING_MISMATCH')
         if not intent.get('prepared_host'):
             if action.get('host_request') is not None:return Observation('UNKNOWN',detail='OWNER_ORIGINAL_PACKET_REQUIRED')
-            return fallback(action,intent,candidate) if callable(fallback) else Observation('UNKNOWN',detail='OWNER_ORIGINAL_MAPPING_OR_CAPABILITY_MISSING')
+            if callable(fallback):
+                if authorize(action,intent) is not True:return Observation('UNKNOWN',detail='OWNER_READBACK_AUTHORITY_UNVERIFIED')
+                return fallback(action,intent,candidate)
+            return Observation('UNKNOWN',detail='OWNER_ORIGINAL_MAPPING_OR_CAPABILITY_MISSING')
         if owner_readback_spec(action) is None:return Observation('UNKNOWN',detail='OWNER_ORIGINAL_MAPPING_INVALID')
         if authorize(action,intent) is not True:return Observation('UNKNOWN',detail='OWNER_READBACK_AUTHORITY_UNVERIFIED')
         return verify(action,intent,candidate)
