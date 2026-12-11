@@ -28,8 +28,9 @@ class DeliveryCliTests(unittest.TestCase):
     def test_pipe_exposes_native_packet_and_evaluation_before_process_exit(self):
         with tempfile.TemporaryDirectory() as tmp:
             d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n')
-            env={**os.environ};env.pop('PYTHONUNBUFFERED',None)
-            p=subprocess.Popen([sys.executable,'-m','test_cu40_next_delivery_cli','--child',str(d)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env)
+            root=pathlib.Path.cwd();env={**os.environ,'PYTHONPATH':os.pathsep.join((str(root),str(root/'scripts')))}
+            env.pop('PYTHONUNBUFFERED',None)
+            p=subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve()),'--child',str(d)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env)
             try:
                 self.assertTrue(select.select([p.stdout],[],[],4)[0],'no flushed CLI result while worker waits')
                 raw=p.stdout.readline();s=json.loads(raw);self.assertIsNone(p.poll())

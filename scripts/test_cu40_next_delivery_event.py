@@ -37,8 +37,9 @@ class DeliveryEventTests(unittest.TestCase):
     def test_first_mechanical_completion_refills_and_reaches_caller(self):
         with tempfile.TemporaryDirectory() as tmp:
             d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n')
-            env={**os.environ};env.pop('PYTHONUNBUFFERED',None)
-            p=subprocess.Popen([sys.executable,'-m','test_cu40_next_delivery_event','--child',str(d)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env)
+            root=pathlib.Path.cwd();env={**os.environ,'PYTHONPATH':os.pathsep.join((str(root),str(root/'scripts')))}
+            env.pop('PYTHONUNBUFFERED',None)
+            p=subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve()),'--child',str(d)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env)
             try:
                 self.assertTrue(select.select([p.stdout],[],[],4)[0],'no completion event delivered before unrelated worker')
                 s=json.loads(p.stdout.readline());self.assertIsNone(p.poll());self.assertFalse(s['execution_contract']['deadline_reached'])

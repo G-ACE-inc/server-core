@@ -1120,8 +1120,8 @@ class Runtime:
                 # Fill available machine slots first, then hand newly unlocked
                 # GPT work back without waiting for unrelated running effects.
                 if gpt_refill: break
-                # Once an operation has produced a durable change, dispatch
-                # ready replacements above and deliver that point-in-time
+                # Once an operation has a durable terminal/collected result,
+                # dispatch ready replacements and deliver that point-in-time
                 # state even without a newly unlocked GPT packet. Do not wait
                 # for an unrelated slow original solely to return progress.
                 if completion_event and any(not f.done() for f in active):
@@ -1132,7 +1132,13 @@ class Runtime:
                 for future in done:
                     name,identifier=active.pop(future)
                     try:
-                        if future.result() is True: completion_event=True
+                        if future.result() is True:
+                            current=self._load();intent=current['intents'].get(name,{})
+                            # Preparation and an unresolved send are not a
+                            # completed operation. Preserve their batch contract.
+                            if intent.get('id')==identifier and (intent.get('state') in ('OBSERVED','FAILED')
+                                    or intent.get('host_stage')=='ORIGINAL_OUTPUT_VERIFIED'):
+                                completion_event=True
                     except Exception as exc:
                         worker_errors.append({'action':name,'operation_id':identifier,'error':type(exc).__name__,'result':'UNKNOWN'})
                         completion_event=True
