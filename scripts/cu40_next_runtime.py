@@ -1365,26 +1365,27 @@ class Runtime:
         This is not a run grant. The trusted owner has to supply actual trial
         originals and exact operation authority; no comparison effect is sent.
         '''
-        from cu40_next_comparison import comparison_readback_role
+        from cu40_next_adapters import owner_product_pair_role
         self._assert_write_authority();s=self._load()
         if s['revision']!=expected_revision:raise Conflict('STALE_REVISION')
         mapping=s['goal']['actions'].get(action,{})
-        if (not self.product_scope or s['phase']!='ACTIVE' or comparison_readback_role(action,mapping) is None
+        role=owner_product_pair_role(s,action)
+        if (not self.product_scope or s['phase']!='ACTIVE' or role is None or role[0]!='comparison'
                 or not callable(self.route_authorizer) or not callable(self._owner_comparison_verifier)
                 or not self._packet_allowed(s,action)):
             raise Conflict('OWNER_COMPARISON_READBACK_MAPPING_INVALID')
         return self._reserve_owner_original_readback(s,action,mapping,'owner_comparison_readback_only','OWNER_COMPARISON_READBACK')
 
     def reserve_owner_checkpoint_readback(self,expected_revision,action,facts):
-        from cu40_next_installed import checkpoint_readback_role
-        from cu40_next_adapters import owner_readback_spec
+        from cu40_next_adapters import owner_readback_spec,owner_product_pair_role
         from cu40_next_protected_store import ProtectedStore
         self._assert_write_authority();s=self._load()
         if s['revision']!=expected_revision:raise Conflict('STALE_REVISION')
         mapping=s['goal']['actions'].get(action,{})
         spec=owner_readback_spec({**mapping,'owner_readback':{'kind':'runtime_checkpoint','facts':facts}})
+        role=owner_product_pair_role(s,action)
         if (not self.product_scope or self.isolated or not isinstance(self.store,ProtectedStore) or s['phase']!='ACTIVE'
-                or checkpoint_readback_role(action,mapping) is None or spec is None or facts['phase']!='MASTER_PAUSED'
+                or role is None or role[0]!='checkpoint' or spec is None or facts['phase']!='MASTER_PAUSED'
                 or facts['goal_identity']!=s['goal_identity'] or facts['snapshot_revision']>=s['revision']
                 or {'revision':facts['snapshot_revision'],'sha256':facts['snapshot_sha256']} not in s['revision_lineage']
                 or not re.fullmatch(r'[a-f0-9]{40}',str(self.installed_revision)) or not callable(self.route_authorizer)

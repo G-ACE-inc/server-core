@@ -199,7 +199,9 @@ def comparison_original_observation(snapshot, action, intent, candidate, *, inst
     confirmation must read the same inventory and result again.
     """
     from cu40_next_runtime import Observation,digest
-    name=intent.get('action','');role=comparison_readback_role(name,action)
+    from cu40_next_adapters import owner_product_pair_role
+    name=intent.get('action','');active_role=owner_product_pair_role(snapshot,name)
+    role=active_role[2] if active_role is not None and active_role[0]=='comparison' else None
     if (role is None or candidate!={} or intent.get('owner_comparison_readback_only') is not True
             or intent.get('payload_digest')!=digest(action) or snapshot.get('goal',{}).get('actions',{}).get(name)!=action
             or snapshot.get('intents',{}).get(name)!=intent or snapshot.get('turn',{}).get('pending_actions',{}).get(name)!=intent.get('id')
@@ -223,7 +225,7 @@ def comparison_original_observation(snapshot, action, intent, candidate, *, inst
               'failed_or_censored_pairs':[row['pair_id'] for row in rows if row['classification']=='CENSORED_OR_FAILED'],
               'formal_acceptance':False,'evaluation_source_revision':installed_revision}
     if role=='independent-confirmation':
-        producer='T21-formal-authorized-matched-missions';prior=snapshot['observations'].get(producer,{})
+        producer=action['depends_on'][0];prior=snapshot['observations'].get(producer,{})
         original=snapshot['intents'].get(producer,{})
         if (original.get('state')!='OBSERVED' or original.get('owner_comparison_readback_only') is not True
                 or prior.get('kind')!='OBSERVED' or prior.get('id')!=original.get('id')

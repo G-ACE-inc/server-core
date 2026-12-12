@@ -192,7 +192,7 @@ class Tests(unittest.TestCase):
         from cu40_next_current import host_projection,read_projection
         from cu40_next_adapters import adopted_components
         planner,gate,*_=adopted_components();owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='b'*40
-        name='T06-T07-connect-protected-writer-replan-a6058b888365';follow='T06-T07-protected-authority-active-v2-delivery-rev520-replan-f6e794b01ad8'
+        name='T06-T07-connect-protected-writer';follow='T06-T07-protected-authority-active-v2-delivery-rev520'
         scope={'current':owner,'intent':'local protected connection test only'};requirements=['F02','F24','S04','S11','S12','S14','S15']
         a=dict(requirements=requirements,depends_on=[],resources=['T06-T07-protected-authority'],owner_current=owner,intent=scope['intent'],effect='mutate',source_revision='a'*40,runtime_route=None,verification_route='owner_execution_readback')
         g=dict(scope=scope,objective='Test protected connection readback without live owner grant',requirements={r:{'status':'MISSING','description':'test only'} for r in requirements},actions={name:a,follow:{**deepcopy(a),'effect':'observe','depends_on':[name]}})

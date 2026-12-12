@@ -425,7 +425,7 @@ def checkpoint_connection_observation(installed,action,intent,candidate,reader):
     This confirms the real installed Writer/Current connection. It does not
     perform transfer, grant authority, resume, or accept T20/T25 or the product.
     """
-    from cu40_next_adapters import owner_readback_spec,owner_original_record
+    from cu40_next_adapters import owner_readback_spec,owner_original_record,owner_product_pair_role
     from cu40_next_runtime import Observation,digest
     runtime=installed.runtime;store=runtime.store
     name=intent.get('action','');role=checkpoint_readback_role(name,action)
@@ -437,7 +437,8 @@ def checkpoint_connection_observation(installed,action,intent,candidate,reader):
         return Observation('UNKNOWN',detail='OWNER_CHECKPOINT_CONNECTION_BINDING_INVALID')
     try:
         runtime._assert_write_authority();store.assert_authority();snapshot=runtime._load();binding=deepcopy(store.binding)
-        if (snapshot['phase']!='ACTIVE' or snapshot['goal']['actions'].get(name)!=action or snapshot['intents'].get(name)!=intent
+        active_role=owner_product_pair_role(snapshot,name)
+        if (active_role is None or active_role[0]!='checkpoint' or snapshot['phase']!='ACTIVE' or snapshot['goal']['actions'].get(name)!=action or snapshot['intents'].get(name)!=intent
                 or snapshot['turn']['pending_actions'].get(name)!=intent['id'] or facts['goal_identity']!=snapshot['goal_identity']
                 or intent['binding']['goal_identity']!=snapshot['goal_identity'] or facts['snapshot_revision']>=snapshot['revision']
                 or not callable(runtime.route_authorizer) or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
