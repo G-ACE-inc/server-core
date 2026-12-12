@@ -594,6 +594,49 @@ def main(argv=None, *, owner_context=None, result_sink=None):
                     raise AdmissionError("OWNER_MAINTENANCE_OPERATION_CONFLICT")
                 if not isinstance(operation, dict):
                     raise AdmissionError("OWNER_PRODUCER_CONTROL_INVALID")
+                # Connect existing producer-specific original/effect owners
+                # at the maintenance entry. The trusted owner supplies these
+                # callables; the operation carries only its mapped data.
+                # Keep compatibility with existing trusted in-process callers
+                # that already supplied the same callable in the control.
+                kind = operation.get("operation")
+                bindings = {
+                    "bind-owner-delivery-hosts": {"mapping_authorizer": "mapping_authorizer"},
+                    "bind-owner-native-work": {"mapping_authorizer": "mapping_authorizer"},
+                    "bind-owner-host-effect": {"mapping_authorizer": "mapping_authorizer"},
+                    "bind-owner-successor": {"mapping_authorizer": "mapping_authorizer",
+                                             "original_reader": "successor_original_reader"},
+                    "reconcile-owner-comparison": {"inventory_reader": "comparison_inventory_reader",
+                        "original_reader": "comparison_original_reader", "inventory_authorizer": "comparison_inventory_authorizer"},
+                    "compare-original-trials": {"inventory_reader": "comparison_inventory_reader",
+                        "original_reader": "comparison_original_reader", "inventory_authorizer": "comparison_inventory_authorizer"},
+                    "reserve-owner-delivery": {"original_reader": "delivery_original_reader",
+                        "original_authorizer": "delivery_original_authorizer"},
+                    "reconcile-owner-delivery": {"original_reader": "delivery_original_reader",
+                        "original_authorizer": "delivery_original_authorizer"},
+                    "reconcile-owner-zero": {"original_reader": "zero_original_reader"},
+                    "restore-delivery-checkpoint": {"checkpoint_reader": "transfer_checkpoint_reader"},
+                    "restore-initial": {"checkpoint_reader": "transfer_checkpoint_reader"},
+                    "restore-fenced": {"checkpoint_reader": "transfer_checkpoint_reader"},
+                    "rollback-delivery-canary": {"original_reader": "canary_original_reader", "legacy_reader": "legacy_reader",
+                        "legacy_writer": "legacy_writer", "fence_authorizer": "fence_authorizer"},
+                    "legacy-handoff": {"legacy_reader": "legacy_reader", "legacy_writer": "legacy_writer",
+                        "fence_authorizer": "fence_authorizer"},
+                    "reconcile-owner-adoption": {"decision_reader": "adoption_decision_reader",
+                        "decision_authorizer": "adoption_decision_authorizer"},
+                }
+                if not isinstance(kind, str):
+                    raise AdmissionError("OWNER_PRODUCER_CONTROL_INVALID")
+                operation = dict(operation)
+                for field, attribute in bindings.get(kind, {}).items():
+                    existing = operation.get(field)
+                    supplied = getattr(owner_context, attribute, None)
+                    if supplied is not None:
+                        if not callable(supplied) or (existing is not None and existing is not supplied):
+                            raise AdmissionError("OWNER_PRODUCER_CAPABILITY_BINDING_MISMATCH")
+                        operation[field] = supplied
+                    if not callable(operation.get(field)):
+                        raise AdmissionError("OWNER_PRODUCER_CAPABILITY_UNAVAILABLE")
                 if operation.get("operation") in CONTINUING_OWNER_PRODUCERS:
                     result = continue_registered_owner_producer(args.expected_head, **context,
                         goal_identity=goal, owner_control=operation, consume_work=consume,

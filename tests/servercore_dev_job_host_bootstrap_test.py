@@ -362,8 +362,11 @@ class BootstrapTests(unittest.TestCase):
             consume.assert_called_once()
             context.cursor = None
             context.owner_control = {"operation": "reconcile-owner-zero", "expected_revision": 7}
+            context.zero_original_reader = Mock()
             self.assertEqual(m.main(args, owner_context=context, result_sink=sink), 0)
             producer.assert_called_once()
+            self.assertIs(producer.call_args.kwargs["owner_control"]["original_reader"], context.zero_original_reader)
+            self.assertNotIn("original_reader",context.owner_control)
             context.owner_control = {"operation": "restore-fenced", "checkpoint_reader": Mock()}
             self.assertEqual(m.main(args, owner_context=context, result_sink=sink), 0)
             launch.assert_called_once_with(HEAD, **bound, argv=[], owner_control=context.owner_control)
@@ -438,6 +441,30 @@ class BootstrapTests(unittest.TestCase):
             with self.assertRaisesRegex(m.AdmissionError,"OWNER_RUNTIME_ADMISSION_DENIED"):
                 m.compose_registered_owner(HEAD,context)
             control.bind_registered_owner_capabilities.assert_called_once()
+
+    def test_maintenance_producer_binds_distinct_owner_originals_and_rejects_missing(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        args=["--expected-head",HEAD,"--owner-run"]
+        context=SimpleNamespace(goal_identity="original",owner_control={"operation":"reconcile-owner-comparison","expected_revision":7})
+        bound={"session":"req_"+"a"*24,"expected_sha":"b"*40,"candidate_module":object(),
+               "owner_admission":Mock(),"capabilities":{}}
+        with patch.object(m,"compose_registered_owner",return_value=bound), \
+                patch.object(m,"continue_registered_owner_producer",return_value={"owner_result":{}}) as producer:
+            sink=Mock()
+            self.assertEqual(m.main(args,owner_context=context,result_sink=sink),1)
+            producer.assert_not_called()
+            context.comparison_inventory_reader=Mock()
+            context.comparison_original_reader=Mock()
+            context.comparison_inventory_authorizer=Mock()
+            self.assertEqual(m.main(args,owner_context=context,result_sink=sink),0)
+            ctl=producer.call_args.kwargs["owner_control"]
+            self.assertIs(ctl["inventory_reader"],context.comparison_inventory_reader)
+            self.assertIs(ctl["original_reader"],context.comparison_original_reader)
+            self.assertIs(ctl["inventory_authorizer"],context.comparison_inventory_authorizer)
+            context.owner_control["original_reader"]=Mock()
+            self.assertEqual(m.main(args,owner_context=context,result_sink=sink),1)
+            producer.assert_called_once()
 
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):

@@ -635,8 +635,8 @@ producer_context=dict(session=session,expected_sha=pin,candidate_module=installe
     owner_admission=lambda c,r:allow[0] and r==pin,capabilities=caps,goal_identity=identity,
     consume_work=consume,progress_sink=progress)
 control=dict(operation="bind-owner-native-work",expected_revision=s["snapshot_revision"],
-    action_name=producer,work=work,authority_evidence=owner,mapping_authorizer=lambda _:True)
-delivered=maintenance(goal_identity=identity,owner_control=control)
+    action_name=producer,work=work,authority_evidence=owner)
+delivered=maintenance(goal_identity=identity,owner_control=control,mapping_authorizer=lambda _:True)
 assert delivered["native_delivery"] is None
 native=delivered["owner_result"]["status"]["native_work"]
 assert native["goal_identity"]==identity and native["work"]
@@ -656,12 +656,14 @@ assert s["native_work"]["continuation_review"]["gpt_review_packet"]["inputs"]["m
 # Reserve and reconcile through the same trusted existing owner entry; retain
 # UNKNOWN rather than inventing a caller session or accepting a fixture grant.
 control=dict(operation="reserve-owner-delivery",expected_revision=before["revision"],action_name=producer,
-    delivery_kind=kind,original_reader=absent,original_authorizer=lambda *a:True)
-reserved=maintenance(owner_control=control)
+    delivery_kind=kind)
+authorize_delivery=lambda *a:True
+reserved=maintenance(owner_control=control,delivery_original_reader=absent,delivery_original_authorizer=authorize_delivery)
 assert reserved["dispatch_authorized"] is False
 oid=reserved["operation_id"]
 control.update(operation="reconcile-owner-delivery",expected_revision=reserved["status"]["snapshot_revision"])
-observed=maintenance(goal_identity=identity,consume_work=consume,progress_sink=progress,owner_control=control)
+observed=maintenance(goal_identity=identity,consume_work=consume,progress_sink=progress,owner_control=control,
+    delivery_original_reader=absent,delivery_original_authorizer=authorize_delivery)
 before=ProtectedStore(owner,caps["store_authority_reader"]).load()
 assert before["goal_identity"]==identity and before["turn"]["pending_actions"][producer]==oid
 assert before["observations"][producer]["kind"]=="UNKNOWN"
