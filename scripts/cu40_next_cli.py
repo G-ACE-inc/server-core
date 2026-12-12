@@ -504,8 +504,18 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     args=p.parse_args(argv)
     resources=ExitStack()
     try:
-        if args.native_exchange is not None and (installed_runtime is not None or args.operation!='resume-existing' or args.bootstrap_spec or args.input or args.expected_revision is not None or args.action or args.progress_cursor is not None or args.max_operations is not None):
+        if args.native_exchange is not None and (installed_runtime is not None or args.operation!='resume-existing' or args.input or args.expected_revision is not None or args.action or args.progress_cursor is not None or args.max_operations is not None):
             raise Conflict('NATIVE_EXCHANGE_CLI_CONFLICT')
+        envelope=None
+        if args.native_exchange is not None:
+            envelope=strict_json(args.native_exchange)
+            if (not isinstance(envelope,dict) or not isinstance(envelope.get('goal_identity'),str)
+                    or not envelope['goal_identity'] or set(envelope)-{'goal_identity','cursor','candidates','work_command'}):
+                raise Conflict('NATIVE_EXCHANGE_INPUT_INVALID')
+            # Restore and reconnect may be one caller operation, but the first
+            # exchange must obtain the actual resumed packet before effects.
+            if args.bootstrap_spec and (envelope.get('candidates') is not None or envelope.get('work_command') is not None):
+                raise Conflict('NATIVE_BOOTSTRAP_RECONNECT_ONLY')
         if args.max_operations is not None and args.operation!='advance':raise Conflict('ADVANCE_OPERATION_BUDGET_ONLY')
         if installed_runtime is not None and isolated_runtime is not None:
             raise Conflict('CLI_COMPOSITION_CONFLICT')
@@ -533,6 +543,8 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 if args.operation!='resume-existing':raise Conflict('BOOTSTRAP_RESUME_ONLY')
                 from cu40_next_bootstrap import restore
                 spec=load_bootstrap_spec(args.bootstrap_spec)
+                if envelope is not None and envelope['goal_identity']!=spec['goal_identity']:
+                    raise Conflict('NATIVE_CONSUMER_GOAL_MISMATCH')
                 if Path(args.isolated_dir).resolve()!=Path(args.source_root).resolve()/spec['snapshot_path'].rsplit('/',1)[0]:raise Conflict('BOOTSTRAP_STATE_LOCATION_MISMATCH')
                 prepared=restore(args.source_root,spec)
                 if prepared['kind']=='AI_REQUIRED':
@@ -572,11 +584,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                         or isolated_runtime.route_authorizer is not None or args.live_read_only):
                     raise Conflict('ISOLATED_COMPOSITION_SCOPE_INVALID')
                 runtime=isolated_runtime
-        if args.native_exchange is not None:
-            envelope=strict_json(args.native_exchange)
-            if (not isinstance(envelope,dict) or 'goal_identity' not in envelope
-                    or set(envelope)-{'goal_identity','cursor','candidates','work_command'}):
-                raise Conflict('NATIVE_EXCHANGE_INPUT_INVALID')
+        if envelope is not None:
             runtime._assert_write_authority()
             saved=runtime._load()
             translated=resources.enter_context(native_operation_args(runtime,saved,**envelope))

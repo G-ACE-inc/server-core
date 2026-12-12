@@ -188,6 +188,22 @@ class EntryOriginTests(unittest.TestCase):
             self.assertEqual(set(store.load()['turn']['completed_actions']),{'first','second'})
             self.assertFalse(result['verified_complete'])
 
+    def test_native_bootstrap_checks_goal_before_restore_or_candidate(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp);inp=d/'envelope.json';spec=d/'spec.json'
+            spec.write_text(json.dumps({'goal_identity':'original','candidate':'missing-candidate.zip','continuation':'missing-continuation.zip'}))
+            args=['--isolated-dir',str(d/'state'),'--source-root',str(d),'--manifest',str(d/'manifest.json'),
+                  '--bootstrap-spec',str(spec),'--native-exchange',str(inp),'resume-existing']
+            with patch('cu40_next_bootstrap.restore') as restore:
+                for value,error in (({'goal_identity':'wrong'},'NATIVE_CONSUMER_GOAL_MISMATCH'),
+                                    ({'goal_identity':'original','candidates':{}},'NATIVE_BOOTSTRAP_RECONNECT_ONLY'),
+                                    ({'goal_identity':'original','work_command':{}},'NATIVE_BOOTSTRAP_RECONNECT_ONLY')):
+                    inp.write_text(json.dumps(value));out=[]
+                    self.assertEqual(main(args,result_sink=out.append),1)
+                    self.assertEqual(out[0]['error'],error)
+                restore.assert_not_called()
+
     def test_actual_cli_uses_pinned_namespace(self):self.invoke_actual_entry(False)
     def test_actual_cli_rejects_loaded_provider_shadow_before_write(self):self.invoke_actual_entry(True)
 
