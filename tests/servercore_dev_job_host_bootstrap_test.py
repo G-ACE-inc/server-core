@@ -368,6 +368,56 @@ class BootstrapTests(unittest.TestCase):
             control.read_registered_owner_project.assert_not_called()
             job.select_registered_checkout.assert_called_once()
 
+    def test_maintenance_composes_committed_manifest_and_live_owner_capabilities(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        import re
+        owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+        session = "req_"+"a"*24
+        revision = "b"*40
+        root = m.ROOT / ".worktrees/cu445"
+        (root / "scripts").mkdir(parents=True)
+        source = root / "scripts/cu40_next_installed.py"
+        source.write_text("candidate source")
+        manifest = '{"owner_current":"'+owner+'","source_revision":"'+revision+'","blobs":{}}'
+        current = {"issue_url":owner,"item_id":"item","fields":{"Mutation Owner":"GPT_CHAT","Change Unit":"CU445"}}
+        entry = {"owner_current":owner,"project_item":"item","expected_sha":revision,"sessions":[session],
+                 "change_unit":"CU445","mutation_owner":"GPT_CHAT","candidate_binding_sha256":"bound"}
+        job = SimpleNamespace(REQ_ID=re.compile(r"req_[a-f0-9]{24}"),
+            load_policy=Mock(return_value={"registered_repositories":{"G-ACE-inc/server-core":{}}}),
+            select_registered_checkout=Mock(return_value=entry),check_registered_root=Mock(return_value=root),
+            check_head=Mock(),verify_candidate_origin=Mock(),
+            committed_text=Mock(side_effect=lambda base, name: {
+                "scripts/cu40_next_installed.py":"candidate source",
+                "operations/github-project-control.json":"{}",
+                "operations/cu40-next-adopted-source-manifest.json":manifest}[name]))
+        control = SimpleNamespace(read_registered_owner_project=Mock(return_value={"item_id":"item"}),
+            registered_owner_current_matches=Mock(return_value=True),
+            bind_registered_owner_capabilities=Mock(side_effect=lambda entry, caps: caps))
+        deploy = object()
+        candidate = SimpleNamespace(__file__=str(source),candidate_revision=Mock(return_value=revision),
+                                    recover_current=Mock(return_value={"current":current}))
+        context = SimpleNamespace(session=session,expected_sha=revision,candidate_module=candidate,
+                                  source_root=root,owner_admission=Mock(return_value=True),
+                                  acceptance_verifiers={"criterion":Mock()})
+        keys = ("store_authority_reader","route_authorizer","projection_authorizer","transfer_authorizer",
+                "admission_original_reader","checkpoint_original_reader","work_receipt_reader","owner_host_source_reader")
+        for name in keys:setattr(context,name,Mock())
+        with patch.object(m,"preflight"), patch.object(m,"_owner_provider_modules",return_value=(job,control,deploy)), \
+                patch.dict(sys.modules,{"cu40_next_installed":candidate}):
+            result = m.compose_registered_owner(HEAD,context)
+            caps = result["capabilities"]
+            for name in keys:self.assertIs(caps[name],getattr(context,name))
+            self.assertEqual(caps["manifest"]["owner_current"],owner)
+            self.assertEqual(caps["source_root"],root)
+            self.assertIs(caps["deploy_owner"],deploy)
+            self.assertIs(result["owner_admission"],context.owner_admission)
+            job.check_head.assert_called_once_with(root,entry,revision)
+            context.owner_admission.return_value = False
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_RUNTIME_ADMISSION_DENIED"):
+                m.compose_registered_owner(HEAD,context)
+            control.bind_registered_owner_capabilities.assert_called_once()
+
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):
             m.preflight(HEAD)
