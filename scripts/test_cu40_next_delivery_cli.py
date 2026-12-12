@@ -90,6 +90,23 @@ class NativeCallerStreamTests(unittest.TestCase):
             self.assertEqual(out[0]['goal_identity'],goal)
             self.assertTrue(out[0]['native_work']['work'])
             self.assertFalse(out[0]['native_work']['consumer_boundary']['body_delivery_verified'])
+            cursor=out[0]['native_work']['progress_cursor']
+            before=store.load();recovered=[]
+            with patch('sys.stdin',StringIO(json.dumps({'goal_identity':goal,'cursor':cursor}))):
+                self.assertEqual(main(args[:-1]+['status'],isolated_runtime=rt,result_sink=recovered.append),0)
+            self.assertEqual(store.load(),before)
+            self.assertEqual(recovered[0]['goal_identity'],goal)
+            self.assertEqual(recovered[0]['snapshot_revision'],before['revision'])
+            self.assertEqual(recovered[0]['native_work']['work'],out[0]['native_work']['work'])
+            for envelope,extra,error in (({'goal_identity':'wrong'},[],'NATIVE_CONSUMER_GOAL_MISMATCH'),
+                    ({'goal_identity':goal,'candidates':{}},[],'NATIVE_STATUS_READ_ONLY'),
+                    ({'goal_identity':goal,'work_command':{}},[],'NATIVE_STATUS_READ_ONLY'),
+                    ({'goal_identity':goal},['--bootstrap-spec','missing.json'],'NATIVE_STATUS_READ_ONLY')):
+                denied=[]
+                with patch('sys.stdin',StringIO(json.dumps(envelope))):
+                    self.assertEqual(main(args[:-1]+extra+['status'],isolated_runtime=rt,result_sink=denied.append),1)
+                self.assertEqual(denied[0]['error'],error)
+                self.assertEqual(store.load(),before)
 
 
 class DeliveryCursorTests(unittest.TestCase):

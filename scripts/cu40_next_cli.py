@@ -495,7 +495,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     p.add_argument('--expected-revision',type=int)
     p.add_argument('--max-operations',type=int,choices=range(1,51),metavar='1..50',help='Bound a single advance call; independent caller-owned CLI processes retain existing shared leases and CAS')
     p.add_argument('--input')
-    p.add_argument('--native-exchange',help='Isolated resume: exact native work envelope JSON file, or - for caller stdin')
+    p.add_argument('--native-exchange',help='Isolated resume or status: exact native work envelope JSON file, or - for caller stdin')
     p.add_argument('--bootstrap-spec',help='Exact archived isolated checkpoint locator; never production admission')
     p.add_argument('--action')
     p.add_argument('--active-only',action='store_true',help='Return current action and dependency evidence; full historical status remains available without this option')
@@ -506,7 +506,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     resources=ExitStack()
     prepared=None
     try:
-        if args.native_exchange is not None and (installed_runtime is not None or args.operation!='resume-existing' or args.input or args.expected_revision is not None or args.action or args.progress_cursor is not None or args.max_operations is not None):
+        if args.native_exchange is not None and (installed_runtime is not None or args.operation not in ('resume-existing','status') or args.input or args.expected_revision is not None or args.action or args.progress_cursor is not None or args.max_operations is not None):
             raise Conflict('NATIVE_EXCHANGE_CLI_CONFLICT')
         envelope=None
         if args.native_exchange is not None:
@@ -517,6 +517,8 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
             if (not isinstance(envelope,dict) or not isinstance(envelope.get('goal_identity'),str)
                     or not envelope['goal_identity'] or set(envelope)-{'goal_identity','cursor','candidates','work_command'}):
                 raise Conflict('NATIVE_EXCHANGE_INPUT_INVALID')
+            if args.operation=='status' and (args.bootstrap_spec or envelope.get('candidates') is not None or envelope.get('work_command') is not None):
+                raise Conflict('NATIVE_STATUS_READ_ONLY')
             # Restore and reconnect may be one caller operation, but the first
             # exchange must obtain the actual resumed packet before effects.
             if args.bootstrap_spec and (envelope.get('candidates') is not None or envelope.get('work_command') is not None):
@@ -593,6 +595,11 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
             runtime._assert_write_authority()
             saved=runtime._load()
             translated=resources.enter_context(native_operation_args(runtime,saved,**envelope))
+            # Recover a lost response using the same Goal/cursor validation,
+            # without advancing, claiming, restoring or replaying any work.
+            if args.operation=='status':
+                if translated[-1]!='resume-existing':raise Conflict('NATIVE_STATUS_READ_ONLY')
+                translated=translated[:-1]+['status']
             prefix=['--isolated-dir',args.isolated_dir,'--source-root',args.source_root,'--manifest',args.manifest]
             if args.live_read_only:prefix.append('--live-read-only')
             if args.active_only:prefix.append('--active-only')
