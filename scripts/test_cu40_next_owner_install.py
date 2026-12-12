@@ -291,6 +291,58 @@ class Tests(unittest.TestCase):
             self.assertEqual(snap['observations'][follow]['progress']['comparison']['failed_or_censored_pairs'],['2'])
             obj.main.assert_not_called()
 
+    def test_pre_adoption_scope_evaluates_real_work_without_final_gate_and_denies_suffix_forgery(self):
+        from copy import deepcopy
+        from cu40_next_formal import bind_formal_semantic_verifiers,pre_adoption_requirement_scope,_active_phase_role,GROUP_COUNTS
+        from cu40_next_runtime import digest,Observation
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='b'*40
+        root='T24-complete-real-acceptance';name=root+'-replan-'+'a'*12
+        decision='T26-owner-adoption-decision';cutover='T27-approved-cutover'
+        reqs=['T24','T26','A08','A09','A15','V08','V09','V15']
+        scope={'current':owner,'intent':'test phase scope only'}
+        def mapping(requirements,resources,effect,depends=()):
+            return dict(requirements=requirements,resources=resources,effect=effect,depends_on=list(depends),owner_current=owner,intent=scope['intent'],runtime_route=None,verification_route='owner_execution_readback')
+        a=mapping(reqs,['formal-audit'],'mutate',['work'])
+        actual=mapping(['T26','A14'],['actual'],'observe')
+        canary=mapping(['A14'],['host-placement'],'mutate')
+        s=dict(owner_current=owner,phase='ACTIVE',revision=5,goal_identity='a'*64,goal_digest='b'*64,mapping_digest='c'*64,acceptance_evidence={},
+            goal={'scope':scope,'requirements':{'T26':{'description':'real approval condition'},'A14':{'description':'actual rollback'}},
+                  'actions':{root:a,name:deepcopy(a),'work':actual,'canary':canary,
+                    decision:mapping(['T26','T27','A14','V14'],['T26-master-adoption'],'observe',[name]),
+                    cutover:mapping(['T27','A14','V14'],['host-placement'],'mutate',[decision])}},
+            mapping_history=[{'retired':[root],'added':[name]}],turn={'completed_actions':['work']},
+            intents={'work':{'id':'next-work','state':'OBSERVED','payload_digest':digest(actual)}},observations={'work':{'id':'next-work','kind':'OBSERVED'}})
+        inv={'owner_current':owner,'groups':{}}
+        for group,count in GROUP_COUNTS.items():
+            prefix={'additional_acceptance':'A','formal_verification':'V'}.get(group,'fixture-')
+            inv['groups'][group]=[{'id':f'{prefix}{i:02}','source':owner,'approved_text_sha256':'d'*64}
+                                  for i in range(1,(0 if group=='prior_acceptance' else count or 1)+1)]
+        first='additional_acceptance:A01';second='additional_acceptance:A14'
+        bindings={first:{'requirement_id':'T26','condition_sha256':digest(inv['groups']['additional_acceptance'][0]),'requirement_sha256':digest(s['goal']['requirements']['T26'])},
+                  second:{'requirement_id':'A14','condition_sha256':digest(inv['groups']['additional_acceptance'][13]),'requirement_sha256':digest(s['goal']['requirements']['A14'])}}
+        calls=[];allow=[True]
+        def semantic(r,snap):calls.append(r);return Observation('OBSERVED',owner,rev)
+        def auth(k,b,snap):return allow[0] and 'pre_adoption_scope' in b
+        audit=bind_formal_semantic_verifiers(lambda snap:deepcopy(inv),lambda *a:True,bindings,
+            {'T26':semantic,'A14':semantic},binding_authorizer=auth)
+        before=deepcopy(s)
+        result=audit.audit_pre_adoption(s,name)
+        self.assertIn(first,result['verified_conditions'])
+        self.assertEqual(result['unverified_conditions'][second],'FORMAL_REQUIREMENT_WORK_INCOMPLETE')
+        self.assertEqual(result['criterion_scopes'][first]['deferred_actions'],{name:'AUDIT_OBSERVATION',decision:'MASTER_ADOPTION'})
+        self.assertEqual(result['criterion_scopes'][second]['missing_actual_actions'],['canary'])
+        self.assertEqual(result['missing_prior_acceptance_count'],12)
+        self.assertFalse(result['formal_accepted']);self.assertFalse(result['adoption_authorized']);self.assertEqual(s,before)
+        self.assertEqual(audit.verifiers[first](inv['groups']['additional_acceptance'][0],s,None).kind,'UNKNOWN')
+        with self.assertRaisesRegex(Conflict,'CANONICAL_COUNT_MISMATCH'):audit.audit(s)
+        allow[0]=False;self.assertEqual(audit.audit_pre_adoption(s,name)['unverified_conditions'][first],'PRE_ADOPTION_BINDING_UNAUTHORIZED')
+        allow[0]=True;s['intents']['work']['payload_digest']='0'*64
+        self.assertEqual(audit.audit_pre_adoption(s,name)['unverified_conditions'][first],'FORMAL_REQUIREMENT_WORK_INCOMPLETE')
+        forged=deepcopy(before);forged['mapping_history']=[]
+        self.assertIsNone(_active_phase_role(forged,root) if root not in forged['goal']['actions'] else _active_phase_role(before,root))
+        self.assertIsNone(_active_phase_role(forged,name))
+        with self.assertRaisesRegex(Conflict,'SCOPE_INVALID'):audit.audit_pre_adoption(forged,name)
+
     def test_owner_original_evaluation_entry_is_read_only_and_revision_bound(self):
         from cu40_next_runtime import digest
         from unittest.mock import Mock

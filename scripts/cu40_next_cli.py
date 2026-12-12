@@ -161,7 +161,11 @@ def native_work_view(result,previous=None):
             action=p['action'];mapping=p['mapping'];claimed=not p['claim_required'] and bool(p['operation_id'])
             entry={'action':action,'operation_id':p['operation_id'],'description':mapping.get('description'),
                    'resources':p['resources'],'work_paths':mapping.get('work_paths',[]),'expected_tests':p['expected_tests'],
-                   'verification_route':mapping.get('verification_route'),'execution_is_observed':False}
+                   'verification_route':mapping.get('verification_route'),'execution_is_observed':False,
+                   'requirements':list(mapping.get('requirements',[])),'dependencies':list(mapping.get('depends_on',[])),
+                   'effect':mapping.get('effect'),'source_revision':mapping.get('source_revision'),
+                   'source_path':mapping.get('source_path'),'work_kind':mapping.get('work_kind'),
+                   'method':mapping.get('method_choice')}
             if not claimed:
                 entry.update(stage='CLAIM_BEFORE_WORK',cli_args=['--expected-revision',str(rev),'--action',action,'claim-gpt'])
             else:
@@ -191,7 +195,18 @@ def native_work_view(result,previous=None):
     evaluated_changes=evaluated_progress_updates(result,previous)
     external_evaluation=result.get('parallel_plan',{}).get('external_evaluation') or {}
     evaluated_rows=external_evaluation.get('rows',[])
+    # The native consumer receives the actual returned event, exact original
+    # result locator and next eligible packets together. This is projection
+    # only: no inferred running state, approval or UI-delivery receipt.
+    refs={(ref.get('action'),ref.get('operation_id')):ref for ref in result.get('evidence_refs',[])}
+    changes_with_results=[{'evaluation':row,'result':refs.get((row.get('action'),row.get('operation_id')))}
+                          for row in evaluated_changes]
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
+        'returned_events':changes_with_results,
+        'consumer_boundary':{'initial_or_reconnect':previous is None or previous.get('goal_identity')!=result['goal_identity'],
+            'continuing_operations':result.get('execution_contract',{}).get('continuing_operations',[]),
+            'next_operation':result.get('execution_contract',{}).get('next_operation'),
+            'completion_events_before_refill':True,'body_delivery_verified':False},
         'progress_lines':list(result.get('parallel_plan',{}).get('progress_lines',[])),
         'progress_updates':changes,'progress_update_lines':[row['line'] for row in changes],
         'progress_cursor':progress_cursor(result),

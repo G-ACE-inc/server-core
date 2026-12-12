@@ -64,6 +64,12 @@ class DeliveryCursorTests(unittest.TestCase):
         previous=previous_progress_cursor(json.dumps(cursor),{'goal_identity':'g','revision':2})
         n=native_work_view(after,previous)['native_work']
         self.assertEqual([r['action'] for r in n['evaluated_progress_updates']],['first','next'])
+        self.assertEqual([e['evaluation']['action'] for e in n['returned_events']],['first','next'])
+        self.assertFalse(n['consumer_boundary']['body_delivery_verified'])
+        after['evidence_refs']=[{'action':'first','operation_id':'next-first','kind':'OBSERVED','evidence':'original-ref'}]
+        n=native_work_view(after,previous)['native_work']
+        self.assertEqual(n['returned_events'][0]['result']['evidence'],'original-ref')
+        self.assertIsNone(n['returned_events'][1]['result'])
         # Trusted owner controls return status with a Current projection, not a prepared Host packet.
         wrapped=native_work_view({'status':after,'projection':{'revision':2}},previous)
         self.assertEqual(wrapped['status']['native_work'],n)

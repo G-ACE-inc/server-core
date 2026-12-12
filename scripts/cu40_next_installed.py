@@ -466,6 +466,30 @@ def checkpoint_connection_observation(installed,action,intent,candidate,reader):
                        progress={'checkpoint_connection':measured,'checkpoint_role':role,'operation_id':intent['id']})
 
 
+def _reconcile_registered_original(installed,expected_revision,name,reserve,*,slot=None,verify=None):
+    """One trusted owner readback boundary; fixed internal callers only.
+
+    Preserve original reserve/reconcile semantics and Current projection.
+    Neither a callable supplied by argv nor a new dispatch route is allowed.
+    """
+    from cu40_next_cli import prior_native_progress,native_work_view
+    runtime=installed.runtime;runtime._assert_write_authority()
+    previous=prior_native_progress(runtime)
+    if slot not in (None,'_owner_checkpoint_verifier','_owner_comparison_verifier'):
+        raise Conflict('OWNER_READBACK_KIND_INVALID')
+    if slot is not None and not callable(verify):raise Conflict('NO_INDEPENDENT_VERIFIER')
+    old=getattr(runtime,slot) if slot else None
+    if slot:setattr(runtime,slot,verify)
+    try:
+        if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        status=reserve(expected_revision,name)
+        if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        status=runtime.reconcile(status['snapshot_revision'],name)
+        return native_work_view({'status':status,'projection':installed._project()},previous)
+    finally:
+        if slot:setattr(runtime,slot,old)
+
+
 def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owner_control=None,**capabilities):
     """Trusted owner-side execution entry for one existing Runtime operation.
 
@@ -489,15 +513,8 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
     if kind=='reconcile-owner-admission':
         if set(owner_control)!={'operation','expected_revision','action_name'} or not callable(capabilities.get('admission_original_reader')):
             raise Conflict('OWNER_ADMISSION_READBACK_CAPABILITY_REQUIRED')
-        installed.runtime._assert_write_authority()
-        from cu40_next_cli import prior_native_progress,native_work_view
-        previous=prior_native_progress(installed.runtime)
-        if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
-        name=owner_control['action_name']
-        status=installed.runtime.reserve_owner_admission_readback(owner_control['expected_revision'],name)
-        if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
-        status=installed.runtime.reconcile(status['snapshot_revision'],name)
-        return native_work_view({'status':status,'projection':installed._project()},previous)
+        return _reconcile_registered_original(installed,owner_control['expected_revision'],owner_control['action_name'],
+            installed.runtime.reserve_owner_admission_readback)
     if kind=='bind-owner-successor':
         from cu40_next_adapters import bind_owner_successor
         if set(owner_control)!={'operation','expected_revision','action_name','producer_name','kind','facts','source_revision','original_reader','mapping_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
@@ -518,33 +535,26 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         result=bind_owner_host_effect(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
         return native_work_view({'status':result,'projection':installed._project()},previous)
     if kind=='reconcile-owner-checkpoint':
-        from cu40_next_cli import prior_native_progress,native_work_view
         from cu40_next_runtime import Observation
         required={'operation','expected_revision','action_name','facts'}
         reader=capabilities.get('checkpoint_original_reader')
         if set(owner_control)!=required or not callable(reader):raise Conflict('OWNER_CHECKPOINT_CONNECTION_CAPABILITY_REQUIRED')
-        runtime=installed.runtime;runtime._assert_write_authority();previous=prior_native_progress(runtime)
-        name=owner_control['action_name'];old=runtime._owner_checkpoint_verifier
+        runtime=installed.runtime
+        name=owner_control['action_name']
         def verify(action,intent,candidate):
             if intent.get('action')!=name:return Observation('UNKNOWN',detail='OWNER_CHECKPOINT_CONNECTION_BINDING_INVALID')
             return checkpoint_connection_observation(installed,action,intent,candidate,reader)
-        runtime._owner_checkpoint_verifier=verify
-        try:
-            if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
-            status=runtime.reserve_owner_checkpoint_readback(owner_control['expected_revision'],name,owner_control['facts'])
-            if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
-            status=runtime.reconcile(status['snapshot_revision'],name)
-            return native_work_view({'status':status,'projection':installed._project()},previous)
-        finally:runtime._owner_checkpoint_verifier=old
+        return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
+            lambda revision,action:runtime.reserve_owner_checkpoint_readback(revision,action,owner_control['facts']),
+            slot='_owner_checkpoint_verifier',verify=verify)
     if kind=='reconcile-owner-comparison':
         from cu40_next_comparison import comparison_original_observation
         from cu40_next_runtime import digest,Observation
-        from cu40_next_cli import prior_native_progress,native_work_view
         required={'operation','expected_revision','action_name','inventory_reader','original_reader','inventory_authorizer'}
         if set(owner_control)!=required or not all(callable(owner_control[k]) for k in ('inventory_reader','original_reader','inventory_authorizer')):
             raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
-        runtime=installed.runtime;runtime._assert_write_authority();previous=prior_native_progress(runtime)
-        name=owner_control['action_name'];old=runtime._owner_comparison_verifier
+        runtime=installed.runtime
+        name=owner_control['action_name']
         def verify(action,intent,candidate):
             if intent.get('action')!=name or intent.get('owner_comparison_readback_only') is not True:
                 return Observation('UNKNOWN',detail='OWNER_COMPARISON_OPERATION_BINDING_INVALID')
@@ -562,19 +572,13 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             return result
         # The evaluator is scoped to this trusted owner invocation. The normal
         # runtime never dispatches a T21 readback as a new Host/AI effect.
-        runtime._owner_comparison_verifier=verify
-        try:
-            if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
-            status=runtime.reserve_owner_comparison_readback(owner_control['expected_revision'],name)
-            if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
-            status=runtime.reconcile(status['snapshot_revision'],name)
-            return native_work_view({'status':status,'projection':installed._project()},previous)
-        finally:
-            runtime._owner_comparison_verifier=old
+        return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
+            runtime.reserve_owner_comparison_readback,slot='_owner_comparison_verifier',verify=verify)
     if kind in ('formal-audit-progress','compare-original-trials'):
         from cu40_next_runtime import digest
         required={'operation','expected_revision'} if kind=='formal-audit-progress' else {'operation','expected_revision','inventory_reader','original_reader','inventory_authorizer'}
-        if set(owner_control)!=required:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        if set(owner_control)!=required and not (kind=='formal-audit-progress' and set(owner_control)==required|{'action_name'}):
+            raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         installed.runtime._assert_write_authority();snapshot=installed.runtime._load()
         if snapshot['revision']!=owner_control['expected_revision']:raise Conflict('STALE_REVISION')
         original=installed._read_current_snapshot()
@@ -584,7 +588,9 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             import time
             audit=installed.runtime.formal_audit
             if not isinstance(audit,FormalAudit):raise Conflict('FORMAL_ACCEPTANCE_AND_PRODUCTION_AUTHORITY_UNVERIFIED')
-            result=audit.audit_progress(snapshot,deadline=time.monotonic()+installed.runtime.budget_seconds)
+            deadline=time.monotonic()+installed.runtime.budget_seconds
+            result=(audit.audit_pre_adoption(snapshot,owner_control['action_name'],deadline=deadline)
+                    if 'action_name' in owner_control else audit.audit_progress(snapshot,deadline=deadline))
         else:
             from cu40_next_comparison import compare_original_trials
             result=compare_original_trials(snapshot,**{k:owner_control[k] for k in ('inventory_reader','original_reader','inventory_authorizer')})
