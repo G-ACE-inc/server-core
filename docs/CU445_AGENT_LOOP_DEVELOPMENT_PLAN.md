@@ -170,6 +170,17 @@ T01–27、V01–15の原依存・合格条件、全要求と旧12/8/9規則は�
 
 実行結果がない着手説明、ready=0、CONTINUATION_REVIEW_REQUIRED、認可申請、CI待ち、復元、保存を終了理由にしない。既存の停止契約をそのまま適用する。各完了単位から次を実行し、最終成果は実利用・実ミッション完成・介入/時間改善・正式受入で判断する。
 
+既存T06–T25の13組の正式実行/独立確認は、次の実能力・意味別原本に接続する（正式な依存を削除しない。許可済み候補実装・隔離実案件・独立評価準備はT02正式認可待ちから独立して進め、成果を元要求/操作へ相関する）。
+
+- T06/T07：既存run_registered_owner_transferとProtectedStoreの真正移管、単一Writer、Current投影。元操作と独立確認は既存checkpoint読戻しに結線し、認可・原本がなければ未達。
+- T10/T11・T17：既存command_prepare/Host sender/receipt/独立原本回収、必要時のみbind_owner_host_effectとbind_owner_successor。両Hostの個別認可・同一候補Source・各真正原本を照合。
+- T19/T20：通常GPT/Freecodeの実packet→Tool→submit→advance→修正・次実作業・成果完成。別CHAT実再開は同一Goal/未決ID/新しい実Toolを要求。fixtureや単なる復元は正式実利用にしない。
+- T21/T22/T23：同条件の独立実開発3組をcompare_original_trialsの真正inventory/reader/authorizerで評価し、元T21実行・独立確認へ同一原本を適用する。失敗/打切りを含め、品質不合格と実測成立を区別。T22はzero_search_route等の既存CHAT/Host/CI/Artifact原本相関、T23は実測欠陥に対応する実修正・独立再評価。
+- T24の2組：全139・旧12/8/9・A/Vの個別受入と独立FormalAuditを、既存audit_acceptance/audit_progress/auditと真正inventory・独立verifierで結合。未供給の原本/判定はUNKNOWN、形式的なHost commandや汎用PASSを禁止。
+- T25/T26/T27：既存fencing/rollback/旧版復帰・実操作、Masterの真正採用原文、明示承認後の限定切替・実稼働readbackをそれぞれ独立確認。認可なしに保護状態を変更しない。
+
+既存26操作への結線は必要な場合だけ最小replan/submit/reconcileを用いる。元40工程・139要求、受入基準、承認境界を保持し、作業数・CI・Revisionを完成の代用としない。
+
 ## 並列作業の着手・即時補充表示（2026-12-11 Master決定）
 
 T16/T19/T22を含む全実開発に、Manifestの必須development_entryから設計の「CHAT上の並列実行表示」を適用する。CU445の認可済み利用可能能力を主とし、不足能力のみ既存CU40/Work Routineで補完、同一Goalへ結果を戻す。正式切替はT27の承認を維持する。内部選定・認可確認 → 最大3独立作業の初回実Tool投入（開始不能枠は適格作業に差し替え） → 最初の通信可能境界で具体説明と実開始/戻り結果に基づく評価付き全体表示を一体化 → 各系統の完了・回収・失敗ごとの評価付き全体表示・具体的中間説明 → 空き枠への次作業即投入・全体表示、を実行可能な残作業がある限り継続する。回収済みは評価完了と区別し、必要な評価・修正も次作業として実行する。既存依存・資源・認可を守り、実行可能な作業数が不足する場合は理由を短く示す。表示のために開発を止めず、別の機能や計測・管理基盤を作らない。全既存監修指示（並列CHAT負荷上限・表示方法のみMaster最新決定が優先）・未実装優先・受入条件を維持する。既存機械Runner/Host容量は変更しない。
