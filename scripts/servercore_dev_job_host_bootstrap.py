@@ -189,6 +189,28 @@ def launch_registered_owner(expected_head, *, session, expected_sha, candidate_m
         owner_job=owner_job, project_control=project_control)
 
 
+def exchange_registered_owner_work(expected_head, *, session, expected_sha, candidate_module,
+                                   owner_admission, capabilities, goal_identity, cursor=None,
+                                   candidates=None, work_command=None):
+    """Native owner caller: one same-Goal exchange via the real admitted entry.
+
+    No external model is invoked. The actual consumer performs its admitted
+    work and submits its original candidate envelopes on a subsequent call.
+    Claim/prepare/advance consume exact returned packets, not arbitrary argv.
+    """
+    if not isinstance(goal_identity, str) or not goal_identity:
+        raise AdmissionError("OWNER_NATIVE_GOAL_REQUIRED")
+    if candidates is not None and work_command is not None:
+        raise AdmissionError("OWNER_NATIVE_COMMAND_CONFLICT")
+    control = {"operation": "native-consumer-exchange", "goal_identity": goal_identity,
+               "cursor": cursor, "candidates": candidates}
+    if work_command is not None:
+        control["work_command"] = work_command
+    return launch_registered_owner(expected_head, session=session, expected_sha=expected_sha,
+        candidate_module=candidate_module, argv=[], owner_admission=owner_admission,
+        capabilities=capabilities, owner_control=control)
+
+
 def systemctl_user(*args):
     try:
         result = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=30)

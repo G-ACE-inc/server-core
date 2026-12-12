@@ -163,6 +163,55 @@ def select_registered_checkout(repository, entry, request, policy):
     return selected or entry
 
 
+def propose_cu445_checkout(*, expected_sha, sessions, project_control, root=ROOT):
+    """Prepare an exact registry entry for owner review, without granting it.
+
+    Use the existing committed policy and actual Project item/owner readback.
+    No session is invented, no registry is written, and no runtime is started.
+    The returned proposal is not admission.
+    """
+    from copy import deepcopy
+    root = Path(root)
+    repository = "G-ACE-inc/server-core"
+    owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+    if (root != Path(ROOT) or not SHA.fullmatch(str(expected_sha))
+            or not isinstance(sessions, list) or not sessions
+            or any(not isinstance(x, str) or not REQ_ID.fullmatch(x) for x in sessions)):
+        raise JobError("OWNER_REGISTRATION_PROPOSAL_INVALID")
+    path = root / "scripts/github_project_control.py"
+    if (not getattr(project_control, "__file__", None) or path.resolve(strict=True) != path
+            or Path(project_control.__file__).resolve(strict=True) != path
+            or committed_text(root, "scripts/github_project_control.py") != path.read_text(encoding="utf-8")):
+        raise JobError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+    policy = load_policy(root)
+    primary = policy["registered_repositories"][repository]
+    contract = json.loads(committed_text(root, "operations/github-project-control.json"))
+    project_control.validate_contract(contract)
+    project_control.verify_project_identity(contract)
+    item = project_control.find_item_id(owner, contract)
+    entry = {"owner": primary["owner"], "root": str(Path(primary["root"]) / ".worktrees/cu445"),
+             "branch": "feat/cu445-next-agent-loop", "expected_sha": expected_sha,
+             "project_item": item, "owner_current": owner, "change_unit": "CU445",
+             "mutation_owner": "GPT_CHAT", "sessions": list(sessions)}
+    if any(x.get("change_unit") == "CU445" for x in primary.get("isolated_checkouts", [])):
+        raise JobError("OWNER_REGISTRATION_ALREADY_EXISTS_REVIEW_REQUIRED")
+    # Validate the proposal with the actual existing registry selector, but
+    # only against a private copy. The committed contract remains unchanged.
+    proposed = deepcopy(policy)
+    target = proposed["registered_repositories"][repository]
+    target.setdefault("isolated_checkouts", []).append(entry)
+    for session in sessions:
+        selected = select_registered_checkout(repository, target,
+            {"session": session, "expected_sha": expected_sha}, proposed)
+        candidate = check_registered_root(selected, root)
+        check_head(candidate, selected, expected_sha)
+        verify_candidate_origin(candidate, repository, selected)
+    if project_control.read_registered_owner_project(entry, contract)["item_id"] != item:
+        raise JobError("OWNER_RUNTIME_PROJECT_ITEM_MISMATCH")
+    return {"registry_entry": entry, "candidate_binding_sha256": selected["candidate_binding_sha256"],
+            "proposal_only": True, "registry_written": False, "dispatch_authorized": False}
+
+
 def verify_candidate_origin(root, repository, entry):
     if "candidate_binding_sha256" not in entry:
         return

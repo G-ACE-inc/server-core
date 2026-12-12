@@ -123,6 +123,27 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
             self.assertEqual(sys.path, path_before)
 
+    def test_native_owner_exchange_uses_existing_admitted_launcher(self):
+        from unittest.mock import Mock
+        caps = {"store_authority_reader": Mock()}
+        auth = Mock()
+        module = object()
+        command = {"action": "work", "stage": "CLAIM_BEFORE_WORK", "snapshot_revision": 7}
+        with patch.object(m, "launch_registered_owner", return_value={"exit_code": 0}) as launch:
+            self.assertEqual(m.exchange_registered_owner_work(HEAD, session="req_"+"a"*24,
+                expected_sha="b"*40, candidate_module=module, owner_admission=auth, capabilities=caps,
+                goal_identity="original", work_command=command), {"exit_code": 0})
+            control = launch.call_args.kwargs["owner_control"]
+            self.assertEqual(control, {"operation":"native-consumer-exchange", "goal_identity":"original",
+                "cursor":None, "candidates":None, "work_command":command})
+            self.assertIs(launch.call_args.kwargs["owner_admission"], auth)
+            self.assertEqual(launch.call_args.kwargs["argv"], [])
+            with self.assertRaisesRegex(m.AdmissionError, "COMMAND_CONFLICT"):
+                m.exchange_registered_owner_work(HEAD, session="req_"+"a"*24, expected_sha="b"*40,
+                    candidate_module=module, owner_admission=auth, capabilities=caps,
+                    goal_identity="original", work_command=command, candidates={"work":{}})
+            launch.assert_called_once()
+
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):
             m.preflight(HEAD)
