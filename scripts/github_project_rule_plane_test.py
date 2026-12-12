@@ -42,7 +42,7 @@ assert entry["controller"] == {
 progress = entry["progress"]
 assert progress["contract"] == "docs/G_ACE_WORKSPACE.md#63-evidence-records-and-communication"
 assert progress["chat_stream_limit"] == 3 and progress["machine_capacity"] == "UNCHANGED"
-assert progress["initial"] == "FIRST_OBSERVED_DISPATCH_OR_RETURN"
+assert progress["initial"] == "DISPATCH_ELIGIBLE_THEN_COMBINED_EXPLANATION_AND_EVALUATED_WHOLE_SET"
 assert progress["completion"] == "EACH_STREAM_COMPLETION_RECOVERY_OR_FAILURE"
 assert progress["sequence"] == ["EVALUATED_WHOLE_SET", "CONCRETE_INTERMEDIATE_EXPLANATION", "ACTUAL_ELIGIBLE_REFILL", "EVALUATED_WHOLE_SET_AFTER_REFILL"]
 assert progress["unobserved"] == "UNKNOWN"
@@ -307,6 +307,9 @@ for marker in (
     "if fewer exist, state the actual reason",
     "never create unnecessary work to fill slots",
     "dispatch the permitted work in the same response",
+    "first actual multi-operation submission",
+    "first available communication boundary after actual dispatch/return",
+    "or a separate initial explanation",
     "do not wait for additional approval",
     "continue independent work",
     "Do not repeat this explanation for unchanged continuation",
