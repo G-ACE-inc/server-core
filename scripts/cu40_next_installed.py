@@ -666,7 +666,16 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         previous=None  # no consumer acknowledgement supplied
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_successor(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
-        return native_work_view({'status':result,'projection':installed._project()},previous)
+        projection=installed._project()
+        if projection is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        # The approved read-only successor is now mapped and persisted.
+        # Consume the existing advance route; it rechecks admission and
+        # independently verifies the original. A mapping is not a grant.
+        if result['phase']=='ACTIVE':
+            result=installed.runtime.advance(result['snapshot_revision'])
+            projection=installed._project()
+            if projection is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        return native_work_view({'status':result,'projection':projection},previous)
     if kind=='bind-owner-host-effect':
         from cu40_next_adapters import bind_owner_host_effect
         required={'operation','expected_revision','action_name','verification_name','source_revision','draft','language','source','authority_evidence','mapping_authorizer'}

@@ -290,6 +290,32 @@ with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(Conflict,'SCOPE_MISMATCH'):run_registered_owner_transfer(checkpoint_reader=lambda *a:{'snapshot':{'owner_current':'wrong'}},transfer_kind='initial',**args)
             with self.assertRaisesRegex(Conflict,'CAPABILITIES_REQUIRED'):run_registered_owner_transfer(checkpoint_reader=None,transfer_kind='initial',**args)
 
+    def test_registered_owner_successor_advances_only_after_projection(self):
+        from unittest.mock import Mock
+        request={'operation':'bind-owner-successor','expected_revision':5,'action_name':'read','producer_name':'write','kind':'dev_job','facts':{},'source_revision':'a'*40,'original_reader':Mock(),'mapping_authorizer':Mock(return_value=True)}
+        mapped={'snapshot_revision':6,'phase':'ACTIVE'}
+        advanced={'snapshot_revision':7,'phase':'ACTIVE'}
+        args=dict(owner_job=object(),session='fixture',owner_admission=lambda *a:False,owner_control=request)
+        with patch.object(InstalledRuntime,'from_registered_dev_job') as build,patch('cu40_next_adapters.bind_owner_successor',return_value=mapped) as bind,patch('cu40_next_cli.native_work_view',side_effect=lambda value,previous:value):
+            installed=build.return_value
+            events=[]
+            installed._project.side_effect=lambda:events.append('project') or {'revision':len(events)}
+            installed.runtime.advance.side_effect=lambda revision:events.append(('advance',revision)) or advanced
+            result=run_registered_owner_operation([],**args)
+            self.assertEqual(events,['project','project',('advance',6),'project'])
+            self.assertEqual(result['status'],advanced)
+            bind.assert_called_once_with(installed.runtime,**{k:v for k,v in request.items() if k!='operation'})
+            installed.runtime.advance.reset_mock()
+            installed._project.side_effect=[{'revision':5},None]
+            with self.assertRaisesRegex(Conflict,'CURRENT_PROJECTION_UNRESOLVED'):
+                run_registered_owner_operation([],**args)
+            installed.runtime.advance.assert_not_called()
+            installed._project.side_effect=[{'revision':5},{'revision':6}]
+            bind.return_value={'snapshot_revision':6,'phase':'MASTER_PAUSED'}
+            result=run_registered_owner_operation([],**args)
+            self.assertEqual(result['status']['phase'],'MASTER_PAUSED')
+            installed.runtime.advance.assert_not_called()
+
     def test_registered_owner_effect_binding_uses_existing_runtime_and_no_dispatch(self):
         from unittest.mock import Mock
         request={'operation':'bind-owner-host-effect','expected_revision':5,'action_name':'write','verification_name':'read','source_revision':'a'*40,'draft':{},'language':'python','source':'print(1)','authority_evidence':'https://github.com/G-ACE-inc/server-core/issues/445','mapping_authorizer':Mock(return_value=True)}
