@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7650380335",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17-gserver-integrated-owner-producer-pair"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 - <<'GACE_PY_NATIVE_FF'\nimport json, pathlib, os, subprocess\nroot=pathlib.Path('/home/gace/server-core');target=root/'.worktrees/cu445';new='68a5168708757aa9dfbb0acce5c2a95e9f39d686';branch='feat/cu445-next-agent-loop';remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1'}\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\ndef git(*args,timeout=8):return run(['git','-C',str(target),*args],timeout)\nassert run(['id','-un'])=='gace' and root.resolve()==root and target.resolve()==target and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nparent_head=run(['git','-C',str(root),'rev-parse','HEAD']);parent_dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nassert git('rev-parse','--show-toplevel')==str(target) and git('symbolic-ref','--short','HEAD')==branch and git('config','--get','remote.origin.url')==remote and git('status','--porcelain')==''\nold=git('rev-parse','HEAD');assert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==new\nif old!=new:\n git('fetch','--no-tags','--depth=64','origin','refs/heads/'+branch,timeout=25);assert git('rev-parse','FETCH_HEAD')==new\n git('merge-base','--is-ancestor',old,new)\n assert git('status','--porcelain')=='' and git('rev-parse','HEAD')==old\n git('merge','--ff-only','--no-overwrite-ignore',new,timeout=20)\nassert git('rev-parse','HEAD')==new and git('status','--porcelain')==''\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==parent_head and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==parent_dirty\nprint(json.dumps({'host':'gserver','candidate_sha':new,'previous_sha':old,'parent_unchanged':True,'isolated_candidate_only':True,'tracked_clean':True,'writer_started':False,'formal_acceptance':False},sort_keys=True))\n\n# Test the already reviewed candidate pair using the existing CI entry in a\n# temporary isolated checkout; no formal owner grant, registry or service change.\nimport tempfile, sys\nprovider='9a4ee20b0a7e8e14767c71138327e3afbd3a7623'\nlegacy='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60'\nwith tempfile.TemporaryDirectory(prefix='cu445-pair-') as tmp:\n    tmp=pathlib.Path(tmp); pair=tmp/'provider'; pair.mkdir()\n    run(['git','init','-q',str(pair)])\n    def pairgit(*args,timeout=8):return run(['git','-C',str(pair),*args],timeout)\n    pairgit('fetch','--no-tags','--depth=1',remote,provider,legacy,timeout=25)\n    pairgit('fetch','--no-tags','--depth=1',str(target),new,timeout=15)\n    pairgit('checkout','--detach','-q',provider)\n    pairgit('worktree','add','--detach',str(tmp/'legacy'),legacy,timeout=15)\n    assert pairgit('rev-parse','HEAD').decode().strip()==provider if isinstance(pairgit('rev-parse','HEAD'),bytes) else pairgit('rev-parse','HEAD')==provider\n    testenv={**env,'PYTHONPATH':'tests','GACE_CU445_CANDIDATE_SHA':new,'GACE_CU445_LEGACY_ROOT':str(tmp/'legacy')}\n    result=subprocess.run([sys.executable,'-B','-m','unittest','servercore_dev_job_test.IndependentCheckoutAdmission.run_actual_runtime_integration','-v'],cwd=pair,env=testenv,capture_output=True,text=True,timeout=90)\n    out=result.stdout+result.stderr\n    assert result.returncode==0 and 'ACTUAL_OWNER_RUNTIME_REPLAN_REFILL_TEST_ONLY '+new in out and 'ACTUAL_OWNER_PRODUCER_CHILDREN_AND_ORIGINAL_BOUNDARY_TEST_ONLY '+new in out, 'PAIR_TEST_FAILED:'+str(result.returncode)+':'+out[-900:]\n    print(json.dumps({'candidate_sha':new,'provider_sha':provider,'actual_protected_runtime_review_refill_test':True,'test_only_authority':True,'formal_acceptance':False},sort_keys=True))\n\nGACE_PY_NATIVE_FF\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
