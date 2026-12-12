@@ -1366,6 +1366,139 @@ def owner_product_pair_role(snapshot,name):
     return None
 
 
+def zero_delivery_original_observation(snapshot,action,intent,candidate,*,installed_revision,
+                                       original_reader,zero_route,source_api):
+    """Read the exact T22 delivery originals; never emit/replay an event.
+
+    The trusted reader supplies the retained source event, relay metadata,
+    Gateway readback and original artifact locator, not an acceptance flag.
+    The source operation must belong to this producer's dependency closure.
+    Read the actual GitHub commit/CI and existing ZERO archive independently.
+    """
+    from copy import deepcopy
+    name=intent.get('action','');role=owner_product_pair_role(snapshot,name)
+    def unknown(detail):return Observation('UNKNOWN',detail=detail)
+    if (role is None or role[0]!='zero' or candidate!={}
+            or intent.get('owner_zero_readback_only') is not True
+            or intent.get('owner_zero_source_revision')!=installed_revision
+            or not SHA.fullmatch(str(installed_revision))
+            or snapshot['goal']['actions'].get(name)!=action or snapshot['intents'].get(name)!=intent
+            or snapshot['turn']['pending_actions'].get(name)!=intent.get('id')
+            or intent.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+            or intent.get('payload_digest')!=digest(action)
+            or not callable(original_reader) or not callable(source_api)
+            or zero_route is None or zero_route.effect!='observe' or not callable(zero_route.recover)):
+        return unknown('OWNER_ZERO_OPERATION_BINDING_INVALID')
+    producer=action['depends_on'][0] if role[2]=='independent-confirmation' else name
+    pa=snapshot['goal']['actions'][producer];pi=snapshot['intents'].get(producer,{})
+    if (pi.get('owner_zero_readback_only') is not True or pi.get('payload_digest')!=digest(pa)
+            or pi.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+            or pi.get('owner_zero_source_revision')!=installed_revision):
+        return unknown('OWNER_ZERO_PRODUCER_BINDING_INVALID')
+    try:
+        record=original_reader(deepcopy(pa),deepcopy(pi),deepcopy(snapshot))
+        if (not isinstance(record,dict) or set(record)!={'operation_id','goal_identity','payload_digest',
+                'source_action','source_operation_id','source_action_digest','source_ref',
+                'event','relay','gateway','zero'}
+                or record['operation_id']!=pi['id'] or record['goal_identity']!=snapshot['goal_identity']
+                or record['payload_digest']!=pi['payload_digest']):
+            return unknown('OWNER_ZERO_CANONICAL_ORIGINAL_UNAVAILABLE')
+        # Only the real mission preceding this T22 pair, not an unrelated
+        # positive historical event or one of the original unresolved IDs.
+        closure=set();todo=list(pa.get('depends_on',[]));actions=snapshot['goal']['actions']
+        while todo:
+            dep=todo.pop()
+            if dep==producer or dep not in actions:return unknown('OWNER_ZERO_SOURCE_DEPENDENCY_INVALID')
+            if dep in closure:continue
+            closure.add(dep);todo.extend(actions[dep].get('depends_on',[]))
+        source=record['source_action'];sa=actions.get(source,{});si=snapshot['intents'].get(source,{})
+        so=snapshot['observations'].get(source,{})
+        retired={n for entry in snapshot.get('mapping_history',[]) for n in entry.get('retired',[])}
+        if (source not in closure or source in retired or not set(sa.get('requirements',[]))&{'T17','T19','T21'}
+                or source not in snapshot['turn'].get('completed_actions',[])
+                or si.get('state')!='OBSERVED' or si.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+                or si.get('id')!=record['source_operation_id'] or so.get('id')!=si.get('id')
+                or si.get('payload_digest')!=digest(sa) or record['source_action_digest']!=si['payload_digest']
+                or so.get('kind')!='OBSERVED' or not so.get('evidence')):
+            return unknown('OWNER_ZERO_SOURCE_OPERATION_UNVERIFIED')
+        e=record['event'];relay=record['relay'];gw=record['gateway'];z=record['zero']
+        if (not isinstance(e,dict) or e.get('schema')!='gace.development.event.v1'
+                or e.get('project')!={'repository':REPO,'stream':'default'}
+                or e.get('source_surface')!='chat' or e.get('task_issue')!=snapshot['owner_current']
+                or not re.fullmatch(r'[a-f0-9]{64}',str(e.get('event_id')))
+                or not SHA.fullmatch(str(e.get('commit_sha'))) or e['commit_sha']!=so.get('revision')
+                or type(e.get('workflow_run_id')) is not int or e['workflow_run_id']<=0
+                or not isinstance(e.get('evidence'),list) or so['evidence'] not in e['evidence']
+                or not isinstance(e.get('session_id'),str) or not e['session_id']
+                or not isinstance(record['source_ref'],str) or not record['source_ref'].startswith('https://github.com/')):
+            return unknown('OWNER_ZERO_SOURCE_EVENT_MISMATCH')
+        run_url=f"https://github.com/{REPO}/actions/runs/{e['workflow_run_id']}"
+        if run_url not in e['evidence']:return unknown('OWNER_ZERO_SOURCE_CI_LOCATOR_MISSING')
+        commit=source_api(f"repos/{REPO}/commits/{e['commit_sha']}")
+        run=source_api(f"repos/{REPO}/actions/runs/{e['workflow_run_id']}")
+        if (commit.get('sha')!=e['commit_sha'] or run.get('id')!=e['workflow_run_id']
+                or run.get('head_sha')!=e['commit_sha'] or run.get('repository',{}).get('full_name')!=REPO
+                or run.get('status')!='completed' or run.get('conclusion')!='success'):
+            return unknown('OWNER_ZERO_SOURCE_CI_UNVERIFIED')
+        receipt=relay.get('gateway_receipt',{})
+        if (relay.get('schema')!='gace-chat-devlog-relay-meta/v1' or relay.get('repository')!=REPO
+                or relay.get('stream')!='default' or any(relay.get(k)!=e.get(k) for k in
+                    ('event_id','event_type','outcome','sequence','session_id'))
+                or receipt.get('event_id')!=e['event_id'] or receipt.get('source_id')!='gace-devlog-relay'
+                or not receipt.get('gateway_event_id')):
+            return unknown('OWNER_ZERO_RELAY_ORIGINAL_MISMATCH')
+        readback=gw.get('readback',{})
+        events=readback.get('events',[])
+        if (gw.get('mutation_performed') is not False or gw.get('api_read_exit')!=0
+                or gw.get('source_id')!='gace-devlog-relay' or gw.get('event_id')!=e['event_id']
+                or readback.get('http_status')!=200 or not isinstance(events,list) or len(events)!=1):
+            return unknown('OWNER_ZERO_GATEWAY_READBACK_UNVERIFIED')
+        ge=events[0];deliveries=ge.get('deliveries',[])
+        if (ge.get('id')!=receipt['gateway_event_id'] or gw.get('expected_gateway_event_id')!=ge.get('id')
+                or ge.get('provider_event_id')!=e['event_id'] or ge.get('source_id')!='gace-devlog-relay'
+                or ge.get('event_type')!=e['schema'] or ge.get('status')!='received'
+                or not isinstance(deliveries,list) or len(deliveries)!=receipt.get('deliveries')):
+            return unknown('OWNER_ZERO_GATEWAY_EVENT_MISMATCH')
+        delivered=[d for d in deliveries if d.get('destination_id')=='tgserver-development-events'
+                   and d.get('status')=='delivered' and d.get('last_status_code')==200
+                   and d.get('delivered_at') and d.get('outbox',{}).get('status')=='published']
+        if len(delivered)!=1:return unknown('OWNER_ZERO_DELIVERY_NOT_VERIFIED')
+        if (not isinstance(z,dict) or set(z)!={'zero_issue','zero_run_id','zero_artifact_id',
+                'zero_archive_sha256','source_revision','telegram_message_id'}
+                or not re.fullmatch(r'[a-f0-9]{64}',str(z['zero_archive_sha256']))):
+            return unknown('OWNER_ZERO_ARTIFACT_LOCATOR_INVALID')
+        event={k:e[k] for k in ('event_id','commit_sha','workflow_run_id','session_id','task_issue')}
+        event.update(event_sha256=digest(e),telegram_message_id=z['telegram_message_id'])
+        query={k:v for k,v in z.items() if k!='telegram_message_id'}
+        query.update(owner_current=snapshot['owner_current'],zero_event=event)
+        observed=zero_route.recover(query,deepcopy(intent))
+        progress=observed.progress or {}
+        if (observed.kind!='OBSERVED' or not observed.evidence or not observed.revision
+                or any(progress.get(k)!=event[k] for k in ('event_id','event_sha256','workflow_run_id','telegram_message_id'))
+                or progress.get('source_revision')!=e['commit_sha']
+                or progress.get('archive_sha256')!=z['zero_archive_sha256']):
+            return unknown('OWNER_ZERO_INDEPENDENT_ARCHIVE_UNVERIFIED')
+        measured={'producer_operation_id':pi['id'],'source_operation_id':si['id'],
+                  'source_action_digest':si['payload_digest'],'source_ref':record['source_ref'],
+                  'original_sha256':digest(record),'event_id':e['event_id'],'event_sha256':digest(e),
+                  'gateway_event_id':ge['id'],'delivery_id':delivered[0]['id'],
+                  'source_revision':e['commit_sha'],'workflow_run_id':e['workflow_run_id'],
+                  'zero_run_id':z['zero_run_id'],'zero_artifact_id':z['zero_artifact_id'],
+                  'zero_archive_sha256':z['zero_archive_sha256'],'telegram_message_id':z['telegram_message_id'],
+                  'evaluation_source_revision':installed_revision,'canonical_source_delivery_verified':True,
+                  'formal_acceptance':False}
+        if role[2]=='independent-confirmation':
+            prior=snapshot['observations'].get(producer,{})
+            if (pi.get('state')!='OBSERVED' or prior.get('kind')!='OBSERVED' or prior.get('id')!=pi['id']
+                    or prior.get('progress',{}).get('zero_delivery')!=measured):
+                return unknown('OWNER_ZERO_PRODUCER_ORIGINAL_MISMATCH')
+        return Observation('OBSERVED',observed.evidence,installed_revision,'OWNER_ZERO_CANONICAL_DELIVERY_READBACK',
+                           progress={'zero_delivery':measured,'zero_role':role[2],'operation_id':intent['id'],
+                                     'evaluated_snapshot_sha256':digest(snapshot)})
+    except (ValueError,KeyError,TypeError,AttributeError,OSError,RuntimeError):
+        return unknown('OWNER_ZERO_ORIGINAL_READBACK_UNAVAILABLE')
+
+
 def _claimed_owner_product_pair(name):
     # Recognition is deliberately broader than permission: malformed
     # descendants of a reserved product role must not fall through to the

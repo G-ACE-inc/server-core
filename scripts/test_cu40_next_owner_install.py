@@ -6,6 +6,37 @@ from cu40_next_installed import InstalledRuntime,registered_dev_job_admission,re
 from cu40_next_runtime import Conflict
 
 class Tests(unittest.TestCase):
+    def test_zero_original_pair_rejects_unrelated_historical_event(self):
+        from copy import deepcopy
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS,zero_delivery_original_observation
+        from cu40_next_runtime import digest,Route,Observation
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40;goal='b'*64
+        _,producer,successor,effect,resource,req=next(p for p in OWNER_PRODUCT_PAIRS if p[0]=='zero')
+        action={'owner_current':owner,'intent':'fixture','effect':effect,'resources':[resource],
+                'requirements':req.split(),'verification_route':'owner_execution_readback','depends_on':['actual-mission']}
+        source={'requirements':['T19'],'depends_on':[]}
+        historical={'requirements':['T22'],'depends_on':[]}
+        i={'action':producer,'id':'next-'+'1'*32,'state':'AWAIT_ACCEPTANCE',
+            'binding':{'goal_identity':goal},'payload_digest':digest(action),
+            'owner_zero_readback_only':True,'owner_zero_source_revision':rev}
+        original={'id':'next-'+'2'*32,'state':'OBSERVED','binding':{'goal_identity':goal},'payload_digest':digest(historical)}
+        snap={'owner_current':owner,'goal_identity':goal,'goal':{'scope':{'current':owner,'intent':'fixture'},
+            'actions':{producer:action,'actual-mission':source,'old-zero':historical}},'intents':{producer:i,'old-zero':original},
+            'turn':{'pending_actions':{producer:i['id']},'completed_actions':['old-zero']},
+            'observations':{'old-zero':{'id':original['id'],'kind':'OBSERVED','evidence':owner,'revision':rev}}}
+        record={'operation_id':i['id'],'goal_identity':goal,'payload_digest':i['payload_digest'],
+                'source_action':'old-zero','source_operation_id':original['id'],'source_action_digest':original['payload_digest'],
+                'source_ref':owner,'event':{},'relay':{},'gateway':{},'zero':{}}
+        reads=[]
+        route=Route(lambda *a:Observation('UNKNOWN'),recover=lambda *a:reads.append('zero'))
+        def check(proof):
+            return zero_delivery_original_observation(snap,action,i,{},installed_revision=rev,
+                original_reader=lambda *a:deepcopy(proof),zero_route=route,source_api=lambda *a:reads.append('source'))
+        self.assertEqual(check(record).detail,'OWNER_ZERO_SOURCE_OPERATION_UNVERIFIED')
+        self.assertEqual(check({**record,'operation_id':'other'}).detail,'OWNER_ZERO_CANONICAL_ORIGINAL_UNAVAILABLE')
+        self.assertEqual(check(None).kind,'UNKNOWN')
+        self.assertEqual(reads,[])
+
     def test_terminal_admission_original_is_pin_and_operation_bound(self):
         from copy import deepcopy
         from cu40_next_installed import registered_admission_terminal_verifier

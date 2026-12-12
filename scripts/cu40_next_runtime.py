@@ -138,6 +138,7 @@ class Runtime:
         self._owner_comparison_verifier = None
         self._owner_checkpoint_verifier = None
         self._owner_formal_verifier = None
+        self._owner_zero_verifier = None
         self.acceptance_verifiers = dict(acceptance_verifiers or {})
         self.host_recoverers = dict(host_recoverers or {})
         self.evidence_refreshers = dict(evidence_refreshers or {})
@@ -848,7 +849,7 @@ class Runtime:
             # Scoped formal results bind the exact snapshot evaluated, not
             # just the still-pending operation. A concurrent state change
             # requires a fresh independent readback; never promote stale proof.
-            if (intent.get('owner_formal_readback_only') is True and result.kind=='OBSERVED'
+            if (any(intent.get(k) is True for k in ('owner_formal_readback_only','owner_zero_readback_only')) and result.kind=='OBSERVED'
                     and (result.progress or {}).get('evaluated_snapshot_sha256')!=digest(latest)):
                 return False
             try:
@@ -917,7 +918,7 @@ class Runtime:
                 # Resume the same durable pre-effect intent under the same lock;
                 # a recovery callback is irrelevant until an effect may have run.
                 return self._dispatch_locked((name,route,deepcopy(action),intent),deadline)
-            if any(intent.get(k) is True for k in ('owner_comparison_readback_only','owner_checkpoint_readback_only','owner_formal_readback_only')):return False
+            if any(intent.get(k) is True for k in ('owner_comparison_readback_only','owner_checkpoint_readback_only','owner_formal_readback_only','owner_zero_readback_only')):return False
             candidate=latest['candidates'].get(name)
             verification_interval=None
             ctx={**deepcopy(intent),'io_deadline_monotonic':deadline}
@@ -1034,7 +1035,7 @@ class Runtime:
         draining=paused and bool(s.get('scope_correction'))
         for name,identifier in s['turn'].get('pending_actions',{}).items():
             i=s['intents'][name]; a=s['goal']['actions'][name]; route=self.routes.get(a.get('runtime_route'))
-            if any(i.get(k) is True for k in ('owner_comparison_readback_only','owner_checkpoint_readback_only','owner_formal_readback_only')):continue
+            if any(i.get(k) is True for k in ('owner_comparison_readback_only','owner_checkpoint_readback_only','owner_formal_readback_only','owner_zero_readback_only')):continue
             if draining:
                 if name not in s['scope_correction']['original_pending']:continue
                 if i.get('host_stage')=='PREPARED_ONLY' or i['state']=='DISPATCH_INTENT':
@@ -1411,6 +1412,21 @@ class Runtime:
         return self._reserve_owner_original_readback(s,action,s['goal']['actions'][action],
             'owner_formal_readback_only','OWNER_FORMAL_AUDIT',bound={'owner_formal_source_revision':self.installed_revision})
 
+    def reserve_owner_zero_readback(self,expected_revision,action):
+        from cu40_next_adapters import owner_product_pair_role
+        from cu40_next_protected_store import ProtectedStore
+        self._assert_write_authority();s=self._load()
+        if s['revision']!=expected_revision:raise Conflict('STALE_REVISION')
+        role=owner_product_pair_role(s,action)
+        if (not self.product_scope or self.isolated or not isinstance(self.store,ProtectedStore)
+                or s['phase']!='ACTIVE' or role is None or role[0]!='zero'
+                or not callable(self._owner_zero_verifier) or not callable(self.route_authorizer)
+                or not re.fullmatch(r'[a-f0-9]{40}',str(self.installed_revision)) or not self._packet_allowed(s,action)):
+            raise Conflict('OWNER_ZERO_READBACK_MAPPING_INVALID')
+        self.store.assert_authority()
+        return self._reserve_owner_original_readback(s,action,s['goal']['actions'][action],
+            'owner_zero_readback_only','OWNER_ZERO_READBACK',bound={'owner_zero_source_revision':self.installed_revision})
+
     def _reserve_owner_original_readback(self,s,action,mapping,marker,error_prefix,*,bound=None):
         bound=bound or {}
         prior=s['intents'].get(action)
@@ -1445,7 +1461,8 @@ class Runtime:
         if intent['state']!='AWAIT_ACCEPTANCE' or action not in s['candidates']:
             raise Conflict('USE_ORIGINAL_INTENT_RECOVERY')
         mapping=s['goal']['actions'][action]
-        verifier=(self._owner_formal_verifier if intent.get('owner_formal_readback_only') is True
+        verifier=(self._owner_zero_verifier if intent.get('owner_zero_readback_only') is True
+                  else self._owner_formal_verifier if intent.get('owner_formal_readback_only') is True
                   else self._owner_checkpoint_verifier if intent.get('owner_checkpoint_readback_only') is True
                   else self._owner_comparison_verifier if intent.get('owner_comparison_readback_only') is True
                   else self.verifiers.get(mapping.get('verification_route')))
