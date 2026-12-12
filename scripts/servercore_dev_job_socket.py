@@ -660,6 +660,31 @@ def run_owner_operation(*, session, expected_sha, owner_runtime, owner_job, proj
         raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID")
     contract = json.loads(committed_text(root, "operations/github-project-control.json"))
     capabilities = project_control.bind_registered_owner_capabilities(entry, owner_runtime["capabilities"])
+    # Supply the existing real Project/placement read capability directly
+    # from the admitted provider. A changed-condition decision still belongs
+    # to the effect owner, and the legacy recovery verifier requires both.
+    if (callable(capabilities.get("project_changed_condition_reader"))
+            and capabilities.get("project_placement_reader") is None):
+        def read_placement(current, item_id, mutation_owner, change_unit):
+            if (current != entry["owner_current"] or item_id != entry["project_item"]
+                    or mutation_owner != entry["mutation_owner"] or change_unit != entry["change_unit"]):
+                raise JobError("OWNER_RUNTIME_PROJECT_PLACEMENT_SCOPE_MISMATCH")
+            latest = load_policy(root)
+            selected = select_registered_checkout(repository, latest["registered_repositories"][repository],
+                {"session": session, "expected_sha": expected_sha}, latest)
+            if selected != entry:
+                raise JobError("OWNER_RUNTIME_PROJECT_PLACEMENT_CHANGED")
+            target = check_registered_root(selected, root)
+            check_head(target, selected, expected_sha)
+            verify_candidate_origin(target, repository, selected)
+            actual = project_control.read_registered_owner_project(selected, contract)
+            if actual["item_id"] != item_id:
+                raise JobError("OWNER_RUNTIME_PROJECT_ITEM_MISMATCH")
+            return {"owner_current": current, "project_item_id": item_id,
+                "mutation_owner": mutation_owner, "change_unit": change_unit,
+                "canonical_parent_realpath": str(root.resolve()), "placement_realpath": str(target.resolve()),
+                "head": expected_sha, "branch": selected["branch"], "authority_evidence": current}
+        capabilities["project_placement_reader"] = read_placement
     current_reader = owner_runtime["current_reader"]
     authorize = owner_runtime["owner_admission"]
     argv = owner_runtime["argv"]

@@ -351,7 +351,32 @@ class IndependentCheckoutAdmission(Base):
         opts = dict(session=candidate["sessions"][0], expected_sha=candidate["expected_sha"],
                     owner_runtime=payload, owner_job=owner, project_control=control, root=self.root)
         with patch.object(control,"verify_project_identity"), patch.object(control,"find_item_id",return_value=current["item_id"]), patch.object(control,"read_field_value",side_effect=lambda item,field,contract:current["fields"][field]):
+            caps["project_changed_condition_reader"] = lambda *a: False
             argv, passed = owner.run_owner_operation(**opts)
+            placement = passed["project_placement_reader"](current["issue_url"], current["item_id"], "GPT_CHAT", "CU445")
+            self.assertEqual(placement["placement_realpath"], str(other))
+            self.assertEqual(placement["head"], candidate["expected_sha"])
+            self.assertEqual(placement["project_item_id"], current["item_id"])
+            self.assertFalse(passed["project_changed_condition_reader"]())
+            with self.assertRaisesRegex(owner.JobError, "PROJECT_PLACEMENT_SCOPE_MISMATCH"):
+                passed["project_placement_reader"](current["issue_url"], "wrong", "GPT_CHAT", "CU445")
+            # Proposal generation validates a private copy, never changes
+            # the committed registry or replaces a previously admitted entry.
+            with self.assertRaisesRegex(owner.JobError, "REGISTRATION_ALREADY_EXISTS"):
+                owner.propose_cu445_checkout(expected_sha=candidate["expected_sha"],
+                    sessions=candidate["sessions"], project_control=control, root=self.root)
+            base_policy = owner.load_policy(self.root)
+            base_policy["registered_repositories"][repo].pop("isolated_checkouts")
+            original = (self.root / job.CONTRACT_REL).read_bytes()
+            with patch.object(owner,"load_policy",return_value=base_policy):
+                proposal = owner.propose_cu445_checkout(expected_sha=candidate["expected_sha"],
+                    sessions=candidate["sessions"], project_control=control, root=self.root)
+            self.assertEqual(proposal["registry_entry"], candidate)
+            self.assertTrue(proposal["proposal_only"])
+            self.assertFalse(proposal["registry_written"])
+            self.assertFalse(proposal["dispatch_authorized"])
+            self.assertEqual((self.root / job.CONTRACT_REL).read_bytes(), original)
+            self.assertNotIn("isolated_checkouts", base_policy["registered_repositories"][repo])
             self.assertEqual(argv,["status"])
             self.assertIs(passed["store_authority_reader"],caps["store_authority_reader"])
             self.assertIs(passed["admission_original_reader"],caps["admission_original_reader"])
@@ -496,7 +521,14 @@ s = invoke(["--input",str(input_path),"start"])
 identity = s["goal_identity"]
 # Use the existing actual owner launcher for reconnect and consumer return,
 # not a direct InstalledRuntime test-only method call.
-s = invoke(control={"operation":"native-consumer-exchange","goal_identity":identity,"cursor":None,"candidates":None})
+def exchange(cursor=None, candidates=None, command=None):
+    result = boot.exchange_registered_owner_work(owner_head, session=session, expected_sha=pin,
+        candidate_module=installed, owner_admission=lambda c,r:allow[0] and r==pin,
+        capabilities=caps, goal_identity=identity, cursor=cursor, candidates=candidates,
+        work_command=command)
+    assert result["exit_code"] == 0, result
+    return result["result"]
+s = exchange()
 ids = []
 for n,path in enumerate(paths[:2]):
     packet = next(p for p in s["next_packet"] if p["action"]==str(n))
@@ -509,7 +541,7 @@ for n,path in enumerate(paths[:2]):
     envelope = {k:packet[k] for k in ("operation_id","goal_identity","action_digest")}
     envelope["result"]={"actual_path":path}
     cursor=s["native_work"]["progress_cursor"]
-    s = invoke(control={"operation":"native-consumer-exchange","goal_identity":identity,"cursor":cursor,"candidates":{str(n):envelope}})
+    s = exchange(cursor=cursor, candidates={str(n):envelope})
     assert s["goal_identity"]==identity
     snap=ProtectedStore(owner,caps["store_authority_reader"]).load()
     assert snap["observations"][str(n)]["kind"]=="OBSERVED", snap["observations"]
