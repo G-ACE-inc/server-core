@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 actual interactive caller stream delivery and original pending Host receipt reconciliation on existing isolated Contabo Goal"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7654985964",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-native-contabo-return",
+      "T19-T20-caller-stream-product-delivery"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_CU445_STREAM'\nimport json,os,pathlib,subprocess,sys,tempfile\ngoal='c8c8e88a6bd9c10b888825be50973535029d35373275ecd0d2b59f0215ff7728'\npin='0b649dc229c71588323df664841e3dc4fe5fea32'\nblob='364f39328e390ec58790a742776e578ee9aac54e'\nstate=pathlib.Path.home()/'.local/state/cu445-native-7651901146'\nassert state.resolve()==state and state.is_dir() and state.stat().st_uid==os.getuid() and state.stat().st_mode&0o077==0\nassert (state/'.cu40-next-test-only').is_file()\nsaved=state/'snapshot.json'\nassert saved.resolve()==saved and saved.is_file()\ndef snapshot():return json.loads(saved.read_text())\nbefore=snapshot()\nassert before['goal_identity']==goal and before['owner_current']=='https://github.com/G-ACE-inc/server-core/issues/445'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','PYTHONDONTWRITEBYTECODE':'1'}\ndef git(root,*args,timeout=30):\n    return subprocess.check_output(['git','-C',str(root),*args],env=env,stderr=subprocess.PIPE,timeout=timeout).decode().strip()\nwith tempfile.TemporaryDirectory(prefix='cu445-stream-client-') as tmp:\n    root=pathlib.Path(tmp)/'candidate';root.mkdir()\n    git(root,'init','-q')\n    git(root,'fetch','--no-tags','--depth=1','https://github.com/G-ACE-inc/server-core.git',pin,timeout=45)\n    assert git(root,'rev-parse','FETCH_HEAD')==pin\n    git(root,'checkout','--detach','-q',pin)\n    assert git(root,'rev-parse','HEAD:scripts/cu40_next_cli.py')==blob\n    manifest=root/'operations/cu40-next-adopted-source-manifest.json'\n    def exchange(value):\n        p=subprocess.run([sys.executable,'-B',str(root/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(root),'--manifest',str(manifest),'--live-read-only','--active-only','--native-exchange','-','resume-existing'],input=json.dumps({'goal_identity':goal,**value}),cwd=root,env=env,capture_output=True,text=True,timeout=85)\n        o=json.loads(p.stdout)\n        if p.returncode:\n            print(json.dumps({'cli_exit':p.returncode,'error':o.get('error'),'revision':snapshot()['revision']}));raise SystemExit(p.returncode)\n        assert o['goal_identity']==goal\n        return o\n    s=exchange({});n=s['native_work']\n    trace=[{'operation':'real-caller-stdin-reconnect','revision':s['snapshot_revision'],'next':n['next_step']}]\n    # The previously executed import-only Host request is not a new effect.\n    # Return only its exact original to the already reserved operation.\n    old='T19-native-contabo-return'; original='next-e2319d89f81745b3bb6564f2c623c249'\n    current=snapshot()\n    if current['turn']['pending_actions'].get(old)==original and old not in current['candidates']:\n        i=current['intents'][old]\n        assert i['id']==original and i['binding']['goal_identity']==goal\n        candidate={'operation_id':original,'goal_identity':goal,'action_digest':i['payload_digest'],'result':{'commit_sha':'2d9c51203d0773d6f29e63d1d74f1372cda16065','run_id':48983172361}}\n        s=exchange({'cursor':n['progress_cursor'],'candidates':{old:candidate}});n=s['native_work']\n        trace.append({'operation':'original-host-receipt-only','revision':s['snapshot_revision'],'next':n['next_step']})\n    name='T19-T20-caller-stream-product-delivery'\n    review=(n.get('continuation_review') or {}).get('gpt_review_packet') or {}\n    if review.get('operation')=='replan' and review.get('goal_identity')==goal and name not in snapshot()['goal']['actions']:\n        checks=[{'run_id':48997916373,'workflow_path':'.github/workflows/server-core-guard.yml','event':'push','run_attempt':1,'required_jobs':['guard']},{'run_id':48997916289,'workflow_path':'.github/workflows/github-project-control-verify.yml','event':'push','run_attempt':1,'required_jobs':['verify']},{'run_id':48997916533,'workflow_path':'.github/workflows/project-control-runtime-readback-command-verify.yml','event':'push','run_attempt':1,'required_jobs':['windows-parser']}]\n        action={'requirements':['T19'],'depends_on':[],'resources':['github:actual-cu445-caller-source'],'owner_current':before['owner_current'],'intent':before['goal']['scope']['intent'],'effect':'observe','description':'Deliver actual candidate source for the existing native caller stream and independently verify the committed change and exact CI. No repeated source mutation.','source_revision':pin,'source_path':'scripts/cu40_next_cli.py','source_blob':blob,'required_ci':checks,'runtime_route':None,'verification_route':'native_effect_readback','expected_tests':[]}\n        proposal={'add_actions':{name:action},'retire_actions':[],'reason':'Actual caller transport source change under #7654985964, use existing exact source and CI evidence; retain all previous work.','evidence':'https://github.com/G-ACE-inc/server-core/commit/'+pin}\n        s=exchange({'cursor':n['progress_cursor'],'work_command':{'operation':'replan','expected_revision':review['expected_revision'],'goal_identity':goal,'proposal':proposal}});n=s['native_work']\n        trace.append({'operation':'actual-caller-source-result-mapped','revision':s['snapshot_revision'],'next':n['next_step']})\n    work=next((w for w in n.get('work',[]) if w['action']==name),None)\n    if work is not None and work['stage']=='CLAIM_BEFORE_WORK':\n        s=exchange({'cursor':n['progress_cursor'],'work_command':{'action':name,'stage':work['stage'],'snapshot_revision':s['snapshot_revision']}});n=s['native_work']\n        work=next((w for w in n.get('work',[]) if w['action']==name),None)\n    if work is not None and work['stage']=='EXECUTE_MAPPED_WORK':\n        mapped=snapshot()['goal']['actions'][name]\n        result={k:mapped[k] for k in ('source_revision','source_path','source_blob','required_ci')}\n        s=exchange({'cursor':n['progress_cursor'],'candidates':{name:{**work['candidate_identity'],'result':result}}});n=s['native_work']\n        trace.append({'operation':'actual-GitHub-source-result-submit','revision':s['snapshot_revision'],'next':n['next_step']})\n    after=snapshot()\n    assert after['goal_identity']==before['goal_identity'] and after['goal']['requirements']==before['goal']['requirements']\n    assert all(after['intents'].get(k,{}).get('id')==v['id'] for k,v in before['intents'].items())\n    def observation(key):\n        o=after['observations'].get(key,{})\n        return {k:o.get(k) for k in ('kind','evidence','revision','id','detail')}\n    print(json.dumps({'goal':goal,'candidate_sha':pin,'before_revision':before['revision'],'revision':after['revision'],'trace':trace,'old_intents_preserved':True,'pending':after['turn']['pending_actions'],'old_host_import_observation':observation(old),'caller_source_observation':observation(name),'work':n.get('work',[]),'next':n.get('next_step'),'progress':n.get('evaluated_current_lines',[]),'summary':n.get('evaluated_summary_line'),'formal_acceptance':False},ensure_ascii=False,separators=(',',':')))\nGACE_CU445_STREAM\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
