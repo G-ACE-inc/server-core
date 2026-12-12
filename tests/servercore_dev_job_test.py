@@ -509,8 +509,8 @@ def invoke(argv=(), control=None):
     return delivery["result"]
 scope = {"current":owner,"intent":"isolated integration fixture, no formal acceptance"}
 actions = {}
-paths = list(manifest["blobs"])[:3]
-for n,path in enumerate(paths):
+paths = list(manifest["blobs"])[:4]
+for n,path in enumerate(paths[:3]):
     actions[str(n)] = dict(requirements=["r"], depends_on=[str(n-1)] if n else [],
         resources=["fixture-"+str(n)], owner_current=owner,intent=scope["intent"],effect="observe",
         runtime_route=None,source_path=path,source_revision=manifest["source_revision"],verification_route="isolated_blob")
@@ -526,8 +526,21 @@ identity = s["goal_identity"]
 # not a direct InstalledRuntime test-only method call.
 ids = []
 events = []
+reviews = []
 def consume(work):
     assert events, "progress must precede next actual work"
+    if len(work)==1 and work[0].get("operation")=="replan":
+        review=work[0]
+        assert review["goal_identity"]==identity
+        assert review["expected_revision"]==events[-1]["snapshot_revision"]
+        if len(ids)==4: return None
+        assert len(ids)==3 and not reviews
+        reviews.append(review["expected_revision"])
+        return dict(add_actions={"3":dict(requirements=["r"],depends_on=["2"],
+            resources=["fixture-3"],owner_current=owner,intent=scope["intent"],effect="observe",
+            runtime_route=None,source_path=paths[3],source_revision=manifest["source_revision"],
+            verification_route="isolated_blob")},retire_actions=[],
+            reason="Actual continuation review of remaining isolated fixture evidence",evidence=owner)
     candidates = {}
     for packet in work:
         n = int(packet["action"])
@@ -560,7 +573,21 @@ for n in range(2):
 assert any(p["action"]=="2" for p in s["next_packet"]), s
 assert events[-1]["evaluated_current_lines"] and events[-1]["evaluated_progress_updates"]
 assert not s["verified_complete"]
+# Continue through the actual registered exchange, not a synthetic CLI result.
+# The existing caller handles replan then independently reads the fourth blob.
+delivery = boot.consume_registered_owner_session(owner_head, session=session, expected_sha=pin,
+    candidate_module=installed, owner_admission=lambda c,r:allow[0] and r==pin,
+    capabilities=caps, goal_identity=identity, consume_work=consume, progress_sink=progress,
+    cursor=s["native_work"]["progress_cursor"], max_exchanges=8)
+assert delivery["exit_code"]==0, delivery
+s=delivery["result"]
 before=ProtectedStore(owner,caps["store_authority_reader"]).load()
+assert len(ids)==4 and len(reviews)==1 and len(set(ids))==4, (ids,reviews)
+assert s["goal_identity"]==identity and before["goal_identity"]==identity
+assert all(before["observations"][str(n)]["kind"]=="OBSERVED" for n in range(4)), before["observations"]
+assert all(before["intents"][str(n)]["id"]==ids[n] for n in range(4))
+assert s["snapshot_revision"]>reviews[0] and not s["verified_complete"]
+print("ACTUAL_OWNER_RUNTIME_REPLAN_REFILL_TEST_ONLY",pin,s["snapshot_revision"])
 allow[0]=False
 try: invoke(["status"])
 except job.JobError as exc: assert str(exc)=="OWNER_RUNTIME_ADMISSION_DENIED"
@@ -574,6 +601,7 @@ print("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY",pin,s["snapshot_revision"])
         print(result.stdout)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY", result.stdout)
+        self.assertIn("ACTUAL_OWNER_RUNTIME_REPLAN_REFILL_TEST_ONLY", result.stdout)
         self.assertFalse(self.fake.calls)
 
     def test_candidate_nested_placement_rejects_sibling_linked_and_symlink(self):
