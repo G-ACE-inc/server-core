@@ -153,7 +153,7 @@ class DeliveryOriginalTests(unittest.TestCase):
         from cu40_next_runtime import Route
         s,p,q,reserve,r=self.fixture('both-hosts');apis={};hosts={};calls=[]
         for j,target in enumerate(('gserver','contabo'),1):
-            rid='req_'+str(j)*24;rev=str(j)*40;raw=json.dumps({'bounded_host_request':{'host_target':target if j==1 else None,'repo_sha':REV,'repository':REPO}}).encode();blob=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+            rid='req_'+str(j)*24;rev=str(j)*40;raw=json.dumps({'bounded_host_request':{'host_target':target if j==1 else None,'repo_sha':REV,'repository':'seigo-gace/G-ACEserver' if j==1 else REPO}}).encode();blob=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
             row=dict(request_id=rid,request_blob=blob,commit_sha=rev,run_id=j,request_sha256=hashlib.sha256(raw).hexdigest(),command_sha256='c'*64,repo_sha=REV,run_attempt=1,job_id=j+10);hosts[target]=row
             apis[f'repos/{REPO}/actions/runs/{j}']=dict(id=j,head_sha=rev,run_attempt=1,status='completed',conclusion='success')
             apis[f'repos/{REPO}/actions/jobs/{j+10}']=dict(id=j+10,run_id=j,head_sha=rev,run_attempt=1,status='completed',conclusion='success')
@@ -257,3 +257,91 @@ class DeliveryOriginalTests(unittest.TestCase):
         self.assertEqual(self.observe(s,p,r).kind,'OBSERVED')
         s['observations'][b]['progress']['comparison']['comparison_sha256']='f'*64;self.assertEqual(self.observe(s,p,r).detail,'OWNER_CORRECTION_COMPARISON_UNVERIFIED')
         s['observations'][b]['progress']['comparison']['comparison_sha256']=digest(result);r['original']['after']=before;self.assertEqual(self.observe(s,p,r).detail,'OWNER_CORRECTION_EFFECT_REQUIRED')
+
+class ProducerConnectionTests(unittest.TestCase):
+    """Actual local call paths under explicit test-only authority, never Host grants."""
+    def installed(self,kind,*,source_reader=None,host_sender=None,host_recoverers=None,verifier=None,work_reader=None):
+        import tempfile,json
+        from pathlib import Path
+        from cu40_next_runtime import Runtime,digest
+        from cu40_next_adapters import adopted_components
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_protected_store import ProtectedStore,local_host_identity
+        from cu40_next_installed import InstalledRuntime
+        from cu40_next_current import host_projection,read_projection
+        s,p,q,_,_=DeliveryOriginalTests().fixture(kind);g=s['goal'];g['objective']='test-only actual producer connection';g['requirements']={k:{'status':'MISSING','description':'test-only'} for k in g['actions'][p]['requirements']}
+        for a in g['actions'].values():a.update(source_revision=REV,runtime_route=None)
+        t=dict(scope=g['scope'],phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=OWNER,mutation_scope='routine_fix',design_status='DESIGN_NOT_APPLICABLE',remaining_actions=list(g['actions']),independent_actions=[],completed_actions=[])
+        planner,gate,*_=adopted_components();tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup);root=Path(tmp.name)
+        src=root/'isolated';src.mkdir(mode=0o700);(src/'.cu40-next-test-only').write_text('TEST ONLY\n');old=Runtime(IsolatedStore(src),OWNER,planner,{},gate=gate);old.pause(old.start(g,t)['snapshot_revision']);paused=old._load()
+        dest=root/'protected';dest.mkdir(mode=0o700);st=dest.stat();binding=dict(owner_current=OWNER,project_item_id='fixture-item',mutation_owner='GPT_CHAT',change_unit='CU445',root=str(dest),root_device=st.st_dev,root_inode=st.st_ino,host_identity=local_host_identity(),namespace=digest(['fixture',kind]),writer_epoch=1,authority_evidence=OWNER)
+        store=ProtectedStore(OWNER,lambda _:deepcopy(binding));body={'value':'## test-only Current\n'}
+        rt=Runtime(store,OWNER,planner,{},gate=gate,production_admission=lambda *a:True,route_authorizer=lambda stage,*a:stage in ('host-prepare','owner-readback'),resume_authorizer=lambda *a:True,installed_revision=REV,verifiers={'native_effect_readback':verifier or (lambda *a:Observation('UNKNOWN'))},work_receipt_reader=work_reader,host_source_reader=source_reader,host_sender=host_sender,host_recoverers=host_recoverers)
+        store.restore_initial_checkpoint(paused,authorize=lambda p:p['source_sha256']==digest(paused),validate_snapshot=rt._validate_snapshot);rt.resume_master(paused['revision'],{},advance=False)
+        def read(o):return {'issue_url':o,'item_id':binding['project_item_id'],'current_body':body['value'],'current_body_sha256':hashlib.sha256(body['value'].encode()).hexdigest()}
+        def write(o,item,expected,new):self.assertEqual(expected,read(o)['current_body_sha256']);body['value']=new
+        def project():return store.reconcile_current(read,write,lambda *a:True)
+        def current():
+            saved=store.load();self.assertEqual(read_projection(body['value']),host_projection(saved,store.locator(saved)));return {'snapshot_sha256':digest(saved)}
+        obj=object.__new__(InstalledRuntime);obj.runtime=rt;obj.owner=OWNER;obj._project=project;obj._read_current_snapshot=current
+        here=Path(__file__).resolve().parent;manifest=here.parent/'operations/cu40-next-adopted-source-manifest.json'
+        if not manifest.is_file():manifest=here/'adopted-source-manifest.json'
+        obj.manifest=json.loads(manifest.read_text());project();return obj,p,q,root
+
+    def test_two_hosts_producer_uses_real_packet_preparation_without_grant(self):
+        from cu40_next_adapters import bind_owner_delivery_hosts,delivery_children
+        from cu40_next_runtime import digest
+        source='print("test-only actual packet preparation")\n';sent=[]
+        obj,p,q,_=self.installed('both-hosts',source_reader=lambda *a:source,host_sender=lambda *a:sent.append(a),host_recoverers={'prepared_host_receipt':lambda *a:Observation('UNKNOWN')})
+        rt=obj.runtime;before=rt._load();specs={}
+        for target in ('gserver','contabo'):
+            checkpoint=deepcopy(before['turn']);checkpoint.update(phase='START',remaining_actions=[p],rule_full_read=True,rule_plane_profile='GPT_CHAT',design_status='DESIGN_VERIFIED',design_adoption='PROPOSED_PR',implementation_context='proposed_pr_staging',source_design_aligned=True)
+            h={'enabled':True,'command_id':'host.command','repository':'seigo-gace/G-ACEserver' if target=='gserver' else REPO,'expected_sha':'GITHUB_WORKFLOW_SHA' if target=='gserver' else REV,'repo_sha':'b'*40 if target=='gserver' else REV,'parallel_resources':['checkout:'+target+'/server-core']}
+            if target=='gserver':h['host_target']='gserver'
+            specs[target]={'draft':{'chat_decision_checkpoint':checkpoint,'bounded_host_request':h,'gitops_request':{'enabled':False},'source_reflect_request':{'enabled':False}},'language':'python','source':source,'source_ref':digest([target,source])}
+        with self.assertRaisesRegex(Conflict,'UNAUTHORIZED'):bind_owner_delivery_hosts(rt,before['revision'],action_name=p,host_specs=specs,authority_evidence=OWNER,mapping_authorizer=lambda _:False)
+        state=bind_owner_delivery_hosts(rt,before['revision'],action_name=p,host_specs=specs,authority_evidence=OWNER,mapping_authorizer=lambda _:True)
+        self.assertEqual(rt._load()['goal']['actions'][p],before['goal']['actions'][p]);self.assertEqual(rt._load()['goal']['actions'][q],before['goal']['actions'][q])
+        self.assertEqual(len(delivery_children(rt._load(),p)),2);rt.advance(state['snapshot_revision']);saved=rt._load()
+        children=delivery_children(saved,p);self.assertEqual(len(children),2)
+        for name in children:
+            self.assertIn('prepared_host',saved['intents'][name],saved['intents'].get(name));packet=saved['intents'][name]['prepared_host'];self.assertFalse(packet['dispatch_authorized']);self.assertEqual(saved['intents'][name]['host_stage'],'PREPARED_ONLY')
+        self.assertFalse(sent);self.assertFalse(rt.status()['verified_complete'])
+
+    def test_native_consumer_real_local_work_submit_refill(self):
+        import time
+        from pathlib import Path
+        from cu40_next_adapters import bind_owner_native_work
+        from cu40_next_runtime import digest
+        records={};root_ref=[]
+        def verify(a,i,c):
+            path=root_ref[0]/a['work_paths'][0];actual=hashlib.sha256(path.read_bytes()).hexdigest()
+            return Observation('OBSERVED',OWNER,REV,'test-only independently read file') if c=={'sha256':actual} else Observation('UNKNOWN')
+        def reader(a,i,o):return records[i['id']]
+        obj,p,q,root=self.installed('consumer',verifier=verify,work_reader=reader);root_ref.append(root);rt=obj.runtime;before=rt._load()
+        work=[dict(description='Create distinct local output '+str(j),resources=['file:out'+str(j)],work_paths=['out'+str(j)],expected_tests=['independent-content-read'],after=[j-1] if j>1 else []) for j in range(1,4)]
+        bind_owner_native_work(rt,before['revision'],action_name=p,work=work,authority_evidence=OWNER,mapping_authorizer=lambda _:True)
+        def exchange(c=None,cursor=None):
+            result=obj.native_consumer_exchange(goal_identity=before['goal_identity'],cursor=cursor,candidates=c);self.assertEqual(result['exit_code'],0,result);return result['result']['native_work']
+        native=exchange()
+        for j in range(1,4):
+            w=next(x for x in native['work'] if x['action']==p+'-actual-work-'+str(j));self.assertEqual(w['owner_delivery_parent']['action'],p);self.assertEqual(w['stage'],'EXECUTE_MAPPED_WORK')
+            path=root/w['work_paths'][0];started=time.monotonic_ns();path.write_text('actual independent local output '+str(j));ended=time.monotonic_ns();value=hashlib.sha256(path.read_bytes()).hexdigest();ident=w['candidate_identity'];record=dict(operation_id=ident['operation_id'],action_digest=ident['action_digest'],kind='IMPLEMENTATION_TOOL',clock_id='test-only-local',started_ns=started,ended_ns=ended,resources=w['resources'],before={},after={w['work_paths'][0]:value},scope='ADMITTED_TOOL',exit_code=0);record['receipt_id']=digest(record);records[ident['operation_id']]=record
+            native=exchange({w['action']:{**ident,'result':{'sha256':value}}},native['progress_cursor'])
+            self.assertFalse(native['consumer_boundary']['body_delivery_verified'])
+            self.assertEqual(rt._load()['observations'][w['action']]['work_execution'],record)
+        saved=rt._load();self.assertEqual(saved['goal_identity'],before['goal_identity']);self.assertNotIn(p,saved['turn']['completed_actions']);self.assertNotIn(q,saved['turn']['completed_actions']);self.assertFalse(rt.status()['verified_complete'])
+
+    def test_matched_trial_binding_preserves_equal_conditions_and_packet_identity(self):
+        from cu40_next_adapters import bind_owner_native_work
+        from cu40_next_comparison import IDENTITY
+        obj,p,q,_=self.installed('comparison',work_reader=lambda *a:None);rt=obj.runtime;before=rt._load();work=[]
+        for j in range(3):
+            for engine in ('baseline','next'):
+                condition={k:'a'*64 for k in IDENTITY};condition.update(start_sha=REV,model='test-only',load_band='test-only')
+                label=str(j)+'-'+engine;work.append(dict(description='Actual approved isolated mission '+label,resources=['trial:'+label],work_paths=[label+'/out.py'],expected_tests=['independent-mission-test'],after=[],trial=dict(pair_id=str(j),engine=engine,condition=condition,required_requirements=['actual-mission-result'])))
+        bad=deepcopy(work);bad[1]['trial']['condition']['model']='different'
+        with self.assertRaisesRegex(Conflict,'CONDITIONS_DIFFER'):bind_owner_native_work(rt,before['revision'],action_name=p,work=bad,authority_evidence=OWNER,mapping_authorizer=lambda _:True)
+        bind_owner_native_work(rt,before['revision'],action_name=p,work=work,authority_evidence=OWNER,mapping_authorizer=lambda _:True)
+        result=obj.native_consumer_exchange(goal_identity=before['goal_identity']);self.assertEqual(result['exit_code'],0,result)
+        packet=result['result']['native_work']['work'];self.assertTrue(packet);self.assertTrue(all(x['owner_trial']['engine'] in ('baseline','next') for x in packet));self.assertFalse(rt.status()['verified_complete']);self.assertNotIn(p,rt._load()['turn']['completed_actions'])

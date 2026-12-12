@@ -618,7 +618,7 @@ class Runtime:
         # exposes fields required to perform the work and correlate its result.
         fields=('requirements','depends_on','resources','owner_current','intent','effect','runtime_route',
                 'source_path','source_revision','source_blob','verification_route','method','method_choice',
-                'retry_context','description','expected_tests','required_ci','request_id','run_id','current_evidence_dependencies','work_kind','work_paths','owner_readback')
+                'retry_context','description','expected_tests','required_ci','request_id','run_id','current_evidence_dependencies','work_kind','work_paths','owner_readback','owner_delivery_parent','owner_trial')
         result={k:deepcopy(action[k]) for k in fields if k in action}
         if isinstance(action.get('host_request'),dict):
             spec=action['host_request'];target=spec.get('draft',{}).get('bounded_host_request',{})

@@ -166,6 +166,8 @@ def native_work_view(result,previous=None,*,reconnect=False):
                    'effect':mapping.get('effect'),'source_revision':mapping.get('source_revision'),
                    'source_path':mapping.get('source_path'),'work_kind':mapping.get('work_kind'),
                    'method':mapping.get('method_choice')}
+            for key in ('owner_delivery_parent','owner_trial'):
+                if key in mapping:entry[key]=mapping[key]
             if not claimed:
                 entry.update(stage='CLAIM_BEFORE_WORK',cli_args=['--expected-revision',str(rev),'--action',action,'claim-gpt'])
             else:

@@ -209,6 +209,31 @@ def comparison_original_observation(snapshot, action, intent, candidate, *, inst
             or not re.fullmatch(r'[a-f0-9]{40}',str(installed_revision))):
         return Observation('UNKNOWN',detail='OWNER_COMPARISON_OPERATION_BINDING_INVALID')
     try:
+        from cu40_next_adapters import delivery_children,_delivery_work
+        producer=action['depends_on'][0] if role=='independent-confirmation' else name
+        children=delivery_children(snapshot,producer)
+        if children:
+            # The approved inventory is the actual set of mapped trial runs,
+            # not a new measurement supplied after the mission finished.
+            expected={}
+            for child,mapped in children.items():
+                ci=snapshot['intents'].get(child,{});spec=mapped.get('owner_trial')
+                if not spec or not ci.get('id') or ci.get('payload_digest')!=digest(mapped) or ci.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']:
+                    return Observation('UNKNOWN',detail='OWNER_MATCHED_TRIAL_CHILD_NOT_EXECUTED')
+                expected[ci['id']]=(child,spec)
+            actual_reader,actual_inventory=original_reader,inventory_reader
+            def inventory_reader(state):
+                rows=actual_inventory(state)
+                if not isinstance(rows,list) or len(rows)!=len(expected) or {r.get('run_identity') for r in rows}!=set(expected):
+                    raise Conflict('OWNER_MATCHED_TRIAL_INVENTORY_MISMATCH')
+                return rows
+            def original_reader(row,state):
+                raw=actual_reader(row,state);value=trial(__import__('json').loads(raw));child,spec=expected[row['run_identity']]
+                if any(value[k]!=spec[k] for k in ('pair_id','engine','condition','required_requirements')):
+                    raise Conflict('OWNER_MATCHED_TRIAL_CONDITIONS_CHANGED')
+                if value['result']=='COMPLETE' and _delivery_work(snapshot,child) is None:
+                    raise Conflict('OWNER_MATCHED_TRIAL_EFFECT_UNVERIFIED')
+                return raw
         result=compare_original_trials(snapshot,inventory_reader=inventory_reader,original_reader=original_reader,
                                        inventory_authorizer=inventory_authorizer)
     except (Conflict,ValueError,TypeError,KeyError,OSError):

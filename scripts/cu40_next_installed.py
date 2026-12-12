@@ -423,6 +423,94 @@ class InstalledRuntime:
         return {'exit_code':code,'result':results[0]}
 
 
+    def native_consumer_exchange(self, *, goal_identity, cursor=None, candidates=None):
+        """Trusted native caller consumes one real CLI cycle of the same Goal.
+
+        Accept actual candidate envelopes from the caller; never execute an
+        external AI or infer delivery from the returned cursor. On reconnect,
+        recover the existing durable state instead of starting a new Goal.
+        """
+        import json,tempfile
+        from cu40_next_runtime import digest
+        runtime=self.runtime;runtime._assert_write_authority();saved=runtime._load()
+        if saved['goal_identity']!=goal_identity:raise Conflict('NATIVE_CONSUMER_GOAL_MISMATCH')
+        if saved['phase']=='MASTER_PAUSED' and candidates is not None:raise Conflict('MASTER_PAUSED')
+        if saved['phase']!='MASTER_PAUSED':
+            if self._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+            if self._read_current_snapshot().get('snapshot_sha256')!=digest(saved):raise Conflict('CURRENT_SNAPSHOT_READBACK_MISMATCH')
+        args=[]
+        if cursor is not None:
+            from cu40_next_cli import previous_progress_cursor
+            encoded=json.dumps(cursor,ensure_ascii=False,allow_nan=False)
+            if previous_progress_cursor(encoded,saved) is None:raise Conflict('NATIVE_CONSUMER_CURSOR_INVALID')
+            args+=['--progress-cursor',encoded]
+        if candidates is None:
+            return self.native_result(args+['resume-existing'])
+        if not isinstance(candidates,dict) or not 1<=len(candidates)<=3:raise Conflict('NATIVE_CONSUMER_BATCH_INVALID')
+        # The existing submit-current validates the original operation, Goal
+        # and action digest. The caller never sends an unobserved Host effect.
+        with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
+            path=Path(tmp)/'candidate.json';path.write_text(json.dumps(candidates,ensure_ascii=False,allow_nan=False),encoding='utf-8')
+            return self.native_result(args+['--input',str(path),'submit-current'])
+
+
+def restore_delivery_checkpoint(installed,action_name,delivery_kind,reader):
+    """Actual typed owner transfer through existing ProtectedStore fencing.
+
+    Canary transfer must stay outside the active namespace and never publish
+    to the live Current. Cutover needs the independently verified exact T26
+    decision and the ordinary destination transfer/projection authorizers.
+    Neither path resumes or activates a service.
+    """
+    from cu40_next_adapters import owner_product_pair_role,_delivery_checkpoint,_delivery_pending_preserved
+    from cu40_next_runtime import digest
+    from cu40_next_protected_store import ProtectedStore
+    runtime=installed.runtime;runtime._assert_write_authority()
+    if not runtime.product_scope or runtime.isolated or not isinstance(runtime.store,ProtectedStore):raise Conflict('OWNER_DELIVERY_TRANSFER_SCOPE_INVALID')
+    if delivery_kind not in ('canary','cutover') or not callable(reader) or not callable(installed._transfer_authorizer):raise Conflict('OWNER_DELIVERY_TRANSFER_CAPABILITY_REQUIRED')
+    record=reader(installed.owner,runtime.installed_revision,delivery_kind)
+    keys={'binding','snapshot'}|({'active_binding','origin_snapshot','active_snapshot'} if delivery_kind=='canary' else set())
+    if not isinstance(record,dict) or set(record)!=keys:raise Conflict('OWNER_DELIVERY_TRANSFER_ORIGINAL_UNAVAILABLE')
+    source=record['snapshot'];old=record['binding'];new=runtime.store.binding
+    runtime._validate_snapshot(source)
+    # A canary is copied before the active original readback reservation; that
+    # reservation must not itself prevent the copied writer from draining.
+    original=record['active_snapshot'] if delivery_kind=='canary' else source
+    runtime._validate_snapshot(original)
+    role=owner_product_pair_role(original,action_name);action=original['goal']['actions'].get(action_name,{});intent=original['intents'].get(action_name,{})
+    if (role is None or role[0]!=delivery_kind or role[2]!='execution' or source['phase']!='MASTER_PAUSED'
+            or intent.get('owner_delivery_readback_only') is not True or intent.get('owner_delivery_kind')!=delivery_kind
+            or intent.get('owner_delivery_source_revision')!=runtime.installed_revision or intent.get('payload_digest')!=digest(action)
+            or intent.get('binding',{}).get('goal_identity')!=original['goal_identity']
+            or original['turn']['pending_actions'].get(action_name)!=intent.get('id')
+            or not set(action['depends_on'])<=set(original['turn']['completed_actions'])):
+        raise Conflict('OWNER_DELIVERY_TRANSFER_PRODUCER_UNVERIFIED')
+    if delivery_kind=='canary':
+        active=record['active_binding'];origin=record['origin_snapshot'];active_snapshot=record['active_snapshot']
+        runtime._validate_snapshot(active_snapshot);runtime._validate_snapshot(origin)
+        if (set(active)!=set(new) or not _delivery_checkpoint(active_snapshot,origin) or not _delivery_checkpoint(source,origin)
+                or source['goal_identity']!=original['goal_identity'] or source['goal_digest']!=original['goal_digest']
+                or source['mapping_digest']!=original['mapping_digest'] or action_name in source['turn']['pending_actions']
+                or not _delivery_pending_preserved(origin,source) or old.get('namespace')==active.get('namespace')
+                or new.get('namespace')==active.get('namespace') or old.get('root')==active.get('root') or new.get('root')==active.get('root')):
+            raise Conflict('OWNER_CANARY_ACTIVE_WRITER_SEPARATION_UNVERIFIED')
+        # Preserve the existing transfer authority and exact paused state. Do
+        # not publish a canary checkpoint into the active Current.
+        saved=runtime.store.restore_fenced_checkpoint(old,source,authorize=installed._transfer_authorizer,validate_snapshot=runtime._validate_snapshot)
+        return {'snapshot_revision':saved['revision'],'snapshot_sha256':digest(saved),'phase':saved['phase'],'projection':None,'dispatch_authorized':False,'new_writer_activated':False}
+    scope={n:digest(a) for n,a in source['goal']['actions'].items() if (owner_product_pair_role(source,n) or ('',))[0]=='cutover'}
+    approvals=[];canaries=[]
+    for n in action['depends_on']:
+        r=owner_product_pair_role(source,n);o=source['observations'].get(n,{});i=source['intents'].get(n,{})
+        if r is None or r[2]!='independent-confirmation' or o.get('kind')!='OBSERVED' or o.get('id')!=i.get('id'):continue
+        if r[0]=='adoption':approvals.append(o.get('progress',{}).get('master_adoption',{}))
+        if r[0]=='canary':canaries.append(o.get('progress',{}).get('owner_delivery',{}))
+    if (len(scope)!=2 or not any(v.get('master_approval_verified') is True and v.get('candidate_sha')==runtime.installed_revision and v.get('mapping_digest')==source['mapping_digest'] and v.get('cutover_scope')==scope for v in approvals)
+            or not any(v.get('source_revision')==runtime.installed_revision for v in canaries)):
+        raise Conflict('OWNER_CUTOVER_ADOPTION_OR_CANARY_UNVERIFIED')
+    return apply_registered_owner_checkpoint(installed,{'binding':old,'snapshot':source},'fenced')
+
+
 def checkpoint_readback_role(action_name,action):
     """The original T06/T07 writer connection and its independent check only."""
     import re
@@ -534,6 +622,26 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
                 or any(not isinstance(x,str) for x in owner_control['args'])):
             raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         return installed.native_result(list(owner_control['args']))
+    if kind=='native-consumer-exchange':
+        if set(owner_control)!={'operation','goal_identity','cursor','candidates'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        return installed.native_consumer_exchange(**{k:v for k,v in owner_control.items() if k!='operation'})
+    if kind in ('bind-owner-delivery-hosts','bind-owner-native-work'):
+        from cu40_next_adapters import bind_owner_delivery_hosts,bind_owner_native_work
+        from cu40_next_cli import native_work_view
+        required={'operation','expected_revision','action_name','authority_evidence','mapping_authorizer', 'host_specs' if kind=='bind-owner-delivery-hosts' else 'work'}
+        if set(owner_control)!=required:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        runtime=installed.runtime;runtime._assert_write_authority()
+        if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        method=bind_owner_delivery_hosts if kind=='bind-owner-delivery-hosts' else bind_owner_native_work
+        result=method(runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
+        projection=installed._project()
+        if projection is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        # Actual execution/claim is the existing advance path, not the mapping.
+        result=runtime.advance(result['snapshot_revision']);projection=installed._project()
+        return native_work_view({'status':result,'projection':projection})
+    if kind=='restore-delivery-checkpoint':
+        if set(owner_control)!={'operation','action_name','delivery_kind','checkpoint_reader'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        return restore_delivery_checkpoint(installed,owner_control['action_name'],owner_control['delivery_kind'],owner_control['checkpoint_reader'])
     if kind in ('restore-initial','restore-fenced'):
         if set(owner_control)!={'operation','checkpoint_reader'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         reader=owner_control['checkpoint_reader'];transfer_kind='initial' if kind=='restore-initial' else 'fenced'
@@ -753,6 +861,30 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         installed.runtime._assert_write_authority()
         if installed.runtime._load()!=snapshot or installed._read_current_snapshot()!=original:raise Conflict('OWNER_EVALUATION_STATE_CHANGED')
         return result
+    if kind=='rollback-delivery-canary':
+        from cu40_next_current import deliver_legacy_handoff
+        from cu40_next_adapters import _delivery_checkpoint,_delivery_pending_preserved,owner_product_pair_role
+        from cu40_next_runtime import digest
+        required={'operation','expected_revision','action_name','original_reader','legacy_reader','legacy_writer','fence_authorizer'}
+        if set(owner_control)!=required or not all(callable(owner_control[k]) for k in ('original_reader','legacy_reader','legacy_writer','fence_authorizer')):raise Conflict('OWNER_CANARY_ROLLBACK_CAPABILITIES_REQUIRED')
+        runtime=installed.runtime;runtime._assert_write_authority();saved=runtime._load();binding=runtime.store.binding
+        if saved['revision']!=owner_control['expected_revision']:raise Conflict('STALE_REVISION')
+        record=owner_control['original_reader'](installed.owner,runtime.installed_revision,'canary')
+        if not isinstance(record,dict) or set(record)!={'active_binding','active_snapshot','origin_snapshot'}:raise Conflict('OWNER_CANARY_ORIGINAL_UNAVAILABLE')
+        active=record['active_binding'];origin=record['origin_snapshot'];active_snapshot=record['active_snapshot']
+        runtime._validate_snapshot(origin);runtime._validate_snapshot(active_snapshot)
+        role=owner_product_pair_role(active_snapshot,owner_control['action_name']);i=active_snapshot['intents'].get(owner_control['action_name'],{})
+        if (role is None or role[0]!='canary' or role[2]!='execution' or i.get('owner_delivery_source_revision')!=runtime.installed_revision
+                or i.get('owner_delivery_readback_only') is not True or active_snapshot['turn']['pending_actions'].get(owner_control['action_name'])!=i.get('id')
+                or saved['phase']!='MASTER_PAUSED' or active.get('namespace')==binding.get('namespace') or active.get('root')==binding.get('root')
+                or not _delivery_checkpoint(active_snapshot,origin) or not _delivery_checkpoint(saved,origin) or not _delivery_pending_preserved(origin,saved)):
+            raise Conflict('OWNER_CANARY_ROLLBACK_SCOPE_UNVERIFIED')
+        # Only original pending readback is eligible while paused. A remaining
+        # unknown effect is not transferred or resent.
+        status=runtime.advance(saved['revision'],paused_only=True)
+        if status['pending_actions']:return {'status':status,'handoff':None,'dispatch_authorized':False}
+        handoff=deliver_legacy_handoff(runtime,status['snapshot_revision'],**{k:owner_control[k] for k in ('legacy_reader','legacy_writer','fence_authorizer')})
+        return {'status':runtime.status(),'handoff':handoff,'dispatch_authorized':False}
     if kind=='legacy-handoff':
         from cu40_next_current import deliver_legacy_handoff
         if set(owner_control)!={'operation','expected_revision','legacy_reader','legacy_writer','fence_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')

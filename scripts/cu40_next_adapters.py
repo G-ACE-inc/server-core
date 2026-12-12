@@ -1533,7 +1533,16 @@ def owner_delivery_original_observation(snapshot,action,intent,candidate,*,insta
             if set(p)!={'hosts','required_ci','legacy_before','legacy_after'} or set(p['hosts'])!={'gserver','contabo'} or p['legacy_before']!=p['legacy_after'] or not re.fullmatch(r'[a-f0-9]{64}',str(p['legacy_before'])):return unknown('OWNER_BOTH_HOSTS_ORIGINALS_MISSING')
             receipt=routes.get('existing_host_receipt');ci=routes.get('ci_read');seen=set()
             if not receipt or not callable(receipt.recover) or not ci or not callable(ci.recover):return unknown('OWNER_BOTH_HOSTS_READER_UNAVAILABLE')
+            children=delivery_children(snapshot,producer)
+            if children and {a['owner_delivery_parent'].get('target') for a in children.values()}!={'gserver','contabo'}:return unknown('OWNER_BOTH_HOSTS_CHILD_MAPPING_INVALID')
             for target,row in p['hosts'].items():
+                if children:
+                    matches=[n for n,a in children.items() if a['owner_delivery_parent'].get('target')==target]
+                    if len(matches)!=1:return unknown('OWNER_HOST_CHILD_MAPPING_INVALID')
+                    child=matches[0];ci_intent=snapshot['intents'].get(child,{});co=snapshot['observations'].get(child,{});packet=ci_intent.get('prepared_host',{})
+                    if (child not in snapshot['turn']['completed_actions'] or ci_intent.get('state')!='OBSERVED' or co.get('kind')!='OBSERVED' or co.get('id')!=ci_intent.get('id')
+                            or ci_intent.get('payload_digest')!=digest(children[child]) or any(packet.get(k)!=row.get(k) for k in ('request_id','request_blob','request_sha256'))
+                            or packet.get('selected_command_sha256')!=row.get('command_sha256') or co.get('revision')!=row.get('commit_sha')):return unknown('OWNER_HOST_CHILD_ORIGINAL_UNVERIFIED')
                 if set(row)!={'request_id','request_blob','commit_sha','run_id','request_sha256','command_sha256','repo_sha','run_attempt','job_id'} or not SHA.fullmatch(str(row['request_blob'])):return unknown('OWNER_HOST_ORIGINAL_INVALID')
                 if row['request_id'] in seen or row['run_id'] in seen:return unknown('OWNER_HOST_ORIGINAL_REUSED')
                 seen.update((row['request_id'],row['run_id']))
@@ -1548,7 +1557,13 @@ def owner_delivery_original_observation(snapshot,action,intent,candidate,*,insta
                 raw=base64.b64decode(''.join(b['content'].split()),validate=True)
                 if b['encoding']!='base64' or b['sha']!=row['request_blob'] or sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=row['request_blob'] or sha256(raw).hexdigest()!=row['request_sha256']:return unknown('OWNER_HOST_ORIGINAL_BLOB_MISMATCH')
                 draft=json.loads(raw);host=draft['bounded_host_request'];actual=host.get('host_target') or 'contabo'
-                if actual!=target or host.get('repository')!=REPO or host.get('repo_sha')!=row['repo_sha'] or row['repo_sha']!=installed_revision:return unknown('OWNER_HOST_TARGET_MISMATCH')
+                # Gserver wire identity is its registered routing repository,
+                # not the CU445 checkout. The authenticated owner original
+                # binds the separately observed candidate pin and command/output.
+                if actual!=target or host.get('repository')!=('seigo-gace/G-ACEserver' if target=='gserver' else REPO) or host.get('repo_sha')!=row['repo_sha'] or not SHA.fullmatch(str(row['repo_sha'])):return unknown('OWNER_HOST_TARGET_MISMATCH')
+                if target=='contabo' and (row['repo_sha']!=installed_revision or host.get('source_context')):
+                    context=host.get('source_context',{})
+                    if context.get('repository')!=REPO or context.get('source_sha')!=installed_revision:return unknown('OWNER_HOST_CANDIDATE_PIN_MISMATCH')
                 mapped={**pa,'effect':'observe','source_revision':row['commit_sha'],'request_id':row['request_id'],'request_blob':row['request_blob'],'run_id':row['run_id'],'expected_request_sha256':row['request_sha256'],'expected_command_sha256':row['command_sha256'],'require_host_success':True}
                 result=receipt.recover(mapped,deepcopy(pi))
                 if result.kind!='OBSERVED' or result.revision!=row['commit_sha']:return unknown('OWNER_HOST_ORIGINAL_UNVERIFIED')
@@ -1558,7 +1573,9 @@ def owner_delivery_original_observation(snapshot,action,intent,candidate,*,insta
             proof['ci']=result.evidence;proof['legacy']=p['legacy_before']
         elif kind=='consumer':
             if set(p)!={'cycles'} or not isinstance(p['cycles'],list):return unknown('OWNER_CONSUMER_ORIGINALS_MISSING')
-            cycles=p['cycles'];measured=[_delivery_consumer_cycle(snapshot,c) for c in cycles]
+            cycles=p['cycles'];children=delivery_children(snapshot,producer)
+            if children and any(c.get('packet',{}).get('action') not in children or c.get('next_packet',{}).get('action') not in children for c in cycles):return unknown('OWNER_CONSUMER_CHILD_ORIGINAL_MISMATCH')
+            measured=[_delivery_consumer_cycle(snapshot,c) for c in cycles]
             if not all(measured) or len({v[0] for v in measured})!=len(measured) or len({n for v in measured for n in v[2]})!=sum(len(v[2]) for v in measured):return unknown('OWNER_CONSUMER_CYCLE_UNVERIFIED')
             gpt=[(c,v) for c,v in zip(cycles,measured) if c['surface']=='GPT_CHAT'];free=[v for c,v in zip(cycles,measured) if c['surface']=='FREECODE']
             if not free or not any(a['session']==b['session'] and a['turn']==b['turn'] and x[1]==y[0] for a,x in gpt for b,y in gpt) or not any(len(v[2])>=2 for _,v in gpt):return unknown('OWNER_CONSUMER_CONTINUATION_INCOMPLETE')
@@ -1568,12 +1585,16 @@ def owner_delivery_original_observation(snapshot,action,intent,candidate,*,insta
             if set(p)!={'checkpoint','checkpoint_projection','source_session','resumed_cycle'} or not _delivery_checkpoint(snapshot,p['checkpoint']) or not _delivery_pending_preserved(p['checkpoint'],snapshot):return unknown('OWNER_CROSS_CHAT_CHECKPOINT_UNVERIFIED')
             projection=p['checkpoint_projection'];locator=projection.get('host_state',{})
             if locator.get('namespace')!=active_binding.get('namespace') or locator.get('writer_epoch')!=active_binding.get('writer_epoch') or locator.get('snapshot_sha256')!=digest(p['checkpoint']) or host_projection(p['checkpoint'],locator)!=projection:return unknown('OWNER_CROSS_CHAT_CURRENT_READBACK_MISMATCH')
-            c=p['resumed_cycle'];v=_delivery_consumer_cycle(snapshot,c)
+            c=p['resumed_cycle'];children=delivery_children(snapshot,producer)
+            if children and (c.get('packet',{}).get('action') not in children or c.get('next_packet',{}).get('action') not in children):return unknown('OWNER_CROSS_CHAT_CHILD_ORIGINAL_MISMATCH')
+            v=_delivery_consumer_cycle(snapshot,c)
             if not v or c['surface']!='GPT_CHAT' or not p['source_session'] or p['source_session']==c['session'] or c['packet']['snapshot_revision']<=p['checkpoint']['revision']:return unknown('OWNER_CROSS_CHAT_NEXT_TOOL_UNVERIFIED')
             proof={'checkpoint_sha256':digest(p['checkpoint']),'projection_sha256':digest(projection),'next_cycle_sha256':digest(c)}
         elif kind=='correction':
             from cu40_next_comparison import compare_original_trials,trial
             if set(p)!={'before','after','correction_action'}:return unknown('OWNER_CORRECTION_ORIGINALS_MISSING')
+            children=delivery_children(snapshot,producer)
+            if children and p['correction_action'] not in children:return unknown('OWNER_CORRECTION_CHILD_ORIGINAL_MISMATCH')
             w=_delivery_work(snapshot,p['correction_action']) if p['correction_action'] is not None else None
             if p['correction_action'] is not None and (w is None or w[3]['kind'] not in ('IMPLEMENTATION_TOOL','DEBUG_TOOL') or 'T23' not in w[0].get('requirements',[]) or w[2].get('revision')!=installed_revision):return unknown('OWNER_CORRECTION_EFFECT_UNVERIFIED')
             def comparison(v):
@@ -2047,6 +2068,141 @@ def bind_owner_successor(runtime, expected_revision, *, action_name, producer_na
     replacement=action_name+'-bound-'+digest(mapped)[:12]
     return runtime.replan_dependency(expected_revision,replaced_action=action_name,replacement_name=replacement,replacement=mapped,
         reason='Bind exact existing owner readback to original observed predecessor and approved criterion.',evidence=observed['evidence'])
+
+def _delivery_parent(runtime, expected_revision, name, kinds):
+    """Owner-only mapping entry; do not replace the original product action."""
+    from cu40_next_runtime import Conflict
+    from cu40_next_protected_store import ProtectedStore
+    runtime._assert_write_authority();snapshot=runtime._load()
+    if snapshot['revision']!=expected_revision:raise Conflict('STALE_REVISION')
+    role=owner_product_pair_role(snapshot,name)
+    if (not runtime.product_scope or runtime.isolated or not isinstance(runtime.store,ProtectedStore) or snapshot['phase']!='ACTIVE'
+            or role is None or role[0] not in kinds or role[2]!='execution'
+            or name in snapshot['intents'] or snapshot['turn'].get('mutation_scope')=='read_only'
+            or not SHA.fullmatch(str(runtime.installed_revision))):
+        raise Conflict('OWNER_DELIVERY_PRODUCER_NOT_BINDABLE')
+    return snapshot,role,snapshot['goal']['actions'][name]
+
+
+def _bind_delivery_children(runtime,snapshot,parent,children,mapping_authorizer,authority_evidence):
+    from copy import deepcopy
+    from cu40_next_runtime import Conflict
+    if not callable(mapping_authorizer) or not isinstance(authority_evidence,str) or not authority_evidence.startswith('https://'):
+        raise Conflict('OWNER_DELIVERY_MAPPING_AUTHORITY_REQUIRED')
+    existing={n:a for n,a in snapshot['goal']['actions'].items() if a.get('owner_delivery_parent',{}).get('action')==parent}
+    binding={'goal_identity':snapshot['goal_identity'],'parent_action':parent,
+        'parent_digest':digest(snapshot['goal']['actions'][parent]),'source_revision':runtime.installed_revision,
+        'children':{n:digest(a) for n,a in children.items()},'authority_evidence':authority_evidence}
+    if mapping_authorizer(deepcopy(binding)) is not True:raise Conflict('OWNER_DELIVERY_MAPPING_UNAUTHORIZED')
+    if existing:
+        if existing!=children:raise Conflict('OWNER_DELIVERY_EXISTING_MAPPING_DIFFERS')
+        return runtime.status()
+    runtime._assert_write_authority()
+    if runtime._load()!=snapshot or mapping_authorizer(deepcopy(binding)) is not True:raise Conflict('OWNER_DELIVERY_MAPPING_AUTHORITY_CHANGED')
+    return runtime.replan(snapshot['revision'],add_actions=children,retire_actions=[],
+        reason='Connect actual producer work to original owner delivery without retiring its requirements or prerequisites.',evidence=authority_evidence)
+
+
+def bind_owner_delivery_hosts(runtime,expected_revision,*,action_name,host_specs,authority_evidence,mapping_authorizer):
+    """T17: two exact existing Host packet routes; no aggregate send or new writer."""
+    from copy import deepcopy
+    from hashlib import sha256
+    from cu40_next_runtime import Conflict
+    from scripts.chat_host_command_prepare import validate_command,python_command
+    snapshot,role,parent=_delivery_parent(runtime,expected_revision,action_name,{'both-hosts'})
+    if not isinstance(host_specs,dict) or set(host_specs)!={'gserver','contabo'} or not callable(runtime.host_source_reader):
+        raise Conflict('OWNER_BOTH_HOSTS_CAPABILITIES_REQUIRED')
+    children={}
+    for target in ('gserver','contabo'):
+        spec=host_specs[target];name=action_name+'-actual-'+target
+        try:
+            if set(spec)!={'draft','language','source','source_ref'}:raise ValueError('shape')
+            d=deepcopy(spec['draft']);c=d['chat_decision_checkpoint'];h=d['bounded_host_request'];src=spec['source']
+            if (set(d)!={'chat_decision_checkpoint','bounded_host_request','gitops_request','source_reflect_request'}
+                    or c.get('scope')!=snapshot['turn']['scope'] or c.get('profile')!='GPT_CHAT' or c.get('phase')!='START'
+                    or c.get('remaining_actions')!=[action_name] or c.get('mutation_scope')!=snapshot['turn']['mutation_scope']
+                    or h.get('enabled') is not True or h.get('command_id')!='host.command' or 'command' in h
+                    or h.get('repository')!=('seigo-gace/G-ACEserver' if target=='gserver' else REPO) or (h.get('host_target') or 'contabo')!=target
+                    or not SHA.fullmatch(str(h.get('repo_sha'))) or d['gitops_request']!={'enabled':False} or d['source_reflect_request']!={'enabled':False}
+                    or not isinstance(h.get('parallel_resources'),list) or not h['parallel_resources'] or len(set(h['parallel_resources']))!=len(h['parallel_resources'])
+                    or not all(isinstance(x,str) and x for x in h['parallel_resources'])
+                    or spec['language'] not in ('bash','python') or not isinstance(src,str) or not src.strip() or len(src.encode())>180000
+                    or not re.fullmatch(r'[a-f0-9]{64}',str(spec['source_ref']))):raise ValueError('contract')
+            if target=='contabo' and (h['repo_sha']!=runtime.installed_revision or h.get('source_context')):
+                context=h.get('source_context',{})
+                if context.get('repository')!=REPO or context.get('source_sha')!=runtime.installed_revision:raise ValueError('candidate pin')
+            normalized=src.replace('\r\n','\n');validate_command(python_command(normalized) if spec['language']=='python' else normalized)
+            c['remaining_actions']=[name]
+        except (ValueError,KeyError,TypeError,AttributeError):raise Conflict('OWNER_BOTH_HOSTS_PACKET_INVALID') from None
+        a=deepcopy(parent);a.update(description='Execute approved '+target+' Host operation for '+action_name,
+            source_revision=runtime.installed_revision,resources=deepcopy(h['parallel_resources']),runtime_route=None,
+            verification_route='prepared_host_receipt',owner_host_source_ref=spec['source_ref'],
+            host_request={'draft':d,'language':spec['language'],'source_sha256':sha256(src.encode()).hexdigest()},
+            owner_delivery_parent={'action':action_name,'digest':digest(parent),'kind':role[0],'target':target})
+        children[name]=a
+    return _bind_delivery_children(runtime,snapshot,action_name,children,mapping_authorizer,authority_evidence)
+
+
+def bind_owner_native_work(runtime,expected_revision,*,action_name,work,authority_evidence,mapping_authorizer):
+    """Bind actual consumer/correction/trial work to its original producer.
+
+    Use only the existing native verifier and packet path. Each owner-approved
+    task has an exact scope, paths and independent verifier; binding creates no
+    result, no external AI invocation and no permission for a new effect.
+    """
+    from copy import deepcopy
+    from cu40_next_runtime import Conflict
+    from cu40_next_comparison import IDENTITY
+    snapshot,role,parent=_delivery_parent(runtime,expected_revision,action_name,{'consumer','cross-chat','comparison','correction'})
+    if (not isinstance(work,list) or not 1<=len(work)<=24 or not callable(runtime.work_receipt_reader)
+            or 'native_effect_readback' not in runtime.verifiers):raise Conflict('OWNER_NATIVE_WORK_CAPABILITIES_REQUIRED')
+    children={};pairs={};seen_resources=set();kind=role[0]
+    for idx,spec in enumerate(work):
+        name=action_name+'-actual-work-'+str(idx+1);extra={'trial'} if kind=='comparison' else set()
+        required={'description','resources','work_paths','expected_tests','after'}|extra
+        if not isinstance(spec,dict) or set(spec)!=required:raise Conflict('OWNER_NATIVE_WORK_SPEC_INVALID')
+        if (not isinstance(spec['description'],str) or not spec['description'].strip()
+                or any(not isinstance(spec[k],list) or not spec[k] or len(set(spec[k]))!=len(spec[k]) or not all(isinstance(x,str) and x for x in spec[k]) for k in ('resources','work_paths','expected_tests'))
+                or not isinstance(spec['after'],list) or len(set(spec['after']))!=len(spec['after'])
+                or any(type(i) is not int or not 1<=i<=idx for i in spec['after'])):raise Conflict('OWNER_NATIVE_WORK_SPEC_INVALID')
+        if any(path.startswith('/') or '..' in path.split('/') for path in spec['work_paths']):raise Conflict('OWNER_NATIVE_WORK_PATH_INVALID')
+        a=deepcopy(parent);a.update(description=spec['description'],resources=deepcopy(spec['resources']),work_paths=deepcopy(spec['work_paths']),expected_tests=deepcopy(spec['expected_tests']),
+            work_kind='DEBUG_TOOL' if kind=='correction' else 'IMPLEMENTATION_TOOL',source_revision=runtime.installed_revision,
+            runtime_route=None,verification_route='native_effect_readback',
+            depends_on=list(dict.fromkeys(parent['depends_on']+[action_name+'-actual-work-'+str(i) for i in spec['after']])),
+            owner_delivery_parent={'action':action_name,'digest':digest(parent),'kind':kind})
+        if kind=='comparison':
+            t=spec['trial'];condition=t.get('condition',{}) if isinstance(t,dict) else {}
+            if (not isinstance(t,dict) or set(t)!={'pair_id','engine','condition','required_requirements'} or t['engine'] not in ('baseline','next')
+                    or not isinstance(t['pair_id'],str) or not t['pair_id'] or set(condition)!=set(IDENTITY)
+                    or not all(isinstance(v,str) and v for v in condition.values()) or not SHA.fullmatch(condition['start_sha'])
+                    or any(not re.fullmatch(r'[a-f0-9]{64}',condition[k]) for k in ('requirements_digest','tools_digest','authority_digest','cost_policy_digest'))
+                    or not isinstance(t['required_requirements'],list) or not t['required_requirements'] or len(set(t['required_requirements']))!=len(t['required_requirements'])
+                    or not all(isinstance(x,str) and x for x in t['required_requirements'])
+                    or set(spec['resources'])&seen_resources or spec['after']):raise Conflict('OWNER_MATCHED_TRIAL_SPEC_INVALID')
+            pair=pairs.setdefault(t['pair_id'],{})
+            if t['engine'] in pair:raise Conflict('OWNER_MATCHED_TRIAL_DUPLICATE')
+            pair[t['engine']]=(condition,t['required_requirements']);seen_resources.update(spec['resources'])
+            a['owner_trial']=deepcopy(t);a['description']+=' ['+t['engine']+' '+t['pair_id']+']'
+        children[name]=a
+    if kind=='comparison' and (len(pairs)<3 or any(set(p)!={'baseline','next'} or p['baseline']!=p['next'] for p in pairs.values())):
+        raise Conflict('OWNER_MATCHED_TRIAL_CONDITIONS_DIFFER')
+    return _bind_delivery_children(runtime,snapshot,action_name,children,mapping_authorizer,authority_evidence)
+
+
+def delivery_children(snapshot,parent):
+    """Return only the exact live child mappings of this producer."""
+    action=snapshot['goal']['actions'].get(parent,{})
+    retired={n for e in snapshot.get('mapping_history',[]) for n in e.get('retired',[])}
+    from cu40_next_runtime import Conflict
+    children={n:a for n,a in snapshot['goal']['actions'].items() if n not in retired
+              and a.get('owner_delivery_parent',{}).get('action')==parent}
+    if any(a['owner_delivery_parent'].get('digest')!=digest(action) for a in children.values()):
+        raise Conflict('OWNER_DELIVERY_CHILD_PARENT_CHANGED')
+    if not children and any(a.get('owner_delivery_parent',{}).get('action')==parent for a in snapshot['goal']['actions'].values()):
+        raise Conflict('OWNER_DELIVERY_CHILDREN_RETIRED')
+    return children
+
 
 def bind_owner_host_effect(runtime, expected_revision, *, action_name, verification_name, source_revision, draft, language, source, authority_evidence, mapping_authorizer, source_ref=None):
     """Bind the approved concrete effect, before reserving a Host request.
