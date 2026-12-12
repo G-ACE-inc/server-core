@@ -297,7 +297,7 @@ class CandidateNativeContractTests(unittest.TestCase):
         self.assertEqual(measured_work(snapshot)['all_kinds_by_scope']['ISOLATED_TOOL']['observed_count'],3)
 
     def test_gpt_submit_runs_next_actual_runtime_operation(self):
-        import tempfile
+        import tempfile, threading, time
         from types import SimpleNamespace
         from cu40_next_runtime import Runtime, Route, Observation
         from cu40_next_isolated_store import IsolatedStore
@@ -313,15 +313,34 @@ class CandidateNativeContractTests(unittest.TestCase):
         turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(actions),independent_actions=[],completed_actions=[])
         with tempfile.TemporaryDirectory() as tmp:
             path=pathlib.Path(tmp);(path/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(path);effects=[]
-            def read(a,i):effects.append(i['id']);return Observation('OBSERVED',owner,rev)
+            started=threading.Event();release=threading.Event();finished=threading.Event()
+            def read(a,i):
+                effects.append(i['id']);started.set()
+                if not release.wait(5):raise RuntimeError('test worker release missing')
+                finished.set();return Observation('OBSERVED',owner,rev)
             rt=Runtime(store,owner,plan_goal_actions,{'read':Route(read)},gate=evaluate,verifiers={'candidate-test':lambda a,i,c:Observation('OBSERVED',owner,rev)})
             state=rt.start(goal,turn);state=execute_operation(rt,SimpleNamespace(operation='advance',expected_revision=state['snapshot_revision']),{})
             packet=state['native_work']['work'][0];self.assertEqual(packet['stage'],'EXECUTE_MAPPED_WORK');self.assertIsNotNone(packet['operation_id']);self.assertEqual(effects,[])
             # Candidate submission is not acceptance, and the CLI must execute
             # the newly unlocked dependent operation within the same call.
             payload={**packet['candidate_identity'],'result':{'fixture':'candidate CI'}};f=path/'candidate.json';f.write_text(json.dumps(payload))
-            state=execute_operation(rt,SimpleNamespace(operation='submit',expected_revision=state['snapshot_revision'],action='gpt',input=str(f)),{})
-            snap=store.load();self.assertEqual(snap['observations']['gpt']['id'],packet['operation_id']);self.assertEqual(effects,[snap['observations']['next']['id']]);self.assertFalse(state['native_work']['completion_is_verified'])
+            try:
+                state=execute_operation(rt,SimpleNamespace(operation='submit',expected_revision=state['snapshot_revision'],action='gpt',input=str(f)),{})
+                self.assertTrue(started.wait(2),'dependent effect was not actually dispatched')
+                snap=store.load();self.assertEqual(snap['observations']['gpt']['id'],packet['operation_id'])
+                next_id=snap['intents']['next']['id'];self.assertEqual(effects,[next_id]);self.assertFalse(finished.is_set())
+                self.assertIn(next_id,[op['operation_id'] for op in state['execution_contract']['continuing_operations']])
+                self.assertEqual(state['execution_contract']['next_operation'],'status_then_advance')
+                self.assertFalse(state['native_work']['completion_is_verified'])
+            finally:
+                release.set()
+                # Only the test waits for its deliberately gated worker; the
+                # consumer must receive the early event and keep the exact ID.
+                finished.wait(2);limit=time.monotonic()+3
+                while store.load()['intents'].get('next',{}).get('state') not in ('OBSERVED','FAILED') and time.monotonic()<limit:time.sleep(.02)
+            snap=store.load();self.assertEqual(snap['observations']['next']['id'],next_id);self.assertEqual(snap['observations']['next']['kind'],'OBSERVED');self.assertEqual(effects,[next_id])
+            state=execute_operation(rt,SimpleNamespace(operation='advance',expected_revision=snap['revision']),{})
+            self.assertEqual(effects,[next_id]);self.assertEqual(store.load()['observations']['next']['id'],next_id)
     def test_new_gpt_work_returned_before_unrelated_worker_finishes(self):
         import tempfile, threading, time
         from cu40_next_runtime import Runtime, Route, Observation
