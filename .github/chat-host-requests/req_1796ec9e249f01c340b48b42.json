@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "A-2 evaluate missing E03 source comparisons on the unchanged existing candidate and receipts, only if the existing model guard allows; no old test or candidate replay"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7642771017",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "A-2-E03-missing-source-comparisons"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P)\nbase=\"$root/artifacts/benchmark-runs\"\nold=\"$base/r6-e03-2109f3b-20261208\"\nprior=\"$base/r7-e03-88781fb-20261212\"\nrun=\"$base/r7-e03-source-scope-5725cf7-20261212\"\nsource=\"$base/e01-product-5725cf7-20261212/source\"\nhead=5725cf7238fee8a51609209e68ce066ad69fda88\nname=independent-chat-20261128-debug-ai-1\n[ \"$(realpath -e \"$base\")\" = \"$base\" ]\n[ \"$(sha256sum \"$old/result.json\" | cut -d' ' -f1)\" = 0ac2d829ca3c74939e1623fc52e3cf35dd22a2c6a9435912d8be6e953a91d423 ]\n[ \"$(sha256sum \"$prior/result.json\" | cut -d' ' -f1)\" = da4777893b79704151e0fe62384def3095d5e8b271d2f341911f39e0a7784441 ]\n[ \"$(realpath -e \"$source\")\" = \"$source\" ]\n[ \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\" ]\n[ \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true ]\nactive=$(docker top \"$name\" -eo pid,args)\nprintf '%s\\n' \"$active\" | head -n1 | grep -Eq 'PID.*(COMMAND|ARGS)'\nif printf '%s\\n' \"$active\" | grep -Eq '[n]ode .*([r]eview-saved-|[r]un\\.cjs|[m]easure[^ ]*\\.cjs|[h]arness[^ ]*\\.cjs|[w]3-revision\\.cjs|[w]2-cache\\.cjs|[r]2-targeted\\.cjs|[q]ualify-command-module\\.cjs|[r]eal-debug-suite\\.cjs|[g]enerate-real\\.cjs)'; then printf 'E03_DEFERRED_EXISTING_MEASUREMENT\\n'; exit 0; fi\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncase \"$old\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncase \"$source\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncs=\"/workspace/${source#\"$workspace\"/}\"\noldin=\"/workspace/${old#\"$workspace\"/}\"\nrunin=\"/workspace/${run#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check scripts/review-saved-e03.cjs\nif ! test -e \"$run\"; then\n mkdir -p \"$run/measurement\"\n (set -C; printf '%s\\n' \"$head\" > \"$run/started\")\n docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" sh -c 'node scripts/review-saved-e03.cjs \"$1\" \"$2/measurement\" \"$3\" > \"$2/result.json.tmp\" 2> \"$2/stderr.log\"; rc=$?; mv \"$2/result.json.tmp\" \"$2/result.json\"; printf \"%s\\n\" \"$rc\" > \"$2/exit\"' sh \"$oldin\" \"$runin\" \"$head\"\n printf 'E03_SOURCE_SCOPE_STARTED=%s\\n' \"$head\"\nelse\n printf 'E03_EXISTING_SOURCE_SCOPE_RETAINED=%s\\n' \"$head\"\nfi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
