@@ -1,0 +1,14 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "command": "set -eu\n docker info >/dev/null 2>&1\n mountpoint -q /mnt/g\n curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:18765/health\n printf \"GSERVER_POST_REBOOT_OK\\n\"\n"
+  }
+}
