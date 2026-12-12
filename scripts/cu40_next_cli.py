@@ -503,6 +503,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     p.add_argument('operation',choices=['resume-existing','start','advance','submit','submit-batch','submit-current','reconcile','refresh-evidence','recover','status','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host','compare-measurements','audit-legacy-handoff','read-project-current','read-current-snapshot','propose-current-checkpoint'])
     args=p.parse_args(argv)
     resources=ExitStack()
+    prepared=None
     try:
         if args.native_exchange is not None and (installed_runtime is not None or args.operation!='resume-existing' or args.input or args.expected_revision is not None or args.action or args.progress_cursor is not None or args.max_operations is not None):
             raise Conflict('NATIVE_EXCHANGE_CLI_CONFLICT')
@@ -660,7 +661,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
 
         if not protected and (args.operation=='resume-master' or (args.operation=='refresh-evidence' and args.action not in result.get('pending_actions',{}))):
             result=runtime.advance(result['snapshot_revision'])
-        if args.bootstrap_spec:result['bootstrap']=prepared
+        if prepared is not None:result['bootstrap']=prepared
         # An explicit entry/resume is a delivery boundary even when the
         # saved Goal and cursor are unchanged. Cursor history still filters
         # duplicate terminal events; it does not attest CHAT body delivery.
