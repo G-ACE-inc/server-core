@@ -345,3 +345,36 @@ class ProducerConnectionTests(unittest.TestCase):
         bind_owner_native_work(rt,before['revision'],action_name=p,work=work,authority_evidence=OWNER,mapping_authorizer=lambda _:True)
         result=obj.native_consumer_exchange(goal_identity=before['goal_identity']);self.assertEqual(result['exit_code'],0,result)
         packet=result['result']['native_work']['work'];self.assertTrue(packet);self.assertTrue(all(x['owner_trial']['engine'] in ('baseline','next') for x in packet));self.assertFalse(rt.status()['verified_complete']);self.assertNotIn(p,rt._load()['turn']['completed_actions'])
+
+    def test_canary_restore_and_actual_legacy_rollback_without_active_writer_change(self):
+        import json
+        from unittest.mock import patch
+        from cu40_next_adapters import adopted_components
+        from cu40_next_runtime import Runtime,digest
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_protected_store import ProtectedStore
+        from cu40_next_installed import InstalledRuntime,restore_delivery_checkpoint,run_registered_owner_operation
+        obj,p,q,root=self.installed('canary');active=obj.runtime;origin=IsolatedStore(root/'isolated').load()
+        before=active._load();active._owner_delivery_verifier=lambda *a:Observation('UNKNOWN')
+        active.reserve_owner_delivery_readback(before['revision'],p,'canary');original=active._load()
+        a_binding=deepcopy(active.store.binding);planner,gate,*_=adopted_components();namespace=digest(['fixture-canary',origin['goal_identity']])
+        def binding(path,epoch):
+            path.mkdir(mode=0o700);st=path.stat()
+            return {**a_binding,'root':str(path),'root_device':st.st_dev,'root_inode':st.st_ino,'namespace':namespace,'writer_epoch':epoch}
+        old=binding(root/'old-canary',1);new=binding(root/'new-canary',2);frozen=[False]
+        source_store=ProtectedStore(OWNER,lambda _:old if not frozen[0] else {**old,'writer_epoch':0})
+        source_runtime=Runtime(source_store,OWNER,planner,{},gate=gate,production_admission=lambda *a:True,resume_authorizer=lambda *a:True,installed_revision=REV)
+        source_store.restore_initial_checkpoint(origin,authorize=lambda proposal:proposal['source_sha256']==digest(origin),validate_snapshot=source_runtime._validate_snapshot)
+        source_runtime.resume_master(origin['revision'],{},advance=False);source_runtime.pause(source_runtime._load()['revision']);source=source_runtime._load();frozen[0]=True
+        store=ProtectedStore(OWNER,lambda _:new);runtime=Runtime(store,OWNER,planner,{},gate=gate,production_admission=lambda *a:True,installed_revision=REV)
+        dest=object.__new__(InstalledRuntime);dest.runtime=runtime;dest.owner=OWNER
+        dest._transfer_authorizer=lambda proposal:frozen[0] and proposal['source_sha256']==digest(source) and proposal['new_binding']==new and proposal['old_binding']==old
+        record={'binding':old,'snapshot':source,'active_binding':a_binding,'origin_snapshot':origin,'active_snapshot':original}
+        restored=restore_delivery_checkpoint(dest,p,'canary',lambda *a:record)
+        self.assertEqual(restored['phase'],'MASTER_PAUSED');self.assertFalse(restored['new_writer_activated']);self.assertEqual(active._load(),original)
+        path=root/'legacy.json';writes=[]
+        def read(_):return json.loads(path.read_text()) if path.exists() else None
+        def write(_,checkpoint,proposal):path.write_text(json.dumps(checkpoint));writes.append(proposal)
+        control={'operation':'rollback-delivery-canary','expected_revision':restored['snapshot_revision'],'action_name':p,'original_reader':lambda *a:{k:record[k] for k in ('active_binding','active_snapshot','origin_snapshot')},'legacy_reader':read,'legacy_writer':write,'fence_authorizer':lambda proposal:proposal['owner_current']==OWNER and proposal['goal_identity']==origin['goal_identity']}
+        with patch.object(InstalledRuntime,'from_registered_dev_job',return_value=dest):out=run_registered_owner_operation([],owner_job=object(),session='fixture',owner_admission=lambda *a:False,owner_control=control)
+        self.assertTrue(out['handoff']['legacy_checkpoint_readback_verified']);self.assertFalse(out['handoff']['new_writer_activated']);self.assertEqual(len(writes),1);self.assertEqual(active._load(),original)

@@ -490,7 +490,7 @@ def restore_delivery_checkpoint(installed,action_name,delivery_kind,reader):
         runtime._validate_snapshot(active_snapshot);runtime._validate_snapshot(origin)
         if (set(active)!=set(new) or not _delivery_checkpoint(active_snapshot,origin) or not _delivery_checkpoint(source,origin)
                 or source['goal_identity']!=original['goal_identity'] or source['goal_digest']!=original['goal_digest']
-                or source['mapping_digest']!=original['mapping_digest'] or action_name in source['turn']['pending_actions']
+                or source['mapping_digest']!=original['mapping_digest'] or action_name in source['turn'].get('pending_actions',{})
                 or not _delivery_pending_preserved(origin,source) or old.get('namespace')==active.get('namespace')
                 or new.get('namespace')==active.get('namespace') or old.get('root')==active.get('root') or new.get('root')==active.get('root')):
             raise Conflict('OWNER_CANARY_ACTIVE_WRITER_SEPARATION_UNVERIFIED')

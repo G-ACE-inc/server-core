@@ -1435,10 +1435,10 @@ def _delivery_checkpoint(snapshot,original):
 
 
 def _delivery_pending_preserved(before,after):
-    for name,identifier in before['turn']['pending_actions'].items():
+    for name,identifier in before['turn'].get('pending_actions',{}).items():
         old=before['intents'][name];new=after['intents'].get(name,{})
         if new.get('id')!=identifier or new.get('payload_digest')!=old.get('payload_digest') or new.get('binding')!=old.get('binding'):return False
-        if after['turn']['pending_actions'].get(name)!=identifier:
+        if after['turn'].get('pending_actions',{}).get(name)!=identifier:
             o=after['observations'].get(name,{})
             if new.get('state') not in ('OBSERVED','FAILED') or o.get('id')!=identifier or o.get('kind')!=new['state']:return False
     return True
