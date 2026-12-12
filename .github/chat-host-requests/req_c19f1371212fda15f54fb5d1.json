@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7647983138",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17-contabo-untracked-collision-readonly"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_CU445_DIAG'\nimport json, pathlib, subprocess, os, stat\nroot=pathlib.Path('/home/admin1/server-core'); target=root/'.worktrees/cu445'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0'}\ndef git(*args):\n    p=subprocess.run(['git','-C',str(target),*args],capture_output=True,timeout=8,env=env,check=True)\n    return p.stdout\nif target.resolve()!=target or git('rev-parse','--show-toplevel').decode().strip()!=str(target) or git('symbolic-ref','--short','HEAD').decode().strip()!='feat/cu445-next-agent-loop':\n    raise SystemExit('CANDIDATE_LOCATION_MISMATCH')\nchanged=set('scripts/'+n+'.py' for n in 'cu40_next_adapters cu40_next_cli cu40_next_comparison cu40_next_current cu40_next_formal cu40_next_installed cu40_next_parallel cu40_next_placement_test cu40_next_runtime test_cu40_next_delivery_cli test_cu40_next_delivery_event test_cu40_next_delivery_runtime test_cu40_next_formal_origins test_cu40_next_owner_install test_cu40_next_owner_ledger test_cu40_next_owner_readback'.split())\nhead=git('rev-parse','HEAD').decode().strip()\nrows=[]\nfor raw in git('ls-files','--others','--exclude-standard','-z').split(b'\\0'):\n    if not raw:continue\n    name=os.fsdecode(raw); rel=pathlib.PurePosixPath(name)\n    if rel.is_absolute() or '..' in rel.parts:raise SystemExit('UNEXPECTED_PATH')\n    p=target/rel\n    info=p.lstat()\n    collision=any(name==q or name.startswith(q+'/') or q.startswith(name+'/') for q in changed)\n    rows.append({'path':name,'type':stat.filemode(info.st_mode)[0],'owner_uid':info.st_uid,'owner_is_executor':info.st_uid==os.geteuid(),'changed_path_overlap':collision if head=='9d8f249d9f0d74f0b0ad200bb5be0a901fc86bd7' else None})\nprint(json.dumps({'head':head,'compared_candidate':'0287e7e90e2907ad0d29265397492d94231f3b86','tracked_clean':not git('status','--porcelain','--untracked-files=no'),'untracked':rows,'read_only':True},ensure_ascii=True,sort_keys=True))\nGACE_PY_CU445_DIAG\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
