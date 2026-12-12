@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated actual Contabo native Runtime start and mapped Gserver execution, no formal authority"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7651901146",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-native-contabo-start"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_ACTUAL_NATIVE'\nimport os,json,pathlib,subprocess,hashlib,stat,sys\nroot=pathlib.Path('/home/admin1/server-core/.worktrees/cu445')\nrev='68a5168708757aa9dfbb0acce5c2a95e9f39d686'\nassert root.resolve()==root and subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip()==rev\nparent=pathlib.Path.home()/'.local/state'\nassert parent.is_dir() and parent.resolve()==parent and parent.stat().st_uid==os.getuid()\nstate=parent/'cu445-native-7651901146'\nassert not state.exists()\nstate.mkdir(mode=0o700)\n(state/'.cu40-next-test-only').write_text('TEST ONLY\\n')\nscope={'current':'https://github.com/G-ACE-inc/server-core/issues/445','intent':'CU445 T19 actual isolated native Contabo caller to Gserver execution; correlated original Goal da472be4abae6a2e91f3e3446b2c161b6a7b412b38e08354b4d79c250f9cb927 Rev990; no formal grant'}\nturn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_full_read=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence='https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7651901146',mutation_scope='routine_fix',design_status='DESIGN_VERIFIED',design_adoption='PROPOSED_PR',implementation_context='proposed_pr_staging',source_design_aligned=True,completed_actions=[],independent_actions=[])\nsources={'T19-bind-candidate':rev,'T19-bind-provider':'9a4ee20b0a7e8e14767c71138327e3afbd3a7623'}\nactions={}\ndef act(req,deps,res,sha,route=None,verify=None,effect='observe',desc=''):\n return dict(requirements=[req],depends_on=deps,resources=[res],owner_current=scope['current'],intent=scope['intent'],effect=effect,description=desc,source_revision=sha,source_path=None,expected_tests=[],verification_route=verify,runtime_route=route)\nfor name,sha in sources.items():actions[name]=act('T19',[],name,sha,'source_read',desc='Bind real integration source at exact candidate commit for native caller')\nsource=\"set -eu\\ncd /home/gace/server-core/.worktrees/cu445\\ntest \\\"$(git rev-parse HEAD)\\\" = 68a5168708757aa9dfbb0acce5c2a95e9f39d686\\npython3 -B scripts/cu40_next_cli.py --help >/dev/null\\npython3 -B -c 'import sys; sys.path.insert(0,\\\"scripts\\\"); import cu40_next_runtime,cu40_next_cli; print(\\\"GSERVER_CANDIDATE_NATIVE_ENTRY_IMPORT_OK\\\")'\\n\"\nsecond=\"set -eu\\ncd /home/admin1/server-core/.worktrees/cu445\\ntest \\\"$(git rev-parse HEAD)\\\" = 68a5168708757aa9dfbb0acce5c2a95e9f39d686\\npython3 -B -c 'import sys; sys.path.insert(0,\\\"scripts\\\"); import cu40_next_installed,cu40_next_cli; print(\\\"CONTABO_CANDIDATE_NATIVE_ENTRY_IMPORT_OK\\\")'\\n\"\nfor name,body,deps,target in [('T19-native-gserver-executor',source,list(sources),'gserver'),('T19-native-contabo-return',second,['T19-native-gserver-executor'],'contabo')]:\n res='checkout:gserver/server-core' if target=='gserver' else 'repo:g-ace-inc/server-core'\n a=act('T19',deps,res,rev,verify='prepared_host_receipt',desc='Exercise existing actual native host caller on '+target+' from persistent Contabo Runtime; no production changes')\n cp=dict(turn); cp['remaining_actions']=[name]\n br=dict(enabled=True,command_id='host.command',repository='seigo-gace/G-ACEserver' if target=='gserver' else 'G-ACE-inc/server-core',expected_sha='GITHUB_WORKFLOW_SHA' if target=='gserver' else '0571bb26ef6a01c2cc88bfda8acc2f241478abe8',repo_sha='422bca2963b80ac2d051263fa4c35d35d25b0965' if target=='gserver' else '0571bb26ef6a01c2cc88bfda8acc2f241478abe8',parallel_resources=[res])\n if target=='gserver':br['host_target']='gserver'\n a['host_request']=dict(draft=dict(chat_decision_checkpoint=cp,bounded_host_request=br,gitops_request={'enabled':False},source_reflect_request={'enabled':False}),language='bash',source_sha256=hashlib.sha256(body.encode()).hexdigest())\n actions[name]=a\n (state/(name+'.sh')).write_text(body)\nturn['remaining_actions']=list(actions)\ngoal=dict(scope=scope,objective='Actual isolated T19 native caller and both Host execution continuation for CU445, not formal acceptance',requirements={'T19':{'status':'MISSING','description':'Actual native host operation and next effect; independent formal acceptance still required'}},actions=actions)\nf=state/'input.json'; f.write_text(json.dumps(dict(goal=goal,turn=turn)))\ncmd=[sys.executable,'-B',str(root/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(root),'--manifest',str(root/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','--input',str(f),'start']\np=subprocess.run(cmd,cwd=root,capture_output=True,text=True,timeout=65)\ntry:\n o=json.loads(p.stdout); n=o.get('native_work',{}); w=n.get('work',[])\n print(json.dumps(dict(exit=p.returncode,state=str(state),goal=o.get('goal_identity'),revision=o.get('snapshot_revision'),phase=o.get('phase'),disposition=o.get('disposition'),error=o.get('error'),metrics=o.get('metrics'),work=[{k:x.get(k) for k in ('action','stage','operation_id','candidate_identity','cli_args')} for x in w],original_goal_preserved=True),separators=(',',':')))\nexcept (ValueError,TypeError):print(json.dumps(dict(exit=p.returncode,format='NON_JSON',stderr_present=bool(p.stderr))))\nraise SystemExit(p.returncode)\nGACE_ACTUAL_NATIVE\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
