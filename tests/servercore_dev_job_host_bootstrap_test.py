@@ -316,6 +316,58 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(exchange.call_count,3)
             options["consume_work"].assert_not_called()
 
+
+    def test_existing_maintenance_entry_dispatches_native_and_producer_without_socket(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        args = ["--expected-head", HEAD, "--owner-run"]
+        context = SimpleNamespace(goal_identity="original", cursor={"revision": 7})
+        bound = {"session": "req_"+"a"*24, "expected_sha": "b"*40,
+                 "candidate_module": object(), "owner_admission": Mock(), "capabilities": {}}
+        result = {"exit_code": 0, "result": {"goal_identity": "original"}}
+        sink = Mock()
+        with patch.object(m, "compose_registered_owner", return_value=bound), \
+                patch.object(m, "exchange_registered_owner_work", return_value=result) as exchange, \
+                patch.object(m, "consume_registered_owner_session", return_value=result) as consume, \
+                patch.object(m, "continue_registered_owner_producer", return_value={"owner_result": result}) as producer, \
+                patch.object(m, "launch_registered_owner", return_value=result) as launch, \
+                patch.object(m, "install") as install:
+            self.assertEqual(m.main(args, owner_context=context, result_sink=sink), 0)
+            exchange.assert_called_once_with(HEAD, **bound, goal_identity="original", cursor=context.cursor,
+                                             candidates=None, work_command=None)
+            context.consume_work = Mock()
+            context.progress_sink = Mock()
+            self.assertEqual(m.main(args, owner_context=context, result_sink=sink), 0)
+            consume.assert_called_once()
+            context.cursor = None
+            context.owner_control = {"operation": "reconcile-owner-zero", "expected_revision": 7}
+            self.assertEqual(m.main(args, owner_context=context, result_sink=sink), 0)
+            producer.assert_called_once()
+            context.owner_control = {"operation": "restore-fenced", "checkpoint_reader": Mock()}
+            self.assertEqual(m.main(args, owner_context=context, result_sink=sink), 0)
+            launch.assert_called_once_with(HEAD, **bound, argv=[], owner_control=context.owner_control)
+            install.assert_not_called()
+            self.assertEqual(sink.call_count, 4)
+        with self.assertRaises(SystemExit):
+            m.main(args)
+
+    def test_maintenance_composition_requires_real_registered_context(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        import re
+        job = SimpleNamespace(REQ_ID=re.compile(r"req_[a-f0-9]{24}"),
+            load_policy=Mock(return_value={"registered_repositories":{"G-ACE-inc/server-core":{}}}),
+            select_registered_checkout=Mock(return_value={"root":str(m.ROOT)}))
+        control = Mock()
+        candidate = SimpleNamespace()
+        context = SimpleNamespace(session="req_"+"a"*24, expected_sha="b"*40, candidate_module=candidate)
+        with patch.object(m, "preflight"), patch.object(m, "_owner_provider_modules", return_value=(job, control, object())), \
+                patch.dict(sys.modules, {"cu40_next_installed":candidate}):
+            with self.assertRaisesRegex(m.AdmissionError, "OWNER_RUNTIME_EXACT_SESSION_REQUIRED"):
+                m.compose_registered_owner(HEAD, context)
+            control.read_registered_owner_project.assert_not_called()
+            job.select_registered_checkout.assert_called_once()
+
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):
             m.preflight(HEAD)
