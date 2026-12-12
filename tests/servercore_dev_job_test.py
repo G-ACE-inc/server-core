@@ -451,12 +451,12 @@ class IndependentCheckoutAdmission(Base):
         run_git(self.root, "commit", "-qm", "isolated provider integration")
         runner = self.tmp / "owner-integration.py"
         runner.write_text(r'''
-import contextlib, copy, hashlib, importlib.util, io, json, pathlib, sys
+import contextlib, copy, hashlib, importlib.util, io, json, pathlib, sys, time
 root, candidate, legacy, state = map(pathlib.Path, sys.argv[1:5])
 pin, session, item, owner_head = sys.argv[5:]
 sys.path[:0] = [str(candidate / "scripts"), str(candidate)]
 import cu40_next_installed as installed
-from cu40_next_adapters import isolated_verifiers
+from cu40_next_adapters import isolated_verifiers, OWNER_PRODUCT_PAIRS
 from cu40_next_protected_store import ProtectedStore, local_host_identity
 from cu40_next_runtime import Observation, digest
 def load(name, filename):
@@ -494,13 +494,26 @@ manifest = json.loads((candidate / "operations/cu40-next-adopted-source-manifest
 allow = [True]
 def deny(*args): return False
 def absent(*args): return None
+kind,producer,confirmation,effect,resource,req = next(p for p in OWNER_PRODUCT_PAIRS if p[0]=="consumer")
+receipts = {}
+outputs = state.parent / "actual-native-outputs"
+outputs.mkdir()
+def verify_work(action, intent, candidate_result):
+    rel=action["work_paths"][0]
+    path=outputs/rel
+    if path.parent!=outputs or not path.is_file():return Observation("UNKNOWN",detail="TEST_ONLY_OUTPUT_MISSING")
+    actual=hashlib.sha256(path.read_bytes()).hexdigest()
+    if candidate_result!={"sha256":actual}:return Observation("UNKNOWN",detail="TEST_ONLY_OUTPUT_MISMATCH")
+    return Observation("OBSERVED",owner,pin,"Test-only actual independent output readback")
+verifiers=isolated_verifiers(legacy,manifest["blobs"],manifest["source_revision"])
+verifiers["native_effect_readback"]=verify_work
 caps = dict(owner_current=owner, mutation_owner="GPT_CHAT", change_unit="CU445",
             manifest=manifest, source_root=legacy, store_authority_reader=lambda _:copy.deepcopy(binding),
-            route_authorizer=deny, projection_authorizer=lambda *a:True, projection_writer=write,
-            admission_original_reader=absent, checkpoint_original_reader=absent, work_receipt_reader=absent,
+            route_authorizer=lambda stage,*a:allow[0] and stage=="owner-readback", projection_authorizer=lambda *a:True, projection_writer=write,
+            admission_original_reader=absent, checkpoint_original_reader=absent, work_receipt_reader=lambda a,i,o:receipts.get(i["id"]),
             owner_host_source_reader=absent, transfer_authorizer=deny,
-            acceptance_verifiers={"r":lambda *a:Observation("UNKNOWN")},
-            verifiers=isolated_verifiers(legacy,manifest["blobs"],manifest["source_revision"]))
+            acceptance_verifiers={k:lambda *a:Observation("UNKNOWN") for k in ["r",*req.split()]},
+            verifiers=verifiers)
 def invoke(argv=(), control=None):
     delivery = boot.launch_registered_owner(owner_head, session=session, expected_sha=pin,
         candidate_module=installed, argv=argv, owner_control=control,
@@ -514,10 +527,14 @@ for n,path in enumerate(paths[:3]):
     actions[str(n)] = dict(requirements=["r"], depends_on=[str(n-1)] if n else [],
         resources=["fixture-"+str(n)], owner_current=owner,intent=scope["intent"],effect="observe",
         runtime_route=None,source_path=path,source_revision=manifest["source_revision"],verification_route="isolated_blob")
-goal = dict(scope=scope, objective="isolated owner integration", requirements={"r":{"status":"MISSING","description":"fixture only"}}, actions=actions)
+actions[producer]=dict(requirements=req.split(),depends_on=["2"],resources=[resource],
+    owner_current=owner,intent=scope["intent"],effect=effect,runtime_route=None,
+    source_revision=pin,verification_route="owner_execution_readback")
+actions[confirmation]={**actions[producer],"effect":"observe","depends_on":[producer]}
+goal = dict(scope=scope, objective="isolated owner integration", requirements={k:{"status":"MISSING","description":"fixture only"} for k in ["r",*req.split()]}, actions=actions)
 turn = dict(scope=scope, phase="START", profile="GPT_CHAT", manifest_verified=True, rule_plane_read=True,
     current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,
-    mutation_scope="read_only",remaining_actions=list(actions),independent_actions=[],completed_actions=[])
+    mutation_scope="routine_fix",design_status="DESIGN_NOT_APPLICABLE",remaining_actions=list(actions),independent_actions=[],completed_actions=[])
 input_path = state.parent / "owner-input.json"
 input_path.write_text(json.dumps(dict(goal=goal,turn=turn)))
 s = invoke(["--input",str(input_path),"start"])
@@ -543,6 +560,21 @@ def consume(work):
             reason="Actual continuation review of remaining isolated fixture evidence",evidence=owner)
     candidates = {}
     for packet in work:
+        if packet.get("owner_delivery_parent",{}).get("action")==producer:
+            ident=packet["candidate_identity"]
+            rel=packet["work_paths"][0]
+            path=outputs/rel
+            assert path.parent==outputs and not path.exists() and ident["operation_id"] not in receipts
+            started=time.monotonic_ns()
+            path.write_text("Actual isolated producer work "+packet["action"],encoding="utf-8")
+            ended=time.monotonic_ns()
+            value=hashlib.sha256(path.read_bytes()).hexdigest()
+            record=dict(operation_id=ident["operation_id"],action_digest=ident["action_digest"],
+                kind="IMPLEMENTATION_TOOL",clock_id="test-only-local",started_ns=started,ended_ns=ended,
+                resources=packet["resources"],before={},after={rel:value},scope="ADMITTED_TOOL",exit_code=0)
+            record["receipt_id"]=digest(record);receipts[ident["operation_id"]]=record
+            candidates[packet["action"]]={**ident,"result":{"sha256":value}}
+            continue
         n = int(packet["action"])
         path = paths[n]
         assert packet["stage"] == "EXECUTE_MAPPED_WORK"
@@ -588,6 +620,43 @@ assert all(before["observations"][str(n)]["kind"]=="OBSERVED" for n in range(4))
 assert all(before["intents"][str(n)]["id"]==ids[n] for n in range(4))
 assert s["snapshot_revision"]>reviews[0] and not s["verified_complete"]
 print("ACTUAL_OWNER_RUNTIME_REPLAN_REFILL_TEST_ONLY",pin,s["snapshot_revision"])
+# Continue the same integrated Goal through the existing owner producer.
+# All work receipts below originate from actual isolated file operations.
+assert s["native_work"]["continuation_review"]["gpt_review_packet"]["inputs"]["mechanical_blocked"][producer]=="OWNER_ORIGINAL_MAPPING_UNBOUND"
+work=[dict(description="Actual local producer output "+str(j),resources=["fixture-output:"+str(j)],
+    work_paths=["output-"+str(j)+".txt"],expected_tests=["independent-output-readback"],
+    after=[j-1] if j>1 else []) for j in range(1,4)]
+producer_context=dict(session=session,expected_sha=pin,candidate_module=installed,
+    owner_admission=lambda c,r:allow[0] and r==pin,capabilities=caps,goal_identity=identity,
+    consume_work=consume,progress_sink=progress)
+control=dict(operation="bind-owner-native-work",expected_revision=s["snapshot_revision"],
+    action_name=producer,work=work,authority_evidence=owner,mapping_authorizer=lambda _:True)
+delivered=boot.continue_registered_owner_producer(owner_head,**producer_context,owner_control=control,max_exchanges=8)
+s=delivered["native_delivery"]["result"]
+assert s["goal_identity"]==identity and len(receipts)==3
+before=ProtectedStore(owner,caps["store_authority_reader"]).load()
+for j in range(1,4):
+    name=producer+"-actual-work-"+str(j)
+    o=before["observations"][name]
+    assert o["kind"]=="OBSERVED" and o["work_execution"]==receipts[o["id"]],o
+assert producer not in before["intents"] and confirmation not in before["intents"]
+assert s["native_work"]["continuation_review"]["gpt_review_packet"]["inputs"]["mechanical_blocked"][producer]=="OWNER_ORIGINAL_MAPPING_UNBOUND"
+# The real external GPT/Freecode delivery original is not supplied by CI.
+# Reserve and reconcile through the same trusted existing owner entry; retain
+# UNKNOWN rather than inventing a caller session or accepting a fixture grant.
+control=dict(operation="reserve-owner-delivery",expected_revision=before["revision"],action_name=producer,
+    delivery_kind=kind,original_reader=absent,original_authorizer=lambda *a:True)
+reserved=boot.launch_registered_owner(owner_head,session=session,expected_sha=pin,candidate_module=installed,
+    argv=[],owner_admission=producer_context["owner_admission"],capabilities=caps,owner_control=control)
+assert reserved["dispatch_authorized"] is False
+oid=reserved["operation_id"]
+control.update(operation="reconcile-owner-delivery",expected_revision=reserved["status"]["snapshot_revision"])
+observed=boot.continue_registered_owner_producer(owner_head,**producer_context,owner_control=control)
+before=ProtectedStore(owner,caps["store_authority_reader"]).load()
+assert before["goal_identity"]==identity and before["turn"]["pending_actions"][producer]==oid
+assert before["observations"][producer]["kind"]=="UNKNOWN"
+assert confirmation not in before["intents"] and not observed["owner_result"]["status"]["verified_complete"]
+print("ACTUAL_OWNER_PRODUCER_CHILDREN_AND_ORIGINAL_BOUNDARY_TEST_ONLY",pin,before["revision"])
 allow[0]=False
 try: invoke(["status"])
 except job.JobError as exc: assert str(exc)=="OWNER_RUNTIME_ADMISSION_DENIED"
@@ -602,6 +671,7 @@ print("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY",pin,s["snapshot_revision"])
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY", result.stdout)
         self.assertIn("ACTUAL_OWNER_RUNTIME_REPLAN_REFILL_TEST_ONLY", result.stdout)
+        self.assertIn("ACTUAL_OWNER_PRODUCER_CHILDREN_AND_ORIGINAL_BOUNDARY_TEST_ONLY", result.stdout)
         self.assertFalse(self.fake.calls)
 
     def test_candidate_nested_placement_rejects_sibling_linked_and_symlink(self):
