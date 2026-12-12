@@ -315,7 +315,7 @@ with tempfile.TemporaryDirectory() as tmp:
         name='T06-T07-connect-protected-writer';follow='T06-T07-protected-authority-active-v2-delivery-rev520'
         scope={'current':owner,'intent':'local protected connection test only'};requirements=['F02','F24','S04','S11','S12','S14','S15']
         a=dict(requirements=requirements,depends_on=[],resources=['T06-T07-protected-authority'],owner_current=owner,intent=scope['intent'],effect='mutate',source_revision='a'*40,runtime_route=None,verification_route='owner_execution_readback')
-        g=dict(scope=scope,objective='Test protected connection readback without live owner grant',requirements={r:{'status':'MISSING','description':'test only'} for r in requirements},actions={name:a,follow:{**deepcopy(a),'effect':'observe','depends_on':[name]}})
+        g=dict(scope=scope,objective='Test protected connection readback without live owner grant',requirements={r:{'status':'MISSING','description':'test only'} for r in requirements},actions={name:a,follow:{**deepcopy(a),'effect':'observe','depends_on':[name]},'next-native-work':{**deepcopy(a),'effect':'observe','depends_on':[follow],'resources':['native-consumer'],'verification_route':'local'}})
         t=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='routine_fix',design_status='DESIGN_NOT_APPLICABLE',remaining_actions=list(g['actions']),independent_actions=[],completed_actions=[])
         with tempfile.TemporaryDirectory() as tmp,tempfile.TemporaryDirectory() as dest:
             root=Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n');source=IsolatedStore(root)
@@ -357,6 +357,9 @@ with tempfile.TemporaryDirectory() as tmp:
             out=invoke(follow);saved=store.load();sid=saved['intents'][follow]['id'];self.assertEqual(saved['observations'][follow]['detail'],'OWNER_CHECKPOINT_CONNECTION_PRODUCER_MISMATCH')
             originals[0]['record']=deepcopy(record);out=invoke(follow);saved=store.load();self.assertEqual(saved['intents'][follow]['id'],sid);self.assertEqual(saved['observations'][follow]['kind'],'OBSERVED')
             self.assertFalse(out['status']['verified_complete']);self.assertEqual(saved['goal_identity'],paused['goal_identity']);self.assertEqual(source.load(),paused);self.assertIsNone(r._owner_checkpoint_verifier);obj.main.assert_not_called()
+            packet=next(p for p in out['status']['next_packet'] if p['action']=='next-native-work')
+            self.assertFalse(packet['claim_required']);self.assertEqual(saved['intents']['next-native-work']['id'],packet['operation_id'])
+            self.assertEqual(saved['intents']['next-native-work']['state'],'AI_REQUIRED')
 
     def test_registered_owner_comparison_applies_exact_original_pair_and_rechecks(self):
         from copy import deepcopy

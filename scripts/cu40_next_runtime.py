@@ -628,7 +628,7 @@ class Runtime:
 
     def _machine_gap(self, s, name):
         """Distinguish an absent mechanical capability from real AI work."""
-        from cu40_next_adapters import OWNER_READBACK_ROUTES
+        from cu40_next_adapters import OWNER_READBACK_ROUTES,owner_product_pair_role
         a=s['goal']['actions'][name]; i=s['intents'].get(name,{})
         if prepared_host_action(a):
             if a.get('owner_host_source_ref') is not None or not self.isolated:
@@ -642,8 +642,13 @@ class Runtime:
             route=self.routes.get(a['runtime_route'])
             if route is None or route.effect!=a['effect']:return 'MECHANICAL_ROUTE_UNCONNECTED'
             if not self._mechanical_allowed(s,name,route,'claim'):return 'MECHANICAL_ROUTE_NOT_ADMITTED'
-        if a.get('verification_route') in OWNER_READBACK_ROUTES and not self.isolated:
-            return 'OWNER_ORIGINAL_MAPPING_UNBOUND' if a.get('runtime_route') is None else None
+        if a.get('verification_route') in OWNER_READBACK_ROUTES and a.get('runtime_route') is None:
+            # Exact original product pairs must remain available to the
+            # owner-only reservation path, including authorized isolated
+            # comparison runs. An ordinary GPT claim would occupy that same
+            # identity and prevent the independent original reconciliation.
+            if not self.isolated or (self.route_authorizer is not None and owner_product_pair_role(s,name) is not None):
+                return 'OWNER_ORIGINAL_MAPPING_UNBOUND'
         return None
 
     def _owner_host_auto(self, action):

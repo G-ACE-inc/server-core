@@ -595,12 +595,17 @@ def _reconcile_registered_original(installed,expected_revision,name,reserve,*,sl
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         status=runtime.reconcile(status['snapshot_revision'],name)
         projection=installed._project()
-        if advance_after and not previously_observed and projection is not None and runtime._load()['intents'].get(name,{}).get('state')=='OBSERVED':
+    finally:
+        # This reader belongs to one original operation. Do not leave it
+        # installed during the next general advance, which may recover other
+        # pending operations through their own independent readers.
+        if slot:setattr(runtime,slot,old)
+    if advance_after and not previously_observed and projection is not None:
+        saved=runtime._load()
+        if saved['phase']=='ACTIVE' and saved['intents'].get(name,{}).get('state')=='OBSERVED':
             status=runtime.advance(status['snapshot_revision'])
             projection=installed._project()
-        return native_work_view({'status':status,'projection':projection},previous)
-    finally:
-        if slot:setattr(runtime,slot,old)
+    return native_work_view({'status':status,'projection':projection},previous)
 
 
 def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owner_control=None,**capabilities):
@@ -652,7 +657,7 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         if set(owner_control)!={'operation','expected_revision','action_name'} or not callable(capabilities.get('admission_original_reader')):
             raise Conflict('OWNER_ADMISSION_READBACK_CAPABILITY_REQUIRED')
         return _reconcile_registered_original(installed,owner_control['expected_revision'],owner_control['action_name'],
-            installed.runtime.reserve_owner_admission_readback)
+            installed.runtime.reserve_owner_admission_readback,advance_after=True)
     if kind=='bind-owner-successor':
         from cu40_next_adapters import bind_owner_successor
         if set(owner_control)!={'operation','expected_revision','action_name','producer_name','kind','facts','source_revision','original_reader','mapping_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
@@ -684,7 +689,7 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             return checkpoint_connection_observation(installed,action,intent,candidate,reader)
         return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
             lambda revision,action:runtime.reserve_owner_checkpoint_readback(revision,action,owner_control['facts']),
-            slot='_owner_checkpoint_verifier',verify=verify)
+            slot='_owner_checkpoint_verifier',verify=verify,advance_after=True)
     if kind=='reconcile-owner-comparison':
         from cu40_next_comparison import comparison_original_observation
         from cu40_next_runtime import digest,Observation
@@ -711,7 +716,7 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         # The evaluator is scoped to this trusted owner invocation. The normal
         # runtime never dispatches a T21 readback as a new Host/AI effect.
         return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
-            runtime.reserve_owner_comparison_readback,slot='_owner_comparison_verifier',verify=verify)
+            runtime.reserve_owner_comparison_readback,slot='_owner_comparison_verifier',verify=verify,advance_after=True)
     if kind in ('reserve-owner-delivery','reconcile-owner-delivery'):
         from cu40_next_adapters import owner_delivery_original_observation,DELIVERY_ROLES,bounded_gh_runner
         from cu40_next_runtime import digest,Observation
@@ -783,7 +788,7 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
                 return Observation('UNKNOWN',detail='OWNER_ZERO_AUTHORITY_OR_STATE_CHANGED')
             return result
         return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
-            runtime.reserve_owner_zero_readback,slot='_owner_zero_verifier',verify=verify)
+            runtime.reserve_owner_zero_readback,slot='_owner_zero_verifier',verify=verify,advance_after=True)
     if kind=='reconcile-owner-adoption':
         from cu40_next_formal import master_adoption_observation
         from cu40_next_runtime import digest,Observation
@@ -834,7 +839,7 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             if report is not None:reports.append(report)
             return result
         result=_reconcile_registered_original(installed,owner_control['expected_revision'],name,
-            runtime.reserve_owner_formal_readback,slot='_owner_formal_verifier',verify=verify)
+            runtime.reserve_owner_formal_readback,slot='_owner_formal_verifier',verify=verify,advance_after=True)
         # Retain the full actual audit output for the existing owner original
         # delivery. Only its compact digest/summary belongs in the observation.
         return {**result,'audit_result':reports[-1] if reports else None}
