@@ -69,6 +69,49 @@ class BootstrapTests(unittest.TestCase):
                     expected_sha="b"*40, owner_runtime=payload, owner_job=owner, project_control=control)
         self.assertEqual(owner.run_owner_operation.call_count, 1)
 
+    def test_owner_launcher_uses_registered_current_not_request_fields(self):
+        from types import ModuleType, SimpleNamespace
+        from unittest.mock import Mock
+        import re
+        owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+        session = "req_" + "a" * 24
+        rev = "b" * 40
+        entry = {"owner_current": owner, "project_item": "item"}
+        project = {"item_id": "item"}
+        current = {"issue_url": owner, "item_id": "item", "fields": {"Mutation Owner": "GPT_CHAT", "Change Unit": "CU445"}}
+        job = SimpleNamespace(REQ_ID=re.compile(r"req_[a-f0-9]{24}"),
+            load_policy=Mock(return_value={"registered_repositories": {"G-ACE-inc/server-core": {}}}),
+            select_registered_checkout=Mock(return_value=entry),
+            committed_text=Mock(return_value="{}"))
+        control = SimpleNamespace(read_registered_owner_project=Mock(return_value=project),
+            registered_owner_current_matches=Mock(return_value=True))
+        candidate = ModuleType("cu40_next_installed")
+        candidate.run_registered_owner_operation = Mock()
+        candidate.recover_current = Mock(return_value={"current": current})
+        authorize = Mock(return_value=False)
+        caps = {"store_authority_reader": Mock()}
+        with patch.dict(sys.modules, {"servercore_dev_job_socket": job, "github_project_control": control,
+                                     "cu40_next_installed": candidate}), patch.object(m, "run_registered_owner_operation") as run:
+            m.launch_registered_owner(HEAD, session=session, expected_sha=rev, candidate_module=candidate,
+                                      argv=["status"], owner_admission=authorize, capabilities=caps)
+            payload = run.call_args.kwargs["owner_runtime"]
+            self.assertIs(payload["owner_admission"], authorize)
+            self.assertIs(payload["capabilities"]["store_authority_reader"], caps["store_authority_reader"])
+            self.assertIs(payload["entry"], candidate.run_registered_owner_operation)
+            self.assertEqual(payload["current_reader"](owner), current)
+            candidate.recover_current.assert_called_once_with(owner, "GPT_CHAT", "CU445")
+            job.select_registered_checkout.assert_called_once_with("G-ACE-inc/server-core", {},
+                {"session": session, "expected_sha": rev}, job.load_policy.return_value)
+            with self.assertRaisesRegex(m.AdmissionError, "OWNER_LAUNCH_CURRENT_MISMATCH"):
+                payload["current_reader"]("other")
+            control.registered_owner_current_matches.return_value = False
+            with self.assertRaisesRegex(m.AdmissionError, "OWNER_LAUNCH_CURRENT_MISMATCH"):
+                payload["current_reader"](owner)
+            with self.assertRaisesRegex(m.AdmissionError, "OWNER_LAUNCH_CONTEXT_INVALID"):
+                m.launch_registered_owner(HEAD, session=session, expected_sha=rev, candidate_module=object(),
+                                          argv=["status"], owner_admission=authorize, capabilities=caps)
+            self.assertEqual(run.call_count, 1)
+
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):
             m.preflight(HEAD)

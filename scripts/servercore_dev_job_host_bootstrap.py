@@ -107,6 +107,55 @@ def run_registered_owner_operation(expected_head, *, session, expected_sha, owne
                                         project_control=project_control, root=ROOT)
 
 
+def launch_registered_owner(expected_head, *, session, expected_sha, candidate_module,
+                            argv, owner_admission, capabilities, owner_control=None):
+    """Composition entry for the existing owner-local maintenance process.
+
+    Only an already reviewed, preloaded candidate can be used. The owner
+    supplies its actual effect capabilities and admission decision, not a
+    request document. Project and Current identity are read from originals.
+    The socket entry independently validates both provider and candidate
+    sources before invoking the reader or the installed runtime.
+    """
+    import sys
+    import servercore_dev_job_socket as owner_job
+    import github_project_control as project_control
+
+    if (not isinstance(session, str) or not owner_job.REQ_ID.fullmatch(session)
+            or not isinstance(expected_sha, str) or not SHA.fullmatch(expected_sha)
+            or sys.modules.get("cu40_next_installed") is not candidate_module
+            or not callable(getattr(candidate_module, "run_registered_owner_operation", None))
+            or not callable(getattr(candidate_module, "recover_current", None))
+            or not callable(owner_admission) or not isinstance(capabilities, dict)
+            or not isinstance(argv, (list, tuple)) or any(not isinstance(x, str) for x in argv)):
+        raise AdmissionError("OWNER_LAUNCH_CONTEXT_INVALID")
+    # No caller-controlled repository, Current, checkout or Project selection.
+    owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+    def current_reader(current):
+        if current != owner:
+            raise AdmissionError("OWNER_LAUNCH_CURRENT_MISMATCH")
+        policy = owner_job.load_policy(ROOT)
+        repository = "G-ACE-inc/server-core"
+        entry = owner_job.select_registered_checkout(
+            repository, policy["registered_repositories"][repository],
+            {"session": session, "expected_sha": expected_sha}, policy)
+        contract = json.loads(owner_job.committed_text(ROOT, "operations/github-project-control.json"))
+        project = project_control.read_registered_owner_project(entry, contract)
+        recovered = candidate_module.recover_current(owner, "GPT_CHAT", "CU445")["current"]
+        if (not project_control.registered_owner_current_matches(entry, recovered)
+                or project["item_id"] != recovered["item_id"]):
+            raise AdmissionError("OWNER_LAUNCH_CURRENT_MISMATCH")
+        return recovered
+
+    return run_registered_owner_operation(
+        expected_head, session=session, expected_sha=expected_sha,
+        owner_runtime={"entry": candidate_module.run_registered_owner_operation,
+                       "argv": list(argv), "owner_admission": owner_admission,
+                       "capabilities": dict(capabilities),
+                       "owner_control": owner_control, "current_reader": current_reader},
+        owner_job=owner_job, project_control=project_control)
+
+
 def systemctl_user(*args):
     try:
         result = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=30)
