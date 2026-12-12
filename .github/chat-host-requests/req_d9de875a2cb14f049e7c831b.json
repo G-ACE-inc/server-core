@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "C: execute one changed-source structured R1 design revision against identical authenticated input and revision after current guard IDLE"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7639598898",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "C-design-revision-real-model-measurement"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\numask 077\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"; run=\"$base/delivery-d9de875-20261212\"; source=\"$run/source\"; out=\"$run/r1-structured-revision\"\nhead=d9de87549d3e4b9742230249fa1f1b74b8345099; name=independent-chat-20261128-debug-ai-1\ntest \"$(realpath -e \"$base\")\" = \"$base\"\nprevious=\"$base/delivery-f89054e-20261212/r1-structured-revision\"\ntest \"$(cat \"$previous/exit\")\" = 2\ntest \"$(sha256sum \"$previous/input.jsonl\" | cut -d ' ' -f 1)\" = 9231666429372f10e1b524351d982c28dd342167ca21fd4d5867c900e9b03349\ntest \"$(sha256sum \"$previous/revision.json\" | cut -d ' ' -f 1)\" = 5b92201a771c647b84584d4cd9831a49930d875f3e45d99879dc79aa698a66b6\nactive=$(docker top \"$name\" -eo pid,args)\nprintf '%s\\n' \"$active\" | head -n1 | grep -Eq 'PID.*(COMMAND|ARGS)'\nif printf '%s\\n' \"$active\" | grep -Eq '[n]ode .*([r]eview-saved-|[r]un\\.cjs|[m]easure[^ ]*\\.cjs|[h]arness[^ ]*\\.cjs|[w]3-revision\\.cjs|[w]2-cache\\.cjs|[r]2-targeted\\.cjs|[q]ualify-command-module\\.cjs|[r]eal-debug-suite\\.cjs)'; then printf 'R1_DEFERRED_EXISTING_MEASUREMENT\\n'; exit 0; fi\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\"); test -n \"$workspace\"; case \"$run\" in \"$workspace\"/*) ;; *) exit 71;; esac\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet f8743cf6e90d9e33887ca4bb78242b8b3bb255d4 \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$run\"; then mkdir \"$run\"; git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\nmkdir -p \"$out\"\nif test -e \"$out/started\"; then printf 'R1_ALREADY_STARTED\\n'; exit 0; fi\ncp --no-clobber \"$previous/input.jsonl\" \"$out/input.jsonl\"\ncp --no-clobber \"$previous/revision.json\" \"$out/revision.json\"\ncmp \"$previous/input.jsonl\" \"$out/input.jsonl\"\ncmp \"$previous/revision.json\" \"$out/revision.json\"\n\ncs=\"/workspace/${source#\"$workspace\"/}\"; co=\"/workspace/${out#\"$workspace\"/}\"\nif ! test -f \"$source/build/native/debugai-durable-lock.node\"; then docker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'; fi\ndocker exec -w \"$cs\" \"$name\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");const p=JSON.parse(fs.readFileSync(\"build/native/debugai-durable-lock.provenance.json\",\"utf8\"));const hash=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");assert.equal(p.node,process.version);assert.equal(p.platform,process.platform);assert.equal(p.arch,process.arch);for(const f of [\"orchestrator/contracts.js\",\"scripts/build-durable-native.cjs\",\"server/native/durable-lock.c\"])assert.equal(hash(f),p.source_sha256[f]);assert.equal(hash(\"build/native/debugai-durable-lock.node\"),p.output.sha256);console.log(\"NATIVE_PROVENANCE_PASS\");'\ndocker exec -w \"$cs\" \"$name\" node --check scripts/qualify-command-module.cjs\nbudget=$(docker exec -w \"$cs\" \"$name\" node -e 'const g=JSON.parse(process.env.DEBUG_AI_COMMAND_MODEL_GATES||\"{}\").deepseek4b;const n=g?.max_output_tokens;if(!Number.isSafeInteger(n)||n<1)process.exit(1);console.log(Math.min(n,4096));')\ntest \"$budget\" -gt 0\n(set -C; printf '%s\\n' \"$head\" > \"$out/started\")\ndocker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" sh -c 'node scripts/qualify-command-module.cjs --personal --deliverable --revision-file \"$1/revision.json\" \"$1/input.jsonl\" r1_w3_design QWEN_ONLY \"$2\" 0 600000 > \"$1/stdout.txt\" 2> \"$1/stderr.txt\"; rc=$?; printf \"%s\\n\" \"$rc\" > \"$1/exit\"' sh \"$co\" \"$budget\"\nprintf 'R1_STRUCTURED_REVISION_STARTED=%s\\n' \"$head\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
