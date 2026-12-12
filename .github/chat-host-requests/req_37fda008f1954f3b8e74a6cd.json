@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 actual isolated Contabo native Project Current read via existing owner path, no authorization or registration mutation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7651451602",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-contabo-native-project-current"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_CU445_OWNER_CURRENT'\nimport json, pathlib, subprocess, os, tempfile\nroot=pathlib.Path('/home/admin1/server-core/.worktrees/cu445')\nsha='68a5168708757aa9dfbb0acce5c2a95e9f39d686'\nenv={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','GH_PROMPT_DISABLED':'1','GIT_OPTIONAL_LOCKS':'0'}\nassert root.resolve()==root and (root/'.git').is_dir()\nassert subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True,timeout=5,env=env).strip()==sha\nwith tempfile.TemporaryDirectory(prefix='cu445-owner-current-') as t:\n    base=pathlib.Path(t); state=base/'isolated'; state.mkdir(mode=0o700)\n    (state/'.cu40-next-test-only').write_text('TEST ONLY\\n')\n    f=base/'current.json'; f.write_text(json.dumps({'mutation_owner':'GPT_CHAT','change_unit':'CU445'}))\n    p=subprocess.run(['python3','-B',str(root/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(root),'--manifest',str(root/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','--input',str(f),'read-project-current'],cwd=root,env=env,capture_output=True,text=True,timeout=70)\n    try:\n        o=json.loads(p.stdout); e=o.get('error'); c=o.get('current') or {}; fields=c.get('fields') or {}; allowed={'GRAPHQL_REQUEST_FAILED','GRAPHQL_ERRORS','GRAPHQL_RESPONSE_INVALID','CURRENT_OWNER_OR_GATE_UNVERIFIED','CURRENT_REGISTRATION_AMBIGUOUS','CURRENT_BODY_DIGEST_MISMATCH','PROJECT_LIST_FAILED','SELECTED_ISSUE_NOT_REGISTERED','PRIVATE_STATE_ROOT_INVALID','TEST_ONLY_MARKER_REQUIRED'}\n        print(json.dumps({'candidate_sha':sha,'cli_exit':p.returncode,'error':e if isinstance(e,str) and e in allowed else ('OTHER_CLI_ERROR' if e else None),'current_read':bool(c),'owner_item_matches':c.get('item_id')=='PVTI_lAHODOQFoM4BEJIIzhQLbT4','owner_field_matches':fields.get('Mutation Owner')=='GPT_CHAT','cu_field_matches':fields.get('Change Unit')=='CU445','dispatch_authorized':o.get('dispatch_authorized',False),'atomic_writer_verified':o.get('atomic_writer_verified',False),'isolated_only':True},sort_keys=True))\n    except (ValueError,TypeError): print(json.dumps({'candidate_sha':sha,'cli_exit':p.returncode,'output_format':'NON_JSON','stderr_present':bool(p.stderr),'isolated_only':True}))\n    raise SystemExit(p.returncode)\nGACE_CU445_OWNER_CURRENT\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
