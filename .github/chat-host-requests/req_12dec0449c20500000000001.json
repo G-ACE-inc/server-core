@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Observe existing a205 run, terminal and guard only; never replay"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7644713310",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "C-a205-existing-observation"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\np=Path('e01-product-25960ff-20261212')\nassert p.is_dir() and not p.is_symlink()\nrow={'terminal':(p/'exit').is_file(),'files':{}}\nfor name in ['started','exit','request.json','result.json','result.json.tmp','stderr.log']:\n f=p/name\n if f.is_file() and not f.is_symlink():\n  b=f.read_bytes();v={'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}\n  if name=='exit':v['exit']=b.decode().strip()\n  row['files'][name]=v\nif row['terminal'] and (p/'result.json').is_file():\n v=json.loads((p/'result.json').read_text())\n receipt=v.get('receipt') or {}\n row['result_summary']={'state':receipt.get('state'),'run_id':receipt.get('run_id'),'checks':{k:x for k,x in (v.get('checks') or {}).items() if isinstance(x,bool)},'operation_count':len(v.get('operations') or [])}\nprint(json.dumps(row,ensure_ascii=False))\nPY\nname=independent-chat-20261128-debug-ai-1\nactive=$(docker top \"$name\" -eo pid,args)\nprintf '%s\\n' \"$active\" | head -n1 | grep -Eq 'PID.*(COMMAND|ARGS)'\nif printf '%s\\n' \"$active\" | grep -Eq '[n]ode .*([r]eview-saved-|[r]un\\.cjs|[m]easure[^ ]*\\.cjs|[h]arness[^ ]*\\.cjs|[w]3-revision\\.cjs|[w]2-cache\\.cjs|[r]2-targeted\\.cjs|[q]ualify-command-module\\.cjs|[r]eal-debug-suite\\.cjs|[g]enerate-real\\.cjs)'; then printf 'BENCHMARK_GUARD=OCCUPIED\\n'; else printf 'BENCHMARK_GUARD=IDLE\\n'; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
