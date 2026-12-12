@@ -1346,7 +1346,7 @@ def native_source_effect_verifier(routes, owner_verifier=None):
         paths=action.get('work_paths'); expected=action.get('required_ci');base=action.get('source_revision')
         if (intent.get('payload_digest')!=digest(action) or not isinstance(base,str) or not SHA.fullmatch(base)
                 or not isinstance(paths,list) or not 1<=len(paths)<=32
-                or any(not isinstance(p,str) or not re.fullmatch(r'[A-Za-z0-9_.\\-/]+',p)
+                or any(not isinstance(p,str) or not re.fullmatch(r'[A-Za-z0-9_./-]+',p)
                        or any(x in ('','.','..') for x in p.split('/')) for p in paths)
                 or len(set(paths))!=len(paths) or not isinstance(expected,list) or not expected
                 or not isinstance(candidate,dict) or set(candidate)!={'source_revision','source_files','required_ci'}):
@@ -1362,7 +1362,7 @@ def native_source_effect_verifier(routes, owner_verifier=None):
         def ci_key(row,actual=False):
             required={'workflow_path','event','required_jobs'}
             if (not isinstance(row,dict) or set(row)!=(required|{'run_id','run_attempt'} if actual else required)
-                    or not isinstance(row['workflow_path'],str) or not re.fullmatch(r'\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml',row['workflow_path'])
+                    or not isinstance(row['workflow_path'],str) or not re.fullmatch(r'\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml',row['workflow_path'])
                     or row['event'] not in ('push','pull_request')
                     or not isinstance(row['required_jobs'],list) or not row['required_jobs']
                     or any(not isinstance(x,str) or not x for x in row['required_jobs'])
