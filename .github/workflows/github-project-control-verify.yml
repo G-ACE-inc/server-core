@@ -141,6 +141,30 @@ jobs:
           export GACE_CU445_LEGACY_ROOT="$RUNNER_TEMP/cu445-pinned-legacy"
           git worktree add --detach "$GACE_CU445_LEGACY_ROOT" 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60
           PYTHONPATH=tests python3 -B -m unittest servercore_dev_job_test.IndependentCheckoutAdmission.run_actual_runtime_integration -v
+          # Retain only the exact tested candidate source for the existing
+          # private artifact recovery path. No registry, owner data or secret.
+          mapfile -t candidate_files < <(git ls-tree -r --name-only "$GACE_CU445_CANDIDATE_SHA" scripts | grep -E '^scripts/(cu40_next_.*|test_cu40_next_.*)\.py
+        if: steps.scope.outputs.remote_chat == 'true'
+        run: |
+          python3 -m py_compile scripts/tgzero_deploy_coverage.py tests/tgzero_deploy_coverage_test.py
+          python3 -m unittest discover -s tests -p tgzero_deploy_coverage_test.py -v
+      - name: Project Control container source
+        if: steps.scope.outputs.remote_chat == 'true'
+        run: |
+          docker build --build-arg GACE_PYTHON_BASE_IMAGE=public.ecr.aws/docker/library/python:3.13-alpine -f Dockerfile.project-control -t gace-server-core-project-control:ci .
+          docker run --rm --entrypoint python3 gace-server-core-project-control:ci -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
+          GACE_SERVER_UID=10001 GACE_SERVER_GID=10001 GACE_PROJECT_CONTROL_GH_CONFIG_DIR=/tmp/gace-gh-config GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE=/tmp/gace-pc-hmac-key GACE_BOUNDED_HOST_CANONICAL_ROOT=/tmp/gace-server-core-canonical GACE_BOUNDED_HOST_HMAC_KEY_FILE=/tmp/gace-bh-hmac-key docker compose -f docker-compose.project-control.yml config --quiet
+)
+          test "${#candidate_files[@]}" -gt 13
+          git archive --format=zip --output="$RUNNER_TEMP/cu445-exact-tested-source.zip" "$GACE_CU445_CANDIDATE_SHA" "${candidate_files[@]}" operations/cu40-next-adopted-source-manifest.json
+      - name: Retain exact tested CU445 source for isolated continuation
+        if: steps.scope.outputs.remote_chat == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/feat/cu445-owner-runtime-connection'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cu445-exact-tested-source
+          path: ${{ runner.temp }}/cu445-exact-tested-source.zip
+          if-no-files-found: error
+          retention-days: 1
       - name: TGserver ZERO full deploy coverage audit tests
         if: steps.scope.outputs.remote_chat == 'true'
         run: |
