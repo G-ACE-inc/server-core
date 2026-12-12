@@ -264,6 +264,27 @@ class BootstrapTests(unittest.TestCase):
                 consume.assert_not_called()
 
 
+    def test_interactive_producer_returns_exact_next_packet_without_tool_callback(self):
+        from unittest.mock import Mock
+        control = {"operation":"bind-owner-native-work","expected_revision":7}
+        opts = dict(session="req_"+"a"*24, expected_sha="b"*40, candidate_module=object(),
+                    owner_admission=Mock(), capabilities={}, goal_identity="original",owner_control=control)
+        before = {"exit_code":0,"result":{"goal_identity":"original","snapshot_revision":7,"phase":"ACTIVE"}}
+        native = {"goal_identity":"original","snapshot_revision":8,"progress_cursor":{"rev":8},
+                  "work":[{"action":"next","operation_id":"original-operation"}],"next_step":"EXECUTE_MAPPED_WORK"}
+        result = {"status":{"goal_identity":"original","snapshot_revision":8,"phase":"ACTIVE","native_work":native},
+                  "projection":{"actual":True}}
+        with patch.object(m,"launch_registered_owner",side_effect=[before,result]) as launch, \
+                patch.object(m,"consume_registered_owner_session") as consume:
+            out=m.continue_registered_owner_producer(HEAD,**opts)
+            self.assertEqual(out,{"owner_result":result,"native_delivery":None})
+            self.assertEqual(launch.call_count,2)
+            consume.assert_not_called()
+        with patch.object(m,"launch_registered_owner") as launch:
+            with self.assertRaisesRegex(m.AdmissionError,"CAPABILITIES_REQUIRED"):
+                m.continue_registered_owner_producer(HEAD,**opts,prepare_source=Mock())
+            launch.assert_not_called()
+
     def test_existing_bootstrap_cli_proposal_is_read_only(self):
         from types import SimpleNamespace
         from unittest.mock import Mock

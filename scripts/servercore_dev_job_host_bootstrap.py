@@ -385,12 +385,14 @@ CONTINUING_OWNER_PRODUCERS = frozenset({"bind-owner-delivery-hosts", "bind-owner
 
 def continue_registered_owner_producer(expected_head, *, session, expected_sha, candidate_module,
                                        owner_admission, capabilities, goal_identity, owner_control,
-                                       consume_work, progress_sink, prepare_source=None, max_exchanges=50):
+                                       consume_work=None, progress_sink=None, prepare_source=None, max_exchanges=50):
     """Join an explicit owner producer to the same admitted native consumer.
 
     The producer retains all existing mapping, readback and effect gates.
     Restore, reserve-only, adoption and rollback are not implicit continuations.
     Never replay a producer or advance a paused or unprojected result.
+    An interactive caller without an in-process Tool callback receives the
+    original native packet and cursor for the next separately admitted exchange.
     """
     from copy import deepcopy
     allowed = CONTINUING_OWNER_PRODUCERS
@@ -398,8 +400,9 @@ def continue_registered_owner_producer(expected_head, *, session, expected_sha, 
             or type(owner_control.get("expected_revision")) is not int
             or not isinstance(goal_identity, str) or not goal_identity):
         raise AdmissionError("OWNER_PRODUCER_CONTROL_INVALID")
-    if (not callable(consume_work) or not callable(progress_sink)
-            or (prepare_source is not None and not callable(prepare_source))
+    if ((consume_work is not None and (not callable(consume_work) or not callable(progress_sink)))
+            or (progress_sink is not None and not callable(progress_sink))
+            or (prepare_source is not None and (consume_work is None or not callable(prepare_source)))
             or type(max_exchanges) is not int or not 1 <= max_exchanges <= 50):
         raise AdmissionError("OWNER_NATIVE_CONSUMER_CAPABILITIES_REQUIRED")
     context = dict(session=session, expected_sha=expected_sha, candidate_module=candidate_module,
@@ -419,11 +422,16 @@ def continue_registered_owner_producer(expected_head, *, session, expected_sha, 
     if (not isinstance(native, dict) or native.get("goal_identity") != goal_identity
             or native.get("snapshot_revision") != status.get("snapshot_revision")):
         raise AdmissionError("OWNER_NATIVE_CONSUMER_RESULT_INVALID")
-    progress_sink(deepcopy(native))
+    if progress_sink is not None:
+        progress_sink(deepcopy(native))
     if (original.get("projection") is None or status.get("phase") != "ACTIVE"
             or owner_control["operation"] == "reconcile-owner-adoption"):
         # T26's genuine decision is a separate boundary. Deliver it, never
         # imply that T27 has been authorized by this continuation caller.
+        return returned
+    if consume_work is None:
+        # The result sink is the actual interactive caller's delivery path.
+        # No tool effect or body delivery is inferred here.
         return returned
     if not native.get("work") and native.get("next_step") not in (
             "CONTINUE_EXISTING_RUNTIME", "CONTINUATION_REVIEW_REQUIRED"):

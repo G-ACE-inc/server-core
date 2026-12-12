@@ -636,9 +636,14 @@ producer_context=dict(session=session,expected_sha=pin,candidate_module=installe
     consume_work=consume,progress_sink=progress)
 control=dict(operation="bind-owner-native-work",expected_revision=s["snapshot_revision"],
     action_name=producer,work=work,authority_evidence=owner,mapping_authorizer=lambda _:True)
-delivered=maintenance(goal_identity=identity,consume_work=consume,progress_sink=progress,
-    owner_control=control,max_exchanges=8)
-s=delivered["native_delivery"]["result"]
+delivered=maintenance(goal_identity=identity,owner_control=control)
+assert delivered["native_delivery"] is None
+native=delivered["owner_result"]["status"]["native_work"]
+assert native["goal_identity"]==identity and native["work"]
+# The interactive producer result is consumed by a subsequent normal native
+# entry, not by replaying the producer or assuming an external Tool hook.
+s=maintenance(goal_identity=identity,cursor=native["progress_cursor"],
+    consume_work=consume,progress_sink=progress,max_exchanges=8)["result"]
 assert s["goal_identity"]==identity and len(receipts)==3
 before=ProtectedStore(owner,caps["store_authority_reader"]).load()
 for j in range(1,4):
