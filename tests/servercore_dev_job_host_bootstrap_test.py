@@ -442,6 +442,61 @@ class BootstrapTests(unittest.TestCase):
                 m.compose_registered_owner(HEAD,context)
             control.bind_registered_owner_capabilities.assert_called_once()
 
+    def test_fixed_candidate_loader_uses_only_committed_modules(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        root = m.ROOT / ".worktrees/cu445"
+        scripts = root / "scripts"
+        scripts.mkdir(parents=True)
+        pin = "b" * 40
+        contents = {name: "# exact fixture original\n" for name in m.OWNER_CANDIDATE_MODULES}
+        contents["cu40_next_installed"] = "MODULES = " + repr(m.OWNER_CANDIDATE_MODULES) + "\ndef candidate_revision(): return '" + pin + "'\n"
+        for name, source in contents.items():
+            (scripts / (name + ".py")).write_text(source)
+        job = SimpleNamespace(check_head=Mock(), git=Mock(return_value=SimpleNamespace(returncode=0, stdout="")),
+            committed_text=lambda base, path: contents[Path(path).stem])
+        old_path = list(sys.path)
+        with patch.dict(sys.modules):
+            for name in m.OWNER_CANDIDATE_MODULES:
+                sys.modules.pop(name, None)
+            actual = m._load_fixed_owner_candidate(root, {}, pin, job)
+            self.assertEqual(Path(actual.__file__), scripts / "cu40_next_installed.py")
+            self.assertEqual(actual.candidate_revision(), pin)
+            self.assertEqual(sys.path, old_path)
+            sys.modules.pop("cu40_next_installed", None)
+            (scripts / "cu40_next_runtime.py").write_text("# unexpected change")
+            with self.assertRaisesRegex(m.AdmissionError, "OWNER_RUNTIME_SOURCE_UNVERIFIED"):
+                m._load_fixed_owner_candidate(root, {}, pin, job)
+            self.assertNotIn("cu40_next_installed", sys.modules)
+
+    def test_cold_start_refuses_before_candidate_import_without_real_owner(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        import re
+        session = "req_" + "a"*24
+        revision = "b"*40
+        root = m.ROOT / ".worktrees/cu445"
+        entry = {"owner_current":"https://github.com/G-ACE-inc/server-core/issues/445", "project_item":"item",
+            "expected_sha":revision,"sessions":[session],"change_unit":"CU445","mutation_owner":"GPT_CHAT",
+            "candidate_binding_sha256":"bound"}
+        job = SimpleNamespace(REQ_ID=re.compile(r"req_[a-f0-9]{24}"),
+            load_policy=Mock(return_value={"registered_repositories":{"G-ACE-inc/server-core":{}}}),
+            select_registered_checkout=Mock(return_value=entry),check_registered_root=Mock(return_value=root),
+            check_head=Mock(),verify_candidate_origin=Mock(),committed_text=Mock(return_value="{}"))
+        control = SimpleNamespace(read_registered_owner_project=Mock(return_value={"item_id":"item"}))
+        context = SimpleNamespace(session=session,expected_sha=revision,owner_admission=Mock(return_value=False))
+        with patch.object(m,"preflight"), patch.object(m,"_owner_provider_modules",return_value=(job,control,object())), \
+                patch.object(m,"_fixed_owner_current",side_effect=m.AdmissionError("OWNER_RUNTIME_ADMISSION_DENIED")), \
+                patch.object(m,"_load_fixed_owner_candidate") as load:
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_RUNTIME_ADMISSION_DENIED"):
+                m.compose_registered_owner(HEAD,context)
+            load.assert_not_called()
+        with patch.object(m,"preflight"), patch.object(m,"_owner_provider_modules",return_value=(job,control,object())), \
+                patch.object(m,"_fixed_owner_current"), patch.object(m,"_load_fixed_owner_candidate") as load:
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_RUNTIME_CAPABILITIES_REQUIRED"):
+                m.compose_registered_owner(HEAD,context)
+            load.assert_not_called()
+
     def test_maintenance_producer_binds_distinct_owner_originals_and_rejects_missing(self):
         from types import SimpleNamespace
         from unittest.mock import Mock

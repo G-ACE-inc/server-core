@@ -444,6 +444,107 @@ def continue_registered_owner_producer(expected_head, *, session, expected_sha, 
 
 
 
+# Fixed candidate module inventory at the trusted maintenance boundary.
+# Do not derive executable module names or paths from the caller.
+OWNER_CANDIDATE_MODULES = (
+    "cu40_next_runtime", "cu40_next_protected_store", "cu40_next_isolated_store",
+    "cu40_next_installed", "cu40_next_cli", "cu40_next_adapters", "cu40_next_current",
+    "cu40_next_formal", "cu40_next_host_packet", "cu40_next_comparison",
+    "cu40_next_bootstrap", "cu40_next_preflight", "cu40_next_parallel",
+)
+
+
+def _fixed_owner_current(entry, project, owner_job, project_control, authorize, revision):
+    """Read the actual owning Current before executing any candidate module."""
+    import importlib
+    import _imp
+    import hashlib
+    provider = ROOT / "scripts"
+    source = provider / "gace_project_current_recovery.py"
+    name = "gace_project_current_recovery"
+    _imp.acquire_lock()
+    original_path = list(sys.path)
+    try:
+        if (source.resolve(strict=True) != source or
+                owner_job.committed_text(ROOT, "scripts/" + source.name) != source.read_text(encoding="utf-8")):
+            raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+        loaded = sys.modules.get(name)
+        if loaded is not None and Path(getattr(loaded, "__file__", "")).resolve() != source:
+            raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+        sys.path.insert(0, str(provider))
+        reader = importlib.import_module(name)
+        if Path(reader.__file__).resolve() != source:
+            raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+        report = reader.recover("PVT_kwHODOQFoM4BEJII", fetch_issue=reader.gh_issue,
+                                issue_urls=[entry["owner_current"]], include_body=True)
+    finally:
+        sys.path[:] = original_path
+        _imp.release_lock()
+    items = report.get("issue_items", [])
+    if len(items) != 1:
+        raise AdmissionError("OWNER_RUNTIME_ADMISSION_DENIED")
+    current = items[0]
+    if (not project_control.registered_owner_current_matches(entry, current)
+            or project["item_id"] != current["item_id"] or current.get("state") != "OPEN"
+            or current.get("recovery") != "READY_FOR_OWNER_CURRENT_RECHECK"
+            or current.get("missing_fields") or current.get("fields", {}).get("Project state mismatch") == "YES"
+            or not isinstance(current.get("current_body"), str)
+            or hashlib.sha256(current["current_body"].encode()).hexdigest() != current.get("current_body_sha256")
+            or not callable(authorize) or authorize(current, revision) is not True):
+        raise AdmissionError("OWNER_RUNTIME_ADMISSION_DENIED")
+    return current
+
+
+def _load_fixed_owner_candidate(root, entry, revision, owner_job):
+    """Load only the committed, independently admitted CU445 checkout.
+
+    This is the existing maintenance process's missing cold-start call site,
+    never the ordinary socket handler. Registration alone is not admission:
+    compose_registered_owner verifies the actual owner's decision first.
+    """
+    import importlib
+    import _imp
+    root = Path(root)
+    scripts = root / "scripts"
+    if root != ROOT / ".worktrees/cu445" or scripts.resolve(strict=True) != scripts:
+        raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+    _imp.acquire_lock()
+    original_path = list(sys.path)
+    prior = set(sys.modules)
+    try:
+        owner_job.check_head(root, entry, revision)
+        dirty = owner_job.git(root, "status", "--porcelain", "--untracked-files=all", "--", "scripts")
+        if dirty.returncode or dirty.stdout.strip():
+            raise AdmissionError("OWNER_RUNTIME_SOURCE_DIRTY")
+        # Verify the whole fixed runtime inventory before importing anything.
+        for name in OWNER_CANDIDATE_MODULES:
+            path = scripts / (name + ".py")
+            if (path.resolve(strict=True) != path or
+                    owner_job.committed_text(root, "scripts/" + path.name) != path.read_text(encoding="utf-8")):
+                raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+            loaded = sys.modules.get(name)
+            if loaded is not None and Path(getattr(loaded, "__file__", "")).resolve() != path:
+                raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+        sys.path.insert(0, str(scripts))
+        candidate = importlib.import_module("cu40_next_installed")
+        if (Path(candidate.__file__).resolve() != scripts / "cu40_next_installed.py"
+                or tuple(candidate.MODULES) != OWNER_CANDIDATE_MODULES
+                or candidate.candidate_revision() != revision):
+            raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+        owner_job.check_head(root, entry, revision)
+        return candidate
+    except Exception:
+        # Do not leave a partly loaded candidate in the owner process after
+        # a failed import or source verification. Existing modules stay put.
+        for name in OWNER_CANDIDATE_MODULES:
+            if name not in prior:
+                sys.modules.pop(name, None)
+        raise
+    finally:
+        sys.path[:] = original_path
+        _imp.release_lock()
+
+
 def compose_registered_owner(expected_head, context):
     """Compose the existing owner-local operation from its actual authority.
 
@@ -460,7 +561,7 @@ def compose_registered_owner(expected_head, context):
     candidate = getattr(context, "candidate_module", None)
     if (not isinstance(session, str) or not owner_job.REQ_ID.fullmatch(session)
             or not isinstance(revision, str) or not SHA.fullmatch(revision)
-            or candidate is None or sys.modules.get("cu40_next_installed") is not candidate):
+            or (candidate is not None and sys.modules.get("cu40_next_installed") is not candidate)):
         raise AdmissionError("OWNER_LAUNCH_CONTEXT_INVALID")
     repository = "G-ACE-inc/server-core"
     policy = owner_job.load_policy(ROOT)
@@ -474,6 +575,23 @@ def compose_registered_owner(expected_head, context):
     root = owner_job.check_registered_root(entry, ROOT)
     owner_job.check_head(root, entry, revision)
     owner_job.verify_candidate_origin(root, repository, entry)
+    contract = json.loads(owner_job.committed_text(ROOT, "operations/github-project-control.json"))
+    project = project_control.read_registered_owner_project(entry, contract)
+    authorize = getattr(context, "owner_admission", None)
+    if candidate is None:
+        # An actual authenticated owner can start the fixed candidate from
+        # the already registered checkout, without a caller pre-import.
+        _fixed_owner_current(entry, project, owner_job, project_control, authorize, revision)
+        # The required capabilities must be real before candidate execution.
+        required = ("store_authority_reader", "route_authorizer", "projection_authorizer",
+                    "transfer_authorizer", "admission_original_reader", "checkpoint_original_reader",
+                    "work_receipt_reader", "owner_host_source_reader")
+        if (any(not callable(getattr(context, k, None)) for k in required)
+                or not isinstance(getattr(context, "acceptance_verifiers", None), dict)
+                or not context.acceptance_verifiers
+                or any(not callable(v) for v in context.acceptance_verifiers.values())):
+            raise AdmissionError("OWNER_RUNTIME_CAPABILITIES_REQUIRED")
+        candidate = _load_fixed_owner_candidate(root, entry, revision, owner_job)
     path = root / "scripts/cu40_next_installed.py"
     if (not getattr(candidate, "__file__", None) or Path(candidate.__file__).resolve(strict=True) != path
             or path.resolve(strict=True) != path
@@ -481,10 +599,7 @@ def compose_registered_owner(expected_head, context):
             or not callable(getattr(candidate, "candidate_revision", None))
             or candidate.candidate_revision() != revision):
         raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
-    contract = json.loads(owner_job.committed_text(ROOT, "operations/github-project-control.json"))
-    project = project_control.read_registered_owner_project(entry, contract)
     current = candidate.recover_current(entry["owner_current"], entry["mutation_owner"], entry["change_unit"])["current"]
-    authorize = getattr(context, "owner_admission", None)
     if (not project_control.registered_owner_current_matches(entry, current)
             or project["item_id"] != current["item_id"] or not callable(authorize)
             or authorize(current, revision) is not True):
