@@ -1,0 +1,47 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Inspect existing R2 rejected response, R4 saved checkpoint binding, and original E01 run terminal state/harness, read-only; no model dispatch"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7642195689",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "B-1-rejected-response",
+      "B-3-checkpoint-binding",
+      "C-2-original-run-terminal"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\nbase=Path.cwd()\ndef read(p):\n if not p.is_file() or p.is_symlink():return None\n b=p.read_bytes()\n return {'path':str(p.relative_to(base)),'sha256':hashlib.sha256(b).hexdigest(),'bytes':len(b),'text':b.decode('utf8')}\nr=base/'delivery-1c29d27-20261212-r2/scout-projected-repair'\nprint(json.dumps({'R2':{n:read(r/n) for n in ['measurement-calls.jsonl','measurement-input.json','stderr.txt','exit']}},ensure_ascii=False))\nr=base/'delivery-1e15f91-20261212-r4/research-corrected'\nprint(json.dumps({'R4':{n:read(r/n) for n in ['measurement-input.json','measurement-progress.json','measurement-calls.jsonl','stderr.txt','exit']}},ensure_ascii=False))\np=base/'w2-e01-v11-333fc4f-20261209';rid='run_mxfgw3gn_a357b8574a'\nfor f in p.rglob(rid+'.json'):\n if f.parent.name not in ['run-state-v2','runs','run-state']:continue\n x=read(f)\n if x:\n  j=json.loads(x.pop('text'))\n  payload=j.get('payload',j)\n  print(json.dumps({'E01_state':x,'state':payload},ensure_ascii=False))\nfor n in ['started','exit','generate-real.cjs']:\n print(json.dumps({'E01':read(p/n)},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
