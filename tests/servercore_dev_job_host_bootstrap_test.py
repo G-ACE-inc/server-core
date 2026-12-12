@@ -188,6 +188,37 @@ class BootstrapTests(unittest.TestCase):
             exchange.assert_called_once()
 
 
+    def test_consumer_replans_and_refills_through_same_exchange(self):
+        from unittest.mock import Mock
+        identity={"operation_id":"next-original","goal_identity":"goal","action_digest":"digest"}
+        review={"operation":"replan","expected_revision":7,"goal_identity":"goal","inputs":{"missing_requirements":["T19"]}}
+        proposal={"add_actions":{"work":{}},"retire_actions":[],"reason":"connect","evidence":"review"}
+        work={"action":"work","stage":"EXECUTE_MAPPED_WORK","operation_id":"next-original","candidate_identity":identity}
+        def result(rev,rows,step,review=None):
+            return {"exit_code":0,"result":{"goal_identity":"goal","snapshot_revision":rev,"phase":"ACTIVE",
+                "native_work":{"goal_identity":"goal","snapshot_revision":rev,"progress_cursor":{"rev":rev},
+                               "work":rows,"next_step":step,"continuation_review":review}}}
+        first=result(7,[],"CONTINUATION_REVIEW_REQUIRED",{"gpt_review_packet":review})
+        second=result(8,[work],"EXECUTE_MAPPED_WORK")
+        third=result(9,[],"WAIT")
+        candidates={"work":{**identity,"result":{"actual":True}}}
+        opts=dict(session="req_"+"a"*24,expected_sha="b"*40,candidate_module=object(),
+                  owner_admission=Mock(),capabilities={},goal_identity="goal",progress_sink=Mock())
+        consume=Mock(side_effect=[proposal,candidates])
+        with patch.object(m,"exchange_registered_owner_work",side_effect=[first,second,third]) as exchange:
+            out=m.consume_registered_owner_session(HEAD,**opts,consume_work=consume)
+            self.assertEqual(out,third)
+            self.assertEqual(consume.call_args_list[0].args[0],[review])
+            self.assertEqual(consume.call_args_list[1].args[0],[work])
+            self.assertEqual(exchange.call_args_list[1].kwargs["work_command"],
+                {"operation":"replan","expected_revision":7,"goal_identity":"goal","proposal":proposal})
+            self.assertEqual(exchange.call_args_list[2].kwargs["candidates"],candidates)
+        consume=Mock(return_value=proposal)
+        with patch.object(m,"exchange_registered_owner_work",return_value=first) as exchange:
+            self.assertEqual(m.consume_registered_owner_session(HEAD,**opts,consume_work=consume),first)
+            consume.assert_called_once()
+            self.assertEqual(exchange.call_count,2)
+
     def test_owner_producer_continues_same_goal_and_preserves_authorization(self):
         from unittest.mock import Mock
         control = {"operation":"bind-owner-native-work","expected_revision":7}
@@ -209,6 +240,13 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(consume.call_args.kwargs["cursor"],native["progress_cursor"])
             self.assertIs(consume.call_args.kwargs["owner_admission"],opts["owner_admission"])
             opts["progress_sink"].assert_called_once_with(native)
+        review_native={**native,"work":[],"next_step":"CONTINUATION_REVIEW_REQUIRED",
+            "continuation_review":{"gpt_review_packet":{"operation":"replan","expected_revision":8,"goal_identity":"original"}}}
+        review_result={**result,"status":{**result["status"],"native_work":review_native}}
+        with patch.object(m,"launch_registered_owner",side_effect=[before,review_result]), \
+                patch.object(m,"consume_registered_owner_session",return_value={"actual":"review delivery"}) as consume:
+            self.assertEqual(m.continue_registered_owner_producer(HEAD,**opts)["native_delivery"],{"actual":"review delivery"})
+            consume.assert_called_once()
         with patch.object(m,"launch_registered_owner",return_value=before) as launch:
             with self.assertRaisesRegex(m.AdmissionError,"CURRENT_MISMATCH"):
                 m.continue_registered_owner_producer(HEAD,**{**opts,"goal_identity":"wrong"})

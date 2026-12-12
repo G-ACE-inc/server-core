@@ -228,6 +228,9 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
     recover existing operation IDs first and establish non-dispatch before any
     new effect; this function never executes arbitrary Tool/Host commands or
     starts another model. No new queue, checkpoint or writer is introduced.
+    consume_work also receives the existing gpt_review_packet when the Runtime
+    explicitly requests a continuation review, and may return its scoped replan
+    proposal or None. The same exchange validates and executes that proposal.
     """
     from copy import deepcopy
     if (not callable(consume_work) or not callable(progress_sink)
@@ -336,6 +339,28 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
             last_advance = revision
             delivery = exchange(cursor=cursor)
             continue
+        # The same work consumer must be able to resolve an explicit Runtime
+        # review instead of ending the native/producer loop at this boundary.
+        # Do not infer a proposal or bypass the installed replan checks.
+        if not work and native.get("next_step") == "CONTINUATION_REVIEW_REQUIRED":
+            review = (native.get("continuation_review") or {}).get("gpt_review_packet")
+            if review is not None:
+                if (not isinstance(review, dict) or review.get("operation") != "replan"
+                        or review.get("goal_identity") != goal_identity
+                        or type(review.get("expected_revision")) is not int
+                        or review["expected_revision"] != revision):
+                    raise AdmissionError("OWNER_NATIVE_CONSUMER_REVIEW_INVALID")
+                key = ("replan", revision)
+                if key not in attempted:
+                    attempted.add(key)
+                    proposal = consume_work([deepcopy(review)])
+                    if proposal is not None and proposal != {}:
+                        if not isinstance(proposal, dict):
+                            raise AdmissionError("OWNER_NATIVE_CONSUMER_REVIEW_INVALID")
+                        delivery = exchange(cursor=cursor, work_command={
+                            "operation":"replan","expected_revision":revision,
+                            "goal_identity":goal_identity,"proposal":proposal})
+                        continue
         # Exact source preparation and any unsupported capability remain in
         # the returned native packet for the existing separately admitted caller.
         return delivery
@@ -389,7 +414,8 @@ def continue_registered_owner_producer(expected_head, *, session, expected_sha, 
         # T26's genuine decision is a separate boundary. Deliver it, never
         # imply that T27 has been authorized by this continuation caller.
         return returned
-    if not native.get("work") and native.get("next_step") != "CONTINUE_EXISTING_RUNTIME":
+    if not native.get("work") and native.get("next_step") not in (
+            "CONTINUE_EXISTING_RUNTIME", "CONTINUATION_REVIEW_REQUIRED"):
         return returned
     returned["native_delivery"] = consume_registered_owner_session(
         expected_head, **context, goal_identity=goal_identity,
