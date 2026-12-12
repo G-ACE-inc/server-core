@@ -133,7 +133,7 @@ jobs:
       - name: CU445 actual owner runtime integration (isolated authority only)
         if: steps.scope.outputs.remote_chat == 'true'
         env:
-          GACE_CU445_CANDIDATE_SHA: "98171e8cd20bbfc58df3312446e7dd54fb2ec908"
+          GACE_CU445_CANDIDATE_SHA: "68a5168708757aa9dfbb0acce5c2a95e9f39d686"
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$GACE_CU445_CANDIDATE_SHA"
@@ -141,6 +141,8 @@ jobs:
           export GACE_CU445_LEGACY_ROOT="$RUNNER_TEMP/cu445-pinned-legacy"
           git worktree add --detach "$GACE_CU445_LEGACY_ROOT" 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60
           PYTHONPATH=tests python3 -B -m unittest servercore_dev_job_test.IndependentCheckoutAdmission.run_actual_runtime_integration -v
+          git worktree add --detach "$RUNNER_TEMP/cu445-producer-candidate" "$GACE_CU445_CANDIDATE_SHA"
+          (cd "$RUNNER_TEMP/cu445-producer-candidate" && PYTHONPATH=scripts python3 -B -m unittest scripts.test_cu40_next_formal_origins.ProducerConnectionTests -v)
           # Retain only the exact tested candidate source for the existing
           # private artifact recovery path. No registry, owner data or secret.
           mapfile -t candidate_files < <(git ls-tree -r --name-only "$GACE_CU445_CANDIDATE_SHA" scripts | grep -E '^scripts/(cu40_next_.*|test_cu40_next_.*)\.py$')
