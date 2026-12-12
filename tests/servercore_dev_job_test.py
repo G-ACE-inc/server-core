@@ -473,9 +473,9 @@ caps = dict(owner_current=owner, mutation_owner="GPT_CHAT", change_unit="CU445",
             owner_host_source_reader=absent, transfer_authorizer=deny,
             acceptance_verifiers={"r":lambda *a:Observation("UNKNOWN")},
             verifiers=isolated_verifiers(legacy,manifest["blobs"],manifest["source_revision"]))
-def invoke(argv):
+def invoke(argv=(), control=None):
     delivery = boot.launch_registered_owner(owner_head, session=session, expected_sha=pin,
-        candidate_module=installed, argv=argv,
+        candidate_module=installed, argv=argv, owner_control=control,
         owner_admission=lambda c,r:allow[0] and r==pin, capabilities=caps)
     assert delivery["exit_code"]==0, delivery
     return delivery["result"]
@@ -494,6 +494,9 @@ input_path = state.parent / "owner-input.json"
 input_path.write_text(json.dumps(dict(goal=goal,turn=turn)))
 s = invoke(["--input",str(input_path),"start"])
 identity = s["goal_identity"]
+# Use the existing actual owner launcher for reconnect and consumer return,
+# not a direct InstalledRuntime test-only method call.
+s = invoke(control={"operation":"native-consumer-exchange","goal_identity":identity,"cursor":None,"candidates":None})
 ids = []
 for n,path in enumerate(paths[:2]):
     packet = next(p for p in s["next_packet"] if p["action"]==str(n))
@@ -505,8 +508,8 @@ for n,path in enumerate(paths[:2]):
     assert hashlib.sha1(("blob "+str(len(actual))+"\0").encode()+actual).hexdigest()==manifest["blobs"][path]
     envelope = {k:packet[k] for k in ("operation_id","goal_identity","action_digest")}
     envelope["result"]={"actual_path":path}
-    input_path.write_text(json.dumps({str(n):envelope}))
-    s = invoke(["--input",str(input_path),"submit-current"])
+    cursor=s["native_work"]["progress_cursor"]
+    s = invoke(control={"operation":"native-consumer-exchange","goal_identity":identity,"cursor":cursor,"candidates":{str(n):envelope}})
     assert s["goal_identity"]==identity
     snap=ProtectedStore(owner,caps["store_authority_reader"]).load()
     assert snap["observations"][str(n)]["kind"]=="OBSERVED", snap["observations"]

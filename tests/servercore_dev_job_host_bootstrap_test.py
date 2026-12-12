@@ -79,11 +79,12 @@ class BootstrapTests(unittest.TestCase):
         entry = {"owner_current": owner, "project_item": "item"}
         project = {"item_id": "item"}
         current = {"issue_url": owner, "item_id": "item", "fields": {"Mutation Owner": "GPT_CHAT", "Change Unit": "CU445"}}
-        job = SimpleNamespace(REQ_ID=re.compile(r"req_[a-f0-9]{24}"),
+        (m.ROOT / "scripts/github_project_control.py").write_text("")
+        job = SimpleNamespace(__file__=str(m.ROOT / "scripts/servercore_dev_job_socket.py"), REQ_ID=re.compile(r"req_[a-f0-9]{24}"),
             load_policy=Mock(return_value={"registered_repositories": {"G-ACE-inc/server-core": {}}}),
             select_registered_checkout=Mock(return_value=entry),
             committed_text=Mock(return_value="{}"))
-        control = SimpleNamespace(read_registered_owner_project=Mock(return_value=project),
+        control = SimpleNamespace(__file__=str(m.ROOT / "scripts/github_project_control.py"), read_registered_owner_project=Mock(return_value=project),
             registered_owner_current_matches=Mock(return_value=True))
         candidate = ModuleType("cu40_next_installed")
         candidate.run_registered_owner_operation = Mock()
@@ -91,7 +92,7 @@ class BootstrapTests(unittest.TestCase):
         authorize = Mock(return_value=False)
         caps = {"store_authority_reader": Mock()}
         with patch.dict(sys.modules, {"servercore_dev_job_socket": job, "github_project_control": control,
-                                     "cu40_next_installed": candidate}), patch.object(m, "run_registered_owner_operation") as run:
+                                     "cu40_next_installed": candidate}), patch.object(m, "git", return_value=""), patch.object(m, "run_registered_owner_operation") as run:
             m.launch_registered_owner(HEAD, session=session, expected_sha=rev, candidate_module=candidate,
                                       argv=["status"], owner_admission=authorize, capabilities=caps)
             payload = run.call_args.kwargs["owner_runtime"]
@@ -113,6 +114,14 @@ class BootstrapTests(unittest.TestCase):
                 m.launch_registered_owner(HEAD, session=session, expected_sha=rev, candidate_module=object(),
                                           argv=["status"], owner_admission=authorize, capabilities=caps)
             self.assertEqual(run.call_count, 1)
+            # A preloaded module from the candidate tree must not be run.
+            path_before = list(sys.path)
+            job.__file__ = str(m.ROOT / ".worktrees/cu445/scripts/servercore_dev_job_socket.py")
+            with self.assertRaisesRegex(m.AdmissionError, "OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED"):
+                m.launch_registered_owner(HEAD, session=session, expected_sha=rev, candidate_module=candidate,
+                                          argv=["status"], owner_admission=authorize, capabilities=caps)
+            self.assertEqual(run.call_count, 1)
+            self.assertEqual(sys.path, path_before)
 
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):

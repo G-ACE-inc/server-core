@@ -54,7 +54,7 @@ class AdmissionError(Exception):
     pass
 
 
-def git(*args):
+def git(*args, raw=False):
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
            "-c", "safe.directory=" + str(ROOT), "-C", str(ROOT), *args]
     try:
@@ -63,7 +63,7 @@ def git(*args):
         raise AdmissionError("GIT_PREFLIGHT_FAILED") from None
     if result.returncode:
         raise AdmissionError("GIT_PREFLIGHT_FAILED")
-    return result.stdout.strip()
+    return result.stdout if raw else result.stdout.strip()
 
 
 def preflight(expected_head):
@@ -118,8 +118,35 @@ def launch_registered_owner(expected_head, *, session, expected_sha, candidate_m
     sources before invoking the reader or the installed runtime.
     """
     import sys
-    import servercore_dev_job_socket as owner_job
-    import github_project_control as project_control
+    import importlib
+    import _imp
+    # The real caller may have already put the candidate scripts directory
+    # first to preload cu40_next_installed. Resolve the existing Provider
+    # modules from the committed owner checkout, not that candidate tree.
+    # Do not replace an already-loaded foreign module or execute its source.
+    provider_dir = ROOT / "scripts"
+    _imp.acquire_lock()
+    original_path = list(sys.path)
+    try:
+        for name in ("servercore_dev_job_socket", "github_project_control"):
+            path = provider_dir / (name + ".py")
+            if (not path.is_file() or path.resolve() != path
+                    or path.read_text(encoding="utf-8") != git("show", "HEAD:scripts/" + name + ".py", raw=True)):
+                raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+            loaded = sys.modules.get(name)
+            if loaded is not None and (not getattr(loaded, "__file__", None)
+                    or Path(loaded.__file__).resolve() != path):
+                raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+        sys.path.insert(0, str(provider_dir))
+        owner_job = importlib.import_module("servercore_dev_job_socket")
+        project_control = importlib.import_module("github_project_control")
+        if any(Path(module.__file__).resolve() != provider_dir / (name + ".py")
+               for name, module in (("servercore_dev_job_socket", owner_job),
+                                    ("github_project_control", project_control))):
+            raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+    finally:
+        sys.path[:] = original_path
+        _imp.release_lock()
 
     if (not isinstance(session, str) or not owner_job.REQ_ID.fullmatch(session)
             or not isinstance(expected_sha, str) or not SHA.fullmatch(expected_sha)
