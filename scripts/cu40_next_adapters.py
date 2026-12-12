@@ -426,6 +426,36 @@ def canonical_read_routes(api_read):
         if sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=blob:return Observation('FAILED',detail='SOURCE_BLOB_BYTES_MISMATCH')
         return Observation('OBSERVED',f'https://github.com/{REPO}/blob/{rev}/{path}',rev,'BLOB:'+blob)
 
+    def source_commit(action,intent):
+        # Read the actual single commit produced by a mapped implementation.
+        # The parent and exact work paths were fixed before the caller acted.
+        base=action.get('base_revision');rev=action.get('source_revision');files=action.get('source_files')
+        if (not isinstance(base,str) or not SHA.fullmatch(base)
+                or not isinstance(rev,str) or not SHA.fullmatch(rev) or rev==base
+                or not isinstance(files,dict) or not 1<=len(files)<=32):
+            return Observation('UNKNOWN',detail='NATIVE_MUTATION_COMMIT_MAPPING_INVALID')
+        record=api_read(f'repos/{REPO}/commits/{rev}?per_page=100',intent)
+        changed=record.get('files')
+        parents=record.get('parents')
+        if (record.get('sha')!=rev or not isinstance(parents,list) or len(parents)!=1
+                or parents[0].get('sha')!=base or not isinstance(changed,list)
+                or len(changed)!=len(files)):
+            return Observation('UNKNOWN',detail='NATIVE_MUTATION_COMMIT_OR_PARENT_UNVERIFIED')
+        actual={}
+        for row in changed:
+            path=row.get('filename')
+            if (path not in files or path in actual or row.get('status') not in ('added','modified')
+                    or row.get('previous_filename') is not None or row.get('sha')!=files[path]):
+                return Observation('UNKNOWN',detail='NATIVE_MUTATION_CHANGED_PATHS_UNVERIFIED')
+            actual[path]=row['sha']
+        if actual!=files:return Observation('UNKNOWN',detail='NATIVE_MUTATION_CHANGED_PATHS_UNVERIFIED')
+        for path,blob in sorted(files.items()):
+            original=source_blob({'source_revision':rev,'source_path':path,'source_blob':blob},intent)
+            if original.kind!='OBSERVED' or original.revision!=rev:
+                return Observation('UNKNOWN',original.evidence,original.revision,'NATIVE_MUTATION_SOURCE_BYTES_UNVERIFIED')
+        return Observation('OBSERVED',f'https://github.com/{REPO}/commit/{rev}',rev,
+                           'MAPPED_COMMIT_PARENT_AND_FILES',progress={'base_revision':base,'files':actual})
+
     def ci(action,intent):
         rev=action.get('source_revision');checks=action.get('required_ci')
         if not isinstance(rev,str) or not SHA.fullmatch(rev) or not isinstance(checks,list) or not checks:return Observation('FAILED',detail='CI_INVENTORY_INVALID')
@@ -459,7 +489,8 @@ def canonical_read_routes(api_read):
         if nonpass:return verified_failure(action,intent,nonpass[0][0],rev,'CI_NONPASS:'+','.join(detail for _,detail in nonpass),category='VERIFIED_OBSERVATION_FAILED')
         if pending:return Observation('UNKNOWN',urls[0],rev,'CI_PENDING')
         return Observation('OBSERVED',urls[0],rev,'MAPPED_CI_ALL_PASS:'+','.join(str(x['run_id']) for x in checks))
-    return {'source_blob_read':Route(source_blob,recover=source_blob),'ci_read':Route(ci,recover=ci)}
+    return {'source_blob_read':Route(source_blob,recover=source_blob),'ci_read':Route(ci,recover=ci),
+            'source_commit_read':Route(source_commit,recover=source_commit)}
 
 
 def prepared_host_recovery(api_read, receipt_route):
@@ -1304,10 +1335,64 @@ def native_source_effect_verifier(routes, owner_verifier=None):
     independently installed owner verifier; no positive generic fallback.
     """
     source=routes.get('source_blob_read'); ci=routes.get('ci_read'); zero=routes.get('zero_search_read')
-    if any(route is not None and route.effect!='observe' for route in (source,ci,zero)):
+    commit=routes.get('source_commit_read')
+    if any(route is not None and route.effect!='observe' for route in (source,ci,zero,commit)):
         raise ValueError('NATIVE_SOURCE_READ_ONLY_REQUIRED')
     fields=('source_revision','source_path','source_blob','required_ci')
+    def mutation(action,intent,candidate):
+        # A mapped new source operation has a known parent and exact work
+        # inventory, not a future commit SHA guessed at planning time.
+        # This evaluator reads effects; it cannot authorize or execute a write.
+        paths=action.get('work_paths'); expected=action.get('required_ci');base=action.get('source_revision')
+        if (intent.get('payload_digest')!=digest(action) or not isinstance(base,str) or not SHA.fullmatch(base)
+                or not isinstance(paths,list) or not 1<=len(paths)<=32
+                or any(not isinstance(p,str) or not re.fullmatch(r'[A-Za-z0-9_.\\-/]+',p)
+                       or any(x in ('','.','..') for x in p.split('/')) for p in paths)
+                or len(set(paths))!=len(paths) or not isinstance(expected,list) or not expected
+                or not isinstance(candidate,dict) or set(candidate)!={'source_revision','source_files','required_ci'}):
+            return Observation('UNKNOWN',detail='NATIVE_MUTATION_CANDIDATE_BINDING_MISMATCH')
+        rev=candidate['source_revision'];files=candidate['source_files'];checks=candidate['required_ci']
+        if (not isinstance(rev,str) or not SHA.fullmatch(rev) or rev==base
+                or not isinstance(files,dict) or set(files)!=set(paths)
+                or any(not isinstance(v,str) or not SHA.fullmatch(v) for v in files.values())
+                or not isinstance(checks,list) or len(checks)!=len(expected)):
+            return Observation('UNKNOWN',detail='NATIVE_MUTATION_CANDIDATE_BINDING_MISMATCH')
+        # Run IDs and attempts are only available AFTER execution; the
+        # workflow/event/job inventory is immutable in the reserved action.
+        def ci_key(row,actual=False):
+            required={'workflow_path','event','required_jobs'}
+            if (not isinstance(row,dict) or set(row)!=(required|{'run_id','run_attempt'} if actual else required)
+                    or not isinstance(row['workflow_path'],str) or not re.fullmatch(r'\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml',row['workflow_path'])
+                    or row['event'] not in ('push','pull_request')
+                    or not isinstance(row['required_jobs'],list) or not row['required_jobs']
+                    or any(not isinstance(x,str) or not x for x in row['required_jobs'])
+                    or len(set(row['required_jobs']))!=len(row['required_jobs'])):
+                raise ValueError('CI inventory')
+            return (row['workflow_path'],row['event'],tuple(sorted(row['required_jobs'])))
+        try:
+            a=[ci_key(row) for row in expected];b=[ci_key(row,True) for row in checks]
+            if len(set(a))!=len(a) or sorted(a)!=sorted(b):raise ValueError('CI inventory')
+        except (TypeError,ValueError,KeyError):
+            return Observation('UNKNOWN',detail='NATIVE_MUTATION_CI_INVENTORY_MISMATCH')
+        if commit is None or ci is None:return Observation('UNKNOWN',detail='NATIVE_MUTATION_READBACK_UNAVAILABLE')
+        original=commit.run({'base_revision':base,'source_revision':rev,'source_files':files},intent)
+        if original.kind!='OBSERVED' or original.revision!=rev:return original
+        result=ci.run({'source_revision':rev,'required_ci':checks},intent)
+        if result.kind=='FAILED':
+            if result.revision==rev and result.evidence and result.detail.startswith('CI_NONPASS:'):
+                return verified_failure(action,intent,result.evidence,rev,result.detail,category='VERIFIED_OBSERVATION_FAILED')
+            return Observation('UNKNOWN',result.evidence,result.revision,'NATIVE_MUTATION_CI_ORIGINAL_UNVERIFIED')
+        if result.kind!='OBSERVED' or result.revision!=rev:return Observation('UNKNOWN',result.evidence,result.revision,result.detail)
+        return Observation('OBSERVED',original.evidence,rev,'NATIVE_PREMAPPED_MUTATION_AND_CI_READBACK',
+            progress={'base_revision':base,'source_files':files,'ci_evidence':result.evidence,'ci_detail':result.detail})
+
     def verify(action,intent,candidate):
+        if (action.get('effect')=='mutate' and action.get('verification_route')=='native_effect_readback'
+                and action.get('runtime_route') is None and action.get('host_request') is None
+                and action.get('owner_readback') is None
+                and action.get('work_kind') in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')
+                and isinstance(action.get('required_ci'),list) and action.get('work_paths')):
+            return mutation(action,intent,candidate)
         mapped=action.get('effect')=='observe' and all(action.get(k) for k in fields)
         if not mapped:
             # Compatibility for the already submitted T22 ZERO candidate:
