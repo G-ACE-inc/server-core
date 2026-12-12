@@ -320,7 +320,13 @@ class ProducerConnectionTests(unittest.TestCase):
         def reader(a,i,o):return records[i['id']]
         obj,p,q,root=self.installed('consumer',verifier=verify,work_reader=reader);root_ref.append(root);rt=obj.runtime;before=rt._load()
         work=[dict(description='Create distinct local output '+str(j),resources=['file:out'+str(j)],work_paths=['out'+str(j)],expected_tests=['independent-content-read'],after=[j-1] if j>1 else []) for j in range(1,4)]
-        bind_owner_native_work(rt,before['revision'],action_name=p,work=work,authority_evidence=OWNER,mapping_authorizer=lambda _:True)
+        initial=obj.native_consumer_exchange(goal_identity=before['goal_identity'])['result']
+        self.assertIn(p,initial['ready_actions'])
+        self.assertEqual(initial['disposition'],'CONTINUATION_REVIEW_REQUIRED')
+        self.assertEqual(initial['native_work']['continuation_review']['gpt_review_packet']['inputs']['mechanical_blocked'][p],'OWNER_ORIGINAL_MAPPING_UNBOUND')
+        self.assertFalse(initial['native_work']['work'])
+        self.assertNotIn(p,rt._load()['intents'])
+        bind_owner_native_work(rt,rt._load()['revision'],action_name=p,work=work,authority_evidence=OWNER,mapping_authorizer=lambda _:True)
         def exchange(c=None,cursor=None):
             result=obj.native_consumer_exchange(goal_identity=before['goal_identity'],cursor=cursor,candidates=c);self.assertEqual(result['exit_code'],0,result);return result['result']['native_work']
         native=exchange()
@@ -331,6 +337,12 @@ class ProducerConnectionTests(unittest.TestCase):
             self.assertFalse(native['consumer_boundary']['body_delivery_verified'])
             self.assertEqual(rt._load()['observations'][w['action']]['work_execution'],record)
         saved=rt._load();self.assertEqual(saved['goal_identity'],before['goal_identity']);self.assertNotIn(p,saved['turn']['completed_actions']);self.assertNotIn(q,saved['turn']['completed_actions']);self.assertFalse(rt.status()['verified_complete'])
+        # The real child-work/submit/refill path must return the next existing
+        # producer boundary, not imply execution or hide it behind READY.
+        self.assertFalse(native['work']);self.assertEqual(native['next_step'],'CONTINUATION_REVIEW_REQUIRED')
+        review=native['continuation_review'];self.assertEqual(review['snapshot_revision'],saved['revision'])
+        self.assertEqual(review['gpt_review_packet']['inputs']['mechanical_blocked'][p],'OWNER_ORIGINAL_MAPPING_UNBOUND')
+        self.assertNotIn(p,saved['intents'])
 
     def test_matched_trial_binding_preserves_equal_conditions_and_packet_identity(self):
         from cu40_next_adapters import bind_owner_native_work

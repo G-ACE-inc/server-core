@@ -407,10 +407,12 @@ class Runtime:
         return {**p,'acceptance_pending_requirements':acceptance_wait,'actual_mapping_gaps':mapping_gaps,
                 'active_dependency_issues':{k:v for k,v in p['dependency_issues'].items() if k not in retired}}
 
-    def _continuation_review(self,s,p):
+    def _continuation_review(self,s,p,*,packets,mechanical,machine_blocked):
         """No ready work is not proof of exhaustion; preserve both diagnostics."""
         if s['phase']!='ACTIVE':return None
-        if any(self._packet_allowed(s,n) for n in p['ready_actions']) or any(i['state']=='AI_REQUIRED' and self._packet_allowed(s,n) for n,i in s['intents'].items()):return None
+        # Dependency-ready is not executable when the actual owner route or
+        # capability is missing. Use the same executable work as _status.
+        if packets or mechanical:return None
         if not p['missing_requirements'] and not p['pending_actions']:return None
         retired={n for h in s['mapping_history'] for n in h['retired']}
         active=[n for n in s['goal']['actions'] if n not in retired and n not in s['turn'].get('completed_actions',[])]
@@ -424,12 +426,14 @@ class Runtime:
                 'active_unfinished_actions':active,'pending_actions':deepcopy(p['pending_actions']),
                 'current_evidence_gaps':[gap for n in active for gap in self._current_evidence_gaps(s,n)],
                 'raw_planner_replan_needed':p['replan_needed'],
+                'mechanical_blocked':deepcopy(machine_blocked),
                 'recovery_diagnostics':[d for n in p['pending_actions'] if (d:=recovery_diagnostic(n,s['observations'].get(n,{}),s['goal']['actions'][n]))],
                 'parallel_execution_evidence_gaps':measured_work(s)['unverified_execution_actions'],
                 'formal_plan_review_required':True,'all_independent_work_blocked':'NOT_ESTABLISHED',
                 'next_operation':'review_formal_plan_then_replan_or_refresh_original_evidence',
                 'gpt_review_packet':{'operation':'replan','expected_revision':s['revision'],'goal_identity':s['goal_identity'],
-                    'inputs':{'add_actions':'new evidence-bound independent actions','retire_actions':'only superseded unstarted actions or stale observations','reason':'actual change or uncovered work','evidence':'existing plan/source/evidence locator'},
+                    'inputs':{'add_actions':'new evidence-bound independent actions','retire_actions':'only superseded unstarted actions or stale observations','reason':'actual change or uncovered work','evidence':'existing plan/source/evidence locator',
+                              'mechanical_blocked':deepcopy(machine_blocked)},
                     'must_execute':'Submit the scoped replan through the normal entry and advance; no completion assertion.'},
                 'instruction':'Compare original plan, evidence applicability, active dependency closure and failed methods. Add only genuinely independent missing work or record the precise external admission/evidence condition. Never resend an unknown effect.'}
 
@@ -438,12 +442,12 @@ class Runtime:
 
     def _status(self,s,*,fresh_verified_digest=None):
         p = self._plan(s)
-        review=self._continuation_review(s,p)
         packets=self._packets(s,p)
         mechanical=[name for name in p['ready_actions'] if name not in s['intents']
             and (self._mechanical_allowed(s,name,self.routes.get(s['goal']['actions'][name].get('runtime_route')),'claim')
                  or (self._owner_host_auto(s['goal']['actions'][name]) and self._packet_allowed(s,name) and not self._machine_gap(s,name)))]
         machine_blocked={n:gap for n in dict.fromkeys(p['ready_actions']+list(p['pending_actions'])) if (gap:=self._machine_gap(s,n))}
+        review=self._continuation_review(s,p,packets=packets,mechanical=mechanical,machine_blocked=machine_blocked)
         # Only finish supplies a freshly audited, exact persisted snapshot.
         # A later status call has no such transient receipt and must revalidate.
         formal_complete=(not self.isolated and s['phase']=='VERIFIED_COMPLETE'
