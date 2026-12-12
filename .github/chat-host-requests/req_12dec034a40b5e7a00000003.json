@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Inspect terminal R4 sanitized error code, completed section metadata and actual call counts; no inference or restart"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7643392881",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "B-3-R4-terminal-semantic-diagnostics"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/r4-resume-5725cf7-20261212\npython3 -B - <<'PY'\nimport json,hashlib,re\nfrom pathlib import Path\ndef load(name,sha):\n p=Path(name); assert p.is_file() and not p.is_symlink()\n b=p.read_bytes(); assert hashlib.sha256(b).hexdigest()==sha\n return b\nassert load('exit','4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865').decode().strip()=='1'\ne=json.loads(load('stderr.txt','827a7f6fe9586ba250c2c16422813e085f4acdfc3ae434d1203c364033f091b5'))\np=json.loads(load('measurement-progress.json','b722a8f9d8e2a3a2d861ee2930ad60993ba063cbc03cbfee6ed5f37db8dc1ead'))\ncalls=[json.loads(x) for x in load('measurement-calls.jsonl','293c143bb9373ddb007e214775ee28ac4e442f9ceaebe3543eaed06b86640f61').splitlines()]\ndef code(x):\n return x if isinstance(x,str) and re.fullmatch('[A-Z0-9_]{1,100}',x) else None\na=p.get('progress',{}).get('research_recovery',{}).get('section_assembly',{})\nout={'error':{k:code(e.get(k)) for k in ('code','upstream_reported_code')},'http_status':e.get('http_status') if isinstance(e.get('http_status'),int) else None,'saved_status':code(p.get('status')),'saved_calls':p.get('calls') if isinstance(p.get('calls'),int) else None,'section_count':len(a.get('sections',[])),'calls':[{'phase':code(c.get('phase')),'attempt_kind':code(c.get('attempt_kind')),'duration_ms':c.get('duration_ms') if isinstance(c.get('duration_ms'),int) else None} for c in calls]}\nprint(json.dumps(out,ensure_ascii=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
