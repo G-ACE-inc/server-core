@@ -343,6 +343,53 @@ class Tests(unittest.TestCase):
         self.assertIsNone(_active_phase_role(forged,name))
         with self.assertRaisesRegex(Conflict,'SCOPE_INVALID'):audit.audit_pre_adoption(forged,name)
 
+    def test_formal_audit_original_pair_uses_real_evidence_not_own_observation(self):
+        from copy import deepcopy
+        from cu40_next_formal import bind_formal_semantic_verifiers,pre_adoption_audit_observation,GROUP_COUNTS
+        from cu40_next_runtime import digest,Observation
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='b'*40
+        name='T24-complete-real-acceptance';follow='T24-acceptance-after-control-active-v2-delivery-rev520'
+        scope={'current':owner,'intent':'fixture formal result only'}
+        reqs=['T24','T26','A08','A09','A15','V08','V09','V15']
+        a=dict(requirements=reqs,resources=['formal-audit'],effect='mutate',depends_on=['work'],owner_current=owner,intent=scope['intent'],runtime_route=None,verification_route='owner_execution_readback')
+        work={**a,'effect':'observe','resources':['work'],'depends_on':[]}
+        definition={'description':'actual criterion'}
+        s=dict(owner_current=owner,phase='ACTIVE',revision=5,goal_identity='a'*64,goal_digest='b'*64,mapping_digest='c'*64,
+               acceptance_evidence={},goal={'scope':scope,'requirements':{'T24':definition},
+                   'actions':{'work':work,name:a,follow:{**deepcopy(a),'effect':'observe','depends_on':[name]}}},
+               mapping_history=[],turn={'completed_actions':['work'],'pending_actions':{name:'next-producer'}},
+               intents={'work':{'id':'next-work','state':'OBSERVED','payload_digest':digest(work)}},
+               observations={'work':{'id':'next-work','kind':'OBSERVED','evidence':owner,'revision':rev}})
+        def bind(n,ident):
+            act=s['goal']['actions'][n]
+            s['intents'][n]=dict(action=n,id=ident,state='AWAIT_ACCEPTANCE',binding={'goal_identity':s['goal_identity']},
+                 payload_digest=digest(act),owner_formal_readback_only=True,owner_formal_source_revision=rev)
+        bind(name,'next-producer')
+        inventory={'owner_current':owner,'groups':{}}
+        for group,count in GROUP_COUNTS.items():
+            prefix={'additional_acceptance':'A','formal_verification':'V'}.get(group,'fixture-')
+            inventory['groups'][group]=[{'id':f'{prefix}{i:02}','source':owner,'approved_text_sha256':'d'*64}
+                for i in range(1,(0 if group=='prior_acceptance' else count or 1)+1)]
+        key='additional_acceptance:A01'
+        bindings={key:{'requirement_id':'T24','condition_sha256':digest(inventory['groups']['additional_acceptance'][0]),'requirement_sha256':digest(definition)}}
+        calls=[]
+        audit=bind_formal_semantic_verifiers(lambda snap:deepcopy(inventory),lambda *a:True,bindings,
+            {'T24':lambda r,snap:calls.append(snap['revision']) or Observation('OBSERVED',owner,rev)},
+            binding_authorizer=lambda k,b,snap:'pre_adoption_scope' in b)
+        def observe(n):
+            return pre_adoption_audit_observation(s,s['goal']['actions'][n],s['intents'][n],{},audit,installed_revision=rev)
+        o,report=observe(name);self.assertEqual(o.kind,'OBSERVED');self.assertEqual(o.progress['evaluated_snapshot_sha256'],digest(s))
+        self.assertEqual(report['missing_prior_acceptance_count'],12);self.assertFalse(report['adoption_authorized'])
+        s['intents'][name]['state']='OBSERVED';s['turn']['completed_actions'].append(name)
+        s['observations'][name]={'id':'next-producer','kind':'OBSERVED','progress':deepcopy(o.progress)}
+        s['revision']=6;s['turn']['pending_actions']={follow:'next-successor'};bind(follow,'next-successor')
+        second,report2=observe(follow);self.assertEqual(second.kind,'OBSERVED');self.assertEqual(calls,[5,6])
+        self.assertNotEqual(report['binding_sha256'],report2['binding_sha256'])
+        self.assertEqual(o.progress['pre_adoption_audit'],second.progress['pre_adoption_audit'])
+        s['observations']['work']['evidence']='different original'
+        self.assertEqual(observe(follow)[0].detail,'OWNER_FORMAL_AUDIT_PRODUCER_ORIGINAL_MISMATCH')
+        self.assertFalse(second.progress['pre_adoption_audit']['formal_acceptance'])
+
     def test_owner_original_evaluation_entry_is_read_only_and_revision_bound(self):
         from cu40_next_runtime import digest
         from unittest.mock import Mock

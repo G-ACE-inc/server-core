@@ -354,3 +354,53 @@ def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criteri
         verifiers[key]=build(key,entry)
         pre_adoption[key]=build_pre_adoption(key,entry)
     return FormalAudit(inventory_reader,inventory_authorizer,verifiers,pre_adoption_verifiers=pre_adoption)
+
+
+def pre_adoption_audit_observation(snapshot,action,intent,candidate,audit,*,installed_revision,deadline=None):
+    """Apply a real independent audit invocation to the exact T24 intent.
+
+    Hashes are correlation with the registered inventory/verifiers, never
+    substitutes for those verifiers. A completed audit can report unresolved
+    criteria. The independent successor repeats the same semantic evaluation,
+    without using the producer's own observation as a condition input.
+    """
+    name=intent.get('action','');role=_active_phase_role(snapshot,name)
+    if (role is None or role[0]!='AUDIT_OBSERVATION' or candidate!={}
+            or intent.get('owner_formal_readback_only') is not True or intent.get('owner_formal_source_revision')!=installed_revision
+            or snapshot['goal']['actions'].get(name)!=action or snapshot['intents'].get(name)!=intent
+            or snapshot['turn'].get('pending_actions',{}).get(name)!=intent.get('id')
+            or intent.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+            or intent.get('payload_digest')!=digest(action) or type(audit) is not FormalAudit
+            or not re.fullmatch(r'[a-f0-9]{40}',str(installed_revision))):
+        return Observation('UNKNOWN',detail='OWNER_FORMAL_AUDIT_OPERATION_BINDING_INVALID'),None
+    producer=action['depends_on'][0] if role[2]=='independent-confirmation' else name
+    try:report=audit.audit_pre_adoption(snapshot,producer,deadline)
+    except (Conflict,ValueError,TypeError,KeyError,OSError):
+        return Observation('UNKNOWN',detail='OWNER_FORMAL_AUDIT_ORIGINAL_UNAVAILABLE'),None
+    # A timeout or an entirely unavailable verifier set is not a performed
+    # audit. Retain partial diagnostic output, without settling the intent.
+    if ('BUDGET_EXHAUSTED' in report['unverified_conditions'].values() or not report['verified_conditions']):
+        return Observation('UNKNOWN',detail='OWNER_FORMAL_AUDIT_INCOMPLETE'),report
+    # Full applicability is preserved in the report. For the second read,
+    # compare only the fixed actual evidence input plus the explicit stage
+    # deferral scope: the audit's own later observation is not recursive input.
+    scopes={k:{field:value for field,value in v.items() if field!='full_applicability_sha256'}
+            for k,v in report['criterion_scopes'].items()}
+    proofs={k:{field:value for field,value in v.items() if field!='scope_sha256'}
+            for k,v in report['verified_conditions'].items()}
+    measured={'producer_action':producer,'goal_identity':snapshot['goal_identity'],'mapping_digest':snapshot['mapping_digest'],
+        'inventory_sha256':report['inventory_sha256'],'actual_scope_sha256':digest(scopes),'proofs_sha256':digest(proofs),
+        'unverified_sha256':digest(report['unverified_conditions']),
+        'verified_count':len(proofs),'unverified_count':len(report['unverified_conditions']),
+        'missing_prior_acceptance_count':report['missing_prior_acceptance_count'],
+        'evaluation_source_revision':installed_revision,'formal_acceptance':False,'adoption_authorized':False}
+    if role[2]=='independent-confirmation':
+        original=snapshot['intents'].get(producer,{});prior=snapshot['observations'].get(producer,{})
+        if (original.get('state')!='OBSERVED' or original.get('owner_formal_readback_only') is not True
+                or prior.get('kind')!='OBSERVED' or prior.get('id')!=original.get('id')
+                or prior.get('progress',{}).get('pre_adoption_audit')!=measured):
+            return Observation('UNKNOWN',detail='OWNER_FORMAL_AUDIT_PRODUCER_ORIGINAL_MISMATCH'),report
+    return Observation('OBSERVED','owner-formal-audit-sha256:'+digest(report),installed_revision,
+        'OWNER_PRE_ADOPTION_AUDIT_PERFORMED_NOT_FORMAL_ACCEPTANCE',
+        progress={'pre_adoption_audit':measured,'report_sha256':digest(report),'evaluated_revision':snapshot['revision'],
+                  'evaluated_snapshot_sha256':digest(snapshot),'audit_role':role[2],'operation_id':intent['id']}),report

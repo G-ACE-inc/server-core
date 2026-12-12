@@ -475,7 +475,7 @@ def _reconcile_registered_original(installed,expected_revision,name,reserve,*,sl
     from cu40_next_cli import prior_native_progress,native_work_view
     runtime=installed.runtime;runtime._assert_write_authority()
     previous=prior_native_progress(runtime)
-    if slot not in (None,'_owner_checkpoint_verifier','_owner_comparison_verifier'):
+    if slot not in (None,'_owner_checkpoint_verifier','_owner_comparison_verifier','_owner_formal_verifier'):
         raise Conflict('OWNER_READBACK_KIND_INVALID')
     if slot is not None and not callable(verify):raise Conflict('NO_INDEPENDENT_VERIFIER')
     old=getattr(runtime,slot) if slot else None
@@ -574,6 +574,32 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         # runtime never dispatches a T21 readback as a new Host/AI effect.
         return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
             runtime.reserve_owner_comparison_readback,slot='_owner_comparison_verifier',verify=verify)
+    if kind=='reconcile-owner-formal-audit':
+        from cu40_next_formal import pre_adoption_audit_observation
+        from cu40_next_runtime import digest,Observation
+        import time
+        if set(owner_control)!={'operation','expected_revision','action_name'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        runtime=installed.runtime;name=owner_control['action_name'];reports=[]
+        def verify(action,intent,candidate):
+            runtime._assert_write_authority();runtime.store.assert_authority();snapshot=runtime._load();binding=deepcopy(runtime.store.binding)
+            if (intent.get('action')!=name or not callable(runtime.route_authorizer)
+                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+                return Observation('UNKNOWN',detail='OWNER_FORMAL_AUDIT_READBACK_UNAUTHORIZED')
+            original=installed._read_current_snapshot()
+            if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
+            result,report=pre_adoption_audit_observation(snapshot,action,intent,candidate,runtime.formal_audit,
+                    installed_revision=runtime.installed_revision,deadline=time.monotonic()+runtime.budget_seconds)
+            runtime._assert_write_authority();runtime.store.assert_authority()
+            if (runtime.store.binding!=binding or runtime._load()!=snapshot or installed._read_current_snapshot()!=original
+                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+                return Observation('UNKNOWN',detail='OWNER_FORMAL_AUDIT_AUTHORITY_OR_STATE_CHANGED')
+            if report is not None:reports.append(report)
+            return result
+        result=_reconcile_registered_original(installed,owner_control['expected_revision'],name,
+            runtime.reserve_owner_formal_readback,slot='_owner_formal_verifier',verify=verify)
+        # Retain the full actual audit output for the existing owner original
+        # delivery. Only its compact digest/summary belongs in the observation.
+        return {**result,'audit_result':reports[-1] if reports else None}
     if kind in ('formal-audit-progress','compare-original-trials'):
         from cu40_next_runtime import digest
         required={'operation','expected_revision'} if kind=='formal-audit-progress' else {'operation','expected_revision','inventory_reader','original_reader','inventory_authorizer'}
