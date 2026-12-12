@@ -527,6 +527,13 @@ def _load_fixed_owner_candidate(root, entry, revision, owner_job):
                 raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
         sys.path.insert(0, str(scripts))
         candidate = importlib.import_module("cu40_next_installed")
+        # Later native operations import these same fixed modules on demand.
+        # Preload the already verified inventory while its fixed path is in
+        # scope, then restore sys.path before returning to the owner.
+        for name in OWNER_CANDIDATE_MODULES:
+            module = importlib.import_module(name)
+            if Path(module.__file__).resolve() != scripts / (name + ".py"):
+                raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
         if (Path(candidate.__file__).resolve() != scripts / "cu40_next_installed.py"
                 or tuple(candidate.MODULES) != OWNER_CANDIDATE_MODULES
                 or candidate.candidate_revision() != revision):
@@ -746,6 +753,17 @@ def main(argv=None, *, owner_context=None, result_sink=None):
                 for field, attribute in bindings.get(kind, {}).items():
                     existing = operation.get(field)
                     supplied = getattr(owner_context, attribute, None)
+                    if (supplied is None and existing is None and field == "original_reader"
+                            and kind in ("reconcile-owner-comparison", "compare-original-trials")):
+                        # Fixed read-only original path from the exact admitted
+                        # candidate, not an authority or caller-selected module.
+                        # The separately supplied inventory authorizer still
+                        # owns the decision; legacy originals need their reader.
+                        module = sys.modules.get("cu40_next_comparison")
+                        candidate = context["candidate_module"]
+                        path = Path(candidate.__file__).resolve().parent / "cu40_next_comparison.py"
+                        if (module is not None and Path(module.__file__).resolve() == path):
+                            supplied = getattr(module, "read_comparison_host_original", None)
                     if supplied is not None:
                         if not callable(supplied) or (existing is not None and existing is not supplied):
                             raise AdmissionError("OWNER_PRODUCER_CAPABILITY_BINDING_MISMATCH")

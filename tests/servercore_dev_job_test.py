@@ -443,7 +443,7 @@ class IndependentCheckoutAdmission(Base):
         for name in ("servercore_dev_job_socket.py", "servercore_dev_job_host_bootstrap.py", "github_project_control.py", "work_routine_design_entry_gate.py",
                      "servercore_service_deploy_socket.py", "servercore_registered_service_deploy.py",
                      "servercore_service_deploy_admission.py", "servercore_registered_docker_ops.py",
-                     "servercore_terminal_parallel_scope.py"):
+                     "servercore_terminal_parallel_scope.py", "gace_project_current_recovery.py"):
             shutil.copyfile(ROOT / "scripts" / name, self.root / "scripts" / name)
         for name in ("github-project-control.json", "github-project-rule-plane.json"):
             shutil.copyfile(ROOT / "operations" / name, self.root / "operations" / name)
@@ -475,9 +475,12 @@ owner = "https://github.com/G-ACE-inc/server-core/issues/445"
 fields = {"Mutation Owner":"GPT_CHAT", "Change Unit":"CU445"}
 body = ["## Isolated integration only\n"]
 def current():
-    return {"issue_url":owner, "item_id":item, "fields":fields,
+    return {"issue_url":owner, "item_id":item, "fields":fields, "state":"OPEN",
+            "recovery":"READY_FOR_OWNER_CURRENT_RECHECK","missing_fields":[],
             "current_body":body[0], "current_body_sha256":hashlib.sha256(body[0].encode()).hexdigest()}
 installed.recover_current = lambda *a: {"current":current()}
+provider_current = load("gace_project_current_recovery", "gace_project_current_recovery.py")
+provider_current.recover = lambda *a, **kw: {"issue_items":[current()]}
 pc.verify_project_identity = lambda *a: None
 pc.find_item_id = lambda *a: item
 pc.read_field_value = lambda i, f, c: fields[f]
@@ -520,7 +523,7 @@ def maintenance(**operations):
     # maintenance main, committed registry/manifest, and native Runtime.
     context=SimpleNamespace(**{k:v for k,v in caps.items() if k not in
         ("owner_current","mutation_owner","change_unit","manifest")},
-        session=session,expected_sha=pin,candidate_module=installed,
+        session=session,expected_sha=pin,
         owner_admission=lambda c,r:allow[0] and r==pin,**operations)
     returned=[]
     code=boot.main(["--expected-head",owner_head,"--owner-run"],owner_context=context,result_sink=returned.append)
