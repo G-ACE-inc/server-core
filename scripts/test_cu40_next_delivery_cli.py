@@ -48,6 +48,50 @@ class DeliveryCliTests(unittest.TestCase):
             self.assertEqual(p.returncode,0,err.decode());self.assertEqual(IsolatedStore(d).load()['observations']['machine']['kind'],'OBSERVED')
 
 
+class NativeCallerStreamTests(unittest.TestCase):
+    def test_native_caller_stdin_reconnect_and_invalid_json_do_not_replace_goal(self):
+        from unittest.mock import patch
+        from io import StringIO
+        from cu40_next_runtime import Observation
+        root=pathlib.Path.cwd()
+        manifest=root/'operations/cu40-next-adopted-source-manifest.json'
+        if not manifest.is_file():manifest=root/'adopted-source-manifest.json'
+        m=json.loads(manifest.read_text());owner=m['owner_current']
+        scope={'current':owner,'intent':'native caller input stream'}
+        g=dict(scope=scope,objective='retain existing goal',
+            requirements={'r':{'status':'MISSING','description':'native caller input'}},
+            actions={'actual':dict(requirements=['r'],depends_on=[],resources=['actual'],
+                owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=None,
+                source_revision=m['source_revision'],verification_route='local')})
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,
+            rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,
+            purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',
+            remaining_actions=['actual'],independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n')
+            store=IsolatedStore(d)
+            rt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate,
+                verifiers={'local':lambda *a:Observation('OBSERVED',owner,m['source_revision'])})
+            started=rt.start(g,turn)
+            goal=started['goal_identity']
+            args=['--isolated-dir',tmp,'--source-root',str(root),'--manifest',str(manifest),
+                '--native-exchange','-','resume-existing']
+            for raw,error in (('{"goal_identity":"wrong"}','NATIVE_CONSUMER_GOAL_MISMATCH'),
+                              ('{"goal_identity":"a","goal_identity":"b"}','DUPLICATE_JSON_KEY'),
+                              ('{"goal_identity":NaN}','NONFINITE_JSON_VALUE')):
+                before=store.load();out=[]
+                with patch('sys.stdin',StringIO(raw)):
+                    self.assertEqual(main(args,isolated_runtime=rt,result_sink=out.append),1)
+                self.assertEqual(out[0]['error'],error)
+                self.assertEqual(store.load(),before)
+            out=[]
+            with patch('sys.stdin',StringIO(json.dumps({'goal_identity':goal}))):
+                self.assertEqual(main(args,isolated_runtime=rt,result_sink=out.append),0)
+            self.assertEqual(out[0]['goal_identity'],goal)
+            self.assertTrue(out[0]['native_work']['work'])
+            self.assertFalse(out[0]['native_work']['consumer_boundary']['body_delivery_verified'])
+
+
 class DeliveryCursorTests(unittest.TestCase):
     def test_cli_reconnect_without_acknowledged_cursor_preserves_terminal(self):
         from cu40_next_runtime import Observation

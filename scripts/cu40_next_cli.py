@@ -19,7 +19,7 @@ from cu40_next_isolated_store import IsolatedStore
 from cu40_next_adapters import isolated_source_routes, isolated_verifiers, isolated_acceptance_verifiers, observation_routes, load_pinned_adopted_components, live_read_only_routes, verify_adopted_manifest_authority
 
 
-def strict_json(path):
+def strict_json(path, *, stream=None):
     def pairs(items):
         data={}
         for k,v in items:
@@ -27,7 +27,8 @@ def strict_json(path):
             data[k]=v
         return data
     def reject(_): raise ValueError('NONFINITE_JSON_VALUE')
-    return json.loads(Path(path).read_text(encoding='utf-8'),object_pairs_hook=pairs,parse_constant=reject)
+    raw=stream.read() if stream is not None else Path(path).read_text(encoding='utf-8')
+    return json.loads(raw,object_pairs_hook=pairs,parse_constant=reject)
 
 
 def load_bootstrap_spec(path):
@@ -494,7 +495,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     p.add_argument('--expected-revision',type=int)
     p.add_argument('--max-operations',type=int,choices=range(1,51),metavar='1..50',help='Bound a single advance call; independent caller-owned CLI processes retain existing shared leases and CAS')
     p.add_argument('--input')
-    p.add_argument('--native-exchange',help='Isolated resume: consume the exact native work envelope through the existing CLI operation')
+    p.add_argument('--native-exchange',help='Isolated resume: exact native work envelope JSON file, or - for caller stdin')
     p.add_argument('--bootstrap-spec',help='Exact archived isolated checkpoint locator; never production admission')
     p.add_argument('--action')
     p.add_argument('--active-only',action='store_true',help='Return current action and dependency evidence; full historical status remains available without this option')
@@ -509,7 +510,10 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
             raise Conflict('NATIVE_EXCHANGE_CLI_CONFLICT')
         envelope=None
         if args.native_exchange is not None:
-            envelope=strict_json(args.native_exchange)
+            # Existing interactive callers can deliver their Goal-bound envelope
+            # over stdin without sharing a temporary file with the runtime Host.
+            # The ordinary file path and all downstream checks remain unchanged.
+            envelope=strict_json(args.native_exchange,stream=sys.stdin if args.native_exchange=='-' else None)
             if (not isinstance(envelope,dict) or not isinstance(envelope.get('goal_identity'),str)
                     or not envelope['goal_identity'] or set(envelope)-{'goal_identity','cursor','candidates','work_command'}):
                 raise Conflict('NATIVE_EXCHANGE_INPUT_INVALID')
