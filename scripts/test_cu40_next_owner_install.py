@@ -390,6 +390,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(observe(follow)[0].detail,'OWNER_FORMAL_AUDIT_PRODUCER_ORIGINAL_MISMATCH')
         self.assertFalse(second.progress['pre_adoption_audit']['formal_acceptance'])
 
+    def test_original_runner_pair_rebind_keeps_exact_historical_roles(self):
+        from copy import deepcopy
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS,bound_runner_pair,owner_product_pair_role
+        owner='https://github.com/G-ACE-inc/server-core/issues/445'
+        _,p,q,effect,resource,requirements=next(x for x in OWNER_PRODUCT_PAIRS if x[0]=='runner')
+        producer={'owner_current':owner,'intent':'fixture','effect':effect,'resources':[resource],'requirements':requirements.split(),'runtime_route':None,'verification_route':'owner_execution_readback','depends_on':[],'source_revision':'a'*40}
+        successor={**deepcopy(producer),'effect':'observe','depends_on':[p]}
+        s={'owner_current':owner,'goal':{'scope':{'current':owner,'intent':'fixture'},'actions':{p:producer,q:successor}},'mapping_history':[]}
+        self.assertEqual(owner_product_pair_role(s,p),('runner',p,'execution'))
+        bound=p+'-host-'+'a'*12
+        b={**deepcopy(producer),'source_revision':'b'*40,'verification_route':'prepared_host_receipt','host_request':{'draft':{}}}
+        after={**deepcopy(successor),'depends_on':[bound]}
+        s['goal']['actions'].update({bound:b,q:after})
+        s['mapping_history'].append({'retired':[p],'added':[bound],'dependency_rebindings':{q:{'before':deepcopy(successor),'after':deepcopy(after)}}})
+        self.assertTrue(bound_runner_pair(s,bound,q))
+        self.assertFalse(bound_runner_pair(s,p,q))
+        forged=deepcopy(s);forged['mapping_history']=[]
+        self.assertFalse(bound_runner_pair(forged,bound,q))
+        changed=deepcopy(s);changed['goal']['actions'][bound]['requirements'].append('unapproved')
+        self.assertFalse(bound_runner_pair(changed,bound,q))
+        changed=deepcopy(s);changed['goal']['actions'][q]['resources']=['other']
+        self.assertFalse(bound_runner_pair(changed,bound,q))
+
     def test_original_product_pair_catalog_checks_all_roles_and_lineage(self):
         from copy import deepcopy
         from cu40_next_adapters import OWNER_PRODUCT_PAIRS,owner_product_pair_role

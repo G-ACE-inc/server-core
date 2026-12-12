@@ -1366,6 +1366,49 @@ def owner_product_pair_role(snapshot,name):
     return None
 
 
+def _claimed_owner_product_pair(name):
+    # Recognition is deliberately broader than permission: malformed
+    # descendants of a reserved product role must not fall through to the
+    # general owner binding path.
+    return any(name==root or name.startswith(root+'-')
+               for _,p,q,_,_,_ in OWNER_PRODUCT_PAIRS for root in (p,q))
+
+
+def bound_runner_pair(snapshot,producer_name,successor_name):
+    """Verify the original pair through its one approved Host binding replan.
+
+    The immutable history must actually record the predecessor replacement
+    and exact dependency rebind. A matching request ID or a suffix alone does
+    not establish the original T10/T11 role.
+    """
+    actions=snapshot['goal']['actions'];history=snapshot.get('mapping_history',[])
+    retired={n for e in history for n in e.get('retired',[])}
+    producer=actions.get(producer_name,{});successor=actions.get(successor_name,{})
+    if (producer_name in retired or successor_name in retired
+            or producer.get('verification_route')!='prepared_host_receipt'
+            or not isinstance(producer.get('host_request'),dict)
+            or successor.get('depends_on')!=[producer_name]):return False
+    from copy import deepcopy
+    for index,event in enumerate(history):
+        added=event.get('added',[]);removed=event.get('retired',[])
+        if added!=[producer_name] or len(removed)!=1:continue
+        original=removed[0];record=event.get('dependency_rebindings',{}).get(successor_name)
+        if (not isinstance(record,dict) or set(record)!={'before','after'}
+                or record['after']!=successor or original not in actions
+                or not re.fullmatch(re.escape(original)+r'-host-[a-f0-9]{12}',producer_name)):return False
+        prior=deepcopy(snapshot);prior['mapping_history']=history[:index]
+        prior['goal']['actions'][successor_name]=deepcopy(record['before'])
+        x=owner_product_pair_role(prior,original);y=owner_product_pair_role(prior,successor_name)
+        if (x is None or x[0]!='runner' or x[2]!='execution'
+                or y!=('runner',x[1],'independent-confirmation')):return False
+        # Only the expected binding-specific fields may differ.
+        old=actions[original]
+        changed={k for k in set(old)|set(producer) if old.get(k)!=producer.get(k)}
+        if changed-{'source_revision','verification_route','host_request','owner_host_source_ref'}:return False
+        return True
+    return False
+
+
 # Owner operation evidence, not a new dispatch route or a formal verdict.
 # Each supported kind has fixed required facts and checks actual original
 # stdout. The installed owner must separately authorize the exact readback
@@ -1569,6 +1612,9 @@ def bind_owner_successor(runtime, expected_revision, *, action_name, producer_na
             or old.get('host_request') or producer_name not in old.get('depends_on',[]) or not producer or producer.get('state')!='OBSERVED'
             or not observed or observed.get('kind')!='OBSERVED' or observed.get('id')!=producer.get('id')):
         raise Conflict('OWNER_SUCCESSOR_PREDECESSOR_UNVERIFIED')
+    if saved.get('owner_current')=='https://github.com/G-ACE-inc/server-core/issues/445' and (_claimed_owner_product_pair(action_name) or _claimed_owner_product_pair(producer_name)):
+        if kind!='dev_job' or not bound_runner_pair(saved,producer_name,action_name):
+            raise Conflict('OWNER_PRODUCT_SUCCESSOR_ORIGINAL_ROLE_UNVERIFIED')
     route=next((r for r,kinds in _OWNER_KINDS.items() if kind in kinds),None)
     if route is None or kind=='candidate_placement' or route not in runtime.routes:raise Conflict('OWNER_SUCCESSOR_KIND_UNSUPPORTED')
     mapped=deepcopy(old);mapped.update(owner_readback={'kind':kind,'facts':deepcopy(facts)},source_revision=source_revision,
@@ -1617,6 +1663,10 @@ def bind_owner_host_effect(runtime, expected_revision, *, action_name, verificat
             or action_name not in verify.get('depends_on',[]) or action_name in intents or verification_name in intents
             or action_name in blocked or verification_name in blocked or turn.get('mutation_scope')=='read_only'):
         raise Conflict('OWNER_EFFECT_STAGE_NOT_BINDABLE')
+    if saved.get('owner_current')=='https://github.com/G-ACE-inc/server-core/issues/445' and (_claimed_owner_product_pair(action_name) or _claimed_owner_product_pair(verification_name)):
+        first=owner_product_pair_role(saved,action_name);second=owner_product_pair_role(saved,verification_name)
+        if first is None or first[0]!='runner' or first[2]!='execution' or second!=('runner',first[1],'independent-confirmation'):
+            raise Conflict('OWNER_PRODUCT_HOST_PAIR_ROLE_UNVERIFIED')
     if (not isinstance(source_revision,str) or not SHA.fullmatch(source_revision)
             or runtime.installed_revision not in (None,source_revision)
             or not isinstance(authority_evidence,str) or not authority_evidence.startswith('https://')
