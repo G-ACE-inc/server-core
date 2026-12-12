@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Extract only settled E01 a204 validation diagnostics from authenticated result; no replay"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7644189710",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "C-a204-first-failure-diagnostic"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-product-9312ef0-20261212\npython3 -B - <<'PY'\nimport hashlib,json,re\nfrom pathlib import Path\np=Path('result.json');assert p.is_file() and not p.is_symlink()\nb=p.read_bytes();assert hashlib.sha256(b).hexdigest()=='fc86d8b64d8b310c1a610b4e5e2bfcd274025ae52a631146155ba7933361378a'\nd=json.loads(b)\ndef walk(x,path=()):\n if isinstance(x,dict):\n  for k,v in x.items():\n   if k in ('state','status','error_code','reason','validation_field','validation_type','model','disposition','phase','finish_reason','prompt_tokens','completion_tokens','max_tokens','run_id','planning_weight_identity') and (v is None or isinstance(v,(int,bool)) or isinstance(v,str) and re.fullmatch(r'[A-Za-z0-9_.:/\\[\\]-]{1,150}',v)):\n    yield '.'.join(path+(k,)),v\n   else:yield from walk(v,path+(k,))\n elif isinstance(x,list):\n  for i,v in enumerate(x):yield from walk(v,path+(str(i),))\nprint(json.dumps(dict(walk(d)),ensure_ascii=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
