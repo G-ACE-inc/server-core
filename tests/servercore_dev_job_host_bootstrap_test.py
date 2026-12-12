@@ -182,6 +182,45 @@ class BootstrapTests(unittest.TestCase):
                                                    progress_sink=Mock())
             exchange.assert_called_once()
 
+
+    def test_owner_producer_continues_same_goal_and_preserves_authorization(self):
+        from unittest.mock import Mock
+        control = {"operation":"bind-owner-native-work","expected_revision":7}
+        opts = dict(session="req_"+"a"*24, expected_sha="b"*40, candidate_module=object(),
+                    owner_admission=Mock(), capabilities={}, goal_identity="original",
+                    owner_control=control, consume_work=Mock(), progress_sink=Mock())
+        before = {"exit_code":0,"result":{"goal_identity":"original","snapshot_revision":7,"phase":"ACTIVE"}}
+        native = {"goal_identity":"original","snapshot_revision":8,"progress_cursor":{"rev":8},
+                  "work":[{"action":"next"}],"next_step":"EXECUTE_MAPPED_WORK"}
+        result = {"status":{"goal_identity":"original","snapshot_revision":8,"phase":"ACTIVE","native_work":native},
+                  "projection":{"actual":True}}
+        with patch.object(m,"launch_registered_owner",side_effect=[before,result]) as launch, \
+                patch.object(m,"consume_registered_owner_session",return_value={"actual":"delivery"}) as consume:
+            out = m.continue_registered_owner_producer(HEAD,**opts)
+            self.assertEqual(out,{"owner_result":result,"native_delivery":{"actual":"delivery"}})
+            self.assertEqual(launch.call_count,2)
+            self.assertEqual(launch.call_args_list[0].kwargs["argv"],["status"])
+            self.assertIs(launch.call_args.kwargs["owner_control"],control)
+            self.assertEqual(consume.call_args.kwargs["cursor"],native["progress_cursor"])
+            self.assertIs(consume.call_args.kwargs["owner_admission"],opts["owner_admission"])
+            opts["progress_sink"].assert_called_once_with(native)
+        with patch.object(m,"launch_registered_owner",return_value=before) as launch:
+            with self.assertRaisesRegex(m.AdmissionError,"CURRENT_MISMATCH"):
+                m.continue_registered_owner_producer(HEAD,**{**opts,"goal_identity":"wrong"})
+            launch.assert_called_once()
+        with patch.object(m,"launch_registered_owner") as launch:
+            with self.assertRaisesRegex(m.AdmissionError,"CONTROL_INVALID"):
+                m.continue_registered_owner_producer(HEAD,**{**opts,"owner_control":{"operation":"restore-fenced","expected_revision":7}})
+            launch.assert_not_called()
+        for stopped in ({**result,"projection":None},
+                        {**result,"status":{**result["status"],"phase":"PAUSED"}},
+                        {**result,"status":{**result["status"],"native_work":{**native,"work":[],"next_step":"WAIT"}}}):
+            with patch.object(m,"launch_registered_owner",side_effect=[before,stopped]), \
+                    patch.object(m,"consume_registered_owner_session") as consume:
+                self.assertIsNone(m.continue_registered_owner_producer(HEAD,**opts)["native_delivery"])
+                consume.assert_not_called()
+
+
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):
             m.preflight(HEAD)

@@ -319,6 +319,59 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
     return delivery
 
 
+
+def continue_registered_owner_producer(expected_head, *, session, expected_sha, candidate_module,
+                                       owner_admission, capabilities, goal_identity, owner_control,
+                                       consume_work, progress_sink, prepare_source=None, max_exchanges=50):
+    """Join an explicit owner producer to the same admitted native consumer.
+
+    The producer retains all existing mapping, readback and effect gates.
+    Restore, reserve-only, adoption and rollback are not implicit continuations.
+    Never replay a producer or advance a paused or unprojected result.
+    """
+    from copy import deepcopy
+    allowed = {"bind-owner-delivery-hosts", "bind-owner-native-work",
+               "bind-owner-successor", "bind-owner-host-effect",
+               "reconcile-owner-admission", "reconcile-owner-checkpoint",
+               "reconcile-owner-comparison", "reconcile-owner-delivery",
+               "reconcile-owner-zero", "reconcile-owner-formal-audit"}
+    if (not isinstance(owner_control, dict) or owner_control.get("operation") not in allowed
+            or type(owner_control.get("expected_revision")) is not int
+            or not isinstance(goal_identity, str) or not goal_identity):
+        raise AdmissionError("OWNER_PRODUCER_CONTROL_INVALID")
+    if (not callable(consume_work) or not callable(progress_sink)
+            or (prepare_source is not None and not callable(prepare_source))
+            or type(max_exchanges) is not int or not 1 <= max_exchanges <= 50):
+        raise AdmissionError("OWNER_NATIVE_CONSUMER_CAPABILITIES_REQUIRED")
+    context = dict(session=session, expected_sha=expected_sha, candidate_module=candidate_module,
+                   owner_admission=owner_admission, capabilities=capabilities)
+    before = launch_registered_owner(expected_head, **context, argv=["status"])
+    status = before.get("result") if before.get("exit_code") == 0 else None
+    if (not isinstance(status, dict) or status.get("goal_identity") != goal_identity
+            or status.get("snapshot_revision") != owner_control["expected_revision"]
+            or status.get("phase") != "ACTIVE"):
+        raise AdmissionError("OWNER_PRODUCER_CURRENT_MISMATCH")
+    original = launch_registered_owner(expected_head, **context, argv=[], owner_control=owner_control)
+    returned = {"owner_result": original, "native_delivery": None}
+    status = original.get("status") if isinstance(original, dict) else None
+    if not isinstance(status, dict) or status.get("goal_identity") != goal_identity:
+        raise AdmissionError("OWNER_PRODUCER_RESULT_MISMATCH")
+    native = status.get("native_work")
+    if (not isinstance(native, dict) or native.get("goal_identity") != goal_identity
+            or native.get("snapshot_revision") != status.get("snapshot_revision")):
+        raise AdmissionError("OWNER_NATIVE_CONSUMER_RESULT_INVALID")
+    progress_sink(deepcopy(native))
+    if original.get("projection") is None or status.get("phase") != "ACTIVE":
+        return returned
+    if not native.get("work") and native.get("next_step") != "CONTINUE_EXISTING_RUNTIME":
+        return returned
+    returned["native_delivery"] = consume_registered_owner_session(
+        expected_head, **context, goal_identity=goal_identity,
+        consume_work=consume_work, progress_sink=progress_sink, prepare_source=prepare_source,
+        cursor=native["progress_cursor"], max_exchanges=max_exchanges)
+    return returned
+
+
 def systemctl_user(*args):
     try:
         result = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=30)
