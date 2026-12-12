@@ -133,7 +133,7 @@ jobs:
       - name: CU445 actual owner runtime integration (isolated authority only)
         if: steps.scope.outputs.remote_chat == 'true'
         env:
-          GACE_CU445_CANDIDATE_SHA: "18de9b218f2fcc40dcdb6aca0b8002ed57234e83"
+          GACE_CU445_CANDIDATE_SHA: "0b649dc229c71588323df664841e3dc4fe5fea32"
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$GACE_CU445_CANDIDATE_SHA"
