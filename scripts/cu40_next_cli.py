@@ -2,6 +2,7 @@
 The standalone entry remains isolated until an actual admitted deployment exists.
 """
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 import re
@@ -168,6 +169,16 @@ def native_work_view(result,previous=None,*,reconnect=False):
                    'method':mapping.get('method_choice')}
             for key in ('owner_delivery_parent','owner_trial'):
                 if key in mapping:entry[key]=mapping[key]
+            # Native consumers must have the exact independent readback inputs
+            # without re-deriving them from a second, possibly newer status.
+            for key in ('source_blob','required_ci'):
+                if key in mapping:entry[key]=deepcopy(mapping[key])
+            host_spec=mapping.get('host_request')
+            if isinstance(host_spec,dict):
+                entry['host_request']={k:deepcopy(host_spec[k]) for k in ('language','source_sha256') if k in host_spec}
+                target=host_spec.get('target')
+                if isinstance(target,dict):
+                    entry['host_request']['target']={k:deepcopy(target[k]) for k in ('repository','host_target','repo_sha','command_id','parallel_resources') if k in target}
             if not claimed:
                 entry.update(stage='CLAIM_BEFORE_WORK',cli_args=['--expected-revision',str(rev),'--action',action,'claim-gpt'])
             else:

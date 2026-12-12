@@ -706,6 +706,30 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
             self.assertEqual(plan_goal_actions(read(owner)['turn'],read(owner)['goal'])['goal_identity'],before['goal_identity'])
             deliver_legacy_handoff(rt,state['snapshot_revision'],legacy_reader=read,legacy_writer=write,fence_authorizer=lambda p:True);self.assertEqual(len(writes),1)
 
+    def test_native_consumer_receives_exact_readback_inputs_without_private_source(self):
+        from cu40_next_cli import native_work_view
+        source={'source_revision':'a'*40,'source_path':'scripts/example.py','source_blob':'b'*40,
+                'required_ci':[{'run_id':1,'workflow_path':'.github/workflows/ci.yml','event':'push','run_attempt':1,'required_jobs':['verify']}]}
+        target={'repository':'G-ACE-inc/server-core','host_target':'contabo','repo_sha':'c'*40,
+                'command_id':'host.command','parallel_resources':['repo:example']}
+        def packet(name,mapping):
+            return {'action':name,'operation_id':'next-'+name,'claim_required':False,'mapping':mapping,
+                    'resources':[name],'expected_tests':[],'goal_identity':'g','action_digest':'d'}
+        host={'language':'python','source_sha256':'e'*64,'target':{**target,'secret':'not a mapped input'},
+              'source':'not a mapped input','owner_host_source_ref':'not a mapped input'}
+        original={'schema_version':'cu40-next.status.v1','snapshot_revision':7,'goal_identity':'g','phase':'ACTIVE',
+                  'disposition':'AI_REQUIRED','next_packet':[packet('source',source),
+                  packet('host',{'verification_route':'prepared_host_receipt','host_request':host})]}
+        work=native_work_view(original)['native_work']['work']
+        self.assertEqual({k:work[0][k] for k in source},source)
+        self.assertEqual(work[1]['host_request'],{'language':'python','source_sha256':'e'*64,'target':target})
+        self.assertEqual(work[1]['stage'],'PREPARE_HOST_BEFORE_SEND')
+        self.assertFalse(work[1]['execution_is_observed'])
+        work[0]['required_ci'][0]['required_jobs'].append('other')
+        work[1]['host_request']['target']['parallel_resources'].append('other')
+        self.assertEqual(source['required_ci'][0]['required_jobs'],['verify'])
+        self.assertEqual(target['parallel_resources'],['repo:example'])
+
     def test_native_mapped_readback_requires_exact_source_and_ci(self):
         from cu40_next_adapters import native_source_effect_verifier
         from cu40_next_runtime import Route,Observation,digest
