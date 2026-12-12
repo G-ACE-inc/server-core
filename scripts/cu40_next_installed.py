@@ -626,6 +626,34 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             return result
         return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
             runtime.reserve_owner_zero_readback,slot='_owner_zero_verifier',verify=verify)
+    if kind=='reconcile-owner-adoption':
+        from cu40_next_formal import master_adoption_observation
+        from cu40_next_runtime import digest,Observation
+        from cu40_next_adapters import bounded_gh_runner
+        from scripts.chat_cu_continuation import api_read
+        import time
+        if (set(owner_control)!={'operation','expected_revision','action_name','decision_reader','decision_authorizer'}
+                or not all(callable(owner_control[k]) for k in ('decision_reader','decision_authorizer'))):
+            raise Conflict('OWNER_ADOPTION_ORIGINAL_CAPABILITY_REQUIRED')
+        runtime=installed.runtime;name=owner_control['action_name']
+        def verify(action,intent,candidate):
+            runtime._assert_write_authority();runtime.store.assert_authority();snapshot=runtime._load();binding=deepcopy(runtime.store.binding)
+            if (intent.get('action')!=name or not callable(runtime.route_authorizer)
+                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+                return Observation('UNKNOWN',detail='OWNER_ADOPTION_READBACK_UNAUTHORIZED')
+            original=installed._read_current_snapshot()
+            if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
+            deadline=time.monotonic()+runtime.budget_seconds;runner=bounded_gh_runner(deadline)
+            result=master_adoption_observation(snapshot,action,intent,candidate,runtime.formal_audit,
+                installed_revision=runtime.installed_revision,decision_reader=owner_control['decision_reader'],
+                decision_authorizer=owner_control['decision_authorizer'],source_api=lambda path:api_read(path,run=runner),deadline=deadline)
+            runtime._assert_write_authority();runtime.store.assert_authority()
+            if (runtime.store.binding!=binding or runtime._load()!=snapshot or installed._read_current_snapshot()!=original
+                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+                return Observation('UNKNOWN',detail='OWNER_ADOPTION_AUTHORITY_OR_STATE_CHANGED')
+            return result
+        return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
+            runtime.reserve_owner_adoption_readback,slot='_owner_formal_verifier',verify=verify)
     if kind=='reconcile-owner-formal-audit':
         from cu40_next_formal import pre_adoption_audit_observation
         from cu40_next_runtime import digest,Observation

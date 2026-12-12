@@ -37,6 +37,39 @@ class Tests(unittest.TestCase):
         self.assertEqual(check(None).kind,'UNKNOWN')
         self.assertEqual(reads,[])
 
+    def test_zero_original_pair_binds_search_revision_and_repeats_exact_measurement(self):
+        from copy import deepcopy
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS,zero_delivery_original_observation
+        from cu40_next_runtime import digest,Route,Observation
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40;search='c'*40;goal='b'*64
+        _,producer,successor,effect,resource,req=next(p for p in OWNER_PRODUCT_PAIRS if p[0]=='zero')
+        a=dict(owner_current=owner,intent='fixture',effect=effect,resources=[resource],requirements=req.split(),verification_route='owner_execution_readback',depends_on=['mission'])
+        follow={**a,'effect':'observe','depends_on':[producer]};source={'requirements':['T19'],'depends_on':[]}
+        def intent(n,act,num):
+            return dict(action=n,id='next-'+num*32,state='AWAIT_ACCEPTANCE',binding={'goal_identity':goal},payload_digest=digest(act),owner_zero_readback_only=True,owner_zero_source_revision=rev)
+        i=intent(producer,a,'1');j=intent('mission',source,'2');j['state']='OBSERVED'
+        runurl='https://github.com/G-ACE-inc/server-core/actions/runs/10'
+        snap=dict(owner_current=owner,goal_identity=goal,goal={'scope':{'current':owner,'intent':'fixture'},'actions':{producer:a,successor:follow,'mission':source}},intents={producer:i,'mission':j},turn={'pending_actions':{producer:i['id']},'completed_actions':['mission']},observations={'mission':{'kind':'OBSERVED','id':j['id'],'evidence':runurl,'revision':rev}})
+        e=dict(schema='gace.development.event.v1',project={'repository':'G-ACE-inc/server-core','stream':'default'},source_surface='chat',task_issue=owner,event_id='d'*64,commit_sha=rev,workflow_run_id=10,evidence=[runurl],session_id='fixture',event_type='WORK_COMPLETED',outcome='PASS',sequence=1)
+        relay=dict(schema='gace-chat-devlog-relay-meta/v1',repository='G-ACE-inc/server-core',stream='default',**{k:e[k] for k in ('event_id','event_type','outcome','sequence','session_id')},gateway_receipt={'event_id':e['event_id'],'source_id':'gace-devlog-relay','gateway_event_id':'gateway','deliveries':1})
+        ge=dict(id='gateway',provider_event_id=e['event_id'],source_id='gace-devlog-relay',event_type=e['schema'],status='received',deliveries=[{'id':'delivery','destination_id':'tgserver-development-events','status':'delivered','last_status_code':200,'delivered_at':'fixture','outbox':{'status':'published'}}])
+        gw=dict(mutation_performed=False,api_read_exit=0,source_id='gace-devlog-relay',event_id=e['event_id'],expected_gateway_event_id='gateway',readback={'http_status':200,'events':[ge]})
+        z=dict(zero_issue=153,zero_run_id=20,zero_artifact_id=30,zero_archive_sha256='e'*64,source_revision=search,telegram_message_id=40)
+        record=dict(operation_id=i['id'],goal_identity=goal,payload_digest=i['payload_digest'],source_action='mission',source_operation_id=j['id'],source_action_digest=j['payload_digest'],source_ref=runurl,event=e,relay=relay,gateway=gw,zero=z)
+        def api(path):
+            return {'sha':rev} if '/commits/' in path else dict(id=10,head_sha=rev,repository={'full_name':'G-ACE-inc/server-core'},status='completed',conclusion='success')
+        observed_rev=[search]
+        def recover(q,_):
+            return Observation('OBSERVED',runurl,observed_rev[0],progress={**q['zero_event'],'source_revision':rev,'archive_sha256':z['zero_archive_sha256']})
+        def observe(n,act,ii):
+            return zero_delivery_original_observation(snap,act,ii,{},installed_revision=rev,original_reader=lambda *a:deepcopy(record),zero_route=Route(recover,recover=recover),source_api=api)
+        first=observe(producer,a,i);self.assertEqual(first.kind,'OBSERVED');self.assertFalse(first.progress['zero_delivery']['formal_acceptance'])
+        observed_rev[0]='f'*40;self.assertEqual(observe(producer,a,i).kind,'UNKNOWN');observed_rev[0]=search
+        i['state']='OBSERVED';snap['turn']['completed_actions'].append(producer);k=intent(successor,follow,'3');snap['intents'][successor]=k;snap['turn']['pending_actions']={successor:k['id']};snap['observations'][producer]=dict(kind='OBSERVED',id=i['id'],progress=first.progress)
+        self.assertEqual(observe(successor,follow,k).kind,'OBSERVED')
+        record['zero']['zero_artifact_id']=31
+        self.assertEqual(observe(successor,follow,k).detail,'OWNER_ZERO_PRODUCER_ORIGINAL_MISMATCH')
+
     def test_terminal_admission_original_is_pin_and_operation_bound(self):
         from copy import deepcopy
         from cu40_next_installed import registered_admission_terminal_verifier

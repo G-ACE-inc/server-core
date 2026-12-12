@@ -151,6 +151,76 @@ class FormalAudit:
             'missing_prior_acceptance_count':GROUP_COUNTS['prior_acceptance']-sum(k.startswith('prior_acceptance:') for k in inventory),
             'formal_accepted':False,'adoption_authorized':False}
 
+    def adoption_readiness(self,snapshot,action_name,deadline=None):
+        """T26 prerequisites, not an adoption decision or execution authority.
+
+        Read complete canonical inventory and independent semantic verifiers;
+        only actual adoption/cutover work may remain. Missing historical
+        acceptance, trial or canary evidence cannot be hidden by phase deferral.
+        """
+        from cu40_next_adapters import owner_product_pair_role
+        role=_active_phase_role(snapshot,action_name)
+        if role is None or role[0]!='MASTER_ADOPTION' or role[2]!='execution':
+            raise Conflict('ADOPTION_READINESS_SCOPE_INVALID')
+        inventory=self.inventory(snapshot)
+        report=self.audit_pre_adoption(snapshot,action_name,deadline)
+        scopes=report['criterion_scopes'];proofs=report['verified_conditions'];unverified=report['unverified_conditions']
+        if (report['inventory_sha256']!=digest(inventory) or report['missing_prior_acceptance_count']
+                or set(scopes)!=set(inventory) or set(proofs)&set(unverified)
+                or set(proofs)|set(unverified)!=set(inventory)):
+            raise Conflict('ADOPTION_READINESS_INVENTORY_INCOMPLETE')
+        for key,scope in scopes.items():
+            if scope['missing_actual_actions']:
+                raise Conflict('ADOPTION_READINESS_WORK_INCOMPLETE')
+            if key in unverified:
+                if (unverified[key]!='DEFERRED_FINAL_STAGE_ONLY' or scope['required_actions']
+                        or not scope['deferred_actions'] or set(scope['deferred_actions'].values())-{'MASTER_ADOPTION','POST_CUTOVER'}):
+                    raise Conflict('ADOPTION_READINESS_CRITERION_UNVERIFIED')
+            elif not scope['required_actions'] or proofs[key]['scope_sha256']!=digest(scope):
+                raise Conflict('ADOPTION_READINESS_CRITERION_UNVERIFIED')
+        actions=snapshot['goal']['actions'];retired={n for e in snapshot.get('mapping_history',[]) for n in e['retired']}
+        completed=set(snapshot['turn'].get('completed_actions',[]));observations=snapshot['observations'];intents=snapshot['intents']
+        required={n for n in actions if n not in retired and (_active_phase_role(snapshot,n) or ('',))[0] not in ('MASTER_ADOPTION','POST_CUTOVER')}
+        pairs={}
+        for n in required:
+            i=intents.get(n,{});o=observations.get(n,{})
+            if (n not in completed or i.get('state')!='OBSERVED' or not i.get('id')
+                    or i.get('payload_digest')!=digest(actions[n]) or o.get('kind')!='OBSERVED'
+                    or o.get('id')!=i['id'] or not o.get('evidence') or not o.get('revision')):
+                raise Conflict('ADOPTION_READINESS_WORK_INCOMPLETE')
+            pair=owner_product_pair_role(snapshot,n)
+            if pair and pair[0] in ('acceptance-audit','formal-gate','canary','comparison'):
+                by_role=pairs.setdefault(pair[0],{})
+                if pair[2] in by_role:raise Conflict('ADOPTION_READINESS_PAIR_AMBIGUOUS')
+                by_role[pair[2]]=n
+        for kind in ('acceptance-audit','formal-gate','canary','comparison'):
+            pair=pairs.get(kind,{})
+            if set(pair)!={'execution','independent-confirmation'}:
+                raise Conflict('ADOPTION_READINESS_PAIR_MISSING:'+kind)
+            if actions[pair['independent-confirmation']]['depends_on']!=[pair['execution']]:
+                raise Conflict('ADOPTION_READINESS_PAIR_MISMATCH:'+kind)
+        for kind in ('acceptance-audit','formal-gate','comparison'):
+            pair=pairs[kind];key='comparison' if kind=='comparison' else 'pre_adoption_audit'
+            a,b=(observations[pair[r]].get('progress',{}).get(key) for r in ('execution','independent-confirmation'))
+            if not isinstance(a,dict) or a!=b:raise Conflict('ADOPTION_READINESS_PAIR_ORIGINAL_MISSING:'+kind)
+        comparison=observations[pairs['comparison']['independent-confirmation']]['progress']['comparison']
+        medians=comparison.get('median_reduction',{});elapsed=medians.get('elapsed_seconds');intervention=medians.get('master_interventions')
+        if (comparison.get('status')!='CANDIDATE_NUMERIC_RESULT' or comparison.get('quality_and_cost_candidate') is not True
+                or type(comparison.get('declared_pairs')) is not int or comparison['declared_pairs']<3
+                or comparison.get('complete_equal_pairs')!=comparison['declared_pairs'] or comparison.get('failed_or_censored_pairs')!=[]
+                or any(type(v) not in (int,float) or not 0<=v<=1 for v in (elapsed,intervention)) or not (elapsed>0 or intervention>0)):
+            raise Conflict('ADOPTION_READINESS_COMPARISON_NOT_MET')
+        canary=pairs['canary'];canary_names=set(canary.values())
+        if not any(canary_names<=set(scopes[k]['required_actions']) for k in proofs):
+            raise Conflict('ADOPTION_READINESS_CANARY_NOT_INDEPENDENTLY_VERIFIED')
+        stable_scopes={k:{f:v for f,v in scope.items() if f!='full_applicability_sha256'} for k,scope in scopes.items()}
+        stable_proofs={k:{f:v for f,v in p.items() if f!='scope_sha256'} for k,p in proofs.items()}
+        return {'kind':'ADOPTION_PRECONDITIONS_VERIFIED_NOT_AUTHORIZED','goal_identity':snapshot['goal_identity'],
+                'mapping_digest':snapshot['mapping_digest'],'inventory_sha256':digest(inventory),
+                'preconditions_sha256':digest({'scopes':stable_scopes,'proofs':stable_proofs,'deferred':unverified,
+                    'actual_evidence':{n:observations[n] for n in sorted(required)}}),
+                'formal_accepted':False,'adoption_authorized':False}
+
     def validate_proof(self,snapshot,proof,deadline=None):
         """Never authenticate a proof merely by checking its internal shape.
 
@@ -298,6 +368,11 @@ def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criteri
                 return Observation('UNKNOWN',detail='FORMAL_REQUIREMENT_VERIFIER_UNAVAILABLE'),None
             scope=pre_adoption_requirement_scope(snapshot,action_name,req)
             if not scope['required_actions']:
+                if not scope['deferred_actions']:
+                    return Observation('UNKNOWN',detail='FORMAL_REQUIREMENT_MAPPING_EMPTY'),scope
+                binding={**entry,'pre_adoption_scope':deepcopy(scope)}
+                if binding_authorizer(key,deepcopy(binding),deepcopy(snapshot)) is not True:
+                    return Observation('UNKNOWN',detail='PRE_ADOPTION_BINDING_UNAUTHORIZED'),scope
                 return Observation('UNKNOWN',detail='DEFERRED_FINAL_STAGE_ONLY'),scope
             if scope['missing_actual_actions']:
                 return Observation('UNKNOWN',detail='FORMAL_REQUIREMENT_WORK_INCOMPLETE'),scope
@@ -369,3 +444,59 @@ def pre_adoption_audit_observation(snapshot,action,intent,candidate,audit,*,inst
         'OWNER_PRE_ADOPTION_AUDIT_PERFORMED_NOT_FORMAL_ACCEPTANCE',
         progress={'pre_adoption_audit':measured,'report_sha256':digest(report),'evaluated_revision':snapshot['revision'],
                   'evaluated_snapshot_sha256':digest(snapshot),'audit_role':role[2],'operation_id':intent['id']}),report
+
+def master_adoption_observation(snapshot,action,intent,candidate,audit,*,installed_revision,
+                                decision_reader,decision_authorizer,source_api,deadline=None):
+    """Read the genuine owner's adoption decision, never create one or cut over."""
+    import hashlib
+    from cu40_next_runtime import verified_failure
+    name=intent.get('action','');role=_active_phase_role(snapshot,name)
+    def unknown(detail):return Observation('UNKNOWN',detail=detail)
+    if (role is None or role[0]!='MASTER_ADOPTION' or candidate!={}
+            or intent.get('owner_formal_readback_only') is not True or intent.get('owner_formal_adoption_only') is not True
+            or intent.get('owner_formal_source_revision')!=installed_revision
+            or snapshot['goal']['actions'].get(name)!=action or snapshot['intents'].get(name)!=intent
+            or snapshot['turn']['pending_actions'].get(name)!=intent.get('id')
+            or intent.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+            or intent.get('payload_digest')!=digest(action) or type(audit) is not FormalAudit
+            or not re.fullmatch(r'[a-f0-9]{40}',str(installed_revision))
+            or not all(callable(x) for x in (decision_reader,decision_authorizer,source_api))):
+        return unknown('MASTER_ADOPTION_OPERATION_BINDING_INVALID')
+    producer=action['depends_on'][0] if role[2]=='independent-confirmation' else name
+    try:
+        pa=snapshot['goal']['actions'][producer];pi=snapshot['intents'][producer]
+        if (pi.get('owner_formal_adoption_only') is not True or pi.get('owner_formal_readback_only') is not True
+                or pi.get('owner_formal_source_revision')!=installed_revision or pi.get('payload_digest')!=digest(pa)
+                or pi.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']):
+            return unknown('MASTER_ADOPTION_PRODUCER_BINDING_INVALID')
+        readiness=audit.adoption_readiness(snapshot,producer,deadline)
+        cutover={n:digest(a) for n,a in snapshot['goal']['actions'].items() if (_active_phase_role(snapshot,n) or ('',))[0]=='POST_CUTOVER'}
+        if len(cutover)!=2:return unknown('MASTER_ADOPTION_CUTOVER_SCOPE_INVALID')
+        expected={'operation_id':pi['id'],'payload_digest':pi['payload_digest'],'goal_identity':snapshot['goal_identity'],
+                  'mapping_digest':snapshot['mapping_digest'],'candidate_sha':installed_revision,
+                  'preconditions_sha256':readiness['preconditions_sha256'],'cutover_scope':cutover}
+        record=decision_reader(deepcopy(pa),deepcopy(pi),deepcopy(snapshot),deepcopy(readiness))
+        if (not isinstance(record,dict) or set(record)!=set(expected)|{'source','approved_text_sha256','decision'}
+                or any(record.get(k)!=v for k,v in expected.items()) or record['decision'] not in ('APPROVE','DENY')
+                or not HEX64.fullmatch(str(record['approved_text_sha256']))
+                or not re.fullmatch(re.escape(snapshot['owner_current'])+r'#issuecomment-[1-9][0-9]*',str(record['source']))):
+            return unknown('MASTER_ADOPTION_CANONICAL_DECISION_UNAVAILABLE')
+        raw=canonical_condition_text(record['source'],source_api)
+        if (hashlib.sha256(raw).hexdigest()!=record['approved_text_sha256']
+                or decision_authorizer(deepcopy(record),raw,deepcopy(snapshot)) is not True):
+            return unknown('MASTER_ADOPTION_DECISION_UNVERIFIED')
+        if deadline is not None and time.monotonic()>=deadline:return unknown('MASTER_ADOPTION_READBACK_BUDGET_EXHAUSTED')
+        if record['decision']=='DENY':
+            from dataclasses import replace
+            return replace(verified_failure(action,intent,record['source'],installed_revision,'MASTER_ADOPTION_EXPLICITLY_DENIED',category='VERIFIED_OBSERVATION_FAILED'),progress={'evaluated_snapshot_sha256':digest(snapshot),'decision_sha256':digest(record)})
+        measured={**expected,'decision_source':record['source'],'decision_sha256':digest(record),'master_approval_verified':True,
+                  'formal_acceptance':False,'cutover_authorized':False}
+        if role[2]=='independent-confirmation':
+            prior=snapshot['observations'].get(producer,{})
+            if (pi.get('state')!='OBSERVED' or prior.get('kind')!='OBSERVED' or prior.get('id')!=pi['id']
+                    or prior.get('progress',{}).get('master_adoption')!=measured):
+                return unknown('MASTER_ADOPTION_PRODUCER_ORIGINAL_MISMATCH')
+        return Observation('OBSERVED',record['source'],installed_revision,'MASTER_ADOPTION_DECISION_READBACK_NOT_CUTOVER',
+                           progress={'master_adoption':measured,'evaluated_snapshot_sha256':digest(snapshot),'operation_id':intent['id']})
+    except (Conflict,ValueError,KeyError,TypeError,AttributeError,OSError,RuntimeError):
+        return unknown('MASTER_ADOPTION_PRECONDITIONS_OR_ORIGINAL_UNVERIFIED')

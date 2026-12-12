@@ -849,7 +849,7 @@ class Runtime:
             # Scoped formal results bind the exact snapshot evaluated, not
             # just the still-pending operation. A concurrent state change
             # requires a fresh independent readback; never promote stale proof.
-            if (any(intent.get(k) is True for k in ('owner_formal_readback_only','owner_zero_readback_only')) and result.kind=='OBSERVED'
+            if (any(intent.get(k) is True for k in ('owner_formal_readback_only','owner_zero_readback_only')) and (result.kind=='OBSERVED' or (intent.get('owner_formal_adoption_only') is True and result.kind=='FAILED'))
                     and (result.progress or {}).get('evaluated_snapshot_sha256')!=digest(latest)):
                 return False
             try:
@@ -1411,6 +1411,22 @@ class Runtime:
         self.store.assert_authority()
         return self._reserve_owner_original_readback(s,action,s['goal']['actions'][action],
             'owner_formal_readback_only','OWNER_FORMAL_AUDIT',bound={'owner_formal_source_revision':self.installed_revision})
+
+    def reserve_owner_adoption_readback(self,expected_revision,action):
+        from cu40_next_formal import _active_phase_role,FormalAudit
+        from cu40_next_protected_store import ProtectedStore
+        self._assert_write_authority();s=self._load()
+        if s['revision']!=expected_revision:raise Conflict('STALE_REVISION')
+        role=_active_phase_role(s,action)
+        if (not self.product_scope or self.isolated or not isinstance(self.store,ProtectedStore)
+                or s['phase']!='ACTIVE' or role is None or role[0]!='MASTER_ADOPTION'
+                or not isinstance(self.formal_audit,FormalAudit) or not self.formal_audit._pre_adoption_verifiers
+                or not callable(self._owner_formal_verifier) or not callable(self.route_authorizer)
+                or not re.fullmatch(r'[a-f0-9]{40}',str(self.installed_revision)) or not self._packet_allowed(s,action)):
+            raise Conflict('OWNER_ADOPTION_READBACK_MAPPING_INVALID')
+        self.store.assert_authority()
+        return self._reserve_owner_original_readback(s,action,s['goal']['actions'][action],
+            'owner_formal_readback_only','OWNER_ADOPTION_READBACK',bound={'owner_formal_source_revision':self.installed_revision,'owner_formal_adoption_only':True})
 
     def reserve_owner_zero_readback(self,expected_revision,action):
         from cu40_next_adapters import owner_product_pair_role

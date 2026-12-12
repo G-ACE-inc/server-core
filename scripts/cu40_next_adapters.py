@@ -1465,7 +1465,8 @@ def zero_delivery_original_observation(snapshot,action,intent,candidate,*,instal
         if len(delivered)!=1:return unknown('OWNER_ZERO_DELIVERY_NOT_VERIFIED')
         if (not isinstance(z,dict) or set(z)!={'zero_issue','zero_run_id','zero_artifact_id',
                 'zero_archive_sha256','source_revision','telegram_message_id'}
-                or not re.fullmatch(r'[a-f0-9]{64}',str(z['zero_archive_sha256']))):
+                or not re.fullmatch(r'[a-f0-9]{64}',str(z['zero_archive_sha256']))
+                or not SHA.fullmatch(str(z['source_revision']))):
             return unknown('OWNER_ZERO_ARTIFACT_LOCATOR_INVALID')
         event={k:e[k] for k in ('event_id','commit_sha','workflow_run_id','session_id','task_issue')}
         event.update(event_sha256=digest(e),telegram_message_id=z['telegram_message_id'])
@@ -1473,7 +1474,7 @@ def zero_delivery_original_observation(snapshot,action,intent,candidate,*,instal
         query.update(owner_current=snapshot['owner_current'],zero_event=event)
         observed=zero_route.recover(query,deepcopy(intent))
         progress=observed.progress or {}
-        if (observed.kind!='OBSERVED' or not observed.evidence or not observed.revision
+        if (observed.kind!='OBSERVED' or not observed.evidence or observed.revision!=z['source_revision']
                 or any(progress.get(k)!=event[k] for k in ('event_id','event_sha256','workflow_run_id','telegram_message_id'))
                 or progress.get('source_revision')!=e['commit_sha']
                 or progress.get('archive_sha256')!=z['zero_archive_sha256']):
