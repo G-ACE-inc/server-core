@@ -12,51 +12,13 @@ from cu40_next_runtime import Conflict,Observation,digest
 GROUP_COUNTS={'additional_acceptance':15,'formal_verification':15,'prior_rules':9,'prior_acceptance':12,'residual_requirements':8,'cumulative_requirements':None}
 HEX64=re.compile(r'[a-f0-9]{64}\Z')
 
-# Only the existing audit/adoption/cutover roles may be deferred in a
-# pre-adoption evidence evaluation. The historical root and every replan
-# edge must be present in the original mapping history; a suffix is not a grant.
-_PHASE_PAIRS=(
-    ('T24-complete-real-acceptance','T24-acceptance-after-control-active-v2-delivery-rev520','mutate','formal-audit',
-     'T24 T26 A08 A09 A15 V08 V09 V15','AUDIT_OBSERVATION'),
-    ('T24-independent-formal-audit','T24-formal-gate-active-v2-delivery-rev520','observe','T24-formal-gate',
-     'F11 F12 F22 S05 S06 S07 S24 S31 RULE-01 RULE-02 RULE-03 RULE-04 RULE-05 RULE-06 RULE-07 RULE-08 RULE-09','AUDIT_OBSERVATION'),
-    ('T26-owner-adoption-decision','T26-master-adoption-v2-delivery-rev520','observe','T26-master-adoption',
-     'T26 T27 A14 V14','MASTER_ADOPTION'),
-    ('T27-approved-cutover','T27-cutover-after-control-active-v2-delivery-rev520','mutate','host-placement',
-     'T27 A14 V14','POST_CUTOVER')
-)
-
-
 def _active_phase_role(snapshot,name):
-    actions=snapshot['goal']['actions'];history=snapshot.get('mapping_history',[])
-    retired={n for e in history for n in e.get('retired',[])}
-    if name in retired or name not in actions:return None
-    owner='https://github.com/G-ACE-inc/server-core/issues/445'
-    if snapshot.get('owner_current')!=owner or snapshot['goal']['scope'].get('current')!=owner:return None
-    def lineage(base,expected_effect,resource,requirements):
-        if name!=base and not re.fullmatch(re.escape(base)+r'(?:-replan-[a-f0-9]{12})+',name):return False
-        if base not in actions:return False
-        chain=[base];rest=name[len(base):]
-        for suffix in re.findall(r'-replan-[a-f0-9]{12}',rest):chain.append(chain[-1]+suffix)
-        for old,new in zip(chain,chain[1:]):
-            if not any(old in e.get('retired',[]) and new in e.get('added',[]) for e in history):return False
-        for member in chain:
-            a=actions.get(member,{})
-            if (a.get('owner_current')!=owner or a.get('intent')!=snapshot['goal']['scope']['intent']
-                    or a.get('effect')!=expected_effect or a.get('resources')!=[resource]
-                    or set(a.get('requirements',[]))!=set(requirements.split())
-                    or a.get('runtime_route') is not None or a.get('host_request') is not None
-                    or a.get('owner_readback') is not None or a.get('verification_route')!='owner_execution_readback'):return False
-        return True
-    for producer,successor,effect,resource,requirements,stage in _PHASE_PAIRS:
-        if lineage(producer,effect,resource,requirements):return (stage,producer,'execution')
-        if lineage(successor,'observe',resource,requirements):
-            deps=actions[name].get('depends_on',[])
-            if len(deps)!=1:return None
-            # Verify the active producer independently, not a stripped name.
-            parent=_active_phase_role(snapshot,deps[0]) if deps[0]!=name and (deps[0]==producer or deps[0].startswith(producer+'-replan-')) else None
-            if parent==(stage,producer,'execution'):return (stage,producer,'independent-confirmation')
-    return None
+    from cu40_next_adapters import owner_product_pair_role
+    role=owner_product_pair_role(snapshot,name)
+    if role is None:return None
+    stage={'acceptance-audit':'AUDIT_OBSERVATION','formal-gate':'AUDIT_OBSERVATION',
+           'adoption':'MASTER_ADOPTION','cutover':'POST_CUTOVER'}.get(role[0])
+    return (stage,role[1],role[2]) if stage is not None else None
 
 
 def pre_adoption_requirement_scope(snapshot,action_name,requirement_id):

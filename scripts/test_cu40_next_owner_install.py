@@ -390,6 +390,71 @@ class Tests(unittest.TestCase):
         self.assertEqual(observe(follow)[0].detail,'OWNER_FORMAL_AUDIT_PRODUCER_ORIGINAL_MISMATCH')
         self.assertFalse(second.progress['pre_adoption_audit']['formal_acceptance'])
 
+    def test_original_product_pair_catalog_checks_all_roles_and_lineage(self):
+        from copy import deepcopy
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS,owner_product_pair_role
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';scope={'current':owner,'intent':'fixture only'}
+        s={'owner_current':owner,'goal':{'scope':scope,'actions':{}},'mapping_history':[]}
+        actions=s['goal']['actions'];expected={}
+        for kind,p,q,effect,resource,requirements in OWNER_PRODUCT_PAIRS:
+            a=dict(owner_current=owner,intent=scope['intent'],effect=effect,resources=[resource],
+                   requirements=requirements.split(),runtime_route=None,verification_route='owner_execution_readback',depends_on=[])
+            actions[p]=a;actions[q]={**deepcopy(a),'effect':'observe','depends_on':[p]}
+            p2=p+'-replan-'+'a'*12;q2=q+'-replan-'+'b'*12
+            actions[p2]=deepcopy(a);actions[q2]={**deepcopy(actions[q]),'depends_on':[p2]}
+            s['mapping_history'].append({'retired':[p,q],'added':[p2,q2]})
+            expected[p2]=(kind,p,'execution');expected[q2]=(kind,p,'independent-confirmation')
+            self.assertIsNone(owner_product_pair_role(s,p));self.assertIsNone(owner_product_pair_role(s,q))
+        self.assertEqual(len(expected),26)
+        self.assertEqual({n:owner_product_pair_role(s,n) for n in expected},expected)
+        name=next(iter(expected));bad=deepcopy(s);bad['goal']['actions'][name]['resources']=['different']
+        self.assertIsNone(owner_product_pair_role(bad,name))
+        forged=name+'-replan-'+'c'*12;actions[forged]=deepcopy(actions[name])
+        self.assertIsNone(owner_product_pair_role(s,forged))
+
+    def test_zero_development_event_uses_exact_event_and_telegram_not_request_hit(self):
+        import zipfile
+        from copy import deepcopy
+        from contextlib import contextmanager
+        from cu40_next_adapters import zero_search_route
+        from cu40_next_runtime import digest
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';repo='seigo-gace/TGserver';rev='a'*40
+        event={'schema':'gace.development.event.v1','event_id':'b'*64,'project':{'repository':'G-ACE-inc/server-core','stream':'default'},
+               'source_surface':'chat','commit_sha':'c'*40,'workflow_run_id':30,'session_id':'fixture','task_issue':owner}
+        spec={k:event[k] for k in ('event_id','commit_sha','workflow_run_id','session_id','task_issue')}
+        spec.update(event_sha256=digest(event),telegram_message_id=42)
+        purpose='exact fixture event';title='[TGZERO] fixture';url='https://github.com/'+repo+'/actions/runs/2'
+        req={'number':1,'user':{'login':'seigo-gace'},'title':title,'body':json.dumps(dict(kind='tgserver-zero-search',repo='G-ACE-inc/server-core',stream='default',query=event['event_id'],mode='search',purpose=purpose))}
+        run=dict(id=2,head_sha=rev,repository={'full_name':repo},path='.github/workflows/tgserver-zero-search.yml',event='issues',actor={'login':'seigo-gace'},display_title=title,status='completed',conclusion='success')
+        hit={'project_id':'P008','message':json.dumps({'gace_development_event':event}), 'telegram_message_id':42,'telegram_message_ids':[42]}
+        result=dict(schema_version='tgserver-zero-audit-evidence/v2',generation='TGserver ZERO',repository='G-ACE-inc/server-core',
+            stream='default',project_id='P008',mode='search',purpose=purpose,hits=[hit],RETURNED_COUNT=1,COMPLETE=True,
+            SEARCH_COMPLETENESS='FULL_COMPLETE',INDEX_SEARCH_VERIFIED=True,TELEGRAM_RAW_CORRELATION='ALL_RETURNED_HITS_CORRELATED',TELEGRAM_CORRELATED_HITS=1)
+        meta=dict(repo='G-ACE-inc/server-core',stream='default',project_id='P008',mode='search',purpose=purpose)
+        a=dict(owner_current=owner,source_revision=rev,zero_issue=1,zero_run_id=2,zero_artifact_id=3,zero_event=spec)
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'output.zip'
+            def write():
+                with zipfile.ZipFile(p,'w') as z:
+                    z.writestr('tgserver-zero-search-result.json',json.dumps(result));z.writestr('tgserver-zero-search-meta.json',json.dumps(meta))
+                return hashlib.sha256(p.read_bytes()).hexdigest()
+            sha=write()
+            @contextmanager
+            def download(*args):yield p
+            def api(path,intent):
+                if path.endswith('/issues/1'):return deepcopy(req)
+                if path.endswith('/actions/runs/2'):return deepcopy(run)
+                if '/comments?' in path:return [{'user':{'login':'github-actions[bot]'},'body':'- workflow run: '+url+'\n- artifact: tgserver-zero-search-2'}]
+                if '/artifacts?' in path:return {'total_count':1,'artifacts':[{'id':3,'name':'tgserver-zero-search-2','expired':False,'digest':'sha256:'+sha}]}
+                raise AssertionError(path)
+            route=zero_search_route(api,download);o=route.run(a,{})
+            self.assertEqual(o.kind,'OBSERVED');self.assertFalse(o.progress['canonical_source_delivery_verified']);self.assertFalse(o.progress['formal_acceptance'])
+            self.assertEqual(route.run({**a,'request_id':'req_'+'a'*24},{}).kind,'UNKNOWN')
+            hit['telegram_message_id']=43;sha=write()
+            self.assertEqual(route.run(a,{}).detail,'ZERO_EVENT_ORIGINAL_IDENTITY_MISMATCH')
+            hit['telegram_message_id']=42;result['hits']=[];result['RETURNED_COUNT']=0;sha=write()
+            self.assertEqual(route.run(a,{}).kind,'UNKNOWN')
+
     def test_owner_original_evaluation_entry_is_read_only_and_revision_bound(self):
         from cu40_next_runtime import digest
         from unittest.mock import Mock

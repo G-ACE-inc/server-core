@@ -492,13 +492,25 @@ def zero_search_route(api_read, download_archive):
     def observe(a,i):
         issue,run_id,artifact_id=(a.get(k) for k in ('zero_issue','zero_run_id','zero_artifact_id'))
         rid=a.get('request_id'); rev=a.get('source_revision')
+        event=a.get('zero_event')
+        if event is not None:
+            required={'event_id','event_sha256','commit_sha','workflow_run_id','session_id','telegram_message_id','task_issue'}
+            if (rid is not None or not isinstance(event,dict) or set(event)!=required
+                    or any(not re.fullmatch(r'[0-9a-f]{64}',str(event[k])) for k in ('event_id','event_sha256'))
+                    or not SHA.fullmatch(str(event['commit_sha']))
+                    or any(type(event[k]) is not int or event[k]<=0 for k in ('workflow_run_id','telegram_message_id'))
+                    or not isinstance(event['session_id'],str) or not event['session_id']
+                    or event['task_issue']!=a.get('owner_current')):
+                return Observation('UNKNOWN',detail='ZERO_EVENT_MAPPING_INVALID')
+            query=event['event_id']
+        else:query=rid
         # Legacy submitted ZERO candidates carry the Host revision separately
         # from the ZERO workflow revision. Bind the saved artifact digest and
         # independently resolve the original search run, never a new search.
         archive_sha=a.get('zero_archive_sha256')
         if archive_sha is not None and not re.fullmatch(r'[0-9a-f]{64}',str(archive_sha)):
             return Observation('UNKNOWN',detail='ZERO_ORIGINAL_ARCHIVE_DIGEST_INVALID')
-        if (any(type(x) is not int or x<=0 for x in (issue,run_id,artifact_id)) or not re.fullmatch(r'req_[0-9a-f]{24}',str(rid)) or not SHA.fullmatch(str(rev))):
+        if (any(type(x) is not int or x<=0 for x in (issue,run_id,artifact_id)) or (event is None and not re.fullmatch(r'req_[0-9a-f]{24}',str(rid))) or not SHA.fullmatch(str(rev))):
             return Observation('FAILED',detail='ZERO_MAPPING_INVALID')
         url=f'https://github.com/{repo}/actions/runs/{run_id}'
         read=lambda p:api_read(p,i)
@@ -515,7 +527,7 @@ def zero_search_route(api_read, download_archive):
                 rev=actual_rev
             if (req.get('number')!=issue or req.get('user',{}).get('login')!='seigo-gace' or not req.get('title','').startswith('[TGZERO]')
                 or body.get('kind')!='tgserver-zero-search' or body.get('repo')!=REPO or body.get('stream')!='default'
-                or body.get('query')!=rid or body.get('mode')!='search' or not body.get('purpose')
+                or body.get('query')!=query or body.get('mode')!='search' or not body.get('purpose')
                 or run.get('id')!=run_id or run.get('head_sha')!=rev or run.get('repository',{}).get('full_name')!=repo
                 or run.get('path')!='.github/workflows/tgserver-zero-search.yml' or run.get('event')!='issues'
                 or run.get('actor',{}).get('login')!='seigo-gace' or run.get('display_title')!=req['title']):
@@ -551,6 +563,35 @@ def zero_search_route(api_read, download_archive):
                 return Observation('UNKNOWN',url,rev,'ZERO_SEARCH_INCOMPLETE')
             if not result['hits']:
                 return Observation('UNKNOWN',url,rev,'ZERO_NO_HITS:'+str(result.get('NEGATIVE_EVIDENCE_STATE','UNVERIFIED')))
+            if event is not None:
+                # Development event correlation is a different original kind
+                # from a Host request. Read exact embedded event and Telegram
+                # identity; do not infer canonical delivery from a search hit.
+                if (result.get('TELEGRAM_RAW_CORRELATION')!='ALL_RETURNED_HITS_CORRELATED'
+                        or result.get('TELEGRAM_CORRELATED_HITS')!=len(result['hits'])):
+                    return Observation('UNKNOWN',url,rev,'ZERO_EVENT_TELEGRAM_CORRELATION_UNVERIFIED')
+                exact=[]
+                for hit in result['hits']:
+                    if not isinstance(hit,dict) or not isinstance(hit.get('message'),str):continue
+                    try:payload=json.loads(hit['message'],object_pairs_hook=_unique_pairs)
+                    except (ValueError,TypeError):continue
+                    original=payload.get('gace_development_event') if isinstance(payload,dict) else None
+                    if not isinstance(original,dict) or original.get('event_id')!=event['event_id']:continue
+                    exact.append((hit,original))
+                if len(exact)!=1:return Observation('UNKNOWN',url,rev,'ZERO_EVENT_EXACT_ORIGINAL_UNVERIFIED')
+                hit,original=exact[0]
+                if (digest(original)!=event['event_sha256'] or original.get('schema')!='gace.development.event.v1'
+                        or original.get('project')!={'repository':REPO,'stream':'default'}
+                        or original.get('source_surface')!='chat' or hit.get('project_id')!='P008'
+                        or any(original.get(k)!=event[k] for k in ('commit_sha','workflow_run_id','session_id','task_issue'))
+                        or hit.get('telegram_message_id')!=event['telegram_message_id']
+                        or event['telegram_message_id'] not in hit.get('telegram_message_ids',[])):
+                    return Observation('UNKNOWN',url,rev,'ZERO_EVENT_ORIGINAL_IDENTITY_MISMATCH')
+                return Observation('OBSERVED',url,rev,'ZERO_EVENT_INDEX_AND_TELEGRAM_CORRELATION_ONLY',
+                    progress={'event_id':event['event_id'],'event_sha256':event['event_sha256'],'source_revision':event['commit_sha'],
+                        'workflow_run_id':event['workflow_run_id'],'telegram_message_id':event['telegram_message_id'],
+                        'archive_sha256':expected.removeprefix('sha256:'),'canonical_source_delivery_verified':False,
+                        'formal_acceptance':False})
             # Only explicit exact request identifiers count, not substring matches.
             exact=[h for h in result['hits'] if isinstance(h,dict) and h.get('request_id')==rid]
             if not exact:return Observation('UNKNOWN',url,rev,'ZERO_EXACT_REQUEST_NOT_INDEXED')
@@ -1272,6 +1313,57 @@ def native_source_effect_verifier(routes, owner_verifier=None):
         return Observation('OBSERVED',original.evidence,original.revision,
             'NATIVE_MAPPED_SOURCE_AND_CI_READBACK',progress={'source':original.detail,'ci_evidence':checks.evidence,'ci_detail':checks.detail})
     return verify
+
+
+# Exact historical roots of the original formal execution/readback pairs.
+# This identifies an unbound mapping, not admission or completion.
+OWNER_PRODUCT_PAIRS=(
+    ('checkpoint','T06-T07-connect-protected-writer','T06-T07-protected-authority-active-v2-delivery-rev520','mutate','T06-T07-protected-authority','F02 F24 S04 S11 S12 S14 S15'),
+    ('runner','T10-T11-connect-real-runner','T10-T11-real-runner-proof-active-v2-delivery-rev520','mutate','T10-T11-real-runner-proof','F07 F08 F09 F18 S02 S03 S08 S09 S10 S17 S22 S23'),
+    ('both-hosts','T17-both-hosts-native-use','T17-both-hosts-verification-delivery-rev520','mutate','T17-both-hosts-verification','T17 T18 A01 A10 A15 V01 V10 V15'),
+    ('consumer','T19-formal-gpt-freecode-use','T19-live-after-control-active-v2-delivery-rev520','mutate','host-placement','T10 T11 T14 T17 T19 T20 T22 D06 D07 D08 D11 A03 A04 A05 A10 A11 V03 V04 V05 V10 V11 V15'),
+    ('cross-chat','T20-formal-protected-cross-chat-resume','T20-cross-chat-restore-delivery-rev520','mutate','T20-cross-chat-restore','T20 A06 A11 V06 V11'),
+    ('comparison','T21-formal-authorized-matched-missions','T21-comparison-after-control-active-v2-delivery-rev520','mutate','comparison','T21 T23 A07 A12 A13 V07 V12 V13'),
+    ('zero','T22-existing-zero-delivery','T22-zero-correlation-delivery-rev520','mutate','T22-zero-correlation','T22 A10 A12 A13 V10 V12 V13'),
+    ('correction','T23-measured-delivery-corrections','T23-comparison-corrections-delivery-rev520','mutate','T23-comparison-corrections','T23 A07 A09 A13 V07 V09 V13'),
+    ('acceptance-audit','T24-complete-real-acceptance','T24-acceptance-after-control-active-v2-delivery-rev520','mutate','formal-audit','T24 T26 A08 A09 A15 V08 V09 V15'),
+    ('formal-gate','T24-independent-formal-audit','T24-formal-gate-active-v2-delivery-rev520','observe','T24-formal-gate','F11 F12 F22 S05 S06 S07 S24 S31 RULE-01 RULE-02 RULE-03 RULE-04 RULE-05 RULE-06 RULE-07 RULE-08 RULE-09'),
+    ('canary','T25-real-canary-rollback','T25-canary-after-control-active-v2-delivery-rev520','mutate','host-placement','T25 A06 A14 V06 V14'),
+    ('adoption','T26-owner-adoption-decision','T26-master-adoption-v2-delivery-rev520','observe','T26-master-adoption','T26 T27 A14 V14'),
+    ('cutover','T27-approved-cutover','T27-cutover-after-control-active-v2-delivery-rev520','mutate','host-placement','T27 A14 V14')
+)
+
+
+def owner_product_pair_role(snapshot,name):
+    """Match only an active, historically retained original unbound role."""
+    actions=snapshot['goal']['actions'];history=snapshot.get('mapping_history',[])
+    retired={n for e in history for n in e.get('retired',[])}
+    if name in retired or name not in actions:return None
+    owner='https://github.com/G-ACE-inc/server-core/issues/445'
+    if snapshot.get('owner_current')!=owner or snapshot['goal']['scope'].get('current')!=owner:return None
+    def lineage(base,expected_effect,resource,requirements):
+        if name!=base and not re.fullmatch(re.escape(base)+r'(?:-replan-[a-f0-9]{12})+',name):return False
+        if base not in actions:return False
+        chain=[base];rest=name[len(base):]
+        for suffix in re.findall(r'-replan-[a-f0-9]{12}',rest):chain.append(chain[-1]+suffix)
+        for old,new in zip(chain,chain[1:]):
+            if not any(old in e.get('retired',[]) and new in e.get('added',[]) for e in history):return False
+        for member in chain:
+            a=actions.get(member,{})
+            if (a.get('owner_current')!=owner or a.get('intent')!=snapshot['goal']['scope']['intent']
+                    or a.get('effect')!=expected_effect or a.get('resources')!=[resource]
+                    or set(a.get('requirements',[]))!=set(requirements.split())
+                    or a.get('runtime_route') is not None or a.get('host_request') is not None
+                    or a.get('owner_readback') is not None or a.get('verification_route')!='owner_execution_readback'):return False
+        return True
+    for kind,producer,successor,effect,resource,requirements in OWNER_PRODUCT_PAIRS:
+        if lineage(producer,effect,resource,requirements):return (kind,producer,'execution')
+        if lineage(successor,'observe',resource,requirements):
+            deps=actions[name].get('depends_on',[])
+            if len(deps)!=1:return None
+            parent=owner_product_pair_role(snapshot,deps[0]) if deps[0]!=name and (deps[0]==producer or deps[0].startswith(producer+'-replan-')) else None
+            if parent==(kind,producer,'execution'):return (kind,producer,'independent-confirmation')
+    return None
 
 
 # Owner operation evidence, not a new dispatch route or a formal verdict.
