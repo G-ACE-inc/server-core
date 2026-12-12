@@ -430,7 +430,6 @@ class InstalledRuntime:
         external AI or infer delivery from the returned cursor. On reconnect,
         recover the existing durable state instead of starting a new Goal.
         """
-        import json,tempfile
         from cu40_next_runtime import digest
         runtime=self.runtime;runtime._assert_write_authority();saved=runtime._load()
         if saved['goal_identity']!=goal_identity:raise Conflict('NATIVE_CONSUMER_GOAL_MISMATCH')
@@ -439,83 +438,10 @@ class InstalledRuntime:
         if saved['phase']!='MASTER_PAUSED':
             if self._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
             if self._read_current_snapshot().get('snapshot_sha256')!=digest(saved):raise Conflict('CURRENT_SNAPSHOT_READBACK_MISMATCH')
-        args=[]
-        if cursor is not None:
-            from cu40_next_cli import previous_progress_cursor
-            encoded=json.dumps(cursor,ensure_ascii=False,allow_nan=False)
-            if previous_progress_cursor(encoded,saved) is None:raise Conflict('NATIVE_CONSUMER_CURSOR_INVALID')
-            args+=['--progress-cursor',encoded]
-        if work_command is not None:
-            # Native clients consume exactly one returned packet. Never accept
-            # arbitrary CLI arguments, a new goal or caller-selected Host routes.
-            from cu40_next_cli import native_work_view
-            if isinstance(work_command,dict) and work_command.get('operation')=='replan':
-                # Consume the existing continuation review on this same exchange.
-                # The normal runtime replan owns all mapping and scope checks.
-                required={'operation','expected_revision','goal_identity','proposal'}
-                proposal=work_command.get('proposal')
-                fields={'add_actions','retire_actions','reason','evidence'}
-                if (set(work_command)!=required or type(work_command['expected_revision']) is not int
-                        or not isinstance(proposal,dict) or not fields<=set(proposal)
-                        or set(proposal)-fields-{'completed_replacements'}):
-                    raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
-                status=runtime.status()
-                review=(status.get('continuation_review') or {}).get('gpt_review_packet') or {}
-                if (status['goal_identity']!=goal_identity or status['phase']!='ACTIVE'
-                        or status['snapshot_revision']!=saved['revision']
-                        or work_command['goal_identity']!=goal_identity
-                        or work_command['expected_revision']!=saved['revision']):
-                    raise Conflict('NATIVE_CONSUMER_COMMAND_STALE')
-                if (review.get('operation')!='replan' or review.get('goal_identity')!=goal_identity
-                        or review.get('expected_revision')!=saved['revision']):
-                    raise Conflict('NATIVE_CONSUMER_PACKET_CHANGED')
-                with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
-                    path=Path(tmp)/'replan.json'
-                    path.write_text(json.dumps(proposal,ensure_ascii=False,allow_nan=False),encoding='utf-8')
-                    return self.native_result(args+['--expected-revision',str(saved['revision']),'--input',str(path),'replan'])
-            required={'action','stage','snapshot_revision'}
-            if (not isinstance(work_command,dict) or not required<=set(work_command)
-                    or type(work_command['snapshot_revision']) is not int
-                    or not isinstance(work_command['action'],str)
-                    or not isinstance(work_command['stage'],str)):
-                raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
-            status=runtime.status()
-            if (status['goal_identity']!=goal_identity or status['phase']!='ACTIVE'
-                    or status['snapshot_revision']!=saved['revision']
-                    or work_command['snapshot_revision']!=saved['revision']):
-                raise Conflict('NATIVE_CONSUMER_COMMAND_STALE')
-            packet=next((w for w in native_work_view(status)['native_work']['work']
-                         if w['action']==work_command['action']),None)
-            if packet is None or packet['stage']!=work_command['stage']:
-                raise Conflict('NATIVE_CONSUMER_PACKET_CHANGED')
-            stage=packet['stage']
-            if stage=='CLAIM_BEFORE_WORK':
-                if set(work_command)!=required:raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
-                return self.native_result(args+packet['cli_args'])
-            if ('candidate_identity' not in packet
-                    or work_command.get('candidate_identity')!=packet['candidate_identity']):
-                raise Conflict('NATIVE_CONSUMER_IDENTITY_MISMATCH')
-            required.add('candidate_identity')
-            if stage=='ADVANCE_AUTHORIZED_HOST':
-                if set(work_command)!=required:raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
-                return self.native_result(args+packet['cli_args'])
-            if stage in ('PREPARE_HOST_BEFORE_SEND','REPREPARE_HOST_BEFORE_SEND','INSPECT_HOST_CONTRACT_BEFORE_REPREPARE'):
-                if set(work_command)!=required|{'source'} or not isinstance(work_command['source'],str):
-                    raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
-                # Existing prepare-host validates the mapped source digest and
-                # admission; this is not a caller-controlled send path.
-                with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
-                    path=Path(tmp)/'source.txt';path.write_bytes(work_command['source'].encode('utf-8'))
-                    return self.native_result(args+['--input',str(path)]+packet['cli_args'])
-            raise Conflict('NATIVE_CONSUMER_COMMAND_NOT_ELIGIBLE')
-        if candidates is None:
-            return self.native_result(args+['resume-existing'])
-        if not isinstance(candidates,dict) or not 1<=len(candidates)<=3:raise Conflict('NATIVE_CONSUMER_BATCH_INVALID')
-        # The existing submit-current validates the original operation, Goal
-        # and action digest. The caller never sends an unobserved Host effect.
-        with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
-            path=Path(tmp)/'candidate.json';path.write_text(json.dumps(candidates,ensure_ascii=False,allow_nan=False),encoding='utf-8')
-            return self.native_result(args+['--input',str(path),'submit-current'])
+        from cu40_next_cli import native_operation_args
+        with native_operation_args(runtime,saved,goal_identity=goal_identity,cursor=cursor,
+                                   candidates=candidates,work_command=work_command) as args:
+            return self.native_result(args)
 
 
 def restore_delivery_checkpoint(installed,action_name,delivery_kind,reader):

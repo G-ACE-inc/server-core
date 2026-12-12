@@ -142,6 +142,52 @@ class EntryOriginTests(unittest.TestCase):
                     self.assertEqual(result['native_work']['work'][0]['stage'],'EXECUTE_MAPPED_WORK')
         finally:sys.path[:]=before
 
+    def test_native_exchange_consumes_real_isolated_entry_and_next_packet(self):
+        root=pathlib.Path.cwd();manifest=root/'operations/cu40-next-adopted-source-manifest.json'
+        if not manifest.is_file():manifest=root/'adopted-source-manifest.json'
+        m=json.loads(manifest.read_text());owner=m['owner_current'];paths=list(m['blobs'])[:2]
+        scope={'current':owner,'intent':'native exchange CLI operation contract'}
+        def action(resource,path,deps):
+            return dict(requirements=['r'],depends_on=deps,resources=[resource],owner_current=owner,
+                        intent=scope['intent'],effect='observe',runtime_route=None,source_path=path,
+                        source_revision=m['source_revision'],verification_route='isolated_blob')
+        goal=dict(scope=scope,objective='consume native packets through existing isolated CLI',
+                  requirements={'r':{'status':'MISSING','description':'same operation contract'}},
+                  actions={'first':action('first',paths[0],[]),'second':action('second',paths[1],['first'])})
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,
+                  rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,
+                  purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',
+                  remaining_actions=list(goal['actions']),independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n')
+            inp=d/'request.json';inp.write_text(json.dumps(dict(goal=goal,turn=turn)))
+            args=['--isolated-dir',tmp,'--source-root',str(root),'--manifest',str(manifest)]
+            got=[];self.assertEqual(main(args+['--input',str(inp),'start'],result_sink=got.append),0,got)
+            def exchange(envelope,expected=0):
+                inp.write_text(json.dumps(envelope));out=[]
+                self.assertEqual(main(args+['--native-exchange',str(inp),'resume-existing'],result_sink=out.append),expected,out)
+                self.assertEqual(len(out),1);return out[0]
+            first=got[0]['native_work'];identity=first['goal_identity'];store=IsolatedStore(d)
+            self.assertEqual(first['work'][0]['action'],'first')
+            before=store.load();bad=exchange({'goal_identity':'wrong-goal'},1)
+            self.assertEqual(bad['error'],'NATIVE_CONSUMER_GOAL_MISMATCH');self.assertEqual(store.load(),before)
+            bad=exchange({'goal_identity':identity,'work_command':{'action':'first','stage':'CLAIM_BEFORE_WORK','snapshot_revision':first['snapshot_revision']-1}},1)
+            self.assertEqual(bad['error'],'NATIVE_CONSUMER_COMMAND_STALE');self.assertEqual(store.load(),before)
+            for name,path in zip(('first','second'),paths):
+                native=first;work=next(w for w in native['work'] if w['action']==name)
+                if work['stage']=='CLAIM_BEFORE_WORK':
+                    out=exchange({'goal_identity':identity,'cursor':native['progress_cursor'],
+                                  'work_command':{'action':name,'stage':work['stage'],'snapshot_revision':native['snapshot_revision']}})
+                    native=out['native_work'];work=next(w for w in native['work'] if w['action']==name)
+                self.assertEqual(work['stage'],'EXECUTE_MAPPED_WORK')
+                packet={**work['candidate_identity'],'result':{'actual_path':path}}
+                result=exchange({'goal_identity':identity,'cursor':native['progress_cursor'],'candidates':{name:packet}})
+                snapshot=store.load();self.assertEqual(snapshot['goal_identity'],identity)
+                self.assertEqual(snapshot['observations'][name]['kind'],'OBSERVED')
+                self.assertIn(name,snapshot['turn']['completed_actions']);first=result['native_work']
+            self.assertEqual(set(store.load()['turn']['completed_actions']),{'first','second'})
+            self.assertFalse(result['verified_complete'])
+
     def test_actual_cli_uses_pinned_namespace(self):self.invoke_actual_entry(False)
     def test_actual_cli_rejects_loaded_provider_shadow_before_write(self):self.invoke_actual_entry(True)
 

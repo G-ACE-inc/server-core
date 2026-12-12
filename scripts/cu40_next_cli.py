@@ -2,6 +2,8 @@
 The standalone entry remains isolated until an actual admitted deployment exists.
 """
 import argparse
+from contextlib import contextmanager, ExitStack
+import tempfile
 from copy import deepcopy
 import hashlib
 import json
@@ -238,6 +240,100 @@ def native_work_view(result,previous=None,*,reconnect=False):
         'completion_is_verified':result.get('verified_complete') is True}}
 
 
+@contextmanager
+def native_operation_args(runtime, saved, *, goal_identity, cursor=None, candidates=None, work_command=None):
+    """Translate a native packet into the existing CLI operation, not authority.
+
+    Both isolated and installed callers consume the same packet/revision checks.
+    The caller retains its own Store, admission and projection boundaries.
+    Input files live only for the duration of the existing operation.
+    """
+    if saved['goal_identity']!=goal_identity:raise Conflict('NATIVE_CONSUMER_GOAL_MISMATCH')
+    if candidates is not None and work_command is not None:raise Conflict('NATIVE_CONSUMER_COMMAND_CONFLICT')
+    if saved['phase']=='MASTER_PAUSED' and (candidates is not None or work_command is not None):raise Conflict('MASTER_PAUSED')
+    args=[]
+    if cursor is not None:
+        encoded=json.dumps(cursor,ensure_ascii=False,allow_nan=False)
+        if previous_progress_cursor(encoded,saved) is None:raise Conflict('NATIVE_CONSUMER_CURSOR_INVALID')
+        args+=['--progress-cursor',encoded]
+    if work_command is not None:
+        # Native clients consume exactly one returned packet. Never accept
+        # arbitrary CLI arguments, a new goal or caller-selected Host routes.
+        if isinstance(work_command,dict) and work_command.get('operation')=='replan':
+            # Consume the existing continuation review on this same exchange.
+            # The normal runtime replan owns all mapping and scope checks.
+            required={'operation','expected_revision','goal_identity','proposal'}
+            proposal=work_command.get('proposal')
+            fields={'add_actions','retire_actions','reason','evidence'}
+            if (set(work_command)!=required or type(work_command['expected_revision']) is not int
+                    or not isinstance(proposal,dict) or not fields<=set(proposal)
+                    or set(proposal)-fields-{'completed_replacements'}):
+                raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
+            status=runtime.status()
+            review=(status.get('continuation_review') or {}).get('gpt_review_packet') or {}
+            if (status['goal_identity']!=goal_identity or status['phase']!='ACTIVE'
+                    or status['snapshot_revision']!=saved['revision']
+                    or work_command['goal_identity']!=goal_identity
+                    or work_command['expected_revision']!=saved['revision']):
+                raise Conflict('NATIVE_CONSUMER_COMMAND_STALE')
+            if (review.get('operation')!='replan' or review.get('goal_identity')!=goal_identity
+                    or review.get('expected_revision')!=saved['revision']):
+                raise Conflict('NATIVE_CONSUMER_PACKET_CHANGED')
+            with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
+                path=Path(tmp)/'replan.json'
+                path.write_text(json.dumps(proposal,ensure_ascii=False,allow_nan=False),encoding='utf-8')
+                yield args+['--expected-revision',str(saved['revision']),'--input',str(path),'replan']
+                return
+        required={'action','stage','snapshot_revision'}
+        if (not isinstance(work_command,dict) or not required<=set(work_command)
+                or type(work_command['snapshot_revision']) is not int
+                or not isinstance(work_command['action'],str)
+                or not isinstance(work_command['stage'],str)):
+            raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
+        status=runtime.status()
+        if (status['goal_identity']!=goal_identity or status['phase']!='ACTIVE'
+                or status['snapshot_revision']!=saved['revision']
+                or work_command['snapshot_revision']!=saved['revision']):
+            raise Conflict('NATIVE_CONSUMER_COMMAND_STALE')
+        packet=next((w for w in native_work_view(status)['native_work']['work']
+                     if w['action']==work_command['action']),None)
+        if packet is None or packet['stage']!=work_command['stage']:
+            raise Conflict('NATIVE_CONSUMER_PACKET_CHANGED')
+        stage=packet['stage']
+        if stage=='CLAIM_BEFORE_WORK':
+            if set(work_command)!=required:raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
+            yield args+packet['cli_args']
+            return
+        if ('candidate_identity' not in packet
+                or work_command.get('candidate_identity')!=packet['candidate_identity']):
+            raise Conflict('NATIVE_CONSUMER_IDENTITY_MISMATCH')
+        required.add('candidate_identity')
+        if stage=='ADVANCE_AUTHORIZED_HOST':
+            if set(work_command)!=required:raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
+            yield args+packet['cli_args']
+            return
+        if stage in ('PREPARE_HOST_BEFORE_SEND','REPREPARE_HOST_BEFORE_SEND','INSPECT_HOST_CONTRACT_BEFORE_REPREPARE'):
+            if set(work_command)!=required|{'source'} or not isinstance(work_command['source'],str):
+                raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
+            # Existing prepare-host validates the mapped source digest and
+            # admission; this is not a caller-controlled send path.
+            with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
+                path=Path(tmp)/'source.txt';path.write_bytes(work_command['source'].encode('utf-8'))
+                yield args+['--input',str(path)]+packet['cli_args']
+                return
+        raise Conflict('NATIVE_CONSUMER_COMMAND_NOT_ELIGIBLE')
+    if candidates is None:
+        yield args+['resume-existing']
+        return
+    if not isinstance(candidates,dict) or not 1<=len(candidates)<=3:raise Conflict('NATIVE_CONSUMER_BATCH_INVALID')
+    # The existing submit-current validates the original operation, Goal
+    # and action digest. The caller never sends an unobserved Host effect.
+    with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
+        path=Path(tmp)/'candidate.json';path.write_text(json.dumps(candidates,ensure_ascii=False,allow_nan=False),encoding='utf-8')
+        yield args+['--input',str(path),'submit-current']
+        return
+
+
 def execute_operation(runtime,args,manifest,*,project_initial=None):
     """One operation contract; the caller cannot choose the Store or sender."""
     if args.operation=='advance':
@@ -398,6 +494,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     p.add_argument('--expected-revision',type=int)
     p.add_argument('--max-operations',type=int,choices=range(1,51),metavar='1..50',help='Bound a single advance call; independent caller-owned CLI processes retain existing shared leases and CAS')
     p.add_argument('--input')
+    p.add_argument('--native-exchange',help='Isolated resume: consume the exact native work envelope through the existing CLI operation')
     p.add_argument('--bootstrap-spec',help='Exact archived isolated checkpoint locator; never production admission')
     p.add_argument('--action')
     p.add_argument('--active-only',action='store_true',help='Return current action and dependency evidence; full historical status remains available without this option')
@@ -405,7 +502,10 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
     p.add_argument('--live-read-only',action='store_true',help='Use existing gh read credentials only; no Host dispatch')
     p.add_argument('operation',choices=['resume-existing','start','advance','submit','submit-batch','submit-current','reconcile','refresh-evidence','recover','status','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host','compare-measurements','audit-legacy-handoff','read-project-current','read-current-snapshot','propose-current-checkpoint'])
     args=p.parse_args(argv)
+    resources=ExitStack()
     try:
+        if args.native_exchange is not None and (installed_runtime is not None or args.operation!='resume-existing' or args.bootstrap_spec or args.input or args.expected_revision is not None or args.action or args.progress_cursor is not None or args.max_operations is not None):
+            raise Conflict('NATIVE_EXCHANGE_CLI_CONFLICT')
         if args.max_operations is not None and args.operation!='advance':raise Conflict('ADVANCE_OPERATION_BUDGET_ONLY')
         if installed_runtime is not None and isolated_runtime is not None:
             raise Conflict('CLI_COMPOSITION_CONFLICT')
@@ -472,6 +572,18 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                         or isolated_runtime.route_authorizer is not None or args.live_read_only):
                     raise Conflict('ISOLATED_COMPOSITION_SCOPE_INVALID')
                 runtime=isolated_runtime
+        if args.native_exchange is not None:
+            envelope=strict_json(args.native_exchange)
+            if (not isinstance(envelope,dict) or 'goal_identity' not in envelope
+                    or set(envelope)-{'goal_identity','cursor','candidates','work_command'}):
+                raise Conflict('NATIVE_EXCHANGE_INPUT_INVALID')
+            runtime._assert_write_authority()
+            saved=runtime._load()
+            translated=resources.enter_context(native_operation_args(runtime,saved,**envelope))
+            prefix=['--isolated-dir',args.isolated_dir,'--source-root',args.source_root,'--manifest',args.manifest]
+            if args.live_read_only:prefix.append('--live-read-only')
+            if args.active_only:prefix.append('--active-only')
+            args=p.parse_args(prefix+translated)
         from cu40_next_protected_store import ProtectedStore
         protected=isinstance(runtime.store,ProtectedStore)
         if protected and (installed_runtime is None or not callable(installed_projection)):
@@ -570,6 +682,8 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 except (ValueError,RuntimeError,OSError,KeyError,TypeError):pass
         emit(result)
         return 1
+    finally:
+        resources.close()
 
 
 if __name__=='__main__': raise SystemExit(main())
