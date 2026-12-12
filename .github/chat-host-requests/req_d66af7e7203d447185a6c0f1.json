@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7649289269",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17-contabo-native-exchange-candidate-update"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_CU445_SAFE_FF'\nimport json, pathlib, subprocess, os, hashlib, stat\nroot=pathlib.Path('/home/admin1/server-core'); target=root/'.worktrees/cu445'\nold='77a6b868b357acfbaef29a826457989956833959'; new='d9f93bc23bbf5d0ca39e6d4bdefa8abaef6d9437'; branch='feat/cu445-next-agent-loop'; remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1'}\ndef run(args,timeout=8):\n    p=subprocess.run(args,capture_output=True,timeout=timeout,env=env)\n    if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n    return p.stdout\ndef git(*args,timeout=8):return run(['git','-C',str(target),*args],timeout=timeout)\ndef s(*args,timeout=8):return git(*args,timeout=timeout).decode().strip()\ndef names(*args):return sorted(os.fsdecode(x) for x in git(*args).split(b'\\0') if x)\ndef evidence():\n    ns=names('ls-files','--others','--exclude-standard','-z')\n    assert len(ns)==5 and hashlib.sha256(json.dumps(ns,ensure_ascii=True,separators=(',',':')).encode()).hexdigest()=='3d74908944076535333e45f5691e638b8b6d5a3e19b61883389b0ac72b17cc29'\n    result={}\n    for n in ns:\n        p=target/n; info=p.lstat()\n        assert p.resolve()==p and p.is_relative_to(target) and stat.S_ISREG(info.st_mode) and info.st_uid==os.geteuid() and info.st_nlink==1\n        result[n]=(info.st_dev,info.st_ino,info.st_uid,info.st_mode,info.st_size,hashlib.sha256(p.read_bytes()).hexdigest())\n    return result\nassert root.resolve()==root and target.resolve()==target and target.is_dir() and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nparent_head=run(['git','-C',str(root),'rev-parse','HEAD']); parent_dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nassert s('rev-parse','--show-toplevel')==str(target) and s('rev-parse','HEAD')==old and s('symbolic-ref','--short','HEAD')==branch and s('config','--get','remote.origin.url')==remote and not git('status','--porcelain','--untracked-files=no')\nbefore=evidence()\nassert run(['git','ls-remote',remote,'refs/heads/'+branch]).decode().split()[0]==new\ngit('fetch','--no-tags','--depth=64','origin','refs/heads/'+branch,timeout=30)\nassert s('rev-parse','FETCH_HEAD')==new\ngit('merge-base','--is-ancestor',old,new)\nchanged=names('diff','--name-only','-z',old,new)\nassert not any(a==b or a.startswith(b+'/') or b.startswith(a+'/') for a in before for b in changed)\nassert evidence()==before and s('rev-parse','HEAD')==old and not git('status','--porcelain','--untracked-files=no')\ngit('merge','--ff-only','--no-overwrite-ignore',new,timeout=30)\nassert s('rev-parse','HEAD')==new and not git('status','--porcelain','--untracked-files=no') and evidence()==before\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==parent_head and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==parent_dirty\nprint(json.dumps({'host':'contabo','candidate_sha':new,'previous_sha':old,'parent_unchanged':True,'isolated_candidate_only':True,'preserved_untracked_count':len(before),'untracked_identity_content_unchanged':True,'tracked_clean':True,'writer_started':False,'formal_acceptance':False},sort_keys=True))\nGACE_PY_CU445_SAFE_FF\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
