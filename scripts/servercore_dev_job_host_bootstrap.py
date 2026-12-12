@@ -147,12 +147,18 @@ def launch_registered_owner(expected_head, *, session, expected_sha, candidate_m
             raise AdmissionError("OWNER_LAUNCH_CURRENT_MISMATCH")
         return recovered
 
+    if owner_control is not None and argv:
+        raise AdmissionError("OWNER_LAUNCH_CONTEXT_INVALID")
+    # The native CLI remains the single operation executor. Return its
+    # actual structured result to the trusted caller (rather than its exit
+    # code alone); explicit owner-only controls retain their existing result.
+    control = {"operation": "native-cli", "args": list(argv)} if owner_control is None else owner_control
     return run_registered_owner_operation(
         expected_head, session=session, expected_sha=expected_sha,
         owner_runtime={"entry": candidate_module.run_registered_owner_operation,
-                       "argv": list(argv), "owner_admission": owner_admission,
+                       "argv": [], "owner_admission": owner_admission,
                        "capabilities": dict(capabilities),
-                       "owner_control": owner_control, "current_reader": current_reader},
+                       "owner_control": control, "current_reader": current_reader},
         owner_job=owner_job, project_control=project_control)
 
 

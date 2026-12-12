@@ -437,9 +437,9 @@ def load(name, filename):
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
-job = load("owner_provider_fixture", "servercore_dev_job_socket.py")
+job = load("servercore_dev_job_socket", "servercore_dev_job_socket.py")
 boot = load("owner_boot_fixture", "servercore_dev_job_host_bootstrap.py")
-pc = load("owner_project_fixture", "github_project_control.py")
+pc = load("github_project_control", "github_project_control.py")
 job.ROOT = boot.ROOT = installed.CONTABO_OWNER_ROOT = root
 boot.RUN_DIR = state.parent
 boot.UNIT = state.parent / "not-installed.service"
@@ -474,15 +474,11 @@ caps = dict(owner_current=owner, mutation_owner="GPT_CHAT", change_unit="CU445",
             acceptance_verifiers={"r":lambda *a:Observation("UNKNOWN")},
             verifiers=isolated_verifiers(legacy,manifest["blobs"],manifest["source_revision"]))
 def invoke(argv):
-    out = io.StringIO()
-    with contextlib.redirect_stdout(out):
-        rc = boot.run_registered_owner_operation(owner_head, session=session, expected_sha=pin,
-            owner_runtime=dict(entry=installed.run_registered_owner_operation, argv=argv,
-                owner_admission=lambda c,r:allow[0] and r==pin, capabilities=caps,
-                owner_control=None, current_reader=lambda _:current()),
-            owner_job=job, project_control=pc)
-    assert rc==0, out.getvalue()
-    return json.loads(out.getvalue().splitlines()[-1])
+    delivery = boot.launch_registered_owner(owner_head, session=session, expected_sha=pin,
+        candidate_module=installed, argv=argv,
+        owner_admission=lambda c,r:allow[0] and r==pin, capabilities=caps)
+    assert delivery["exit_code"]==0, delivery
+    return delivery["result"]
 scope = {"current":owner,"intent":"isolated integration fixture, no formal acceptance"}
 actions = {}
 paths = list(manifest["blobs"])[:3]
@@ -501,6 +497,8 @@ identity = s["goal_identity"]
 ids = []
 for n,path in enumerate(paths[:2]):
     packet = next(p for p in s["next_packet"] if p["action"]==str(n))
+    work = next(p for p in s["native_work"]["work"] if p["action"]==str(n))
+    assert work["operation_id"]==packet["operation_id"]
     ids.append(packet["operation_id"])
     assert len(set(ids))==len(ids)
     actual = (legacy/path).read_bytes()

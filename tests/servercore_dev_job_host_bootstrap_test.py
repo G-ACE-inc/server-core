@@ -98,6 +98,8 @@ class BootstrapTests(unittest.TestCase):
             self.assertIs(payload["owner_admission"], authorize)
             self.assertIs(payload["capabilities"]["store_authority_reader"], caps["store_authority_reader"])
             self.assertIs(payload["entry"], candidate.run_registered_owner_operation)
+            self.assertEqual(payload["argv"], [])
+            self.assertEqual(payload["owner_control"], {"operation": "native-cli", "args": ["status"]})
             self.assertEqual(payload["current_reader"](owner), current)
             candidate.recover_current.assert_called_once_with(owner, "GPT_CHAT", "CU445")
             job.select_registered_checkout.assert_called_once_with("G-ACE-inc/server-core", {},
