@@ -1,0 +1,49 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "R2 section 4: single changed-condition E01 a206 after authenticated a205 settled no-run/no-effect, exact verified source, identical fixture/contract, existing guard and RepoPolicy; no apply/deploy"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7645728612",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "C-E01-a206-single-real-product-start-lookup"
+    ],
+    "completed_actions": [
+      "a205-terminal-artifact-16598727929-CRC",
+      "177970e0-CI-5-of-5",
+      "R4-terminal-artifact-16601658115-guard-idle"
+    ],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"\nold=\"$base/w2-e01-v11-333fc4f-20261209\"; run=\"$base/e01-product-177970e-a206-20261212\"; source=\"$run/source\"; head=177970e0f3c88389b4a14f9c07b5dcfdf14aae9a\nname=independent-chat-20261128-debug-ai-1\ntest \"$(realpath -e \"$base\")\" = \"$base\"\ntest \"$(cat \"$old/exit\")\" = 1\ntest \"$(sha256sum \"$old/runtime/durable/durable/run-state-v2/run_mxfgw3gn_a357b8574a.json\" | cut -d ' ' -f 1)\" = 74bf4c67eb4f2254e9fa02308f415cfec12c294ef22a9875b7e3b02c0dcd378f\ntest \"$(sha256sum \"$old/generate-real.cjs\" | cut -d ' ' -f 1)\" = 5a877dce7633398a5072ef474507bbf6e4d9c86d81c6ad9ea701bec3e8f2b25e\nprev=\"$base/e01-product-25960ff-20261212\"\ntest \"$(cat \"$prev/exit\")\" = 1\ntest \"$(sha256sum \"$prev/result.json\" | cut -d ' ' -f 1)\" = cbc63759d50c9e7253ec275df900c7c719a14a9e491a2bfcafacb7ba98a3ecf7\ntest \"$(sha256sum \"$prev/request.json\" | cut -d ' ' -f 1)\" = 810f79981441263f8e5a11dd7ba7e8aa46d8f68dbbe58c80af544460bc898ab8\npython3 -B -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d[\"receipt\"][\"run_id\"] is None and d[\"receipt\"][\"state\"]==\"PLANNING_FAILED_OR_UNCERTAIN\" and d[\"checks\"][\"source_unchanged\"] is True and not d[\"operations\"]' \"$prev/result.json\"\nactive=$(docker top \"$name\" -eo pid,args)\nprintf '%s\\n' \"$active\" | head -n1 | grep -Eq 'PID.*(COMMAND|ARGS)'\nif printf '%s\\n' \"$active\" | grep -Eq '[n]ode .*([r]eview-saved-|[r]un\\.cjs|[m]easure[^ ]*\\.cjs|[h]arness[^ ]*\\.cjs|[w]3-revision\\.cjs|[w]2-cache\\.cjs|[r]2-targeted\\.cjs|[q]ualify-command-module\\.cjs|[r]eal-debug-suite\\.cjs|[g]enerate-real\\.cjs)'; then printf 'E01_DEFERRED_EXISTING_MEASUREMENT\\n'; exit 0; fi\npython3 -B - \"$base\" \"$run\" <<'PY'\nfrom pathlib import Path\nimport sys,json\nbase,run=map(Path,sys.argv[1:])\nassert not run.exists(), \"a206 target already exists\"\nuid=\"dec12012-2026-4000-8000-00000000a206\"\nfor p in base.glob(\"*/started\"):\n assert p.is_file() and not p.is_symlink()\n assert uid not in p.read_text(), \"a206 already started\"\nfor p in base.glob(\"*/request.json\"):\n assert p.is_file() and not p.is_symlink()\n assert json.loads(p.read_text()).get(\"request_id\") != uid, \"a206 already registered\"\nprint(\"E01_UUID_UNIQUE_IN_EXISTING_BENCHMARK_SCOPE\")\nPY\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$run\" in \"$workspace\"/*) ;; *) exit 1;; esac\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet aaa52c3785f7c6517a842dcb7b810bae3b44796f \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$run\"; then mkdir \"$run\"; git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\ntest \"$(realpath -e \"$source\")\" = \"$source\"\ncs=\"/workspace/${source#\"$workspace\"/}\"; cr=\"/workspace/${run#\"$workspace\"/}\"\nif ! test -f \"$source/build/native/debugai-durable-lock.node\"; then\n docker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'\nfi\ndocker exec -w \"$cs\" \"$name\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");const p=JSON.parse(fs.readFileSync(\"build/native/debugai-durable-lock.provenance.json\",\"utf8\"));const hash=f=>crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");assert.equal(p.node,process.version);assert.equal(p.platform,process.platform);assert.equal(p.arch,process.arch);for(const f of [\"orchestrator/contracts.js\",\"scripts/build-durable-native.cjs\",\"server/native/durable-lock.c\"])assert.equal(hash(f),p.source_sha256[f]);assert.equal(hash(\"build/native/debugai-durable-lock.node\"),p.output.sha256);console.log(\"NATIVE_PROVENANCE_PASS\");'\nif ! test -e \"$run/generate-real.cjs\"; then\n python3 -B - \"$old/generate-real.cjs\" \"$run/generate-real.cjs\" <<'PY'\nfrom pathlib import Path\nimport sys\ns=Path(sys.argv[1]).read_text()\ndef replace(a,b):\n global s\n assert s.count(a)==1,a\n s=s.replace(a,b)\nreplace(',develop:async()=>{throw Error(\"DIRECT_ROLE_PLANNER_INVOKED\");}', '')\nreplace('request_id:\"dec09009-2026-4000-8000-00000000a201\",repo,role:\"patch_engineer\",request:JSON.stringify({paths,task:contract})','request_id:\"dec12012-2026-4000-8000-00000000a206\",repo,request:JSON.stringify({paths,task:contract})')\nreplace('fs.writeFileSync(path.join(root,\"request.json\")', 'const previous=JSON.parse(fs.readFileSync(path.join(process.env.LORD_E01_ORIGINAL_DIR,\"request.json\"),\"utf8\"));assert.equal(previous.request,req.request); for(const [name,content] of Object.entries(fixture)){assert.deepEqual(fs.readFileSync(path.join(process.env.LORD_E01_ORIGINAL_DIR,\"target\",name)),fs.readFileSync(path.join(repo,name)));} assert.equal(fs.existsSync(path.join(process.env.LORD_E01_ORIGINAL_DIR,\"target\",\"src/index.cjs\")),false);\\n  fs.writeFileSync(path.join(root,\"request.json\")')\nreplace('graph?.graph_results?.find(t=>t.task_id===\"verify\")?.result?.verification','graph?.graph_results?.find(t=>t.result?.candidate_id===graph?.candidate?.candidate_id&&t.result?.verification)?.result?.verification')\nreplace('source_head:\"333fc4fa8e50472d83c627937f13103373792914\"','source_head:\"177970e0f3c88389b4a14f9c07b5dcfdf14aae9a\"')\nwith Path(sys.argv[2]).open('x') as f:f.write(s)\nPY\nfi\ndocker exec -w \"$cs\" \"$name\" node --check \"$cr/generate-real.cjs\"\nif ! test -e \"$run/started\"; then\n docker exec -w \"$cs\" -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" \"$name\" node -e 'const {RepoPolicy}=require(\"./server/repo-policy.js\");const p=new RepoPolicy();p.assertRepo(process.env.DEBUG_AI_BENCHMARK_RUN_DIR);p.assertRepo(process.cwd());'\n (set -C; printf '%s\\n' 'dec12012-2026-4000-8000-00000000a206' > \"$run/started\")\n docker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e DEBUG_AI_BENCHMARK_RUN_DIR=\"$cr\" -e LORD_E01_ORIGINAL_DIR=\"/workspace/${old#\"$workspace\"/}\" \"$name\" sh -c 'node \"$1\" >\"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" 2>\"$DEBUG_AI_BENCHMARK_RUN_DIR/stderr.log\"; rc=$?; mv \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json.tmp\" \"$DEBUG_AI_BENCHMARK_RUN_DIR/result.json\"; printf \"%s\\n\" \"$rc\" > \"$DEBUG_AI_BENCHMARK_RUN_DIR/exit\"' sh \"$cr/generate-real.cjs\"\n printf 'E01_PRODUCT_API_STARTED=%s\\n' \"$head\"\nelse printf 'E01_PRODUCT_EXISTING_RUN_RETAINED\\n'; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
