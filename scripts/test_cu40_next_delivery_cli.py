@@ -66,6 +66,13 @@ class DeliveryCursorTests(unittest.TestCase):
         self.assertEqual([r['action'] for r in n['evaluated_progress_updates']],['first','next'])
         self.assertEqual([e['evaluation']['action'] for e in n['returned_events']],['first','next'])
         self.assertFalse(n['consumer_boundary']['body_delivery_verified'])
+        self.assertFalse(n['consumer_boundary']['initial_or_reconnect'])
+        resumed=native_work_view(after,previous,reconnect=True)['native_work']
+        self.assertTrue(resumed['consumer_boundary']['initial_or_reconnect'])
+        self.assertEqual(resumed['evaluated_current_lines'],n['evaluated_current_lines'])
+        self.assertEqual(resumed['returned_events'],n['returned_events'])
+        self.assertFalse(resumed['consumer_boundary']['body_delivery_verified'])
+        self.assertTrue(native_work_view({'status':after},previous,reconnect=True)['status']['native_work']['consumer_boundary']['initial_or_reconnect'])
         after['evidence_refs']=[{'action':'first','operation_id':'next-first','kind':'OBSERVED','evidence':'original-ref'}]
         n=native_work_view(after,previous)['native_work']
         self.assertEqual(n['returned_events'][0]['result']['evidence'],'original-ref')

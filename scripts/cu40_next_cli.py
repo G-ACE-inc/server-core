@@ -135,7 +135,7 @@ def progress_updates(result,previous=None):
                 changes.append(row)
     return changes
 
-def native_work_view(result,previous=None):
+def native_work_view(result,previous=None,*,reconnect=False):
     """Return the next actual GPT operation using the existing CLI contract.
 
     This is a view of the same revision, not a second queue or tool launcher.
@@ -148,7 +148,7 @@ def native_work_view(result,previous=None):
     if result.get('schema_version')!='cu40-next.status.v1':
         status=result.get('status');prepared=result.get('prepared_host')
         if isinstance(status,dict) and status.get('schema_version')=='cu40-next.status.v1':
-            projected={**result,'status':native_work_view(status,previous)}
+            projected={**result,'status':native_work_view(status,previous,reconnect=reconnect)}
             if not isinstance(prepared,dict):return projected
             return {**projected,'prepared_host_instruction':{
                 'request_id':prepared['request_id'],'path':prepared['path'],'request_sha256':prepared['request_sha256'],
@@ -203,7 +203,7 @@ def native_work_view(result,previous=None):
                           for row in evaluated_changes]
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
         'returned_events':changes_with_results,
-        'consumer_boundary':{'initial_or_reconnect':previous is None or previous.get('goal_identity')!=result['goal_identity'],
+        'consumer_boundary':{'initial_or_reconnect':reconnect or previous is None or previous.get('goal_identity')!=result['goal_identity'],
             'continuing_operations':result.get('execution_contract',{}).get('continuing_operations',[]),
             'next_operation':result.get('execution_contract',{}).get('next_operation'),
             'completion_events_before_refill':True,'body_delivery_verified':False},
@@ -519,7 +519,10 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         if not protected and (args.operation=='resume-master' or (args.operation=='refresh-evidence' and args.action not in result.get('pending_actions',{}))):
             result=runtime.advance(result['snapshot_revision'])
         if args.bootstrap_spec:result['bootstrap']=prepared
-        result=native_work_view(result,previous)
+        # An explicit entry/resume is a delivery boundary even when the
+        # saved Goal and cursor are unchanged. Cursor history still filters
+        # duplicate terminal events; it does not attest CHAT body delivery.
+        result=native_work_view(result,previous,reconnect=args.operation in ('start','resume-existing'))
         if args.active_only:
             def project_status(status):
                 # Display projection is never an execution failure after a
