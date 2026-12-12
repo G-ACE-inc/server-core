@@ -490,7 +490,9 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         # Snapshot-only baseline; do not call remote admission/Planner just
         # to compute display differences. Terminal rows survive same-call refill.
         prior_snapshot=runtime.store.load()
-        previous=prior_native_progress(runtime, snapshot=prior_snapshot)
+        # A saved state is not proof the previous consumer received it.
+        # Only an explicitly returned consumer cursor may filter prior events.
+        previous=None
         if args.progress_cursor is not None:
             # Missing/invalid display cursor must not block an otherwise
             # authorized operation. Fall back to the current full projection.

@@ -83,6 +83,43 @@ def checked_observation(action, intent, result):
     return result
 
 
+_RECOVERY_CATEGORIES={
+    'PRODUCTION_CURRENT_CAS_AND_AUTHORITY_NOT_VERIFIED':'AUTHORITY_NOT_SUPPLIED',
+    'PRE_ADOPTION_TRIAL_AUTHORITY_CHANGED':'AUTHORITY_NOT_SUPPLIED',
+    'OWNER_ZERO_SOURCE_CI_LOCATOR_MISSING':'ORIGINAL_RECEIPT_MISSING',
+    'OWNER_ZERO_ORIGINAL_READBACK_UNAVAILABLE':'INDEPENDENT_VERIFIER_UNAVAILABLE',
+    'OWNER_ORIGINAL_READBACK_AUTHORITY_REQUIRED':'AUTHORITY_NOT_SUPPLIED',
+    'CURRENT_SNAPSHOT_READBACK_MISMATCH':'CURRENT_READBACK_MISMATCH',
+    'NATIVE_SOURCE_CI_REVISION_MISMATCH':'SOURCE_OR_PIN_MISMATCH',
+    'PINNED_SOURCE_DIGEST_MISMATCH':'SOURCE_OR_PIN_MISMATCH',
+    'CURRENT_PROJECTION_UNRESOLVED':'CURRENT_READBACK_MISMATCH',
+    'MASTER_ADOPTION_CANONICAL_DECISION_UNAVAILABLE':'CANONICAL_DECISION_UNAVAILABLE',
+    'FORMAL_REQUIREMENT_VERIFIER_UNAVAILABLE':'INDEPENDENT_VERIFIER_UNAVAILABLE',
+    'NO_INDEPENDENT_VERIFIER':'INDEPENDENT_VERIFIER_UNAVAILABLE',
+    'HOST_PREFLIGHT_REQUIRED:TARGET_CONTRACT_UNVERIFIED':'HOST_CONTRACT_UNVERIFIED',
+    'HOST_CURRENT_CONTRACT_BLOB_MISMATCH':'HOST_CONTRACT_UNVERIFIED',
+    'HOST_CURRENT_CONTRACT_READ_UNAVAILABLE':'HOST_CONTRACT_UNVERIFIED',
+}
+
+def recovery_category(detail):
+    if not isinstance(detail,str):return 'UNCLASSIFIED'
+    if detail.startswith(('ORIGINAL_RECOVERY_EXCEPTION:','ORIGINAL_SEND_EXCEPTION:')):
+        category=detail.split(':',1)[1].split(';',1)[0]
+        return category if category in ('TRANSIENT_TRANSPORT_FAILURE','UNCLASSIFIED') else 'UNCLASSIFIED'
+    return _RECOVERY_CATEGORIES.get(detail,'UNCLASSIFIED')
+
+def recovery_exception_observation(exc):
+    # Never record an exception message, traceback, URL, credential or payload.
+    category='TRANSIENT_TRANSPORT_FAILURE' if isinstance(exc,(TimeoutError,ConnectionError)) else 'UNCLASSIFIED'
+    return Observation('UNKNOWN',detail='ORIGINAL_RECOVERY_EXCEPTION:'+category)
+
+def recovery_diagnostic(name,observation,action):
+    if observation.get('kind')!='UNKNOWN':return None
+    return {'action':name,'operation_id':observation.get('id'),'source_revision':action.get('source_revision'),
+            'category':recovery_category(observation.get('detail')),
+            'original_readback_only':True,'new_effect_authorized':False}
+
+
 @dataclass(frozen=True)
 class Route:
     run: Callable[[dict, dict], Observation]
@@ -386,6 +423,7 @@ class Runtime:
                 'active_unfinished_actions':active,'pending_actions':deepcopy(p['pending_actions']),
                 'current_evidence_gaps':[gap for n in active for gap in self._current_evidence_gaps(s,n)],
                 'raw_planner_replan_needed':p['replan_needed'],
+                'recovery_diagnostics':[d for n in p['pending_actions'] if (d:=recovery_diagnostic(n,s['observations'].get(n,{}),s['goal']['actions'][n]))],
                 'parallel_execution_evidence_gaps':measured_work(s)['unverified_execution_actions'],
                 'formal_plan_review_required':True,'all_independent_work_blocked':'NOT_ESTABLISHED',
                 'next_operation':'review_formal_plan_then_replan_or_refresh_original_evidence',
@@ -432,7 +470,7 @@ class Runtime:
                     continuation_review=review, raw_planner_replan_required=p['replan_needed'],
                     planner_diagnostics={k:deepcopy(p[k]) for k in ('unmapped_requirements','unmapped_actions','dependency_issues','out_of_scope_actions','stalled_actions','reopen_completed_actions','stale_completed_actions','evidence_review_required','deferred_method_alternatives','unknown_pending_resources','next_action','acceptance_pending_requirements','actual_mapping_gaps','active_dependency_issues')},
                     acceptance_evidence=deepcopy(s.get('acceptance_evidence',{})), acceptance_status=deepcopy(s.get('acceptance_status',{})), isolated_complete=s['phase']=='ISOLATED_COMPLETE',
-                    evidence_refs=[dict(action=name,kind=o['kind'],evidence=o['evidence'],revision=o['revision'],operation_id=o['id'],observed_at=o['observed_at'])
+                    evidence_refs=[dict(action=name,kind=o['kind'],evidence=o['evidence'],revision=o['revision'],operation_id=o['id'],observed_at=o['observed_at'],**({'recovery_diagnostic':recovery_diagnostic(name,o,s['goal']['actions'][name])} if o['kind']=='UNKNOWN' and name in s['turn']['pending_actions'] else {}))
                         for name,o in s['observations'].items()],metrics=self._metrics(s),
                     stop_reason=('SCOPE_CORRECTION_REQUIRES_AUTHORIZED_HANDOFF' if s.get('scope_correction') else 'MASTER_INTERRUPT') if s['phase']=='MASTER_PAUSED' else None,
                     scope_correction_pending=bool(s.get('scope_correction')), 
@@ -498,7 +536,7 @@ class Runtime:
         # wall-clock correction; overlap is only a local wall-clock estimate.
         start=time.monotonic();a=datetime.now(timezone.utc).isoformat()
         try:result=verifier(*args)
-        except Exception:result=Observation('UNKNOWN',detail='VERIFIER_RESULT_UNAVAILABLE')
+        except Exception as exc:result=recovery_exception_observation(exc)
         return result,{'started_at':a,'ended_at':datetime.now(timezone.utc).isoformat(),
                        'elapsed_seconds':round(time.monotonic()-start,6)}
 
@@ -852,6 +890,10 @@ class Runtime:
             if (any(intent.get(k) is True for k in ('owner_formal_readback_only','owner_zero_readback_only')) and (result.kind=='OBSERVED' or (intent.get('owner_formal_adoption_only') is True and result.kind=='FAILED'))
                     and (result.progress or {}).get('evaluated_snapshot_sha256')!=digest(latest)):
                 return False
+            prior=latest['observations'].get(action,{})
+            if (result.kind=='UNKNOWN' and prior.get('kind')=='UNKNOWN' and prior.get('id')==intent['id']
+                    and (prior.get('detail'),prior.get('evidence'),prior.get('revision'),prior.get('progress'))==(result.detail,result.evidence,result.revision,result.progress)):
+                return False
             try:
                 self._record(latest,action,intent,result,mechanical=mechanical,verification_interval=verification_interval,dispatch_interval=dispatch_interval)
                 return True
@@ -921,6 +963,7 @@ class Runtime:
             if any(intent.get(k) is True for k in ('owner_comparison_readback_only','owner_checkpoint_readback_only','owner_formal_readback_only','owner_zero_readback_only')):return False
             candidate=latest['candidates'].get(name)
             verification_interval=None
+            send_diagnostic=None
             ctx={**deepcopy(intent),'io_deadline_monotonic':deadline}
             try:
                 if intent['state']=='AWAIT_ACCEPTANCE' and candidate and action.get('verification_route') in self.verifiers:
@@ -979,7 +1022,7 @@ class Runtime:
                         self._assert_write_authority()
                         ctx={**deepcopy(intent),'io_deadline_monotonic':deadline}
                         try: self.host_sender(deepcopy(action),ctx)
-                        except Exception: pass  # no retry, original path recovery only
+                        except Exception as exc: send_diagnostic=recovery_exception_observation(exc)  # original readback only
                     result=self.host_recoverers[action['verification_route']](deepcopy(action),ctx)
                 elif intent['state'] in ('UNKNOWN','IN_FLIGHT') and route and route.recover and self._mechanical_allowed(latest,name,route,'recover'):
                     result=route.recover(deepcopy(action),ctx)
@@ -988,9 +1031,17 @@ class Runtime:
                     if isinstance(result,Observation) and result.kind=='OBSERVED':
                         result=Observation(result.kind,result.evidence,result.revision,'READ_REOBSERVED:'+result.detail,result.progress)
                 else: return False
-            except Exception:
-                return False  # original pending intent retained, not a failure verdict
+            except Exception as exc:
+                # The existing operation lock and CAS bind this diagnostic to
+                # the same intent; a lost authority or changed state still
+                # rejects the save through _save/_settle_same_intent.
+                result=recovery_exception_observation(exc)
             result=checked_observation(action,intent,result)
+            if send_diagnostic is not None and result.kind=='UNKNOWN' and not result.progress and recovery_category(result.detail)=='UNCLASSIFIED':
+                # Preserve a stable reader reason only, never arbitrary error text.
+                reason=result.detail if isinstance(result.detail,str) and re.fullmatch(r'[A-Z][A-Z_0-9:]{0,100}',result.detail) else 'UNCLASSIFIED'
+                result=Observation('UNKNOWN',result.evidence,result.revision,
+                    'ORIGINAL_SEND_EXCEPTION:'+recovery_category(send_diagnostic.detail)+';READBACK:'+reason)
             if result.kind=='UNKNOWN' and result.progress and intent.get('prepared_host'):
                 progress=result.progress; packet=intent['prepared_host']
                 stages={'PREPARED_ONLY':-1,'SEND_INTENT_PERSISTED':0,'COMMIT_OBSERVED':1,'RUN_LOCATED':2,'RUN_ACTIVE':3,'RUN_ENDED_RECEIPT_PENDING':4,'RECEIPT_VERIFIED_OUTPUT_PENDING':5,'ORIGINAL_OUTPUT_VERIFIED':6}

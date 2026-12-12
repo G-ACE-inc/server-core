@@ -492,9 +492,9 @@ def _reconcile_registered_original(installed,expected_revision,name,reserve,*,sl
     Preserve original reserve/reconcile semantics and Current projection.
     Neither a callable supplied by argv nor a new dispatch route is allowed.
     """
-    from cu40_next_cli import prior_native_progress,native_work_view
+    from cu40_next_cli import native_work_view
     runtime=installed.runtime;runtime._assert_write_authority()
-    previous=prior_native_progress(runtime)
+    previous=None  # no consumer acknowledgement supplied
     if slot not in (None,'_owner_checkpoint_verifier','_owner_comparison_verifier','_owner_formal_verifier','_owner_zero_verifier'):
         raise Conflict('OWNER_READBACK_KIND_INVALID')
     if slot is not None and not callable(verify):raise Conflict('NO_INDEPENDENT_VERIFIER')
@@ -544,8 +544,8 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         from cu40_next_adapters import bind_owner_successor
         if set(owner_control)!={'operation','expected_revision','action_name','producer_name','kind','facts','source_revision','original_reader','mapping_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         installed.runtime._assert_write_authority()
-        from cu40_next_cli import prior_native_progress,native_work_view
-        previous=prior_native_progress(installed.runtime)
+        from cu40_next_cli import native_work_view
+        previous=None  # no consumer acknowledgement supplied
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_successor(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
         return native_work_view({'status':result,'projection':installed._project()},previous)
@@ -554,8 +554,8 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         required={'operation','expected_revision','action_name','verification_name','source_revision','draft','language','source','authority_evidence','mapping_authorizer'}
         if set(owner_control) not in (required,required|{'source_ref'}):raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         installed.runtime._assert_write_authority()
-        from cu40_next_cli import prior_native_progress,native_work_view
-        previous=prior_native_progress(installed.runtime)
+        from cu40_next_cli import native_work_view
+        previous=None  # no consumer acknowledgement supplied
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_host_effect(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
         return native_work_view({'status':result,'projection':installed._project()},previous)

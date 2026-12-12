@@ -162,44 +162,81 @@ def verify_adopted_source_tree(root,manifest):
 
 
 def load_pinned_adopted_components(root, manifest):
-    """Reuse the adopted CU40 implementation from its verified, separate root.
+    """Pin the adopted scripts namespace for the owner process, including late imports.
 
-    A newer owner provider can coexist in the process, but must not shadow
-    pinned scripts.* modules. Never replace an already-loaded wrong module or
-    re-pin the older source to the provider's current revision.
+    Provider top-level modules remain independent. A different preloaded scripts
+    namespace/module is rejected, never silently replaced. The manifest finder
+    remains active because the adopted routines perform delayed imports.
     """
     import sys
+    import _imp
     from pathlib import Path
-    from importlib.machinery import PathFinder
+    from hashlib import sha1
+    from importlib.machinery import ModuleSpec, SourceFileLoader
+    from importlib.util import module_from_spec, spec_from_file_location
     base=verify_adopted_source_tree(root,manifest)
-    original=list(sys.path)
-    if not sys.path or sys.path[0]!=str(base):sys.path.insert(0,str(base))
-    def check():
-        spec=PathFinder.find_spec('scripts',sys.path)
-        if spec is None or spec.origin is not None or not spec.submodule_search_locations:
+    expected=base/'scripts'
+    pins={name[:-3].replace('/','.'):(base/name,blob) for name,blob in manifest.items()
+          if name.startswith('scripts/') and name.endswith('.py')}
+    if any('.' in name[len('scripts.'):] for name in pins):
+        raise ValueError('PINNED_IMPORT_NAMESPACE_MISMATCH')
+
+    class PinnedLoader(SourceFileLoader):
+        def get_code(self,fullname):
+            path,blob=pins[fullname]
+            if path.resolve()!=path or not path.is_file():raise ImportError('PINNED_SOURCE_PATH_INVALID')
+            raw=path.read_bytes()
+            if sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=blob:
+                raise ImportError('PINNED_SOURCE_DIGEST_MISMATCH')
+            # Compile verified bytes, not an unrelated or stale __pycache__ entry.
+            return self.source_to_code(raw,str(path))
+
+    class PinnedFinder:
+        cu40_pinned_scripts=(str(expected),tuple(sorted((n,str(path),blob) for n,(path,blob) in pins.items())))
+        def find_spec(self,fullname,path=None,target=None):
+            if not fullname.startswith('scripts.'):return None
+            if fullname not in pins:raise ImportError('PINNED_IMPORT_NOT_IN_MANIFEST:'+fullname)
+            if list(path or ())!=[str(expected)]:raise ImportError('PINNED_IMPORT_NAMESPACE_MISMATCH')
+            origin,_=pins[fullname]
+            return spec_from_file_location(fullname,origin,loader=PinnedLoader(fullname,str(origin)))
+
+    finder=PinnedFinder(); package=None; created=False; added=False; old_paths=None; old_locations=None
+    _imp.acquire_lock()
+    try:
+        active=[x for x in sys.meta_path if hasattr(x,'cu40_pinned_scripts')]
+        if any(x.cu40_pinned_scripts!=finder.cu40_pinned_scripts for x in active):
             raise ValueError('PINNED_IMPORT_NAMESPACE_MISMATCH')
-        expected=base/'scripts'
-        if Path(next(iter(spec.submodule_search_locations))).resolve()!=expected:
-            raise ValueError('PINNED_IMPORT_NAMESPACE_MISMATCH')
+        def check_loaded():
+            for name,module in tuple(sys.modules.items()):
+                if not name.startswith('scripts.'):continue
+                if name not in pins or module is None or not getattr(module,'__file__',None) or Path(module.__file__).resolve()!=pins[name][0]:
+                    raise ValueError('PINNED_IMPORT_ORIGIN_MISMATCH:'+name)
+        check_loaded()
         package=sys.modules.get('scripts')
-        if package is not None:
+        if package is None:
+            spec=ModuleSpec('scripts',None,is_package=True);spec.submodule_search_locations=[str(expected)]
+            package=module_from_spec(spec);sys.modules['scripts']=package;created=True
+        else:
             paths=list(getattr(package,'__path__',()))
             if getattr(package,'__file__',None) is not None or not paths or Path(paths[0]).resolve()!=expected:
                 raise ValueError('PINNED_IMPORT_NAMESPACE_MISMATCH')
-        for name in manifest:
-            if not name.startswith('scripts/') or not name.endswith('.py'):continue
-            module=name[:-3].replace('/','.')
-            loaded=sys.modules.get(module)
-            if loaded is not None and (not getattr(loaded,'__file__',None) or Path(loaded.__file__).resolve()!=base/name):
-                raise ValueError('PINNED_IMPORT_ORIGIN_MISMATCH:'+module)
-    try:
-        check()
+            old_paths=package.__path__;old_locations=package.__spec__.submodule_search_locations
+            package.__path__=[str(expected)];package.__spec__.submodule_search_locations=package.__path__
+        if not active:sys.meta_path.insert(0,finder);added=True
         result=adopted_components()
-        check()
+        check_loaded()
         return result
     except BaseException:
-        sys.path[:]=original
+        # If import began, keep its verified namespace/finder bound; removing it
+        # while surviving modules still reference it would enable mixed roots.
+        if added and not any(n.startswith('scripts.') for n in sys.modules):
+            sys.meta_path.remove(finder)
+            if created:sys.modules.pop('scripts',None)
+            elif old_paths is not None:
+                package.__path__=old_paths;package.__spec__.submodule_search_locations=old_locations
         raise
+    finally:
+        _imp.release_lock()
 
 
 def existing_host_receipt_route(api_read, restore_read, private_read, resume, *, contabo_writer_read=None, owner_semantics=False):

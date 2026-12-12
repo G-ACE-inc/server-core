@@ -49,6 +49,28 @@ class DeliveryCliTests(unittest.TestCase):
 
 
 class DeliveryCursorTests(unittest.TestCase):
+    def test_cli_reconnect_without_acknowledged_cursor_preserves_terminal(self):
+        from cu40_next_runtime import Observation
+        root=pathlib.Path.cwd();manifest=root/'operations/cu40-next-adopted-source-manifest.json'
+        if not manifest.is_file():manifest=root/'adopted-source-manifest.json'
+        m=json.loads(manifest.read_text());owner=m['owner_current'];scope={'current':owner,'intent':'actual lost native response regression'}
+        def action(resource,deps):return dict(requirements=['r'],depends_on=deps,resources=[resource],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=None,source_revision=m['source_revision'],verification_route='local')
+        g=dict(scope=scope,objective='recover an undelivered terminal event',requirements={'r':{'status':'MISSING','description':'actual cursor delivery'}},actions={'first':action('first',[]),'next':action('next',['first'])})
+        t=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(g['actions']),independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(d)
+            r=Runtime(store,owner,plan_goal_actions,{},gate=evaluate,verifiers={'local':lambda *a:Observation('OBSERVED',owner,m['source_revision'])})
+            status=r.start(g,t);status=r.advance(status['snapshot_revision']);packet=status['next_packet'][0]
+            payload={k:packet[k] for k in ('operation_id','goal_identity','action_digest')};payload['result']={}
+            status=r.submit_current({'first':payload});r.advance(status['snapshot_revision'])
+            args=['--isolated-dir',tmp,'--source-root',str(root),'--manifest',str(manifest)]
+            got=[];self.assertEqual(main(args+['status'],isolated_runtime=r,result_sink=got.append),0);n=got[0]['native_work']
+            self.assertTrue(n['consumer_boundary']['initial_or_reconnect']);self.assertFalse(n['consumer_boundary']['body_delivery_verified'])
+            self.assertTrue(any(e['evaluation'].get('action')=='first' for e in n['returned_events']))
+            self.assertTrue(any(w['action']=='next' for w in n['work']))
+            acknowledged=[];self.assertEqual(main(args+['--progress-cursor',json.dumps(n['progress_cursor']),'status'],isolated_runtime=r,result_sink=acknowledged.append),0)
+            self.assertFalse(any(e['evaluation'].get('action')=='first' for e in acknowledged[0]['native_work']['returned_events']))
+
     def test_evaluated_completion_precedes_refill_without_revision_only_repeats(self):
         from cu40_next_cli import native_work_view,previous_progress_cursor
         def row(slot,action,state,rev,terminal=False,verdict='UNKNOWN'):

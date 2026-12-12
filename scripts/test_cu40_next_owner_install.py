@@ -162,6 +162,38 @@ class Tests(unittest.TestCase):
                 self.assertIs(load_pinned_adopted_components(ROOT,MANIFEST['blobs'])[0],planner)
         finally:sys.path[:]=before
 
+    def test_pinned_late_import_isolation(self):
+        # Separate interpreter so the late-import and provider order are real.
+        import sys
+        here=Path(__file__).resolve().parent
+        root=here.parent if (here.parent/'operations/cu40-next-adopted-source-manifest.json').is_file() else here
+        manifest=root/'operations/cu40-next-adopted-source-manifest.json' if root!=here else here/'adopted-source-manifest.json'
+        code="""import sys,json,tempfile,importlib
+from pathlib import Path
+from cu40_next_adapters import load_pinned_adopted_components
+root=Path(sys.argv[1]); manifest=json.loads(Path(sys.argv[2]).read_text())['blobs']
+with tempfile.TemporaryDirectory() as tmp:
+    other=Path(tmp); (other/'scripts').mkdir(); (other/'scripts/foreign.py').write_text('VALUE=1')
+    (other/'provider_probe.py').write_text('VALUE=2')
+    sys.path.insert(0,tmp); before=list(sys.path)
+    import provider_probe
+    load_pinned_adopted_components(root,manifest)
+    assert sys.path==before
+    assert list(sys.modules['scripts'].__path__)==[str(root/'scripts')]
+    from scripts import chat_host_command_prepare
+    assert Path(chat_host_command_prepare.__file__).resolve()==root/'scripts/chat_host_command_prepare.py'
+    assert provider_probe.VALUE==2
+    try: importlib.import_module('scripts.foreign')
+    except ImportError: pass
+    else: raise AssertionError('manifest-external import succeeded')
+    try: load_pinned_adopted_components(root,{**manifest,'scripts/chat_host_command_prepare.py':'0'*40})
+    except ValueError: pass
+    else: raise AssertionError('wrong pin accepted')
+    assert sys.path==before
+"""
+        run=subprocess.run([sys.executable,'-c',code,str(root),str(manifest)],cwd=here,capture_output=True,text=True,timeout=15)
+        self.assertEqual(run.returncode,0,run.stderr)
+
     def test_registered_source_and_exact_registry_readback(self):
         repo='G-ACE-inc/server-core';owner='https://github.com/'+repo+'/issues/445';session='req_'+'a'*24
         current={'issue_url':owner,'item_id':'PVTI_fixture','fields':{'Mutation Owner':'GPT_CHAT','Change Unit':'CU445'}}
