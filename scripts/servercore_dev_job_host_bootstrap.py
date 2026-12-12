@@ -580,6 +580,7 @@ def main(argv=None, *, owner_context=None, result_sink=None):
             consume = getattr(owner_context, "consume_work", None)
             progress = getattr(owner_context, "progress_sink", None)
             prepare = getattr(owner_context, "prepare_source", None)
+            max_exchanges = getattr(owner_context, "max_exchanges", 50)
             if operation is not None:
                 if candidates is not None or work_command is not None or cursor is not None:
                     raise AdmissionError("OWNER_MAINTENANCE_OPERATION_CONFLICT")
@@ -588,7 +589,7 @@ def main(argv=None, *, owner_context=None, result_sink=None):
                 if operation.get("operation") in CONTINUING_OWNER_PRODUCERS:
                     result = continue_registered_owner_producer(args.expected_head, **context,
                         goal_identity=goal, owner_control=operation, consume_work=consume,
-                        progress_sink=progress, prepare_source=prepare)
+                        progress_sink=progress, prepare_source=prepare, max_exchanges=max_exchanges)
                 else:
                     result = launch_registered_owner(args.expected_head, **context, argv=[], owner_control=operation)
             elif consume is not None:
@@ -596,7 +597,7 @@ def main(argv=None, *, owner_context=None, result_sink=None):
                     raise AdmissionError("OWNER_MAINTENANCE_OPERATION_CONFLICT")
                 result = consume_registered_owner_session(args.expected_head, **context,
                     goal_identity=goal, cursor=cursor, consume_work=consume,
-                    progress_sink=progress, prepare_source=prepare)
+                    progress_sink=progress, prepare_source=prepare, max_exchanges=max_exchanges)
             else:
                 result = exchange_registered_owner_work(args.expected_head, **context,
                     goal_identity=goal, cursor=cursor, candidates=candidates, work_command=work_command)

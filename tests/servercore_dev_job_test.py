@@ -514,10 +514,20 @@ caps = dict(owner_current=owner, mutation_owner="GPT_CHAT", change_unit="CU445",
             owner_host_source_reader=absent, transfer_authorizer=deny,
             acceptance_verifiers={k:lambda *a:Observation("UNKNOWN") for k in ["r",*req.split()]},
             verifiers=verifiers)
+from types import SimpleNamespace
+def maintenance(**operations):
+    # CI supplies only isolated fixture authorities, but uses the same existing
+    # maintenance main, committed registry/manifest, and native Runtime.
+    context=SimpleNamespace(**{k:v for k,v in caps.items() if k not in
+        ("owner_current","mutation_owner","change_unit","manifest")},
+        session=session,expected_sha=pin,candidate_module=installed,
+        owner_admission=lambda c,r:allow[0] and r==pin,**operations)
+    returned=[]
+    code=boot.main(["--expected-head",owner_head,"--owner-run"],owner_context=context,result_sink=returned.append)
+    assert code==0 and len(returned)==1,(code,returned)
+    return returned[0]
 def invoke(argv=(), control=None):
-    delivery = boot.launch_registered_owner(owner_head, session=session, expected_sha=pin,
-        candidate_module=installed, argv=argv, owner_control=control,
-        owner_admission=lambda c,r:allow[0] and r==pin, capabilities=caps)
+    delivery=maintenance(owner_control=control or {"operation":"native-cli","args":list(argv)})
     assert delivery["exit_code"]==0, delivery
     return delivery["result"]
 scope = {"current":owner,"intent":"isolated integration fixture, no formal acceptance"}
@@ -590,10 +600,7 @@ def progress(native):
     events.append(copy.deepcopy(native))
     for line in native["evaluated_current_lines"]: print(line)
     print(native["evaluated_summary_line"])
-delivery = boot.consume_registered_owner_session(owner_head, session=session, expected_sha=pin,
-    candidate_module=installed, owner_admission=lambda c,r:allow[0] and r==pin,
-    capabilities=caps, goal_identity=identity, consume_work=consume, progress_sink=progress,
-    max_exchanges=3)
+delivery = maintenance(goal_identity=identity, consume_work=consume, progress_sink=progress, max_exchanges=3)
 assert delivery["exit_code"] == 0, delivery
 s = delivery["result"]
 assert len(ids) == 2 and len(events) == 3, (ids,events)
@@ -607,9 +614,7 @@ assert events[-1]["evaluated_current_lines"] and events[-1]["evaluated_progress_
 assert not s["verified_complete"]
 # Continue through the actual registered exchange, not a synthetic CLI result.
 # The existing caller handles replan then independently reads the fourth blob.
-delivery = boot.consume_registered_owner_session(owner_head, session=session, expected_sha=pin,
-    candidate_module=installed, owner_admission=lambda c,r:allow[0] and r==pin,
-    capabilities=caps, goal_identity=identity, consume_work=consume, progress_sink=progress,
+delivery = maintenance(goal_identity=identity, consume_work=consume, progress_sink=progress,
     cursor=s["native_work"]["progress_cursor"], max_exchanges=8)
 assert delivery["exit_code"]==0, delivery
 s=delivery["result"]
@@ -631,7 +636,8 @@ producer_context=dict(session=session,expected_sha=pin,candidate_module=installe
     consume_work=consume,progress_sink=progress)
 control=dict(operation="bind-owner-native-work",expected_revision=s["snapshot_revision"],
     action_name=producer,work=work,authority_evidence=owner,mapping_authorizer=lambda _:True)
-delivered=boot.continue_registered_owner_producer(owner_head,**producer_context,owner_control=control,max_exchanges=8)
+delivered=maintenance(goal_identity=identity,consume_work=consume,progress_sink=progress,
+    owner_control=control,max_exchanges=8)
 s=delivered["native_delivery"]["result"]
 assert s["goal_identity"]==identity and len(receipts)==3
 before=ProtectedStore(owner,caps["store_authority_reader"]).load()
@@ -646,21 +652,29 @@ assert s["native_work"]["continuation_review"]["gpt_review_packet"]["inputs"]["m
 # UNKNOWN rather than inventing a caller session or accepting a fixture grant.
 control=dict(operation="reserve-owner-delivery",expected_revision=before["revision"],action_name=producer,
     delivery_kind=kind,original_reader=absent,original_authorizer=lambda *a:True)
-reserved=boot.launch_registered_owner(owner_head,session=session,expected_sha=pin,candidate_module=installed,
-    argv=[],owner_admission=producer_context["owner_admission"],capabilities=caps,owner_control=control)
+reserved=maintenance(owner_control=control)
 assert reserved["dispatch_authorized"] is False
 oid=reserved["operation_id"]
 control.update(operation="reconcile-owner-delivery",expected_revision=reserved["status"]["snapshot_revision"])
-observed=boot.continue_registered_owner_producer(owner_head,**producer_context,owner_control=control)
+observed=maintenance(goal_identity=identity,consume_work=consume,progress_sink=progress,owner_control=control)
 before=ProtectedStore(owner,caps["store_authority_reader"]).load()
 assert before["goal_identity"]==identity and before["turn"]["pending_actions"][producer]==oid
 assert before["observations"][producer]["kind"]=="UNKNOWN"
 assert confirmation not in before["intents"] and not observed["owner_result"]["status"]["verified_complete"]
 print("ACTUAL_OWNER_PRODUCER_CHILDREN_AND_ORIGINAL_BOUNDARY_TEST_ONLY",pin,before["revision"])
 allow[0]=False
-try: invoke(["status"])
+try:
+    boot.launch_registered_owner(owner_head,session=session,expected_sha=pin,candidate_module=installed,
+        argv=["status"],owner_admission=producer_context["owner_admission"],capabilities=caps)
 except job.JobError as exc: assert str(exc)=="OWNER_RUNTIME_ADMISSION_DENIED"
 else: raise AssertionError("revoked admission accepted")
+returned=[]
+context=SimpleNamespace(**{k:v for k,v in caps.items() if k not in
+    ("owner_current","mutation_owner","change_unit","manifest")},
+    session=session,expected_sha=pin,candidate_module=installed,owner_admission=lambda *a:False,
+    goal_identity=identity)
+assert boot.main(["--expected-head",owner_head,"--owner-run"],owner_context=context,result_sink=returned.append)==1
+assert not returned
 assert ProtectedStore(owner,caps["store_authority_reader"]).load()==before
 print("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY",pin,s["snapshot_revision"])
 ''', encoding="utf-8")
