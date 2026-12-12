@@ -404,6 +404,68 @@ class InstalledRuntime:
                     installed_projection=self._project,installed_readback=self._read_current_snapshot)
 
 
+def checkpoint_readback_role(action_name,action):
+    """The original T06/T07 writer connection and its independent check only."""
+    import re
+    if (action.get('owner_current')!=PRODUCT_CURRENT or action.get('runtime_route') is not None
+            or action.get('verification_route')!='owner_execution_readback' or action.get('host_request') is not None
+            or action.get('owner_readback') is not None or action.get('resources')!=['T06-T07-protected-authority']
+            or set(action.get('requirements',[]))!={'F02','F24','S04','S11','S12','S14','S15'}):return None
+    producer=r'T06-T07-connect-protected-writer(?:-replan-[a-f0-9]{12})*'
+    successor=r'T06-T07-protected-authority-active-v2-delivery-rev520(?:-replan-[a-f0-9]{12})*'
+    if re.fullmatch(producer,action_name) and action.get('effect')=='mutate':return 'connection'
+    deps=action.get('depends_on',[])
+    if re.fullmatch(successor,action_name) and action.get('effect')=='observe' and len(deps)==1 and re.fullmatch(producer,deps[0]):return 'independent-confirmation'
+    return None
+
+
+def checkpoint_connection_observation(installed,action,intent,candidate,reader):
+    """Read the retained, independently supplied protected checkpoint.
+
+    This confirms the real installed Writer/Current connection. It does not
+    perform transfer, grant authority, resume, or accept T20/T25 or the product.
+    """
+    from cu40_next_adapters import owner_readback_spec,owner_original_record
+    from cu40_next_runtime import Observation,digest
+    runtime=installed.runtime;store=runtime.store
+    name=intent.get('action','');role=checkpoint_readback_role(name,action)
+    facts=intent.get('owner_checkpoint_facts');typed={**action,'owner_readback':{'kind':'runtime_checkpoint','facts':facts}}
+    if (role is None or candidate!={} or intent.get('owner_checkpoint_readback_only') is not True
+            or not owner_readback_spec(typed) or facts['phase']!='MASTER_PAUSED'
+            or not callable(reader) or runtime.isolated or not isinstance(store,ProtectedStore)
+            or intent.get('payload_digest')!=digest(action) or intent.get('owner_checkpoint_source_revision')!=runtime.installed_revision):
+        return Observation('UNKNOWN',detail='OWNER_CHECKPOINT_CONNECTION_BINDING_INVALID')
+    try:
+        runtime._assert_write_authority();store.assert_authority();snapshot=runtime._load();binding=deepcopy(store.binding)
+        if (snapshot['phase']!='ACTIVE' or snapshot['goal']['actions'].get(name)!=action or snapshot['intents'].get(name)!=intent
+                or snapshot['turn']['pending_actions'].get(name)!=intent['id'] or facts['goal_identity']!=snapshot['goal_identity']
+                or intent['binding']['goal_identity']!=snapshot['goal_identity'] or facts['snapshot_revision']>=snapshot['revision']
+                or not callable(runtime.route_authorizer) or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+            return Observation('UNKNOWN',detail='OWNER_CHECKPOINT_CONNECTION_SCOPE_UNVERIFIED')
+        current=installed._read_current_snapshot()
+        if current.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
+        original=read_registered_checkpoint_original(installed,facts,reader)
+        semantic=owner_original_record(typed,original)
+        if semantic is None or original['projection']['host_state']!={'namespace':binding['namespace'],'writer_epoch':binding['writer_epoch'],'snapshot_sha256':facts['snapshot_sha256']}:
+            return Observation('UNKNOWN',detail='OWNER_CHECKPOINT_CONNECTION_WRITER_MISMATCH')
+        measured={'checkpoint_facts_sha256':digest(facts),'checkpoint_original_sha256':digest(original),
+                  'writer_authority_sha256':digest(binding),'evaluation_source_revision':runtime.installed_revision,'formal_acceptance':False}
+        if role=='independent-confirmation':
+            producer=action['depends_on'][0];prior=snapshot['observations'].get(producer,{});origin=snapshot['intents'].get(producer,{})
+            if (origin.get('state')!='OBSERVED' or origin.get('owner_checkpoint_readback_only') is not True or prior.get('kind')!='OBSERVED'
+                    or prior.get('id')!=origin.get('id') or prior.get('progress',{}).get('checkpoint_connection')!=measured):
+                return Observation('UNKNOWN',detail='OWNER_CHECKPOINT_CONNECTION_PRODUCER_MISMATCH')
+        runtime._assert_write_authority();store.assert_authority()
+        if (store.binding!=binding or runtime._load()!=snapshot or installed._read_current_snapshot()!=current
+                or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+            return Observation('UNKNOWN',detail='OWNER_CHECKPOINT_CONNECTION_AUTHORITY_OR_STATE_CHANGED')
+    except (Conflict,ValueError,TypeError,KeyError,OSError):
+        return Observation('UNKNOWN',detail='OWNER_CHECKPOINT_CONNECTION_ORIGINAL_UNAVAILABLE')
+    return Observation('OBSERVED','owner-checkpoint-sha256:'+digest(original),runtime.installed_revision,
+                       'OWNER_PROTECTED_WRITER_AND_ORIGINAL_CHECKPOINT_READBACK_NOT_FORMAL_ACCEPTANCE',
+                       progress={'checkpoint_connection':measured,'checkpoint_role':role,'operation_id':intent['id']})
+
+
 def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owner_control=None,**capabilities):
     """Trusted owner-side execution entry for one existing Runtime operation.
 
@@ -455,6 +517,25 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_host_effect(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
         return native_work_view({'status':result,'projection':installed._project()},previous)
+    if kind=='reconcile-owner-checkpoint':
+        from cu40_next_cli import prior_native_progress,native_work_view
+        from cu40_next_runtime import Observation
+        required={'operation','expected_revision','action_name','facts'}
+        reader=capabilities.get('checkpoint_original_reader')
+        if set(owner_control)!=required or not callable(reader):raise Conflict('OWNER_CHECKPOINT_CONNECTION_CAPABILITY_REQUIRED')
+        runtime=installed.runtime;runtime._assert_write_authority();previous=prior_native_progress(runtime)
+        name=owner_control['action_name'];old=runtime._owner_checkpoint_verifier
+        def verify(action,intent,candidate):
+            if intent.get('action')!=name:return Observation('UNKNOWN',detail='OWNER_CHECKPOINT_CONNECTION_BINDING_INVALID')
+            return checkpoint_connection_observation(installed,action,intent,candidate,reader)
+        runtime._owner_checkpoint_verifier=verify
+        try:
+            if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+            status=runtime.reserve_owner_checkpoint_readback(owner_control['expected_revision'],name,owner_control['facts'])
+            if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+            status=runtime.reconcile(status['snapshot_revision'],name)
+            return native_work_view({'status':status,'projection':installed._project()},previous)
+        finally:runtime._owner_checkpoint_verifier=old
     if kind=='reconcile-owner-comparison':
         from cu40_next_comparison import comparison_original_observation
         from cu40_next_runtime import digest,Observation

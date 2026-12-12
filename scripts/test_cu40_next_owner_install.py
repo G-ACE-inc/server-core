@@ -183,6 +183,61 @@ class Tests(unittest.TestCase):
             installed.runtime._assert_write_authority.assert_called_once();bind.assert_called_once_with(installed.runtime,**{k:v for k,v in request.items() if k!='operation'});installed.main.assert_not_called()
             with self.assertRaisesRegex(Conflict,'CONTROL_INVALID'):run_registered_owner_operation(['status'],**args)
 
+    def test_registered_checkpoint_connection_uses_real_protected_store_and_exact_original(self):
+        from copy import deepcopy
+        from unittest.mock import Mock
+        from cu40_next_runtime import Runtime,digest,Observation
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_protected_store import ProtectedStore,local_host_identity
+        from cu40_next_current import host_projection,read_projection
+        from cu40_next_adapters import adopted_components
+        planner,gate,*_=adopted_components();owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='b'*40
+        name='T06-T07-connect-protected-writer-replan-a6058b888365';follow='T06-T07-protected-authority-active-v2-delivery-rev520-replan-f6e794b01ad8'
+        scope={'current':owner,'intent':'local protected connection test only'};requirements=['F02','F24','S04','S11','S12','S14','S15']
+        a=dict(requirements=requirements,depends_on=[],resources=['T06-T07-protected-authority'],owner_current=owner,intent=scope['intent'],effect='mutate',source_revision='a'*40,runtime_route=None,verification_route='owner_execution_readback')
+        g=dict(scope=scope,objective='Test protected connection readback without live owner grant',requirements={r:{'status':'MISSING','description':'test only'} for r in requirements},actions={name:a,follow:{**deepcopy(a),'effect':'observe','depends_on':[name]}})
+        t=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='routine_fix',design_status='DESIGN_NOT_APPLICABLE',remaining_actions=list(g['actions']),independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp,tempfile.TemporaryDirectory() as dest:
+            root=Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n');source=IsolatedStore(root)
+            rr=Runtime(source,owner,planner,{},gate=gate);s=rr.start(g,t);rr.pause(s['snapshot_revision']);paused=source.load()
+            # All admission/Current capabilities below belong solely to this local test.
+            path=Path(dest);st=path.stat();binding=dict(owner_current=owner,project_item_id='fixture-item',mutation_owner='GPT_CHAT',change_unit='CU445',root=dest,root_device=st.st_dev,root_inode=st.st_ino,host_identity=local_host_identity(),namespace=digest(['test-only',owner]),writer_epoch=1,authority_evidence=owner)
+            store=ProtectedStore(owner,lambda _:deepcopy(binding));allowed=[False];reads=[];originals=[];body={'value':'## fixture Current\n'}
+            def auth(stage,mapping,intent,turn):return stage=='owner-readback' and allowed[0] and turn['pending_actions'].get(intent['action'])==intent['id']
+            r=Runtime(store,owner,planner,{},gate=gate,production_admission=lambda *a:True,route_authorizer=auth,resume_authorizer=lambda *a:True,installed_revision=rev,verifiers={'owner_execution_readback':lambda *a:Observation('UNKNOWN',detail='GENERIC_ROUTE_NOT_ALLOWED')})
+            store.restore_initial_checkpoint(paused,authorize=lambda p:p['source_sha256']==digest(paused) and p['new_binding']==binding,validate_snapshot=r._validate_snapshot)
+            def read(o):return {'issue_url':o,'item_id':binding['project_item_id'],'current_body':body['value'],'current_body_sha256':hashlib.sha256(body['value'].encode()).hexdigest()}
+            def write(o,item,expected,new):
+                self.assertEqual(expected,read(o)['current_body_sha256']);body['value']=new
+            def project():return store.reconcile_current(read,write,lambda *a:True)
+            def current():
+                store.assert_authority();saved=store.load();projection=read_projection(body['value']);self.assertEqual(projection,host_projection(saved,store.locator(saved)))
+                return dict(projection=projection,revision=saved['revision'],snapshot_sha256=digest(saved),current_body_sha256=read(owner)['current_body_sha256'],protected_store_readback_verified=True,atomic_writer_verified=False,dispatch_authorized=False)
+            project();record=current();facts=dict(owner_current=owner,goal_identity=paused['goal_identity'],snapshot_revision=paused['revision'],phase='MASTER_PAUSED',pending_sha256=digest(paused['turn'].get('pending_actions',{})),snapshot_sha256=digest(paused),protected_store_readback_verified=True)
+            r.resume_master(paused['revision'],{},advance=False);project();before=store.load()
+            def reader(f):reads.append(deepcopy(f));return deepcopy(originals[0]) if originals else None
+            obj=Mock();obj.runtime=r;obj._project.side_effect=project;obj._read_current_snapshot.side_effect=current
+            def invoke(action,f=facts):
+                control=dict(operation='reconcile-owner-checkpoint',expected_revision=store.load()['revision'],action_name=action,facts=f)
+                with patch.object(InstalledRuntime,'from_registered_dev_job',return_value=obj):return run_registered_owner_operation([],owner_job=object(),session='test-only',owner_admission=lambda *a:False,owner_control=control,checkpoint_original_reader=reader)
+            with self.assertRaisesRegex(Conflict,'ACTION_NOT_READY'):invoke(follow)
+            with self.assertRaisesRegex(Conflict,'READBACK|UNAUTHORIZED'):invoke(name)
+            self.assertEqual(store.load(),before);self.assertFalse(reads);allowed[0]=True
+            with self.assertRaisesRegex(Conflict,'MAPPING_INVALID'):invoke(name,{**facts,'snapshot_sha256':'0'*64})
+            out=invoke(name);saved=store.load();i=saved['intents'][name];self.assertEqual(saved['observations'][name]['kind'],'UNKNOWN');self.assertEqual(i['state'],'AWAIT_ACCEPTANCE')
+            self.assertFalse(list(r._pending_entries(saved)))
+            with self.assertRaisesRegex(Conflict,'NO_INDEPENDENT_VERIFIER'):r.reconcile(saved['revision'],name)
+            originals.append({'snapshot':deepcopy(paused),'record':deepcopy(record)})
+            out=invoke(name);saved=store.load();self.assertEqual(saved['intents'][name]['id'],i['id']);self.assertEqual(saved['observations'][name]['kind'],'OBSERVED');self.assertIn(follow,out['status']['ready_actions'])
+            self.assertFalse(saved['observations'][name]['progress']['checkpoint_connection']['formal_acceptance'])
+            binding['writer_epoch']=2
+            with self.assertRaisesRegex(Conflict,'AUTHORITY_CHANGED'):invoke(follow)
+            binding['writer_epoch']=1;self.assertEqual(store.load(),saved)
+            originals[0]['record']['current_body_sha256']='0'*64
+            out=invoke(follow);saved=store.load();sid=saved['intents'][follow]['id'];self.assertEqual(saved['observations'][follow]['detail'],'OWNER_CHECKPOINT_CONNECTION_PRODUCER_MISMATCH')
+            originals[0]['record']=deepcopy(record);out=invoke(follow);saved=store.load();self.assertEqual(saved['intents'][follow]['id'],sid);self.assertEqual(saved['observations'][follow]['kind'],'OBSERVED')
+            self.assertFalse(out['status']['verified_complete']);self.assertEqual(saved['goal_identity'],paused['goal_identity']);self.assertEqual(source.load(),paused);self.assertIsNone(r._owner_checkpoint_verifier);obj.main.assert_not_called()
+
     def test_registered_owner_comparison_applies_exact_original_pair_and_rechecks(self):
         from copy import deepcopy
         from unittest.mock import Mock
