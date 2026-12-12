@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Read authenticated completed E03 measurement result; no inference or mutation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7644539188",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "A-E03-existing-semantic-review-readback"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\np=Path('r7-e03-source-scope-3d1f809-20261212')\nassert p.is_dir() and not p.is_symlink() and (p/'exit').read_text().strip()=='0'\nf=p/'result.json';assert f.is_file() and not f.is_symlink()\nb=f.read_bytes();assert hashlib.sha256(b).hexdigest()=='3cf71483d4a14780b9585800796deb6133af9b25d079e587f5d145732ad4deff'\nx=json.loads(b);assert x['authority']=='E03_EXISTING_RECEIPT_REVIEW_MEASUREMENT' and x['existing_candidate_hash']=='728b0f075ee601bc2e2aac4fad017b89b541b65e8def22c12e7ca9b0757510d9'\nprint(b.decode().strip())\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
