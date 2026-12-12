@@ -1,0 +1,47 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Test R4 targeted repair at exact committed source in existing Docker; recover a206 validation fields and same E03 measurement status without new inference"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/f7fcf6bc84725c2010b53809241e47d82c79a503",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "B-container-regression",
+      "C-settled-validation-field",
+      "A-same-run-readback"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"\nname=independent-chat-20261128-debug-ai-1\ntest \"$(realpath -e \"$base\")\" = \"$base\"\ntest \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncb=\"/workspace/${base#\"$workspace\"/}\"\ndocker exec -i \"$name\" node - \"$cb\" <<'NODE'\nconst fs=require(\"node:fs\"),p=require(\"node:path\"),c=require(\"node:crypto\");\nconst base=process.argv[2],read=(d,f)=>JSON.parse(fs.readFileSync(p.join(base,d,f),\"utf8\"));\nconst sha=x=>c.createHash(\"sha256\").update(x).digest(\"hex\");\nconst safe=x=>typeof x===\"string\"&&/^[a-zA-Z0-9_.\\[\\]-]{1,180}$/.test(x)?x:null;\nconst a=read(\"e01-product-177970e-a206-20261212\",\"result.json\");\nconst vals=[];function walk(x,path=\"\"){if(!x||typeof x!==\"object\")return;for(const [k,v] of Object.entries(x)){const at=path+\".\"+k;if(/^(validation_field|validation_type|field|error_code|reason_code|completion_kind|http_status|attempt|attempts|provider_calls|request_count)$/.test(k)){const z=typeof v===\"number\"?v:safe(v);if(z!==null)vals.push([at,z]);}if(v&&typeof v===\"object\")walk(v,at);}}walk(a);\nconsole.log(JSON.stringify({series:\"C\",receipt_keys:Object.keys(a.receipt||{}),root_keys:Object.keys(a),diagnostics:vals}));\nconst d=\"r4-resume-f5032f1-20261212\",raw=fs.readFileSync(p.join(base,d,\"measurement-calls.jsonl\"),\"utf8\"),v=JSON.parse(JSON.parse(raw.trim().split(\"\\n\").at(-1)).content),pr=read(d,\"measurement-progress.json\"),ass=pr.progress.research_recovery.section_assembly;\nconsole.log(JSON.stringify({series:\"B\",status:v.status,scope:ass.consistency.scope,active_item:ass.sections[ass.consistency.completed.length]?.item_id,coverage:(v.result?.requirement_item_coverage||[]).map(x=>({item_id:x.item_id,disposition:x.disposition,ref_count:x.evidence_refs?.length,reason_present:!!x.reason,quote_present:x.quote!==undefined})),cited:v.result?.evidence_refs?.length,rejected:v.result?.rejected_source_refs?.length,version_present:!!v.result?.bound_version}));\nconst e=\"r7-e03-criteria-d48b7fed-20261212\",dir=p.join(base,e),status={series:\"A\",exists:fs.existsSync(dir)};\nfor(const f of [\"started\",\"exit\",\"result.json\",\"stderr.log\"]){const x=p.join(dir,f);if(fs.existsSync(x)){const b=fs.readFileSync(x);status[f]={bytes:b.length,sha256:sha(b)};if(f===\"exit\")status.exit_code=Number(b.toString().trim());if(f===\"stderr.log\"&&b.length){try{const j=JSON.parse(b);status.error=safe(j.code??j.error_code);status.field=safe(j.field);status.validation_type=safe(j.validation_type)}catch{}}if(f===\"result.json\"&&b.length){try{const j=JSON.parse(b);status.result_keys=Object.keys(j);walk(j);status.diagnostics=vals.slice(-20)}catch{}}}}\nconsole.log(JSON.stringify(status));\nNODE\nhead=f7fcf6bc84725c2010b53809241e47d82c79a503\nsource=\"$base/r4-source-f7fcf6bc-20261212\"\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet aaa52c3785f7c6517a842dcb7b810bae3b44796f \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$source\"; then git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\ntest \"$(realpath -e \"$source\")\" = \"$source\"\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\ncs=\"/workspace/${source#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'\ndocker exec -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" node --test server/tests/researcher-capacity-recovery.test.cjs > \"$base/r4-regression-f7fcf6bc.log\" 2>&1 || { tail -n 45 \"$base/r4-regression-f7fcf6bc.log\"; exit 1; }\ntail -n 12 \"$base/r4-regression-f7fcf6bc.log\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
