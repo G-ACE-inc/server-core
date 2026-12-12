@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 T19/T20 actual caller development source result through existing persistent Contabo isolated native Runtime, preserve all originals"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7653831867",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-actual-native-caller-source-delivery-af828728"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_CU445_ACTUAL_CALLER'\nimport json,os,pathlib,subprocess,sys,tempfile,hashlib\ngoal='c8c8e88a6bd9c10b888825be50973535029d35373275ecd0d2b59f0215ff7728'\npin='af82872834d0b6d83cb29070134a498e8099b4e2'\nblob='8c6e3f5db5358be259828986c7a6195472fb9561'\nstate=pathlib.Path.home()/'.local/state/cu445-native-7651901146'\nassert state.resolve()==state and state.is_dir() and state.stat().st_uid==os.getuid() and state.stat().st_mode&0o077==0\nassert (state/'.cu40-next-test-only').is_file()\nsaved=state/'snapshot.json'\nassert saved.resolve()==saved and saved.is_file()\nbefore=json.loads(saved.read_text())\nassert before['goal_identity']==goal and before['owner_current']=='https://github.com/G-ACE-inc/server-core/issues/445'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','PYTHONDONTWRITEBYTECODE':'1'}\nremote='https://github.com/G-ACE-inc/server-core.git'\ndef git(root,*args,timeout=30):\n    return subprocess.check_output(['git','-C',str(root),*args],env=env,stderr=subprocess.PIPE,timeout=timeout).decode().strip()\nwith tempfile.TemporaryDirectory(prefix='cu445-actual-native-caller-') as tmp:\n    root=pathlib.Path(tmp)/'candidate'; root.mkdir()\n    git(root,'init','-q')\n    git(root,'fetch','--no-tags','--depth=1',remote,pin,timeout=45)\n    assert git(root,'rev-parse','FETCH_HEAD')==pin\n    git(root,'checkout','--detach','-q',pin)\n    assert git(root,'rev-parse','HEAD')==pin\n    assert git(root,'rev-parse','HEAD:scripts/cu40_next_cli.py')==blob\n    manifest=root/'operations/cu40-next-adopted-source-manifest.json'\n    envelope=pathlib.Path(tmp)/'native.json'\n    def cli(*args):\n        p=subprocess.run([sys.executable,'-B',str(root/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(root),'--manifest',str(manifest),'--live-read-only','--active-only',*args],cwd=root,env=env,capture_output=True,text=True,timeout=85)\n        try:o=json.loads(p.stdout)\n        except ValueError:\n            print(json.dumps({'cli_exit':p.returncode,'format':'NON_JSON','stderr_present':bool(p.stderr)}));raise SystemExit(1)\n        if p.returncode:\n            print(json.dumps({'cli_exit':p.returncode,'error':o.get('error'),'revision':o.get('snapshot_revision')}));raise SystemExit(p.returncode)\n        assert o['goal_identity']==goal\n        return o\n    def exchange(value):\n        envelope.write_text(json.dumps({'goal_identity':goal,**value}),encoding='utf-8')\n        return cli('--native-exchange',str(envelope),'resume-existing')\n    # Reconnect the actual previous persistent Goal without starting it again.\n    # The existing live read-only routes may recover originals, but have no sender.\n    s=exchange({})\n    n=s['native_work']\n    name='T19-actual-native-caller-source-delivery-af828728'\n    trace=[{'operation':'reconnect-existing','revision':s['snapshot_revision'],'next':n['next_step']}]\n    review=(n.get('continuation_review') or {}).get('gpt_review_packet') or {}\n    if review.get('operation')=='replan' and review.get('goal_identity')==goal and name not in json.loads(saved.read_text())['goal']['actions']:\n        # Explicit scoped actual development result selected by the CHAT;\n        # not a generic generated task or a fixture file.\n        checks=[{'run_id':48990209295,'workflow_path':'.github/workflows/server-core-guard.yml','event':'push','run_attempt':1,'required_jobs':['guard']},{'run_id':48990209312,'workflow_path':'.github/workflows/github-project-control-verify.yml','event':'push','run_attempt':1,'required_jobs':['verify']},{'run_id':48990209305,'workflow_path':'.github/workflows/project-control-runtime-readback-command-verify.yml','event':'push','run_attempt':1,'required_jobs':['windows-parser']}]\n        action={'requirements':['T19'],'depends_on':[],'resources':['github:actual-cu445-caller-source'],'owner_current':before['owner_current'],'intent':before['goal']['scope']['intent'],'effect':'observe','description':'Independently correlate the actual GPT source change for native caller bootstrap-result delivery, already committed and evaluated, with its exact CI originals. No repeat source effect.','source_revision':pin,'source_path':'scripts/cu40_next_cli.py','source_blob':blob,'required_ci':checks,'runtime_route':None,'verification_route':'native_effect_readback','expected_tests':[]}\n        proposal={'add_actions':{name:action},'retire_actions':[],'reason':'Actual T19/T20 caller source delivery change completed by the current GPT Tool; verify actual commit and exact CI, preserve prior pending operations.','evidence':'https://github.com/G-ACE-inc/server-core/commit/'+pin}\n        s=exchange({'cursor':n['progress_cursor'],'work_command':{'operation':'replan','expected_revision':review['expected_revision'],'goal_identity':goal,'proposal':proposal}})\n        n=s['native_work'];trace.append({'operation':'actual-caller-work-mapped','revision':s['snapshot_revision'],'next':n['next_step']})\n    work=next((w for w in n.get('work',[]) if w['action']==name),None)\n    if work is not None and work['stage']=='CLAIM_BEFORE_WORK':\n        s=exchange({'cursor':n['progress_cursor'],'work_command':{'action':name,'stage':work['stage'],'snapshot_revision':s['snapshot_revision']}})\n        n=s['native_work'];work=next((w for w in n.get('work',[]) if w['action']==name),None)\n    if work is not None and work['stage']=='EXECUTE_MAPPED_WORK':\n        mapped=json.loads(saved.read_text())['goal']['actions'][name]\n        result={k:mapped[k] for k in ('source_revision','source_path','source_blob','required_ci')}\n        s=exchange({'cursor':n['progress_cursor'],'candidates':{name:{**work['candidate_identity'],'result':result}}})\n        n=s['native_work'];trace.append({'operation':'actual-GitHub-source-result-submit-and-evaluate','revision':s['snapshot_revision'],'next':n['next_step']})\n    after=json.loads(saved.read_text())\n    assert after['goal_identity']==before['goal_identity'] and after['goal']['requirements']==before['goal']['requirements']\n    assert all(after['intents'].get(k,{}).get('id')==v['id'] for k,v in before['intents'].items())\n    result=after['observations'].get(name,{})\n    print(json.dumps({'candidate_sha':pin,'source_blob':blob,'goal_identity':goal,'before_revision':before['revision'],'revision':after['revision'],'trace':trace,'previous_intent_ids_preserved':True,'pending_actions':after['turn']['pending_actions'],'actual_source_observation':{k:result.get(k) for k in ('kind','evidence','revision','id','detail')},'work':n.get('work',[]),'progress':n.get('evaluated_current_lines',[]),'summary':n.get('evaluated_summary_line'),'next_step':n.get('next_step'),'formal_acceptance':False,'host_sender_enabled':False},ensure_ascii=False,separators=(',',':')))\nGACE_CU445_ACTUAL_CALLER\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
