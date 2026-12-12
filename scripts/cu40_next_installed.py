@@ -486,7 +486,7 @@ def checkpoint_connection_observation(installed,action,intent,candidate,reader):
                        progress={'checkpoint_connection':measured,'checkpoint_role':role,'operation_id':intent['id']})
 
 
-def _reconcile_registered_original(installed,expected_revision,name,reserve,*,slot=None,verify=None):
+def _reconcile_registered_original(installed,expected_revision,name,reserve,*,slot=None,verify=None,advance_after=False):
     """One trusted owner readback boundary; fixed internal callers only.
 
     Preserve original reserve/reconcile semantics and Current projection.
@@ -495,17 +495,22 @@ def _reconcile_registered_original(installed,expected_revision,name,reserve,*,sl
     from cu40_next_cli import native_work_view
     runtime=installed.runtime;runtime._assert_write_authority()
     previous=None  # no consumer acknowledgement supplied
-    if slot not in (None,'_owner_checkpoint_verifier','_owner_comparison_verifier','_owner_formal_verifier','_owner_zero_verifier'):
+    if slot not in (None,'_owner_checkpoint_verifier','_owner_comparison_verifier','_owner_formal_verifier','_owner_zero_verifier','_owner_delivery_verifier'):
         raise Conflict('OWNER_READBACK_KIND_INVALID')
     if slot is not None and not callable(verify):raise Conflict('NO_INDEPENDENT_VERIFIER')
     old=getattr(runtime,slot) if slot else None
     if slot:setattr(runtime,slot,verify)
     try:
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        previously_observed=runtime._load()['intents'].get(name,{}).get('state')=='OBSERVED'
         status=reserve(expected_revision,name)
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         status=runtime.reconcile(status['snapshot_revision'],name)
-        return native_work_view({'status':status,'projection':installed._project()},previous)
+        projection=installed._project()
+        if advance_after and not previously_observed and projection is not None and runtime._load()['intents'].get(name,{}).get('state')=='OBSERVED':
+            status=runtime.advance(status['snapshot_revision'])
+            projection=installed._project()
+        return native_work_view({'status':status,'projection':projection},previous)
     finally:
         if slot:setattr(runtime,slot,old)
 
@@ -599,6 +604,51 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         # runtime never dispatches a T21 readback as a new Host/AI effect.
         return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
             runtime.reserve_owner_comparison_readback,slot='_owner_comparison_verifier',verify=verify)
+    if kind in ('reserve-owner-delivery','reconcile-owner-delivery'):
+        from cu40_next_adapters import owner_delivery_original_observation,DELIVERY_ROLES,bounded_gh_runner
+        from cu40_next_runtime import digest,Observation
+        from scripts.chat_cu_continuation import api_read
+        import time
+        required={'operation','expected_revision','action_name','delivery_kind','original_reader','original_authorizer'}
+        if (set(owner_control)!=required or owner_control['delivery_kind'] not in DELIVERY_ROLES
+                or not all(callable(owner_control[k]) for k in ('original_reader','original_authorizer'))):
+            raise Conflict('OWNER_DELIVERY_ORIGINAL_CAPABILITY_REQUIRED')
+        runtime=installed.runtime;name=owner_control['action_name'];delivery_kind=owner_control['delivery_kind']
+        def verify(action,intent,candidate):
+            runtime._assert_write_authority();runtime.store.assert_authority();snapshot=runtime._load();binding=deepcopy(runtime.store.binding)
+            if (intent.get('action')!=name or not callable(runtime.route_authorizer)
+                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+                return Observation('UNKNOWN',detail='OWNER_DELIVERY_READBACK_UNAUTHORIZED')
+            original=installed._read_current_snapshot()
+            if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
+            runner=bounded_gh_runner(time.monotonic()+runtime.budget_seconds)
+            result=owner_delivery_original_observation(snapshot,action,intent,candidate,
+                installed_revision=runtime.installed_revision,original_reader=owner_control['original_reader'],
+                original_authorizer=owner_control['original_authorizer'],routes=runtime.routes,
+                source_api=lambda path:api_read(path,run=runner),active_binding=binding)
+            runtime._assert_write_authority();runtime.store.assert_authority()
+            if (runtime.store.binding!=binding or runtime._load()!=snapshot or installed._read_current_snapshot()!=original
+                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+                return Observation('UNKNOWN',detail='OWNER_DELIVERY_AUTHORITY_OR_STATE_CHANGED')
+            return result
+        reserve=lambda revision,action:runtime.reserve_owner_delivery_readback(revision,action,delivery_kind)
+        if kind=='reserve-owner-delivery':
+            # Allocate only the exact original readback identity. The trusted
+            # owner executes the existing separately authorized effect; a
+            # reservation is neither a dispatch nor a grant.
+            old=runtime._owner_delivery_verifier;runtime._owner_delivery_verifier=verify
+            try:
+                if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+                status=reserve(owner_control['expected_revision'],name)
+                projection=installed._project()
+                if projection is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+                intent=runtime._load()['intents'][name]
+                return {'status':status,'projection':projection,'operation_id':intent['id'],
+                    'goal_identity':intent['binding']['goal_identity'],'action_digest':intent['payload_digest'],
+                    'source_revision':runtime.installed_revision,'dispatch_authorized':False}
+            finally:runtime._owner_delivery_verifier=old
+        return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
+            reserve,slot='_owner_delivery_verifier',verify=verify,advance_after=True)
     if kind=='reconcile-owner-zero':
         from cu40_next_adapters import zero_delivery_original_observation,bounded_gh_runner
         from cu40_next_runtime import digest,Observation

@@ -1403,6 +1403,243 @@ def owner_product_pair_role(snapshot,name):
     return None
 
 
+# The remaining product roles share the existing owner-only reservation and
+# reconciliation mechanism. An original reader supplies actual retained
+# originals, never a candidate's PASS flag. Effect execution/admission and
+# readback are separate; this code cannot grant a Host or transfer effect.
+DELIVERY_ROLES=frozenset(('both-hosts','consumer','cross-chat','correction','canary','cutover'))
+
+
+def _delivery_work(snapshot,name):
+    from cu40_next_parallel import validate_receipt
+    a=snapshot['goal']['actions'].get(name,{})
+    i=snapshot['intents'].get(name,{})
+    o=snapshot['observations'].get(name,{})
+    retired={n for e in snapshot.get('mapping_history',[]) for n in e.get('retired',[])}
+    if (name in retired or name not in snapshot['turn'].get('completed_actions',[])
+            or i.get('state')!='OBSERVED' or i.get('payload_digest')!=digest(a)
+            or i.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+            or o.get('id')!=i.get('id') or o.get('kind')!='OBSERVED'):
+        return None
+    receipt=validate_receipt(o.get('work_execution'),a,i,isolated=False)
+    return (a,i,o,receipt) if receipt is not None else None
+
+
+def _delivery_checkpoint(snapshot,original):
+    # Verify exact historical lineage, not a separately constructed Goal.
+    return (isinstance(original,dict) and original.get('owner_current')==snapshot['owner_current']
+            and original.get('goal_identity')==snapshot['goal_identity']
+            and original.get('goal_digest')==snapshot['goal_digest']
+            and type(original.get('revision')) is int
+            and {'revision':original['revision'],'sha256':digest(original)} in snapshot.get('revision_lineage',[]))
+
+
+def _delivery_pending_preserved(before,after):
+    for name,identifier in before['turn']['pending_actions'].items():
+        old=before['intents'][name];new=after['intents'].get(name,{})
+        if new.get('id')!=identifier or new.get('payload_digest')!=old.get('payload_digest') or new.get('binding')!=old.get('binding'):return False
+        if after['turn']['pending_actions'].get(name)!=identifier:
+            o=after['observations'].get(name,{})
+            if new.get('state') not in ('OBSERVED','FAILED') or o.get('id')!=identifier or o.get('kind')!=new['state']:return False
+    return True
+
+
+def _delivery_consumer_cycle(snapshot,cycle):
+    # The owner independently authenticates actual caller event originals.
+    # The runtime separately checks the work receipt and actual evaluated
+    # operation, so a packet or a printed line alone cannot close a pair.
+    if set(cycle)!={'surface','session','turn','packet','receipt_id','next_packet','advance_actions'}:return None
+    if cycle['surface'] not in ('GPT_CHAT','FREECODE') or not all(isinstance(cycle[k],str) and cycle[k] for k in ('session','turn')):return None
+    def packet(p):
+        if not isinstance(p,dict) or set(p)!={'action','operation_id','goal_identity','action_digest','snapshot_revision'}:return None
+        w=_delivery_work(snapshot,p['action'])
+        if w is None:return None
+        a,i,o,r=w
+        if (p['goal_identity']!=snapshot['goal_identity'] or p['operation_id']!=i['id'] or p['action_digest']!=i['payload_digest']
+                or type(p['snapshot_revision']) is not int or not 0<=p['snapshot_revision']<=snapshot['revision']):return None
+        return w
+    w=packet(cycle['packet']);n=packet(cycle['next_packet'])
+    if w is None or n is None:return None
+    if (w[3]['receipt_id']!=cycle['receipt_id'] or w[3]['kind'] not in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')
+            or w[1]['id']==n[1]['id'] or w[3]['receipt_id']==n[3]['receipt_id'] or cycle['next_packet']['snapshot_revision']<=cycle['packet']['snapshot_revision']
+            or w[3]['clock_id']!=n[3]['clock_id'] or w[3]['ended_ns']>n[3]['started_ns']):return None
+    names=cycle['advance_actions']
+    if not isinstance(names,list) or len(set(names))!=len(names):return None
+    for name in names:
+        a=snapshot['goal']['actions'].get(name,{});i=snapshot['intents'].get(name,{});o=snapshot['observations'].get(name,{})
+        if (not a.get('runtime_route') or name not in snapshot['turn']['completed_actions'] or i.get('state')!='OBSERVED'
+                or o.get('id')!=i.get('id') or o.get('kind')!='OBSERVED' or i.get('payload_digest')!=digest(a)
+                or not isinstance(o.get('dispatch_interval'),dict) or o['dispatch_interval'].get('elapsed_ns',0)<=0):return None
+    return (w[1]['id'],n[1]['id'],tuple(names))
+
+
+def _delivery_transfer(snapshot,proof,*,active_binding,canary=False):
+    # Reuse the exact ProtectedStore transfer event format and source lineage.
+    before=proof['source_snapshot'];after=proof['target_snapshot'];old=proof['source_binding'];new=proof['target_binding']
+    if not isinstance(active_binding,dict):return None
+    if canary:
+        origin=proof['origin_snapshot']
+        if (not _delivery_checkpoint(snapshot,origin) or not _delivery_checkpoint(before,origin)
+                or not _delivery_pending_preserved(origin,before) or old.get('namespace')==active_binding.get('namespace')
+                or old.get('root')==active_binding.get('root') or new.get('root')==active_binding.get('root')):return None
+    elif not _delivery_checkpoint(snapshot,before) or not _delivery_checkpoint(snapshot,after) or new!=active_binding:return None
+    if (before.get('phase')!='MASTER_PAUSED' or set(old)!=set(new)
+            or set(old)!=set(active_binding)
+            or any(old.get(k)!=new.get(k) for k in ('owner_current','project_item_id','mutation_owner','change_unit','namespace'))
+            or old.get('owner_current')!=snapshot['owner_current'] or new.get('writer_epoch')!=old.get('writer_epoch',-1)+1):return None
+    event={'from_epoch':old['writer_epoch'],'to_epoch':new['writer_epoch'],'from_binding_sha256':digest(old),'to_binding_sha256':digest(new),
+           'source_revision':before['revision'],'source_sha256':digest(before),'pending_sha256':digest(before['turn']['pending_actions'])}
+    from copy import deepcopy
+    expected=deepcopy(before);expected['revision']+=1;expected['revision_lineage'].append({'revision':before['revision'],'sha256':digest(before)})
+    expected.setdefault('writer_transfers',[]).append(event)
+    if expected!=after or proof.get('old_writer_rejection')!='PROTECTED_SINGLE_WRITER_AUTHORITY_CHANGED':return None
+    return event
+
+
+def owner_delivery_original_observation(snapshot,action,intent,candidate,*,installed_revision,original_reader,original_authorizer,routes,source_api,active_binding):
+    """Validate the exact six original product roles with role-specific originals.
+
+    Only trusted installed readers/authorizers are accepted by the owner entry.
+    No dispatch, generic PASS, new store, or formal criterion is inferred here.
+    """
+    import base64,json
+    from copy import deepcopy
+    from hashlib import sha1,sha256
+    from cu40_next_runtime import Conflict
+    def unknown(reason):return Observation('UNKNOWN',detail=reason)
+    name=intent.get('action');role=owner_product_pair_role(snapshot,name)
+    if (role is None or role[0] not in DELIVERY_ROLES or candidate!={} or snapshot.get('phase')!='ACTIVE'
+            or snapshot['goal']['actions'].get(name)!=action or snapshot['intents'].get(name)!=intent
+            or snapshot['turn']['pending_actions'].get(name)!=intent.get('id') or intent.get('payload_digest')!=digest(action)
+            or intent.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+            or intent.get('owner_delivery_readback_only') is not True or intent.get('owner_delivery_kind')!=role[0]
+            or intent.get('owner_delivery_source_revision')!=installed_revision or not SHA.fullmatch(str(installed_revision))
+            or not all(callable(x) for x in (original_reader,original_authorizer,source_api))):return unknown('OWNER_DELIVERY_BINDING_INVALID')
+    kind=role[0];producer=action['depends_on'][0] if role[2]=='independent-confirmation' else name
+    try:
+        pa=snapshot['goal']['actions'][producer];pi=snapshot['intents'][producer]
+        if (pi.get('owner_delivery_readback_only') is not True or pi.get('owner_delivery_kind')!=kind
+                or pi.get('owner_delivery_source_revision')!=installed_revision or pi.get('payload_digest')!=digest(pa)
+                or pi.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']):return unknown('OWNER_DELIVERY_PRODUCER_BINDING_INVALID')
+        expected={'operation_id':pi['id'],'action_digest':pi['payload_digest'],'goal_identity':snapshot['goal_identity'],
+                  'owner_current':snapshot['owner_current'],'source_revision':installed_revision,'kind':kind}
+        record=original_reader(deepcopy(pa),deepcopy(pi),deepcopy(snapshot))
+        if (not isinstance(record,dict) or set(record)!=set(expected)|{'evidence','original'}
+                or any(record.get(k)!=v for k,v in expected.items()) or not isinstance(record['original'],dict)
+                or not re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+/(?:actions/runs/[1-9][0-9]*|issues/[1-9][0-9]*#issuecomment-[1-9][0-9]*)',str(record['evidence']))):return unknown('OWNER_DELIVERY_ORIGINAL_BINDING_INVALID')
+        if original_authorizer(deepcopy(record),deepcopy(snapshot)) is not True:return unknown('OWNER_DELIVERY_ORIGINAL_UNAUTHORIZED')
+        p=record['original'];proof={}
+        if kind=='both-hosts':
+            if set(p)!={'hosts','required_ci','legacy_before','legacy_after'} or set(p['hosts'])!={'gserver','contabo'} or p['legacy_before']!=p['legacy_after'] or not re.fullmatch(r'[a-f0-9]{64}',str(p['legacy_before'])):return unknown('OWNER_BOTH_HOSTS_ORIGINALS_MISSING')
+            receipt=routes.get('existing_host_receipt');ci=routes.get('ci_read');seen=set()
+            if not receipt or not callable(receipt.recover) or not ci or not callable(ci.recover):return unknown('OWNER_BOTH_HOSTS_READER_UNAVAILABLE')
+            for target,row in p['hosts'].items():
+                if set(row)!={'request_id','request_blob','commit_sha','run_id','request_sha256','command_sha256','repo_sha','run_attempt','job_id'} or not SHA.fullmatch(str(row['request_blob'])):return unknown('OWNER_HOST_ORIGINAL_INVALID')
+                if row['request_id'] in seen or row['run_id'] in seen:return unknown('OWNER_HOST_ORIGINAL_REUSED')
+                seen.update((row['request_id'],row['run_id']))
+                run=source_api(f'repos/{REPO}/actions/runs/{row["run_id"]}')
+                job=source_api(f'repos/{REPO}/actions/jobs/{row["job_id"]}')
+                if (run.get('id')!=row['run_id'] or run.get('head_sha')!=row['commit_sha'] or run.get('run_attempt')!=row['run_attempt']
+                        or run.get('status')!='completed' or run.get('conclusion')!='success'
+                        or job.get('id')!=row['job_id'] or job.get('run_id')!=row['run_id'] or job.get('run_attempt')!=row['run_attempt']
+                        or job.get('head_sha')!=row['commit_sha'] or job.get('status')!='completed' or job.get('conclusion')!='success'):
+                    return unknown('OWNER_HOST_JOB_OR_ATTEMPT_UNVERIFIED')
+                b=source_api(f'repos/{REPO}/git/blobs/{row["request_blob"]}')
+                raw=base64.b64decode(''.join(b['content'].split()),validate=True)
+                if b['encoding']!='base64' or b['sha']!=row['request_blob'] or sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=row['request_blob'] or sha256(raw).hexdigest()!=row['request_sha256']:return unknown('OWNER_HOST_ORIGINAL_BLOB_MISMATCH')
+                draft=json.loads(raw);host=draft['bounded_host_request'];actual=host.get('host_target') or 'contabo'
+                if actual!=target or host.get('repository')!=REPO or host.get('repo_sha')!=row['repo_sha'] or row['repo_sha']!=installed_revision:return unknown('OWNER_HOST_TARGET_MISMATCH')
+                mapped={**pa,'effect':'observe','source_revision':row['commit_sha'],'request_id':row['request_id'],'request_blob':row['request_blob'],'run_id':row['run_id'],'expected_request_sha256':row['request_sha256'],'expected_command_sha256':row['command_sha256'],'require_host_success':True}
+                result=receipt.recover(mapped,deepcopy(pi))
+                if result.kind!='OBSERVED' or result.revision!=row['commit_sha']:return unknown('OWNER_HOST_ORIGINAL_UNVERIFIED')
+                proof[target]={'original_sha256':digest(row),'evidence':result.evidence,'streams':result.detail}
+            result=ci.recover({**pa,'source_revision':installed_revision,'required_ci':p['required_ci']},deepcopy(pi))
+            if result.kind!='OBSERVED' or result.revision!=installed_revision:return unknown('OWNER_HOST_REGRESSION_UNVERIFIED')
+            proof['ci']=result.evidence;proof['legacy']=p['legacy_before']
+        elif kind=='consumer':
+            if set(p)!={'cycles'} or not isinstance(p['cycles'],list):return unknown('OWNER_CONSUMER_ORIGINALS_MISSING')
+            cycles=p['cycles'];measured=[_delivery_consumer_cycle(snapshot,c) for c in cycles]
+            if not all(measured) or len({v[0] for v in measured})!=len(measured) or len({n for v in measured for n in v[2]})!=sum(len(v[2]) for v in measured):return unknown('OWNER_CONSUMER_CYCLE_UNVERIFIED')
+            gpt=[(c,v) for c,v in zip(cycles,measured) if c['surface']=='GPT_CHAT'];free=[v for c,v in zip(cycles,measured) if c['surface']=='FREECODE']
+            if not free or not any(a['session']==b['session'] and a['turn']==b['turn'] and x[1]==y[0] for a,x in gpt for b,y in gpt) or not any(len(v[2])>=2 for _,v in gpt):return unknown('OWNER_CONSUMER_CONTINUATION_INCOMPLETE')
+            proof={'cycles_sha256':digest(cycles),'gpt_cycles':len(gpt),'freecode_cycles':len(free)}
+        elif kind=='cross-chat':
+            from cu40_next_current import host_projection
+            if set(p)!={'checkpoint','checkpoint_projection','source_session','resumed_cycle'} or not _delivery_checkpoint(snapshot,p['checkpoint']) or not _delivery_pending_preserved(p['checkpoint'],snapshot):return unknown('OWNER_CROSS_CHAT_CHECKPOINT_UNVERIFIED')
+            projection=p['checkpoint_projection'];locator=projection.get('host_state',{})
+            if locator.get('namespace')!=active_binding.get('namespace') or locator.get('writer_epoch')!=active_binding.get('writer_epoch') or locator.get('snapshot_sha256')!=digest(p['checkpoint']) or host_projection(p['checkpoint'],locator)!=projection:return unknown('OWNER_CROSS_CHAT_CURRENT_READBACK_MISMATCH')
+            c=p['resumed_cycle'];v=_delivery_consumer_cycle(snapshot,c)
+            if not v or c['surface']!='GPT_CHAT' or not p['source_session'] or p['source_session']==c['session'] or c['packet']['snapshot_revision']<=p['checkpoint']['revision']:return unknown('OWNER_CROSS_CHAT_NEXT_TOOL_UNVERIFIED')
+            proof={'checkpoint_sha256':digest(p['checkpoint']),'projection_sha256':digest(projection),'next_cycle_sha256':digest(c)}
+        elif kind=='correction':
+            from cu40_next_comparison import compare_original_trials,trial
+            if set(p)!={'before','after','correction_action'}:return unknown('OWNER_CORRECTION_ORIGINALS_MISSING')
+            w=_delivery_work(snapshot,p['correction_action']) if p['correction_action'] is not None else None
+            if p['correction_action'] is not None and (w is None or w[3]['kind'] not in ('IMPLEMENTATION_TOOL','DEBUG_TOOL') or 'T23' not in w[0].get('requirements',[]) or w[2].get('revision')!=installed_revision):return unknown('OWNER_CORRECTION_EFFECT_UNVERIFIED')
+            def comparison(v):
+                if set(v)!={'inventory','originals'}:raise ValueError('comparison')
+                def raw(row,_):return v['originals'][row['run_identity']].encode('utf-8')
+                result=compare_original_trials(snapshot,inventory_reader=lambda _:deepcopy(v['inventory']),original_reader=raw,inventory_authorizer=lambda *_:original_authorizer(deepcopy(record),deepcopy(snapshot)))
+                conditions={(r['pair_id'],r['engine']):trial(json.loads(raw(r,None)))['condition'] for r in v['inventory']}
+                return result,conditions,{r['run_identity'] for r in v['inventory']}
+            before,bc,bi=comparison(p['before'])
+            prior=[o.get('progress',{}).get('comparison',{}).get('comparison_sha256') for n,o in snapshot['observations'].items() if n in pa['depends_on'] and n in snapshot['turn']['completed_actions'] and o.get('kind')=='OBSERVED' and o.get('id')==snapshot['intents'].get(n,{}).get('id') and (owner_product_pair_role(snapshot,n) or ('','',''))[0]=='comparison' and (owner_product_pair_role(snapshot,n) or ('','',''))[2]=='independent-confirmation']
+            if digest(before) not in prior or before['missing_originals']:return unknown('OWNER_CORRECTION_COMPARISON_UNVERIFIED')
+            if w is None:
+                if p['after'] is not None or not before['minimum_candidate'] or not all(before['targets'].values()):return unknown('OWNER_CORRECTION_EFFECT_REQUIRED')
+                proof={'before_sha256':digest(before),'disposition':'MEASURED_TARGETS_ALREADY_MET_NO_EFFECT'}
+            else:
+                after,ac,ai=comparison(p['after'])
+                if bc!=ac or bi&ai or after['missing_originals'] or not after['minimum_candidate'] or after['complete_equal_pairs']<3:return unknown('OWNER_CORRECTION_COMPARISON_UNVERIFIED')
+                metrics=('elapsed_seconds','master_interventions');b=before['median_reduction'];a=after['median_reduction']
+                if before['minimum_candidate'] and (any(b[k] is None or a[k] is None or a[k]<b[k] for k in metrics) or not any(a[k]>b[k] for k in metrics)):return unknown('OWNER_CORRECTION_IMPROVEMENT_UNVERIFIED')
+                proof={'before_sha256':digest(before),'after_sha256':digest(after),'correction_receipt':w[3]['receipt_id']}
+        elif kind=='canary':
+            from cu40_next_current import audit_legacy_handoff
+            from cu40_next_parallel import validate_receipt
+            from scripts.github_project_chat_turn_gate import plan_goal_actions,pending_binding
+            if set(p)!={'transfer','drained_snapshot','legacy_handoff','legacy_checkpoint','legacy_tool'}:return unknown('OWNER_CANARY_ORIGINALS_MISSING')
+            event=_delivery_transfer(snapshot,p['transfer'],active_binding=active_binding,canary=True);drained=p['drained_snapshot'];h=p['legacy_handoff']
+            checkpoint=p['legacy_checkpoint'];tool=p['legacy_tool']
+            goal=deepcopy(drained['goal'])
+            for k,v in drained.get('acceptance_evidence',{}).items():goal['requirements'][k].update(status='VERIFIED',evidence=v['evidence'],revision=v['revision'])
+            if (not event or not _delivery_checkpoint(drained,p['transfer']['target_snapshot']) or drained.get('phase')!='MASTER_PAUSED' or drained['turn']['pending_actions']
+                    or not _delivery_pending_preserved(p['transfer']['target_snapshot'],drained) or checkpoint!={'goal':goal,'turn':drained['turn']}
+                    or h.get('owner_current')!=snapshot['owner_current'] or h.get('goal_identity')!=snapshot['goal_identity']
+                    or h.get('source_revision')!=drained['revision'] or h.get('source_sha256')!=digest(drained) or h.get('pending_sha256')!=digest({}) or h.get('destination_checkpoint_sha256')!=digest(checkpoint)
+                    or h.get('legacy_checkpoint_readback_verified') is not True or h.get('dispatch_authorized') is not False or h.get('new_writer_activated') is not False):return unknown('OWNER_CANARY_ROLLBACK_UNVERIFIED')
+            audit=audit_legacy_handoff(goal,checkpoint['turn'],snapshot['owner_current'])
+            plan=plan_goal_actions(checkpoint['turn'],goal)
+            if audit['goal_identity']!=snapshot['goal_identity'] or set(tool)!={'action','intent','receipt'} or tool['action'] not in plan['ready_actions']:return unknown('OWNER_CANARY_LEGACY_NEXT_ACTION_UNVERIFIED')
+            a=goal['actions'][tool['action']];i=tool['intent'];r=validate_receipt(tool['receipt'],a,i,isolated=False)
+            if (not r or i.get('payload_digest')!=digest(a) or i.get('binding')!=pending_binding(goal,tool['action'],i.get('id'))
+                    or i.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']):return unknown('OWNER_CANARY_LEGACY_TOOL_UNVERIFIED')
+            proof={'transfer_sha256':digest(event),'handoff_sha256':digest(h),'legacy_receipt':r['receipt_id']}
+        else: # cutover: readback only, never use this to authorize a switch
+            if set(p)!={'transfer','adoption_action','new_entry_cycle','runtime_snapshot'}:return unknown('OWNER_CUTOVER_ORIGINALS_MISSING')
+            event=_delivery_transfer(snapshot,p['transfer'],active_binding=active_binding);ad=p['adoption_action'];a=snapshot['goal']['actions'].get(ad,{});i=snapshot['intents'].get(ad,{});o=snapshot['observations'].get(ad,{})
+            decision=o.get('progress',{}).get('master_adoption',{});role_ad=owner_product_pair_role(snapshot,ad)
+            v=_delivery_consumer_cycle(p['runtime_snapshot'],p['new_entry_cycle'])
+            cutover_scope={n:digest(a) for n,a in snapshot['goal']['actions'].items() if (owner_product_pair_role(snapshot,n) or ('',))[0]=='cutover'}
+            canary=[snapshot['observations'].get(n,{}) for n in pa['depends_on'] if (owner_product_pair_role(snapshot,n) or ('',))[0]=='canary' and n in snapshot['turn']['completed_actions']]
+            if (not event or not role_ad or role_ad[0]!='adoption' or role_ad[2]!='independent-confirmation' or ad not in pa['depends_on']
+                    or ad not in snapshot['turn']['completed_actions'] or i.get('state')!='OBSERVED' or o.get('id')!=i.get('id') or i.get('payload_digest')!=digest(a)
+                    or decision.get('master_approval_verified') is not True or decision.get('candidate_sha')!=installed_revision
+                    or len(cutover_scope)!=2 or decision.get('cutover_scope')!=cutover_scope or decision.get('mapping_digest')!=snapshot['mapping_digest']
+                    or not any(c.get('kind')=='OBSERVED' and c.get('progress',{}).get('owner_delivery',{}).get('source_revision')==installed_revision for c in canary)
+                    or not _delivery_checkpoint(snapshot,p['runtime_snapshot']) or p['runtime_snapshot'].get('phase')!='ACTIVE'
+                    or not _delivery_pending_preserved(p['transfer']['target_snapshot'],p['runtime_snapshot']) or not v):return unknown('OWNER_CUTOVER_READBACK_UNVERIFIED')
+            proof={'transfer_sha256':digest(event),'decision_sha256':decision['decision_sha256'],'runtime_sha256':digest(p['runtime_snapshot']),'new_entry_sha256':digest(p['new_entry_cycle'])}
+        measured={**expected,'original_sha256':digest(record),'semantic_sha256':digest(proof),'formal_acceptance':False}
+        if role[2]=='independent-confirmation':
+            prior=snapshot['observations'].get(producer,{})
+            if pi.get('state')!='OBSERVED' or prior.get('kind')!='OBSERVED' or prior.get('id')!=pi['id'] or prior.get('progress',{}).get('owner_delivery')!=measured:return unknown('OWNER_DELIVERY_PRODUCER_ORIGINAL_MISMATCH')
+        if original_authorizer(deepcopy(record),deepcopy(snapshot)) is not True:return unknown('OWNER_DELIVERY_AUTHORITY_CHANGED')
+        return Observation('OBSERVED',record['evidence'],installed_revision,'OWNER_DELIVERY_ORIGINAL_READBACK_NOT_FORMAL_ACCEPTANCE',progress={'owner_delivery':measured,'evaluated_snapshot_sha256':digest(snapshot),'operation_id':intent['id']})
+    except (Conflict,ValueError,TypeError,KeyError,AttributeError,OSError,RuntimeError,StopIteration):
+        return unknown('OWNER_DELIVERY_ORIGINAL_UNAVAILABLE')
+
+
 def zero_delivery_original_observation(snapshot,action,intent,candidate,*,installed_revision,
                                        original_reader,zero_route,source_api):
     """Read the exact T22 delivery originals; never emit/replay an event.

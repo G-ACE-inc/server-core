@@ -119,3 +119,141 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(progress['unverified_conditions']),47);self.assertFalse(progress['formal_accepted']);self.assertFalse(progress['adoption_authorized']);self.assertEqual(len(calls),1)
         with self.assertRaisesRegex(Conflict,'FORMAL_CANONICAL_COUNT_MISMATCH:prior_acceptance'):self.audit().audit(self.snapshot)
         with self.assertRaisesRegex(Conflict,'FORMAL_CANONICAL_AUTHORITY_UNVERIFIED'):self.audit(False).audit_progress(self.snapshot)
+
+class DeliveryOriginalTests(unittest.TestCase):
+    def fixture(self,kind):
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS
+        from cu40_next_runtime import digest
+        _,p,q,effect,resource,req=next(x for x in OWNER_PRODUCT_PAIRS if x[0]==kind)
+        a=dict(owner_current=OWNER,intent='fixture',effect=effect,resources=[resource],requirements=req.split(),verification_route='owner_execution_readback',depends_on=[])
+        s=dict(owner_current=OWNER,phase='ACTIVE',revision=12,goal_identity='a'*64,goal_digest='b'*64,mapping_digest='c'*64,goal={'scope':{'current':OWNER,'intent':'fixture'},'actions':{p:a,q:{**a,'effect':'observe','depends_on':[p]}}},turn={'completed_actions':[],'pending_actions':{}},intents={},observations={})
+        def reserve(n,num):
+            i=dict(action=n,id='next-'+num*32,state='AWAIT_ACCEPTANCE',binding={'goal_identity':s['goal_identity']},payload_digest=digest(s['goal']['actions'][n]),owner_delivery_readback_only=True,owner_delivery_kind=kind,owner_delivery_source_revision=REV)
+            s['intents'][n]=i;s['turn']['pending_actions'][n]=i['id'];return i
+        i=reserve(p,'1');record=dict(operation_id=i['id'],action_digest=i['payload_digest'],goal_identity=s['goal_identity'],owner_current=OWNER,source_revision=REV,kind=kind,evidence=OWNER+'#issuecomment-123',original={})
+        return s,p,q,reserve,record
+
+    def observe(self,s,n,record,*,auth=lambda *_:True,routes=None,api=lambda _:{}):
+        from cu40_next_adapters import owner_delivery_original_observation
+        return owner_delivery_original_observation(s,s['goal']['actions'][n],s['intents'][n],{},installed_revision=REV,original_reader=lambda *_:deepcopy(record),original_authorizer=auth,routes=routes or {},source_api=api,active_binding={})
+
+    def test_six_roles_reject_missing_wrong_pin_and_revocation(self):
+        from cu40_next_adapters import DELIVERY_ROLES
+        for kind in DELIVERY_ROLES:
+            with self.subTest(kind=kind):
+                s,p,q,reserve,r=self.fixture(kind)
+                self.assertEqual(self.observe(s,p,r).kind,'UNKNOWN')
+                self.assertEqual(self.observe(s,p,{**r,'source_revision':'f'*40}).detail,'OWNER_DELIVERY_ORIGINAL_BINDING_INVALID')
+                self.assertEqual(self.observe(s,p,r,auth=lambda *_:False).detail,'OWNER_DELIVERY_ORIGINAL_UNAUTHORIZED')
+                self.assertEqual(self.observe(s,p,{**r,'goal_identity':'f'*64}).kind,'UNKNOWN')
+                reserve(q,'2');self.assertEqual(self.observe(s,q,r).kind,'UNKNOWN')
+
+    def test_two_host_originals_and_exact_successor(self):
+        import json
+        from cu40_next_runtime import Route
+        s,p,q,reserve,r=self.fixture('both-hosts');apis={};hosts={};calls=[]
+        for j,target in enumerate(('gserver','contabo'),1):
+            rid='req_'+str(j)*24;rev=str(j)*40;raw=json.dumps({'bounded_host_request':{'host_target':target if j==1 else None,'repo_sha':REV,'repository':REPO}}).encode();blob=hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
+            row=dict(request_id=rid,request_blob=blob,commit_sha=rev,run_id=j,request_sha256=hashlib.sha256(raw).hexdigest(),command_sha256='c'*64,repo_sha=REV,run_attempt=1,job_id=j+10);hosts[target]=row
+            apis[f'repos/{REPO}/actions/runs/{j}']=dict(id=j,head_sha=rev,run_attempt=1,status='completed',conclusion='success')
+            apis[f'repos/{REPO}/actions/jobs/{j+10}']=dict(id=j+10,run_id=j,head_sha=rev,run_attempt=1,status='completed',conclusion='success')
+            apis[f'repos/{REPO}/git/blobs/{blob}']=dict(sha=blob,encoding='base64',content=base64.b64encode(raw).decode())
+        r['original']=dict(hosts=hosts,required_ci=[{'fixture':1}],legacy_before='d'*64,legacy_after='d'*64)
+        def read(a,i):
+            calls.append(a['request_id']);return Observation('OBSERVED',r['evidence'],a['source_revision'],'fixture-streams')
+        def ci(a,i):return Observation('OBSERVED',r['evidence'],REV,'fixture-ci')
+        routes={'existing_host_receipt':Route(read,recover=read),'ci_read':Route(ci,recover=ci)}
+        def obs(n):return self.observe(s,n,r,routes=routes,api=apis.__getitem__)
+        first=obs(p);self.assertEqual(first.kind,'OBSERVED',first.detail);self.assertEqual(len(calls),2);self.assertFalse(first.progress['owner_delivery']['formal_acceptance'])
+        s['intents'][p]['state']='OBSERVED';s['turn']['completed_actions'].append(p);s['observations'][p]=dict(kind='OBSERVED',id=s['intents'][p]['id'],progress=first.progress);s['turn']['pending_actions'].pop(p);reserve(q,'2')
+        self.assertEqual(obs(q).kind,'OBSERVED')
+        apis[f'repos/{REPO}/actions/jobs/12']['status']='in_progress';self.assertEqual(obs(q).detail,'OWNER_HOST_JOB_OR_ATTEMPT_UNVERIFIED');apis[f'repos/{REPO}/actions/jobs/12']['status']='completed'
+        r['original']['legacy_after']='e'*64;self.assertEqual(obs(q).kind,'UNKNOWN');r['original']['legacy_after']='d'*64
+        r['evidence']=OWNER+'#issuecomment-456';self.assertEqual(obs(q).detail,'OWNER_DELIVERY_PRODUCER_ORIGINAL_MISMATCH')
+
+    def test_consumer_requires_real_work_chain_and_distinct_freecode(self):
+        from cu40_next_runtime import digest
+        s,p,q,reserve,r=self.fixture('consumer')
+        def work(n,j):
+            a=dict(work_kind='IMPLEMENTATION_TOOL',work_paths=[n+'.py'],resources=[n]);i=dict(id='next-'+str(j)*32,payload_digest=digest(a),binding={'goal_identity':s['goal_identity']},state='OBSERVED')
+            receipt=dict(operation_id=i['id'],action_digest=i['payload_digest'],kind=a['work_kind'],clock_id='fixture',started_ns=j*10,ended_ns=j*10+5,receipt_id=str(j)*64,resources=a['resources'],before={n+'.py':'a'*64},after={n+'.py':'b'*64},scope='ADMITTED_TOOL',exit_code=0)
+            s['goal']['actions'][n]=a;s['intents'][n]=i;s['turn']['completed_actions'].append(n);s['observations'][n]=dict(kind='OBSERVED',id=i['id'],work_execution=receipt)
+            return dict(action=n,operation_id=i['id'],goal_identity=s['goal_identity'],action_digest=i['payload_digest'],snapshot_revision=j)
+        x,y,z,u,v=[work(n,j) for j,n in enumerate(('x','y','z','u','v'),3)]
+        for n in ('m1','m2'):
+            a={'runtime_route':'fixture'};i=dict(id=n,state='OBSERVED',payload_digest=digest(a));s['goal']['actions'][n]=a;s['intents'][n]=i;s['turn']['completed_actions'].append(n);s['observations'][n]=dict(id=n,kind='OBSERVED',dispatch_interval={'elapsed_ns':1})
+        def cycle(a,b,surface,session,mechs):return dict(surface=surface,session=session,turn='same',packet=a,next_packet=b,receipt_id=s['observations'][a['action']]['work_execution']['receipt_id'],advance_actions=mechs)
+        r['original']={'cycles':[cycle(x,y,'GPT_CHAT','a',['m1','m2']),cycle(y,z,'GPT_CHAT','a',[]),cycle(u,v,'FREECODE','b',[])]}
+        self.assertEqual(self.observe(s,p,r).kind,'OBSERVED')
+        r['original']['cycles'][1]['advance_actions']=['m1'];self.assertEqual(self.observe(s,p,r).kind,'UNKNOWN');r['original']['cycles'][1]['advance_actions']=[]
+        r['original']['cycles'].pop();self.assertEqual(self.observe(s,p,r).kind,'UNKNOWN')
+
+    def test_protected_owner_reserve_reconcile_and_refill_preserve_authority(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch,Mock
+        from cu40_next_runtime import Runtime,digest
+        from cu40_next_adapters import adopted_components
+        from cu40_next_protected_store import ProtectedStore,local_host_identity
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_installed import InstalledRuntime,run_registered_owner_operation
+        from cu40_next_current import host_projection,read_projection
+        planner,gate,*_=adopted_components();s,p,q,_,_=self.fixture('both-hosts')
+        g=s['goal'];g['objective']='fixture original owner route';g['requirements']={n:{'status':'MISSING','description':'fixture'} for n in g['actions'][p]['requirements']}
+        for a in g['actions'].values():a['source_revision']=REV;a['runtime_route']=None
+        t=dict(scope=g['scope'],phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=OWNER,mutation_scope='routine_fix',design_status='DESIGN_NOT_APPLICABLE',remaining_actions=list(g['actions']),independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp,tempfile.TemporaryDirectory() as dest:
+            (Path(tmp)/'.cu40-next-test-only').write_text('TEST ONLY\n');src=IsolatedStore(Path(tmp));rr=Runtime(src,OWNER,planner,{},gate=gate);start=rr.start(g,t);rr.pause(start['snapshot_revision']);paused=src.load()
+            st=Path(dest).stat();binding=dict(owner_current=OWNER,project_item_id='fixture-item',mutation_owner='GPT_CHAT',change_unit='CU445',root=dest,root_device=st.st_dev,root_inode=st.st_ino,host_identity=local_host_identity(),namespace=digest(['test-only',OWNER]),writer_epoch=1,authority_evidence=OWNER)
+            store=ProtectedStore(OWNER,lambda _:deepcopy(binding));allowed=[False];body={'value':'## fixture Current\n'}
+            def auth(stage,mapping,intent,turn):return stage=='owner-readback' and allowed[0] and turn['pending_actions'].get(intent['action'])==intent['id']
+            rt=Runtime(store,OWNER,planner,{},gate=gate,production_admission=lambda *a:True,route_authorizer=auth,resume_authorizer=lambda *a:True,installed_revision=REV,verifiers={'owner_execution_readback':lambda *a:Observation('UNKNOWN',detail='GENERIC_ROUTE_NOT_ALLOWED')})
+            store.restore_initial_checkpoint(paused,authorize=lambda p:p['source_sha256']==digest(paused),validate_snapshot=rt._validate_snapshot)
+            def read(o):return {'issue_url':o,'item_id':binding['project_item_id'],'current_body':body['value'],'current_body_sha256':hashlib.sha256(body['value'].encode()).hexdigest()}
+            def write(o,item,expected,new):self.assertEqual(expected,read(o)['current_body_sha256']);body['value']=new
+            def project():return store.reconcile_current(read,write,lambda *a:True)
+            def current():
+                saved=store.load();self.assertEqual(read_projection(body['value']),host_projection(saved,store.locator(saved)));return {'snapshot_sha256':digest(saved)}
+            rt.resume_master(paused['revision'],{},advance=False);project();before=store.load();obj=Mock();obj.runtime=rt;obj._project.side_effect=project;obj._read_current_snapshot.side_effect=current
+            def invoke(action,operation='reconcile-owner-delivery',kind='both-hosts'):
+                control=dict(operation=operation,expected_revision=store.load()['revision'],action_name=action,delivery_kind=kind,original_reader=lambda *_:None,original_authorizer=lambda *_:allowed[0])
+                with patch.object(InstalledRuntime,'from_registered_dev_job',return_value=obj):return run_registered_owner_operation([],owner_job=object(),session='fixture',owner_admission=lambda *a:False,owner_control=control)
+            with self.assertRaisesRegex(Conflict,'UNAUTHORIZED'):invoke(p)
+            self.assertEqual(store.load(),before);allowed[0]=True
+            with self.assertRaisesRegex(Conflict,'MAPPING_INVALID'):invoke(p,kind='consumer')
+            with self.assertRaisesRegex(Conflict,'ACTION_NOT_READY'):invoke(q)
+            reserved=invoke(p,'reserve-owner-delivery');self.assertFalse(reserved['dispatch_authorized']);oid=reserved['operation_id'];self.assertFalse(list(rt._pending_entries(store.load())))
+            invoke(p);self.assertEqual(store.load()['intents'][p]['id'],oid);self.assertEqual(store.load()['observations'][p]['kind'],'UNKNOWN')
+            with self.assertRaisesRegex(Conflict,'NO_INDEPENDENT_VERIFIER'):rt.reconcile(store.load()['revision'],p)
+            # Test plumbing only. Semantic success/failure is tested separately
+            # through real adapter functions above; this mock grants nothing.
+            def measured(snapshot,*a,**kw):return Observation('OBSERVED',OWNER,REV,'fixture-only',progress={'evaluated_snapshot_sha256':digest(snapshot)})
+            with patch('cu40_next_adapters.owner_delivery_original_observation',side_effect=measured):
+                out=invoke(p);self.assertEqual(store.load()['intents'][p]['id'],oid);self.assertEqual(store.load()['observations'][p]['kind'],'OBSERVED');self.assertIn(q,out['status']['ready_actions'])
+                out=invoke(q);self.assertEqual(store.load()['observations'][q]['kind'],'OBSERVED');self.assertFalse(out['status']['verified_complete'])
+            self.assertIsNone(rt._owner_delivery_verifier);obj.main.assert_not_called()
+
+    def test_correction_uses_exact_comparison_and_no_false_effect(self):
+        import json
+        from cu40_next_runtime import digest
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS
+        from cu40_next_comparison import IDENTITY,COUNTS,TIMES,compare_original_trials
+        s,p,q,reserve,r=self.fixture('correction');_,a,b,effect,resource,req=next(x for x in OWNER_PRODUCT_PAIRS if x[0]=='comparison')
+        act=dict(owner_current=OWNER,intent='fixture',effect=effect,resources=[resource],requirements=req.split(),verification_route='owner_execution_readback',depends_on=[])
+        s['goal']['actions'].update({a:act,b:{**act,'effect':'observe','depends_on':[a]}});s['goal']['actions'][p]['depends_on']=[b];reserve(p,'1');r['action_digest']=s['intents'][p]['payload_digest']
+        def compare_set(prefix,old,new):
+            inv=[];raw={}
+            for j in range(3):
+                for engine in ('baseline','next'):
+                    ident=f'{prefix}-{j}-{engine}';ref=OWNER+'#issuecomment-'+str(200+j*2+(engine=='next'));condition={k:'a'*64 for k in IDENTITY};condition.update(start_sha=REV,model='fixture',load_band='fixture')
+                    n=old if engine=='baseline' else new
+                    trial=dict(pair_id=str(j),engine=engine,run_identity=ident,condition=condition,result='COMPLETE',evidence_refs=[ref],accepted_requirements=['r'],required_requirements=['r'],cost=1,**{k:n if k in ('tool_roundtrips','master_interventions') else 0 for k in COUNTS},**{k:n for k in TIMES})
+                    raw[ident]=json.dumps(trial);inv.append(dict(pair_id=str(j),engine=engine,run_identity=ident,ref=ref,sha256=hashlib.sha256(raw[ident].encode()).hexdigest()))
+            return dict(inventory=inv,originals=raw)
+        before=compare_set('before',10,4)
+        result=compare_original_trials(s,inventory_reader=lambda _:before['inventory'],original_reader=lambda row,_:before['originals'][row['run_identity']].encode(),inventory_authorizer=lambda *_:True)
+        s['turn']['completed_actions'].append(b);s['intents'][b]={'id':'comparison-fixture'};s['observations'][b]={'id':'comparison-fixture','kind':'OBSERVED','progress':{'comparison':{'comparison_sha256':digest(result)}}}
+        r['original']=dict(before=before,after=None,correction_action=None)
+        self.assertEqual(self.observe(s,p,r).kind,'OBSERVED')
+        s['observations'][b]['progress']['comparison']['comparison_sha256']='f'*64;self.assertEqual(self.observe(s,p,r).detail,'OWNER_CORRECTION_COMPARISON_UNVERIFIED')
+        s['observations'][b]['progress']['comparison']['comparison_sha256']=digest(result);r['original']['after']=before;self.assertEqual(self.observe(s,p,r).detail,'OWNER_CORRECTION_EFFECT_REQUIRED')
