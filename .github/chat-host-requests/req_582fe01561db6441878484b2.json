@@ -1,0 +1,48 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 T19 distinguish actual GraphQL project-read failure using read-only minimal query, no credential changes or replay of original operation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7651451602",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-gserver-native-cli-project-current",
+      "T19-gserver-native-cli-existing-private-dir",
+      "T19-gserver-update-and-native-readonly"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 - <<'GACE_CU445_GQL'\nimport json, pathlib, subprocess, os, shutil\nroot=pathlib.Path('/home/gace/server-core/.worktrees/cu445')\nsha='68a5168708757aa9dfbb0acce5c2a95e9f39d686'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_OPTIONAL_LOCKS':'0','PYTHONDONTWRITEBYTECODE':'1'}\nassert root.resolve()==root and subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True,timeout=5,env=env).strip()==sha\nif not shutil.which('gh'):\n    print(json.dumps({'diagnostic':'GH_NOT_INSTALLED','candidate_sha':sha}));raise SystemExit(1)\nquery='query($id:ID!){node(id:$id){... on ProjectV2{id}}}'\np=subprocess.run(['gh','api','graphql','-f','query='+query,'-f','id=PVT_kwHODOQFoM4BEJII'],cwd=root,env=env,capture_output=True,text=True,timeout=60)\nmsg=(p.stderr+' '+p.stdout).lower()\nif p.returncode==0:\n    try: valid=json.loads(p.stdout).get('data',{}).get('node',{}).get('id')=='PVT_kwHODOQFoM4BEJII'\n    except (ValueError,AttributeError): valid=False\n    reason='PROJECT_NODE_READ_OK' if valid else 'PROJECT_NODE_READ_UNVERIFIED'\nelif 'read:project' in msg or 'required scopes' in msg or 'insufficient scopes' in msg or 'insufficient_scopes' in msg: reason='PROJECT_SCOPE_MISSING'\nelif 'resource not accessible' in msg or 'forbidden' in msg or 'http 403' in msg: reason='PROJECT_ACCESS_DENIED'\nelif 'could not resolve' in msg or 'not found' in msg: reason='PROJECT_NODE_NOT_RESOLVED'\nelif 'authentication' in msg or 'bad credentials' in msg or 'http 401' in msg or 'gh auth login' in msg: reason='AUTHENTICATION_REQUIRED'\nelif any(x in msg for x in ('timeout','connection','network','tls','no such host')): reason='NETWORK_ERROR'\nelif 'rate limit' in msg: reason='RATE_LIMITED'\nelse: reason='UNCLASSIFIED_GRAPHQL_FAILURE'\nprint(json.dumps({'candidate_sha':sha,'diagnostic':reason,'gh_exit':p.returncode,'raw_response_disclosed':False,'read_only':True},sort_keys=True))\nraise SystemExit(0 if reason=='PROJECT_NODE_READ_OK' else 1)\nGACE_CU445_GQL\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
