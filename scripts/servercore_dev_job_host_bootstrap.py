@@ -211,6 +211,89 @@ def exchange_registered_owner_work(expected_head, *, session, expected_sha, cand
         capabilities=capabilities, owner_control=control)
 
 
+def consume_registered_owner_session(expected_head, *, session, expected_sha, candidate_module,
+                                     owner_admission, capabilities, goal_identity, consume_work,
+                                     progress_sink, cursor=None, max_exchanges=50):
+    """Drive the existing native consumer contract in an admitted local caller.
+
+    The caller supplies its real, separately authorized Tool consumer. It must
+    recover existing operation IDs first and establish non-dispatch before any
+    new effect; this function never executes arbitrary Tool/Host commands or
+    starts another model. No new queue, checkpoint or writer is introduced.
+    """
+    from copy import deepcopy
+    if (not callable(consume_work) or not callable(progress_sink)
+            or type(max_exchanges) is not int or not 1 <= max_exchanges <= 50):
+        raise AdmissionError("OWNER_NATIVE_CONSUMER_CAPABILITIES_REQUIRED")
+    context = dict(session=session, expected_sha=expected_sha, candidate_module=candidate_module,
+                   owner_admission=owner_admission, capabilities=capabilities, goal_identity=goal_identity)
+    def exchange(**kw):
+        return exchange_registered_owner_work(expected_head, **context, **kw)
+    delivery = exchange(cursor=cursor)
+    attempted = set()
+    last_advance = None
+    for index in range(max_exchanges):
+        if delivery.get("exit_code") != 0:
+            return delivery
+        status = delivery.get("result")
+        if not isinstance(status, dict) or status.get("goal_identity") != goal_identity:
+            raise AdmissionError("OWNER_NATIVE_CONSUMER_GOAL_MISMATCH")
+        native = status.get("native_work")
+        if not isinstance(native, dict) or native.get("goal_identity") != goal_identity:
+            raise AdmissionError("OWNER_NATIVE_CONSUMER_RESULT_INVALID")
+        revision = status["snapshot_revision"]
+        if native.get("snapshot_revision") != revision:
+            raise AdmissionError("OWNER_NATIVE_CONSUMER_RESULT_INVALID")
+        # Return actual result/evaluation events before requesting more work.
+        # A callback failure does not imply delivery or authorize a replay.
+        progress_sink(deepcopy(native))
+        if status.get("phase") != "ACTIVE" or index + 1 == max_exchanges:
+            return delivery
+        cursor = native["progress_cursor"]
+        work = native.get("work", [])
+        control = next((w for w in work if w.get("stage") in
+                        ("CLAIM_BEFORE_WORK", "ADVANCE_AUTHORIZED_HOST")
+                        and (w.get("action"), w.get("stage"), w.get("operation_id")) not in attempted), None)
+        if control is not None:
+            key = (control["action"], control["stage"], control.get("operation_id"))
+            attempted.add(key)
+            command = {"action": control["action"], "stage": control["stage"], "snapshot_revision": revision}
+            if control["stage"] != "CLAIM_BEFORE_WORK":
+                command["candidate_identity"] = deepcopy(control["candidate_identity"])
+            delivery = exchange(cursor=cursor, work_command=command)
+            continue
+        batch = [w for w in work if w.get("stage") in ("EXECUTE_MAPPED_WORK", "RECOVER_ORIGINAL_HOST_RESULT")
+                 and w.get("operation_id") and w["operation_id"] not in attempted][:3]
+        if batch:
+            # A partial or lost reply must never lead to another invocation of
+            # the same actual Tool effect. Future callers recover original IDs.
+            attempted.update(w["operation_id"] for w in batch)
+            candidates = consume_work(deepcopy(batch))
+            if candidates is None or candidates == {}:
+                return delivery
+            by_action = {w["action"]: w for w in batch}
+            if not isinstance(candidates, dict) or not set(candidates) <= set(by_action):
+                raise AdmissionError("OWNER_NATIVE_CONSUMER_CANDIDATE_SCOPE_INVALID")
+            for action, candidate in candidates.items():
+                identity = by_action[action]["candidate_identity"]
+                if (not isinstance(candidate, dict) or set(candidate) != set(identity) | {"result"}
+                        or any(candidate.get(k) != value for k, value in identity.items())
+                        or not isinstance(candidate["result"], dict)):
+                    raise AdmissionError("OWNER_NATIVE_CONSUMER_CANDIDATE_IDENTITY_INVALID")
+            delivery = exchange(cursor=cursor, candidates=candidates)
+            continue
+        # Mechanical continuation belongs to the same Runtime. No polling or
+        # retry of an unresolved external effect merely because it is pending.
+        if not work and native.get("next_step") == "CONTINUE_EXISTING_RUNTIME" and last_advance != revision:
+            last_advance = revision
+            delivery = exchange(cursor=cursor)
+            continue
+        # Exact source preparation and any unsupported capability remain in
+        # the returned native packet for the existing separately admitted caller.
+        return delivery
+    return delivery
+
+
 def systemctl_user(*args):
     try:
         result = subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=30)

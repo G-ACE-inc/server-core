@@ -521,35 +521,41 @@ s = invoke(["--input",str(input_path),"start"])
 identity = s["goal_identity"]
 # Use the existing actual owner launcher for reconnect and consumer return,
 # not a direct InstalledRuntime test-only method call.
-def exchange(cursor=None, candidates=None, command=None):
-    result = boot.exchange_registered_owner_work(owner_head, session=session, expected_sha=pin,
-        candidate_module=installed, owner_admission=lambda c,r:allow[0] and r==pin,
-        capabilities=caps, goal_identity=identity, cursor=cursor, candidates=candidates,
-        work_command=command)
-    assert result["exit_code"] == 0, result
-    return result["result"]
-s = exchange()
 ids = []
-for n,path in enumerate(paths[:2]):
-    packet = next(p for p in s["next_packet"] if p["action"]==str(n))
-    work = next(p for p in s["native_work"]["work"] if p["action"]==str(n))
-    assert work["operation_id"]==packet["operation_id"]
-    ids.append(packet["operation_id"])
-    assert len(set(ids))==len(ids)
-    actual = (legacy/path).read_bytes()
-    assert hashlib.sha1(("blob "+str(len(actual))+"\0").encode()+actual).hexdigest()==manifest["blobs"][path]
-    envelope = {k:packet[k] for k in ("operation_id","goal_identity","action_digest")}
-    envelope["result"]={"actual_path":path}
-    cursor=s["native_work"]["progress_cursor"]
-    s = exchange(cursor=cursor, candidates={str(n):envelope})
-    assert s["goal_identity"]==identity
-    snap=ProtectedStore(owner,caps["store_authority_reader"]).load()
-    assert snap["observations"][str(n)]["kind"]=="OBSERVED", snap["observations"]
-    assert any(p["action"]==str(n+1) for p in s["next_packet"]), s
-    native=s["native_work"]
-    assert native["evaluated_current_lines"] and native["evaluated_progress_updates"]
+events = []
+def consume(work):
+    assert events, "progress must precede next actual work"
+    candidates = {}
+    for packet in work:
+        n = int(packet["action"])
+        path = paths[n]
+        assert packet["stage"] == "EXECUTE_MAPPED_WORK"
+        assert packet["source_path"] == path
+        assert packet["operation_id"] not in ids
+        ids.append(packet["operation_id"])
+        actual = (legacy/path).read_bytes()
+        assert hashlib.sha1(("blob "+str(len(actual))+"\0").encode()+actual).hexdigest()==manifest["blobs"][path]
+        candidates[str(n)] = {**packet["candidate_identity"], "result":{"actual_path":path}}
+    return candidates
+def progress(native):
+    assert native["goal_identity"] == identity
+    events.append(copy.deepcopy(native))
     for line in native["evaluated_current_lines"]: print(line)
     print(native["evaluated_summary_line"])
+delivery = boot.consume_registered_owner_session(owner_head, session=session, expected_sha=pin,
+    candidate_module=installed, owner_admission=lambda c,r:allow[0] and r==pin,
+    capabilities=caps, goal_identity=identity, consume_work=consume, progress_sink=progress,
+    max_exchanges=3)
+assert delivery["exit_code"] == 0, delivery
+s = delivery["result"]
+assert len(ids) == 2 and len(events) == 3, (ids,events)
+assert s["goal_identity"] == identity
+snap=ProtectedStore(owner,caps["store_authority_reader"]).load()
+for n in range(2):
+    assert snap["observations"][str(n)]["kind"]=="OBSERVED", snap["observations"]
+    assert snap["intents"][str(n)]["id"]==ids[n]
+assert any(p["action"]=="2" for p in s["next_packet"]), s
+assert events[-1]["evaluated_current_lines"] and events[-1]["evaluated_progress_updates"]
 assert not s["verified_complete"]
 before=ProtectedStore(owner,caps["store_authority_reader"]).load()
 allow[0]=False
