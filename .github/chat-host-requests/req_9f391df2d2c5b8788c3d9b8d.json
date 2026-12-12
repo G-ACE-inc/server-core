@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7647855575",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17-contabo-untracked-preservation-readonly"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_611613575ec2ea22'\nimport json, os, pathlib, stat, subprocess\nroot=pathlib.Path('/home/admin1/server-core');target=root/'.worktrees/cu445'\nold='9d8f249d9f0d74f0b0ad200bb5be0a901fc86bd7'\nnew='0287e7e90e2907ad0d29265397492d94231f3b86'\nchanged={'scripts/cu40_next_adapters.py','scripts/cu40_next_cli.py','scripts/cu40_next_comparison.py','scripts/cu40_next_current.py','scripts/cu40_next_formal.py','scripts/cu40_next_installed.py','scripts/cu40_next_parallel.py','scripts/cu40_next_placement_test.py','scripts/cu40_next_runtime.py','scripts/test_cu40_next_delivery_cli.py','scripts/test_cu40_next_delivery_event.py','scripts/test_cu40_next_delivery_runtime.py','scripts/test_cu40_next_formal_origins.py','scripts/test_cu40_next_owner_install.py','scripts/test_cu40_next_owner_ledger.py','scripts/test_cu40_next_owner_readback.py'}\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0'}\ndef git(*args):\n p=subprocess.run(['git','-C',str(target),*args],capture_output=True,timeout=8,env=env,check=True);return p.stdout\nassert target.resolve()==target and root.resolve()==root and target.is_dir()\nassert git('rev-parse','--show-toplevel').decode().strip()==str(target)\nassert git('symbolic-ref','--short','HEAD').decode().strip()=='feat/cu445-next-agent-loop'\nassert git('config','--get','remote.origin.url').decode().strip()=='https://github.com/G-ACE-inc/server-core.git'\nhead=git('rev-parse','HEAD').decode().strip()\npaths=[os.fsdecode(p) for p in git('ls-files','--others','--exclude-standard','-z').split(b'\\0') if p]\nrows=[]\nfor name in paths:\n rel=pathlib.PurePosixPath(name)\n if rel.is_absolute() or '..' in rel.parts:raise RuntimeError('INVALID_UNTRACKED_PATH')\n p=target/rel\n if p.parent.resolve()!=p.parent:raise RuntimeError('UNTRACKED_PARENT_UNVERIFIED')\n st=p.lstat();rows.append({'relative_path':name,'type':'regular' if stat.S_ISREG(st.st_mode) else 'directory' if stat.S_ISDIR(st.st_mode) else 'symlink' if stat.S_ISLNK(st.st_mode) else 'other','owned_by_current_user':st.st_uid==os.getuid(),'collision_with_known_candidate_paths':any(name==n or name.startswith(n+'/') or n.startswith(name+'/') for n in changed) if head==old else None})\nprint(json.dumps({'head':head,'new_candidate':new,'tracked_clean':not git('status','--porcelain','--untracked-files=no').strip(),'untracked':rows,'mutation_performed':False,'file_contents_read':False},ensure_ascii=True,sort_keys=True))\nGACE_PY_611613575ec2ea22\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
