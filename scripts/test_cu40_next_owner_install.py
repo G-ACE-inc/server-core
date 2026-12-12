@@ -253,6 +253,48 @@ with tempfile.TemporaryDirectory() as tmp:
                 run_registered_owner_operation(['advance'],owner_job=object(),session='fixture',
                     owner_admission=lambda *args:False,owner_control={'operation':'native-cli','args':['advance']})
 
+    def test_native_consumer_claim_prepare_and_advance_use_exact_packet(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import digest
+        obj=object.__new__(InstalledRuntime)
+        obj.runtime=Mock();saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE'}
+        obj.runtime._load.return_value=saved
+        obj.runtime.status.return_value={'goal_identity':'goal','snapshot_revision':7,'phase':'ACTIVE'}
+        obj._project=Mock(return_value={'revision':7})
+        obj._read_current_snapshot=Mock(return_value={'snapshot_sha256':digest(saved)})
+        obj.native_result=Mock(return_value={'exit_code':0,'result':{'next':'actual'}})
+        command={'action':'a','stage':'CLAIM_BEFORE_WORK','snapshot_revision':7}
+        packet={'action':'a','stage':command['stage'],'cli_args':['--expected-revision','7','--action','a','claim-gpt']}
+        with patch('cu40_next_cli.native_work_view',return_value={'native_work':{'work':[packet]}}):
+            self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',work_command=command),obj.native_result.return_value)
+            obj.native_result.assert_called_once_with(packet['cli_args'])
+            obj.native_result.reset_mock()
+            with self.assertRaisesRegex(Conflict,'COMMAND_STALE'):
+                obj.native_consumer_exchange(goal_identity='goal',work_command={**command,'snapshot_revision':6})
+            with self.assertRaisesRegex(Conflict,'PACKET_CHANGED'):
+                obj.native_consumer_exchange(goal_identity='goal',work_command={**command,'stage':'ADVANCE_AUTHORIZED_HOST'})
+            with self.assertRaisesRegex(Conflict,'COMMAND_CONFLICT'):
+                obj.native_consumer_exchange(goal_identity='goal',work_command=command,candidates={'a':{}})
+            obj.native_result.assert_not_called()
+            identity={'operation_id':'next-original','goal_identity':'goal','action_digest':'digest'}
+            packet.update(stage='PREPARE_HOST_BEFORE_SEND',candidate_identity=identity,cli_args=['--expected-revision','7','--action','a','prepare-host'])
+            command.update(stage=packet['stage'],candidate_identity=identity,source='exact source')
+            def execute(argv):
+                self.assertEqual(argv[0],'--input')
+                self.assertEqual(Path(argv[1]).read_bytes(),b'exact source')
+                self.assertEqual(argv[2:],packet['cli_args'])
+                return {'exit_code':0}
+            obj.native_result.side_effect=execute
+            self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',work_command=command),{'exit_code':0})
+            obj.native_result.reset_mock();obj.native_result.side_effect=None
+            with self.assertRaisesRegex(Conflict,'IDENTITY_MISMATCH'):
+                obj.native_consumer_exchange(goal_identity='goal',work_command={**command,'candidate_identity':{}})
+            obj.native_result.assert_not_called()
+            packet.update(stage='ADVANCE_AUTHORIZED_HOST',cli_args=['--expected-revision','7','advance'])
+            command.pop('source');command['stage']=packet['stage']
+            obj.native_consumer_exchange(goal_identity='goal',work_command=command)
+            obj.native_result.assert_called_once_with(packet['cli_args'])
+
     def test_registered_entry_supplies_exact_owner_local_reader(self):
         from cu40_next_runtime import digest
         owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40;session='req_'+'2'*24

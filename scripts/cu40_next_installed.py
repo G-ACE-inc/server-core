@@ -423,7 +423,7 @@ class InstalledRuntime:
         return {'exit_code':code,'result':results[0]}
 
 
-    def native_consumer_exchange(self, *, goal_identity, cursor=None, candidates=None):
+    def native_consumer_exchange(self, *, goal_identity, cursor=None, candidates=None, work_command=None):
         """Trusted native caller consumes one real CLI cycle of the same Goal.
 
         Accept actual candidate envelopes from the caller; never execute an
@@ -434,7 +434,8 @@ class InstalledRuntime:
         from cu40_next_runtime import digest
         runtime=self.runtime;runtime._assert_write_authority();saved=runtime._load()
         if saved['goal_identity']!=goal_identity:raise Conflict('NATIVE_CONSUMER_GOAL_MISMATCH')
-        if saved['phase']=='MASTER_PAUSED' and candidates is not None:raise Conflict('MASTER_PAUSED')
+        if candidates is not None and work_command is not None:raise Conflict('NATIVE_CONSUMER_COMMAND_CONFLICT')
+        if saved['phase']=='MASTER_PAUSED' and (candidates is not None or work_command is not None):raise Conflict('MASTER_PAUSED')
         if saved['phase']!='MASTER_PAUSED':
             if self._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
             if self._read_current_snapshot().get('snapshot_sha256')!=digest(saved):raise Conflict('CURRENT_SNAPSHOT_READBACK_MISMATCH')
@@ -444,6 +445,45 @@ class InstalledRuntime:
             encoded=json.dumps(cursor,ensure_ascii=False,allow_nan=False)
             if previous_progress_cursor(encoded,saved) is None:raise Conflict('NATIVE_CONSUMER_CURSOR_INVALID')
             args+=['--progress-cursor',encoded]
+        if work_command is not None:
+            # Native clients consume exactly one returned packet. Never accept
+            # arbitrary CLI arguments, a new goal or caller-selected Host routes.
+            from cu40_next_cli import native_work_view
+            required={'action','stage','snapshot_revision'}
+            if (not isinstance(work_command,dict) or not required<=set(work_command)
+                    or type(work_command['snapshot_revision']) is not int
+                    or not isinstance(work_command['action'],str)
+                    or not isinstance(work_command['stage'],str)):
+                raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
+            status=runtime.status()
+            if (status['goal_identity']!=goal_identity or status['phase']!='ACTIVE'
+                    or status['snapshot_revision']!=saved['revision']
+                    or work_command['snapshot_revision']!=saved['revision']):
+                raise Conflict('NATIVE_CONSUMER_COMMAND_STALE')
+            packet=next((w for w in native_work_view(status)['native_work']['work']
+                         if w['action']==work_command['action']),None)
+            if packet is None or packet['stage']!=work_command['stage']:
+                raise Conflict('NATIVE_CONSUMER_PACKET_CHANGED')
+            stage=packet['stage']
+            if stage=='CLAIM_BEFORE_WORK':
+                if set(work_command)!=required:raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
+                return self.native_result(args+packet['cli_args'])
+            if ('candidate_identity' not in packet
+                    or work_command.get('candidate_identity')!=packet['candidate_identity']):
+                raise Conflict('NATIVE_CONSUMER_IDENTITY_MISMATCH')
+            required.add('candidate_identity')
+            if stage=='ADVANCE_AUTHORIZED_HOST':
+                if set(work_command)!=required:raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
+                return self.native_result(args+packet['cli_args'])
+            if stage in ('PREPARE_HOST_BEFORE_SEND','REPREPARE_HOST_BEFORE_SEND','INSPECT_HOST_CONTRACT_BEFORE_REPREPARE'):
+                if set(work_command)!=required|{'source'} or not isinstance(work_command['source'],str):
+                    raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
+                # Existing prepare-host validates the mapped source digest and
+                # admission; this is not a caller-controlled send path.
+                with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
+                    path=Path(tmp)/'source.txt';path.write_bytes(work_command['source'].encode('utf-8'))
+                    return self.native_result(args+['--input',str(path)]+packet['cli_args'])
+            raise Conflict('NATIVE_CONSUMER_COMMAND_NOT_ELIGIBLE')
         if candidates is None:
             return self.native_result(args+['resume-existing'])
         if not isinstance(candidates,dict) or not 1<=len(candidates)<=3:raise Conflict('NATIVE_CONSUMER_BATCH_INVALID')
@@ -628,7 +668,8 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         return installed.native_result(list(owner_control['args']))
     if kind=='native-consumer-exchange':
-        if set(owner_control)!={'operation','goal_identity','cursor','candidates'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        required={'operation','goal_identity','cursor','candidates'}
+        if set(owner_control) not in (required,required|{'work_command'}):raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         return installed.native_consumer_exchange(**{k:v for k,v in owner_control.items() if k!='operation'})
     if kind in ('bind-owner-delivery-hosts','bind-owner-native-work'):
         from cu40_next_adapters import bind_owner_delivery_hosts,bind_owner_native_work
@@ -642,7 +683,9 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         projection=installed._project()
         if projection is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         # Actual execution/claim is the existing advance path, not the mapping.
-        result=runtime.advance(result['snapshot_revision']);projection=installed._project()
+        if result['phase']=='ACTIVE':
+            result=runtime.advance(result['snapshot_revision']);projection=installed._project()
+            if projection is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         return native_work_view({'status':result,'projection':projection})
     if kind=='restore-delivery-checkpoint':
         if set(owner_control)!={'operation','action_name','delivery_kind','checkpoint_reader'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
