@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Read-only verify whether distinct authenticated R4 sections contain identical normalized findings, without exporting source or raw model text"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7643469328",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "B-3-R4-confirm-semantic-progress-boundary"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/r4-resume-5725cf7-20261212\npython3 -B - <<'PY'\nimport json,hashlib,re\nfrom pathlib import Path\nf=Path('measurement-progress.json')\nassert f.is_file() and not f.is_symlink()\nb=f.read_bytes();assert hashlib.sha256(b).hexdigest()=='b722a8f9d8e2a3a2d861ee2930ad60993ba063cbc03cbfee6ed5f37db8dc1ead'\na=json.loads(b)['progress']['research_recovery']['section_assembly']\ndef ident(x):\n return x if isinstance(x,str) and re.fullmatch('[A-Za-z0-9_-]{1,128}',x) else None\nrows=[];groups={}\nfor s in a['sections']:\n for r in s['parts']:\n  p=r['result']; c=r['coverage']; norm=re.sub(r'\\s+',' ',p['answer'].strip())\n  if c.get('disposition')=='page_local_absence' and r.get('range'):norm+='@'+json.dumps(r['range'],sort_keys=True)\n  k=hashlib.sha256(norm.encode()).hexdigest(); iid=ident(s['item_id'])\n  rows.append({'item_id':iid,'answer_digest':k,'record_digest':ident(r.get('digest')),'disposition':ident(c.get('disposition')),'research_status':ident(p.get('research_status')),'refs':len(p.get('evidence_refs',[]))})\n  groups.setdefault(k,[]).append(iid)\nprint(json.dumps({'sections':len(a['sections']),'pending':len(a['pending']),'consistency_present':'consistency' in a,'rows':rows,'duplicate_groups':[v for v in groups.values() if len(v)>1]},ensure_ascii=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
