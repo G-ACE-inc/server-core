@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Return latest exact Docker regression and existing E03 observation privately without restarting models"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7647743543",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "private-latest-regression-and-e03"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "set -eu\ncd /home/admin1/server-core\ntest \"$(git rev-parse HEAD)\" = 0571bb26ef6a01c2cc88bfda8acc2f241478abe8\nrid=req_12dec0729d0ad0000000000a\nrepo=seigo-gace/TGserver\ntag=\"gace-host-output-$rid\"\ntest \"$(gh api \"repos/$repo\" --jq .private)\" = true\n# Reuse the fixed private recipient. An existing artifact/release is never replaced.\nexisting=$(gh api \"repos/$repo/actions/artifacts?name=$tag&per_page=100\" --jq '.total_count')\nif test \"$existing\" != 0; then printf 'EXISTING_PRIVATE_ARTIFACT_RETAINED\\n'; exit 0; fi\nif gh release view \"$tag\" --repo \"$repo\" >/dev/null 2>&1; then printf 'EXISTING_PRIVATE_RELEASE_RETAINED\\n'; exit 0; fi\nsource=\"/home/admin1/logs/servercore-service-deploy/$rid.json\"\ntest -f \"$source\" && test ! -L \"$source\"\numask 077\ntmp=$(mktemp -d)\ntrap 'rm -rf -- \"$tmp\"' EXIT\nmkdir \"$tmp/input\" \"$tmp/output\"\n# Transfer only the one already authorized result to a no-network execution of\n# the existing image; never mount the ledger directory, secret, or Docker socket.\ninstall -m 600 -- \"$source\" \"$tmp/input/$rid.json\"\nimage=$(docker inspect --format '{{.Image}}' server-core-bounded-host)\ntest -n \"$image\"\ndocker image inspect \"$image\" >/dev/null\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 128m --cpus 0.5 --user \"$(id -u):$(id -g)\" --mount \"type=bind,source=/home/admin1/server-core/scripts,target=/owner/scripts,readonly\" --mount \"type=bind,source=$tmp/input,target=/input,readonly\" --mount \"type=bind,source=$tmp/output,target=/output\" --workdir /owner --entrypoint python3 -i \"$image\" -B - \"$rid\" <<'PY'\nfrom pathlib import Path\nfrom scripts.servercore_host_output_export import export_output, load_record\nfrom scripts.servercore_host_output_artifact_assemble import verify_artifact_zip\nimport hashlib,json,sys\nrid=sys.argv[1]\nexpected={\"stdout\":{\"bytes\":1356,\"chars\":1332,\"sha256\":\"e045603d1583345aece78a0dcd05a1240da1357c51036bc68f8b25712eb88e46\"},\"stderr\":{\"bytes\":166,\"chars\":166,\"sha256\":\"a3d585ed1c56650c75daf4d68d4b23b99932daedceb59212bb2afdad1100a3fd\"}}\nrecord=load_record(rid,Path(\"/input\"))\nfor k,e in expected.items():\n    v=record[k];b=v.encode()\n    assert (len(b),len(v),hashlib.sha256(b).hexdigest())==(e[\"bytes\"],e[\"chars\"],e[\"sha256\"])\narchive=Path(\"/output/output.zip\")\nexport_output(rid,archive,result_dir=Path(\"/input\"),zipped=True)\nproof=verify_artifact_zip(archive,rid,expected)\nassert proof[\"output_complete\"] is True\nprint(\"CONTAINER_PRIVATE_ZIP_VERIFIED\")\nPY\ntest -f \"$tmp/output/output.zip\" && test ! -L \"$tmp/output/output.zip\"\ntest \"$(gh api \"repos/$repo\" --jq .private)\" = true\n# Use the existing private-release-to-CI contract, keeping gh auth on its original Host.\ngh release create \"$tag\" \"$tmp/output/output.zip#output.zip\" --repo \"$repo\" --draft --prerelease --latest=false --title \"G-ACE temporary Host artifact $rid\" --notes \"Private transient handoff to existing TGS CI Artifact. No Issue contents.\" >/dev/null\ngh release edit \"$tag\" --repo \"$repo\" --draft=false >/dev/null\nprintf 'PRIVATE_RELEASE_PUBLISHED_AWAIT_ARTIFACT\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
