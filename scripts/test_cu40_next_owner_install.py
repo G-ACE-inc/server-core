@@ -133,6 +133,30 @@ class Tests(unittest.TestCase):
             build.assert_called_once_with(owner_job=owner,session='fixture',owner_admission=auth,store_authority_reader=capability)
             build.return_value.main.assert_called_once_with(['status'])
 
+    def test_registered_native_result_consumes_exact_cli_output_once(self):
+        from cu40_next_installed import InstalledRuntime
+        obj=object.__new__(InstalledRuntime)
+        obj.runtime=object();obj.manifest=object()
+        obj._project=lambda:None;obj._read_current_snapshot=lambda:None
+        packet={'schema_version':'cu40-next.status.v1','native_work':{'work':[{'action':'actual-next'}]}}
+        def cli(argv,**kwargs):
+            self.assertIs(kwargs['installed_runtime'],obj.runtime)
+            kwargs['result_sink'](packet)
+            return 0
+        with patch('cu40_next_cli.main',side_effect=cli) as run:
+            self.assertEqual(obj.native_result(['advance']),{'exit_code':0,'result':packet})
+            run.assert_called_once()
+        with patch('cu40_next_cli.main',return_value=0):
+            with self.assertRaisesRegex(Conflict,'RESULT_UNAVAILABLE'):obj.native_result(['advance'])
+        with patch.object(InstalledRuntime,'from_registered_dev_job',return_value=obj):
+            with patch.object(obj,'native_result',return_value={'exit_code':0,'result':packet}) as run:
+                result=run_registered_owner_operation([],owner_job=object(),session='fixture',
+                    owner_admission=lambda *args:False,owner_control={'operation':'native-cli','args':['advance']})
+                self.assertEqual(result['result'],packet);run.assert_called_once_with(['advance'])
+            with self.assertRaisesRegex(Conflict,'REGISTERED_OWNER_CONTROL_INVALID'):
+                run_registered_owner_operation(['advance'],owner_job=object(),session='fixture',
+                    owner_admission=lambda *args:False,owner_control={'operation':'native-cli','args':['advance']})
+
     def test_registered_entry_supplies_exact_owner_local_reader(self):
         from cu40_next_runtime import digest
         owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40;session='req_'+'2'*24

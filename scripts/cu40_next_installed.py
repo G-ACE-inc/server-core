@@ -404,6 +404,25 @@ class InstalledRuntime:
                     installed_projection=self._project,installed_readback=self._read_current_snapshot)
 
 
+    def native_result(self,argv):
+        """Execute the existing CLI once and return its actual result to Owner.
+
+        No second advance, automatic retry, stdout interception or receipt
+        inference. An unresolved projection retains the same error/revision.
+        """
+        from cu40_next_cli import main
+        results=[]
+        try:
+            code=main(argv,installed_runtime=self.runtime,installed_manifest=self.manifest,
+                      installed_projection=self._project,installed_readback=self._read_current_snapshot,
+                      result_sink=results.append)
+        except SystemExit as exc:
+            raise Conflict('REGISTERED_NATIVE_CLI_ARGUMENT_INVALID') from exc
+        if len(results)!=1 or not isinstance(results[0],dict):
+            raise Conflict('REGISTERED_NATIVE_CLI_RESULT_UNAVAILABLE')
+        return {'exit_code':code,'result':results[0]}
+
+
 def checkpoint_readback_role(action_name,action):
     """The original T06/T07 writer connection and its independent check only."""
     import re
@@ -505,6 +524,11 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
     # Owner-only controls. This parameter is never populated from request JSON.
     if argv or not isinstance(owner_control,dict):raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
     kind=owner_control.get('operation')
+    if kind=='native-cli':
+        if (set(owner_control)!={'operation','args'} or not isinstance(owner_control['args'],(list,tuple))
+                or any(not isinstance(x,str) for x in owner_control['args'])):
+            raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        return installed.native_result(list(owner_control['args']))
     if kind in ('restore-initial','restore-fenced'):
         if set(owner_control)!={'operation','checkpoint_reader'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         reader=owner_control['checkpoint_reader'];transfer_kind='initial' if kind=='restore-initial' else 'fenced'

@@ -370,7 +370,13 @@ def prior_native_progress(runtime, *, snapshot=None):
         {'ready_actions':[],'missing_requirements':[]},[],[],runtime.workers,isolated=runtime.isolated)}
 
 
-def main(argv=None, *, installed_runtime=None, installed_manifest=None, installed_projection=None, installed_readback=None, isolated_runtime=None):
+def main(argv=None, *, installed_runtime=None, installed_manifest=None, installed_projection=None, installed_readback=None, isolated_runtime=None, result_sink=None):
+    # A trusted in-process caller can consume the exact same result without
+    # redirecting process-global stdout. The public CLI remains unchanged.
+    if result_sink is not None and not callable(result_sink):raise TypeError('CLI_RESULT_SINK_INVALID')
+    def emit(value):
+        if result_sink is not None:result_sink(value)
+        else:print(json.dumps(value,ensure_ascii=False,separators=(',',':')),flush=True)
     p=argparse.ArgumentParser()
     p.add_argument('--isolated-dir',required=installed_runtime is None)
     p.add_argument('--source-root',required=installed_runtime is None)
@@ -416,7 +422,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 if Path(args.isolated_dir).resolve()!=Path(args.source_root).resolve()/spec['snapshot_path'].rsplit('/',1)[0]:raise Conflict('BOOTSTRAP_STATE_LOCATION_MISMATCH')
                 prepared=restore(args.source_root,spec)
                 if prepared['kind']=='AI_REQUIRED':
-                    print(json.dumps(prepared));return 1
+                    emit(prepared);return 1
             manifest=strict_json(args.manifest)
             verify_adopted_manifest_authority(manifest)
             # Both native CLI entrypoints reuse the same fixed dependency tree
@@ -466,11 +472,11 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 # execution state. Return correlation, not a false success,
                 # and do not automatically replay the operation.
                 saved=runtime.store.load()
-                print(json.dumps({'operation':args.operation,'error':'CURRENT_PROJECTION_UNRESOLVED',
+                emit({'operation':args.operation,'error':'CURRENT_PROJECTION_UNRESOLVED',
                     'owner_current':runtime.owner,'snapshot_revision':saved.get('revision'),
                     'pending_actions':saved.get('turn',{}).get('pending_actions',{}),
                     'phase':saved.get('phase'),'local_operation_applied':local_applied,
-                    'verified_complete':False,'refresh_before_retry':True},ensure_ascii=False))
+                    'verified_complete':False,'refresh_before_retry':True})
                 return None
         initialized=bool(runtime.store.load()) if protected and updates else False
         # A verified local writer must be able to persist a stop even when
@@ -534,7 +540,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
             if result.get('schema_version')=='cu40-next.status.v1':result=project_status(result)
             elif isinstance(result.get('status'),dict) and result['status'].get('schema_version')=='cu40-next.status.v1':
                 result={**result,'status':project_status(result['status'])}
-        print(json.dumps(result,ensure_ascii=False,separators=(',',':')),flush=True)
+        emit(result)
         return 0
     except (RuntimeError, ValueError, OSError, KeyError, TypeError) as e:
         code=str(e) if re.fullmatch(r'[A-Z][A-Z_0-9]{1,100}',str(e)) else type(e).__name__
@@ -546,7 +552,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 try:
                     state=runtime.status();result.update(snapshot_revision=state['snapshot_revision'],goal_identity=state['goal_identity'],pending_actions=state['pending_actions'],continuation_review=state['continuation_review'])
                 except (ValueError,RuntimeError,OSError,KeyError,TypeError):pass
-        print(json.dumps(result,ensure_ascii=False))
+        emit(result)
         return 1
 
 
