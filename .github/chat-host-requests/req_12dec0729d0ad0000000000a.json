@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Verify scoped comparison single-row wire constraint and latest all-series regression inside existing Docker; observe active E03 without duplicate dispatch"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/commit/f2938907947a13c2f39b7d5a404ccede02af09cf",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "B-wire-regression",
+      "A-existing-run-observation"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"\nname=independent-chat-20261128-debug-ai-1\ntest \"$(realpath -e \"$base\")\" = \"$base\"\ntest \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\ncase \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncb=\"/workspace/${base#\"$workspace\"/}\"\ndocker exec -i \"$name\" node - \"$cb\" <<'NODE'\nconst fs=require(\"node:fs\"),p=require(\"node:path\"),c=require(\"node:crypto\"),base=process.argv[2],dir=p.join(base,\"r7-e03-criteria-72a9fc76-20261212\"),sha=b=>c.createHash(\"sha256\").update(b).digest(\"hex\");\nconst row={series:\"A\",exists:fs.existsSync(dir),terminal:fs.existsSync(p.join(dir,\"exit\")),criteria:[]};\nfor(const f of [\"started\",\"exit\",\"result.json\",\"stderr.log\"]){const x=p.join(dir,f);if(!fs.existsSync(x))continue;const b=fs.readFileSync(x);row[f]={bytes:b.length,sha256:sha(b)};if(f===\"exit\")row.exit_code=Number(b.toString().trim());if(f===\"stderr.log\"&&b.length){try{row.diagnostic=JSON.parse(b)}catch{row.diagnostic={unparsed:true}}}}\nfor(const k of [\"C\",\"D\",\"A\",\"B\"]){const d=p.join(dir,\"measurement\",\"criterion-\"+k),f=p.join(d,\"criterion-result.json\");row.criteria.push({id:k,started:fs.existsSync(d),completed:fs.existsSync(f),...(fs.existsSync(f)?{sha256:sha(fs.readFileSync(f)),acceptance_complete:JSON.parse(fs.readFileSync(f,\"utf8\")).measurement?.acceptance_review?.complete===true}:{})});}\nconsole.log(JSON.stringify(row));\nNODE\nhead=f2938907947a13c2f39b7d5a404ccede02af09cf\nsource=\"$base/r4-source-f2938907-20261212\"\ngit cat-file -e \"$head^{commit}\" 2>/dev/null || git fetch --no-tags origin \"$head\"\ngit diff --quiet aaa52c3785f7c6517a842dcb7b810bae3b44796f \"$head\" -- orchestrator/contracts.js scripts/build-durable-native.cjs server/native/durable-lock.c\nif ! test -e \"$source\"; then git worktree add --detach \"$source\" \"$head\" >/dev/null; fi\ntest \"$(realpath -e \"$source\")\" = \"$source\"\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\ncs=\"/workspace/${source#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" sh -c 'mkdir -p build/native; cp /app/build/native/debugai-durable-lock.node /app/build/native/debugai-durable-lock.provenance.json build/native/'\ndocker exec -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" node --test server/tests/researcher-capacity-recovery.test.cjs server/tests/command-module.test.cjs server/tests/command-model-gate.test.cjs server/tests/local-reviewer-benchmark.test.cjs > \"$base/r4-regression-f2938907.log\" 2>&1 || { tail -n 45 \"$base/r4-regression-f2938907.log\"; exit 1; }\ntail -n 12 \"$base/r4-regression-f2938907.log\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
