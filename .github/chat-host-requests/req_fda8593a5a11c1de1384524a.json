@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7647368906",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17-latest-isolated-candidate-source-gserver"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 - <<'GACE_PY_137ce1e4c55b5896'\nimport json, pathlib, subprocess, os\nroot=pathlib.Path('/home/gace/server-core'); target=root/'.worktrees/cu445'; old='26fc0553c7ab4f1f06e01c5c7c6b2913fa4c075b'; new='1a676c667d9c1447bb9c826d2713acee50c73f62'; branch='feat/cu445-next-agent-loop'; remote='https://github.com/G-ACE-inc/server-core.git'\nenv={**os.environ,'GIT_OPTIONAL_LOCKS':'0','GIT_TERMINAL_PROMPT':'0','GH_PROMPT_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1'}\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env)\n if p.returncode:raise RuntimeError('COMMAND_FAILED:'+args[0]+':'+str(p.returncode))\n return p.stdout.strip()\ndef git(*args,timeout=8):return run(['git','-C',str(target),*args],timeout)\nassert root.resolve()==root and target.resolve()==target and target.is_dir() and (target/'.git').is_dir() and not (target/'.git').is_symlink()\nparent_head=run(['git','-C',str(root),'rev-parse','HEAD']); parent_dirty=run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])\nassert git('rev-parse','--show-toplevel')==str(target) and git('rev-parse','HEAD')==old and git('symbolic-ref','--short','HEAD')==branch and git('config','--get','remote.origin.url')==remote and git('status','--porcelain')==''\nassert run(['git','ls-remote',remote,'refs/heads/'+branch]).split()[0]==new\ngit('fetch','--no-tags','--depth=38','origin','refs/heads/'+branch,timeout=30); assert git('rev-parse','FETCH_HEAD')==new\ngit('merge-base','--is-ancestor',old,new); git('merge','--ff-only',new); assert git('rev-parse','HEAD')==new and git('status','--porcelain')==''\nassert run(['git','-C',str(root),'rev-parse','HEAD'])==parent_head and run(['git','-C',str(root),'status','--porcelain','--untracked-files=no'])==parent_dirty\nprint(json.dumps({'host':'gserver','candidate_sha':new,'previous_sha':old,'parent_unchanged':True,'isolated_candidate_only':True,'writer_started':False,'formal_acceptance':False},sort_keys=True))\nGACE_PY_137ce1e4c55b5896\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
