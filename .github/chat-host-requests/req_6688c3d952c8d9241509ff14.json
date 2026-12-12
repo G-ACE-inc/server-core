@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "B-3 admitted isolated R4 continuation using immutable saved progress and existing resume validation; no original run replay or production mutation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7642771017",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "B-3-R4-verified-saved-checkpoint-resume"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nroot=$(pwd -P); base=\"$root/artifacts/benchmark-runs\"\nsource=\"$base/e01-product-5725cf7-20261212/source\"; head=5725cf7238fee8a51609209e68ce066ad69fda88\nname=independent-chat-20261128-debug-ai-1\nresume=\"$base/delivery-1e15f91-20261212-r4/research-corrected\"\nprevious=\"$base/delivery-dfa6b9b-20261211/research-corrected\"; old=\"$base/delivery-a2c14b6-20261210/research\"\nout=\"$base/r4-resume-5725cf7-20261212\"\nprior=\"$previous/measurement-result.json\"; progress=\"$previous/measurement-progress.json\"\ntest \"$(realpath -e \"$base\")\" = \"$base\"\ntest \"$(realpath -e \"$source\")\" = \"$source\"\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = \"$head\"\ntest \"$(cat \"$previous/exit\")\" = 0\ntest \"$(sha256sum \"$prior\" | cut -d ' ' -f 1)\" = 44614967e86e48eeeb8da07355d3571c52ce2739c7ea569263273bfa8421077b\ntest \"$(sha256sum \"$progress\" | cut -d ' ' -f 1)\" = 4ebb4afd5f7edb55536381f75d81bfef56b303f21c3b51329a3d33c7810fcbcb\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ntest -n \"$workspace\"\nfor p in \"$source\" \"$out\" \"$resume\" \"$old\" \"$previous\"; do case \"$p\" in \"$workspace\"/*) ;; *) exit 1;; esac; done\nactive=$(docker top \"$name\" -eo pid,args)\nprintf '%s\\n' \"$active\" | head -n1 | grep -Eq 'PID.*(COMMAND|ARGS)'\nif printf '%s\\n' \"$active\" | grep -Eq '[n]ode .*([r]eview-saved-|[r]un\\.cjs|[m]easure[^ ]*\\.cjs|[h]arness[^ ]*\\.cjs|[w]3-revision\\.cjs|[w]2-cache\\.cjs|[r]2-targeted\\.cjs|[q]ualify-command-module\\.cjs|[r]eal-debug-suite\\.cjs|[g]enerate-real\\.cjs)'; then printf 'R4_DEFERRED_ACTIVE_BENCHMARK\\n'; exit 0; fi\ncs=\"/workspace/${source#\"$workspace\"/}\"; co=\"/workspace/${out#\"$workspace\"/}\"; cold=\"/workspace/${old#\"$workspace\"/}\"; cprior=\"/workspace/${prior#\"$workspace\"/}\"; cprogress=\"/workspace/${progress#\"$workspace\"/}\"; cresume=\"/workspace/${resume#\"$workspace\"/}\"\ndocker exec -w \"$cs\" \"$name\" node --check scripts/review-saved-r4.cjs\nif test -e \"$out\"; then printf 'R4_EXISTING_RESUME_RETAINED\\n'; exit 0; fi\nmkdir \"$out\"\n(set -C; printf '%s\\n' \"$head\" > \"$out/started\")\ndocker exec -d -w \"$cs\" -e NODE_PATH=/app/node_modules -e LORD_R4_SECTION_ASSESSMENT=1 -e LORD_R4_RESUME_DIRECTORY=\"$cresume\" -e LORD_R4_RESUME_INPUT_SHA256=a1807744c5b3e4fdd6d9061029eb7d74bc1d630706df620a73f70f33605da184 -e LORD_R4_RESUME_PROGRESS_SHA256=756787f17c1a30aac0f215d6c97a8b54555f21ae448d45b6b4068cc63765285a -e LORD_R4_RESUME_CALLS_SHA256=eb3dc051ed2b804f66674192ab0062f2d579355e7b91cf07aa27c20c87e7b957 -e LORD_R4_RESUME_FAILURE_SHA256=5bbd5698ca66f0d327305068efd49ff8394db8d86fdf68fdffdd8b05176aad35 -e LORD_R4_RESUME_EXIT_SHA256=4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865 \"$name\" sh -c 'node scripts/review-saved-r4.cjs \"$1\" \"$2\" \"$3\" \"$4\" \"$5\" \"$6\" \"$7\" > \"$2/stdout.txt\" 2> \"$2/stderr.txt\"; rc=$?; printf \"%s\\n\" \"$rc\" > \"$2/exit\"' sh \"$cold\" \"$co\" \"$head\" \"$cprior\" 44614967e86e48eeeb8da07355d3571c52ce2739c7ea569263273bfa8421077b \"$cprogress\" 4ebb4afd5f7edb55536381f75d81bfef56b303f21c3b51329a3d33c7810fcbcb\nprintf 'R4_SAVED_PROGRESS_RESUME_STARTED=%s\\n' \"$head\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
