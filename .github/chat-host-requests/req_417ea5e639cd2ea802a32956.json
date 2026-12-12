@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 T19 actual isolated native Contabo caller to Gserver execution; correlated original Goal da472be4abae6a2e91f3e3446b2c161b6a7b412b38e08354b4d79c250f9cb927 Rev990; no formal grant"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7651901146",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "completed_actions": [],
+    "independent_actions": [],
+    "remaining_actions": [
+      "T19-native-contabo-return"
+    ]
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "set -eu\ncd /home/admin1/server-core/.worktrees/cu445\ntest \"$(git rev-parse HEAD)\" = 68a5168708757aa9dfbb0acce5c2a95e9f39d686\npython3 -B -c 'import sys; sys.path.insert(0,\"scripts\"); import cu40_next_installed,cu40_next_cli; print(\"CONTABO_CANDIDATE_NATIVE_ENTRY_IMPORT_OK\")'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
