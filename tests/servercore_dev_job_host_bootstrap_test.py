@@ -80,6 +80,8 @@ class BootstrapTests(unittest.TestCase):
         project = {"item_id": "item"}
         current = {"issue_url": owner, "item_id": "item", "fields": {"Mutation Owner": "GPT_CHAT", "Change Unit": "CU445"}}
         (m.ROOT / "scripts/github_project_control.py").write_text("")
+        (m.ROOT / "scripts/servercore_service_deploy_socket.py").write_text("")
+        deploy_owner = SimpleNamespace(__file__=str(m.ROOT / "scripts/servercore_service_deploy_socket.py"))
         job = SimpleNamespace(__file__=str(m.ROOT / "scripts/servercore_dev_job_socket.py"), REQ_ID=re.compile(r"req_[a-f0-9]{24}"),
             load_policy=Mock(return_value={"registered_repositories": {"G-ACE-inc/server-core": {}}}),
             select_registered_checkout=Mock(return_value=entry),
@@ -92,12 +94,15 @@ class BootstrapTests(unittest.TestCase):
         authorize = Mock(return_value=False)
         caps = {"store_authority_reader": Mock()}
         with patch.dict(sys.modules, {"servercore_dev_job_socket": job, "github_project_control": control,
+                                     "servercore_service_deploy_socket":deploy_owner,
                                      "cu40_next_installed": candidate}), patch.object(m, "git", return_value=""), patch.object(m, "run_registered_owner_operation") as run:
             m.launch_registered_owner(HEAD, session=session, expected_sha=rev, candidate_module=candidate,
                                       argv=["status"], owner_admission=authorize, capabilities=caps)
             payload = run.call_args.kwargs["owner_runtime"]
             self.assertIs(payload["owner_admission"], authorize)
             self.assertIs(payload["capabilities"]["store_authority_reader"], caps["store_authority_reader"])
+            self.assertIs(payload["capabilities"]["deploy_owner"], deploy_owner)
+            self.assertNotIn("deploy_owner", caps)
             self.assertIs(payload["entry"], candidate.run_registered_owner_operation)
             self.assertEqual(payload["argv"], [])
             self.assertEqual(payload["owner_control"], {"operation": "native-cli", "args": ["status"]})
@@ -220,6 +225,58 @@ class BootstrapTests(unittest.TestCase):
                 self.assertIsNone(m.continue_registered_owner_producer(HEAD,**opts)["native_delivery"])
                 consume.assert_not_called()
 
+
+    def test_existing_bootstrap_cli_proposal_is_read_only(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from contextlib import redirect_stdout
+        import io, json
+        (m.ROOT / "scripts/github_project_control.py").write_text("")
+        job = SimpleNamespace(__file__=str(m.ROOT / "scripts/servercore_dev_job_socket.py"),
+            JobError=ValueError, propose_cu445_checkout=Mock(return_value={"proposal_only":True,
+                "registry_written":False,"dispatch_authorized":False}))
+        control = SimpleNamespace(__file__=str(m.ROOT / "scripts/github_project_control.py"),ControlError=RuntimeError)
+        out=io.StringIO()
+        with patch.dict(sys.modules,{"servercore_dev_job_socket":job,"github_project_control":control}), \
+                patch.object(m,"git",return_value=""),patch.object(m,"preflight") as pre, \
+                patch.object(m,"install") as install,redirect_stdout(out):
+            rc=m.main(["--expected-head",HEAD,"--proposal-candidate","b"*40,
+                       "--proposal-session","req_"+"c"*24])
+            self.assertEqual(rc,0)
+            self.assertEqual(json.loads(out.getvalue())["state"],"CU445_REGISTRATION_PROPOSAL_ONLY")
+            pre.assert_called_once_with(HEAD)
+            install.assert_not_called()
+            job.propose_cu445_checkout.assert_called_once_with(expected_sha="b"*40,
+                sessions=["req_"+"c"*24],project_control=control,root=m.ROOT)
+            with self.assertRaises(SystemExit):
+                m.main(["--expected-head",HEAD,"--proposal-candidate","b"*40])
+            job.propose_cu445_checkout.assert_called_once()
+
+    def test_existing_consumer_delivers_nested_prepare_then_advances(self):
+        from unittest.mock import Mock
+        identity={"operation_id":"next-host","goal_identity":"goal","action_digest":"digest"}
+        host={"action":"host","stage":"PREPARE_HOST_BEFORE_SEND","operation_id":"next-host",
+              "candidate_identity":identity}
+        def status(rev, work):
+            return {"goal_identity":"goal","snapshot_revision":rev,"phase":"ACTIVE",
+                    "native_work":{"goal_identity":"goal","snapshot_revision":rev,
+                                   "progress_cursor":{"rev":rev},"work":work,"next_step":"EXECUTE_MAPPED_WORK"}}
+        instruction={"request_id":"req_"+"a"*24,"dispatch_authorized":False}
+        prepared={"exit_code":0,"result":{"status":status(8,[{**host,"stage":"ADVANCE_AUTHORIZED_HOST"}]),
+                   "prepared_host":{"request_id":instruction["request_id"]},
+                   "prepared_host_instruction":instruction}}
+        options=dict(session="req_"+"b"*24,expected_sha="c"*40,candidate_module=object(),
+                     owner_admission=Mock(),capabilities={},goal_identity="goal",consume_work=Mock(),
+                     progress_sink=Mock(),prepare_source=lambda _:"exact source")
+        with patch.object(m,"exchange_registered_owner_work",side_effect=[
+                {"exit_code":0,"result":status(7,[host])},prepared,
+                {"exit_code":0,"result":status(9,[])}]) as exchange:
+            out=m.consume_registered_owner_session(HEAD,**options)
+            self.assertEqual(out["result"]["snapshot_revision"],9)
+            self.assertEqual(options["progress_sink"].call_args_list[1].args[0]["prepared_host_instruction"],instruction)
+            self.assertEqual(exchange.call_args.kwargs["work_command"]["stage"],"ADVANCE_AUTHORIZED_HOST")
+            self.assertEqual(exchange.call_count,3)
+            options["consume_work"].assert_not_called()
 
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):

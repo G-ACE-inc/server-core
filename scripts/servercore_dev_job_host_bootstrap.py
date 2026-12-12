@@ -128,7 +128,7 @@ def launch_registered_owner(expected_head, *, session, expected_sha, candidate_m
     _imp.acquire_lock()
     original_path = list(sys.path)
     try:
-        for name in ("servercore_dev_job_socket", "github_project_control"):
+        for name in ("servercore_dev_job_socket", "github_project_control", "servercore_service_deploy_socket"):
             path = provider_dir / (name + ".py")
             if (not path.is_file() or path.resolve() != path
                     or path.read_text(encoding="utf-8") != git("show", "HEAD:scripts/" + name + ".py", raw=True)):
@@ -140,9 +140,11 @@ def launch_registered_owner(expected_head, *, session, expected_sha, candidate_m
         sys.path.insert(0, str(provider_dir))
         owner_job = importlib.import_module("servercore_dev_job_socket")
         project_control = importlib.import_module("github_project_control")
+        deploy_owner = importlib.import_module("servercore_service_deploy_socket")
         if any(Path(module.__file__).resolve() != provider_dir / (name + ".py")
                for name, module in (("servercore_dev_job_socket", owner_job),
-                                    ("github_project_control", project_control))):
+                                    ("github_project_control", project_control),
+                                    ("servercore_service_deploy_socket", deploy_owner))):
             raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
     finally:
         sys.path[:] = original_path
@@ -176,6 +178,12 @@ def launch_registered_owner(expected_head, *, session, expected_sha, candidate_m
 
     if owner_control is not None and argv:
         raise AdmissionError("OWNER_LAUNCH_CONTEXT_INVALID")
+    # The actual existing service-deploy ledger owner is the fixed source
+    # of service receipt locators. InstalledRuntime still independently checks
+    # owner admission, committed origin, exact receipt identity and route grants.
+    if capabilities.get("deploy_owner") not in (None, deploy_owner):
+        raise AdmissionError("OWNER_DEPLOY_MODULE_UNVERIFIED")
+    capabilities = {**capabilities, "deploy_owner": deploy_owner}
     # The native CLI remains the single operation executor. Return its
     # actual structured result to the trusted caller (rather than its exit
     # code alone); explicit owner-only controls retain their existing result.
@@ -236,7 +244,11 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
     for index in range(max_exchanges):
         if delivery.get("exit_code") != 0:
             return delivery
-        status = delivery.get("result")
+        result = delivery.get("result")
+        # The existing CLI returns prepare-host as {prepared_host,status};
+        # keep the actual packet intact, consume the nested native status.
+        prepared = isinstance(result, dict) and isinstance(result.get("prepared_host"), dict)
+        status = result.get("status") if prepared else result
         if not isinstance(status, dict) or status.get("goal_identity") != goal_identity:
             raise AdmissionError("OWNER_NATIVE_CONSUMER_GOAL_MISMATCH")
         native = status.get("native_work")
@@ -247,7 +259,13 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
             raise AdmissionError("OWNER_NATIVE_CONSUMER_RESULT_INVALID")
         # Return actual result/evaluation events before requesting more work.
         # A callback failure does not imply delivery or authorize a replay.
-        progress_sink(deepcopy(native))
+        progress = deepcopy(native)
+        if prepared:
+            instruction = result.get("prepared_host_instruction")
+            if not isinstance(instruction, dict) or instruction.get("dispatch_authorized") is not False:
+                raise AdmissionError("OWNER_NATIVE_PREPARED_INSTRUCTION_INVALID")
+            progress["prepared_host_instruction"] = deepcopy(instruction)
+        progress_sink(progress)
         if status.get("phase") != "ACTIVE" or index + 1 == max_exchanges:
             return delivery
         cursor = native["progress_cursor"]
@@ -287,15 +305,17 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
                 command = None
             if command is not None:
                 continue
-        batch = [w for w in work if w.get("stage") in ("EXECUTE_MAPPED_WORK", "RECOVER_ORIGINAL_HOST_RESULT")
-                 and w.get("operation_id") and w["operation_id"] not in attempted][:3]
-        if batch:
-            # A partial or lost reply must never lead to another invocation of
-            # the same actual Tool effect. Future callers recover original IDs.
+        # An unavailable original in one lane does not end other eligible
+        # lanes. Respect the existing three-work limit and never replay an ID.
+        submitted = False
+        eligible = [w for w in work if w.get("stage") in ("EXECUTE_MAPPED_WORK", "RECOVER_ORIGINAL_HOST_RESULT")
+                    and w.get("operation_id") and w["operation_id"] not in attempted]
+        for start in range(0, len(eligible), 3):
+            batch = eligible[start:start+3]
             attempted.update(w["operation_id"] for w in batch)
             candidates = consume_work(deepcopy(batch))
             if candidates is None or candidates == {}:
-                return delivery
+                continue
             by_action = {w["action"]: w for w in batch}
             if not isinstance(candidates, dict) or not set(candidates) <= set(by_action):
                 raise AdmissionError("OWNER_NATIVE_CONSUMER_CANDIDATE_SCOPE_INVALID")
@@ -306,6 +326,9 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
                         or not isinstance(candidate["result"], dict)):
                     raise AdmissionError("OWNER_NATIVE_CONSUMER_CANDIDATE_IDENTITY_INVALID")
             delivery = exchange(cursor=cursor, candidates=candidates)
+            submitted = True
+            break
+        if submitted:
             continue
         # Mechanical continuation belongs to the same Runtime. No polling or
         # retry of an unresolved external effect merely because it is pending.
@@ -334,7 +357,7 @@ def continue_registered_owner_producer(expected_head, *, session, expected_sha, 
                "bind-owner-successor", "bind-owner-host-effect",
                "reconcile-owner-admission", "reconcile-owner-checkpoint",
                "reconcile-owner-comparison", "reconcile-owner-delivery",
-               "reconcile-owner-zero", "reconcile-owner-formal-audit"}
+               "reconcile-owner-zero", "reconcile-owner-formal-audit", "reconcile-owner-adoption"}
     if (not isinstance(owner_control, dict) or owner_control.get("operation") not in allowed
             or type(owner_control.get("expected_revision")) is not int
             or not isinstance(goal_identity, str) or not goal_identity):
@@ -361,7 +384,10 @@ def continue_registered_owner_producer(expected_head, *, session, expected_sha, 
             or native.get("snapshot_revision") != status.get("snapshot_revision")):
         raise AdmissionError("OWNER_NATIVE_CONSUMER_RESULT_INVALID")
     progress_sink(deepcopy(native))
-    if original.get("projection") is None or status.get("phase") != "ACTIVE":
+    if (original.get("projection") is None or status.get("phase") != "ACTIVE"
+            or owner_control["operation"] == "reconcile-owner-adoption"):
+        # T26's genuine decision is a separate boundary. Deliver it, never
+        # imply that T27 has been authorized by this continuation caller.
         return returned
     if not native.get("work") and native.get("next_step") != "CONTINUE_EXISTING_RUNTIME":
         return returned
@@ -413,14 +439,55 @@ def install(expected_head):
     return {"state": "DEV_JOB_READY", "sha": expected_head, "socket": str(SOCKET)}
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--expected-head", required=True)
-    parser.add_argument("--install", action="store_true")
-    args = parser.parse_args()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--install", action="store_true")
+    mode.add_argument("--proposal-candidate", help="Read-only CU445 registration proposal for this exact candidate SHA")
+    parser.add_argument("--proposal-session", action="append", default=[],
+                        help="Exact session identifier supplied by the actual owner; not an admission")
+    args = parser.parse_args(argv)
+    if bool(args.proposal_candidate) != bool(args.proposal_session):
+        parser.error("proposal requires exact candidate and owner-supplied session together")
     try:
         if args.install:
             result = install(args.expected_head)
+        elif args.proposal_candidate:
+            preflight(args.expected_head)
+            import importlib
+            import sys
+            # This is the existing owner-local CLI, not the socket request
+            # handler. Never import a caller-selected module or write registry.
+            provider = ROOT / "scripts"
+            for name in ("servercore_dev_job_socket", "github_project_control"):
+                path = provider / (name + ".py")
+                if (not path.is_file() or path.resolve() != path
+                        or path.read_text(encoding="utf-8") != git("show", "HEAD:scripts/" + name + ".py", raw=True)):
+                    raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+                loaded = sys.modules.get(name)
+                if loaded is not None and (not getattr(loaded, "__file__", None)
+                        or Path(loaded.__file__).resolve() != path):
+                    raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+            old_path = list(sys.path)
+            try:
+                sys.path.insert(0, str(provider))
+                job = importlib.import_module("servercore_dev_job_socket")
+                control = importlib.import_module("github_project_control")
+            finally:
+                sys.path[:] = old_path
+            if (Path(job.__file__).resolve() != provider / "servercore_dev_job_socket.py"
+                    or Path(control.__file__).resolve() != provider / "github_project_control.py"):
+                raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+            try:
+                proposal = job.propose_cu445_checkout(expected_sha=args.proposal_candidate,
+                    sessions=args.proposal_session, project_control=control, root=ROOT)
+            except (job.JobError, control.ControlError) as exc:
+                code = str(exc)
+                raise AdmissionError(code if re.fullmatch(r"[A-Z][A-Z_0-9]{1,100}", code)
+                                     else "OWNER_REGISTRATION_PROPOSAL_FAILED") from None
+            result = {"state":"CU445_REGISTRATION_PROPOSAL_ONLY", "sha":args.expected_head,
+                      "mutation_performed":False, **proposal}
         else:
             preflight(args.expected_head)
             result = {"state": "DEV_JOB_PREFLIGHT_PASS", "sha": args.expected_head,

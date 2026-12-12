@@ -440,7 +440,10 @@ class IndependentCheckoutAdmission(Base):
         contract["dev_job"]["registered_repositories"]["G-ACE-inc/server-core"]["isolated_checkouts"] = [candidate]
         (self.root / job.CONTRACT_REL).write_text(json.dumps(contract))
         (self.root / "scripts").mkdir(exist_ok=True)
-        for name in ("servercore_dev_job_socket.py", "servercore_dev_job_host_bootstrap.py", "github_project_control.py", "work_routine_design_entry_gate.py"):
+        for name in ("servercore_dev_job_socket.py", "servercore_dev_job_host_bootstrap.py", "github_project_control.py", "work_routine_design_entry_gate.py",
+                     "servercore_service_deploy_socket.py", "servercore_registered_service_deploy.py",
+                     "servercore_service_deploy_admission.py", "servercore_registered_docker_ops.py",
+                     "servercore_terminal_parallel_scope.py"):
             shutil.copyfile(ROOT / "scripts" / name, self.root / "scripts" / name)
         for name in ("github-project-control.json", "github-project-rule-plane.json"):
             shutil.copyfile(ROOT / "operations" / name, self.root / "operations" / name)
