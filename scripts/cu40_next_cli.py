@@ -216,6 +216,7 @@ def native_work_view(result,previous=None,*,reconnect=False):
                           for row in evaluated_changes]
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
         'returned_events':changes_with_results,
+        'continuation_review':deepcopy(result.get('continuation_review')) if result['phase']=='ACTIVE' else None,
         'consumer_boundary':{'initial_or_reconnect':reconnect or previous is None or previous.get('goal_identity')!=result['goal_identity'],
             'continuing_operations':result.get('execution_contract',{}).get('continuing_operations',[]),
             'next_operation':result.get('execution_contract',{}).get('next_operation'),

@@ -295,6 +295,39 @@ with tempfile.TemporaryDirectory() as tmp:
             obj.native_consumer_exchange(goal_identity='goal',work_command=command)
             obj.native_result.assert_called_once_with(packet['cli_args'])
 
+    def test_native_continuation_review_uses_existing_replan(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import digest
+        from cu40_next_cli import native_work_view
+        obj=object.__new__(InstalledRuntime)
+        obj.runtime=Mock();saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE'}
+        obj.runtime._load.return_value=saved
+        review={'gpt_review_packet':{'operation':'replan','expected_revision':7,'goal_identity':'goal','inputs':{'missing_requirements':['T19']}}}
+        status={'schema_version':'cu40-next.status.v1','goal_identity':'goal','snapshot_revision':7,'phase':'ACTIVE','disposition':'CONTINUATION_REVIEW_REQUIRED','continuation_review':review}
+        obj.runtime.status.return_value=status
+        obj._project=Mock(return_value={'revision':7})
+        obj._read_current_snapshot=Mock(return_value={'snapshot_sha256':digest(saved)})
+        self.assertEqual(native_work_view(status)['native_work']['continuation_review'],review)
+        proposal={'add_actions':{'a':{}},'retire_actions':[],'reason':'connect existing route','evidence':'actual review'}
+        cmd={'operation':'replan','expected_revision':7,'goal_identity':'goal','proposal':proposal}
+        def execute(argv):
+            self.assertEqual(argv[:3],['--expected-revision','7','--input'])
+            self.assertEqual(json.loads(Path(argv[3]).read_text()),proposal)
+            self.assertEqual(argv[4:],['replan'])
+            return {'exit_code':0,'result':{'snapshot_revision':8}}
+        obj.native_result=Mock(side_effect=execute)
+        self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',work_command=cmd)['result']['snapshot_revision'],8)
+        obj.native_result.reset_mock()
+        for wrong in ({**cmd,'expected_revision':6},{**cmd,'goal_identity':'other'}):
+            with self.assertRaisesRegex(Conflict,'COMMAND_STALE'):
+                obj.native_consumer_exchange(goal_identity='goal',work_command=wrong)
+        with self.assertRaisesRegex(Conflict,'COMMAND_INVALID'):
+            obj.native_consumer_exchange(goal_identity='goal',work_command={**cmd,'proposal':{**proposal,'_dependency_rebind':['a','b']}})
+        obj.runtime.status.return_value={**status,'continuation_review':None}
+        with self.assertRaisesRegex(Conflict,'PACKET_CHANGED'):
+            obj.native_consumer_exchange(goal_identity='goal',work_command=cmd)
+        obj.native_result.assert_not_called()
+
     def test_registered_entry_supplies_exact_owner_local_reader(self):
         from cu40_next_runtime import digest
         owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40;session='req_'+'2'*24

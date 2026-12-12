@@ -449,6 +449,30 @@ class InstalledRuntime:
             # Native clients consume exactly one returned packet. Never accept
             # arbitrary CLI arguments, a new goal or caller-selected Host routes.
             from cu40_next_cli import native_work_view
+            if isinstance(work_command,dict) and work_command.get('operation')=='replan':
+                # Consume the existing continuation review on this same exchange.
+                # The normal runtime replan owns all mapping and scope checks.
+                required={'operation','expected_revision','goal_identity','proposal'}
+                proposal=work_command.get('proposal')
+                fields={'add_actions','retire_actions','reason','evidence'}
+                if (set(work_command)!=required or type(work_command['expected_revision']) is not int
+                        or not isinstance(proposal,dict) or not fields<=set(proposal)
+                        or set(proposal)-fields-{'completed_replacements'}):
+                    raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
+                status=runtime.status()
+                review=(status.get('continuation_review') or {}).get('gpt_review_packet') or {}
+                if (status['goal_identity']!=goal_identity or status['phase']!='ACTIVE'
+                        or status['snapshot_revision']!=saved['revision']
+                        or work_command['goal_identity']!=goal_identity
+                        or work_command['expected_revision']!=saved['revision']):
+                    raise Conflict('NATIVE_CONSUMER_COMMAND_STALE')
+                if (review.get('operation')!='replan' or review.get('goal_identity')!=goal_identity
+                        or review.get('expected_revision')!=saved['revision']):
+                    raise Conflict('NATIVE_CONSUMER_PACKET_CHANGED')
+                with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
+                    path=Path(tmp)/'replan.json'
+                    path.write_text(json.dumps(proposal,ensure_ascii=False,allow_nan=False),encoding='utf-8')
+                    return self.native_result(args+['--expected-revision',str(saved['revision']),'--input',str(path),'replan'])
             required={'action','stage','snapshot_revision'}
             if (not isinstance(work_command,dict) or not required<=set(work_command)
                     or type(work_command['snapshot_revision']) is not int
