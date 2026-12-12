@@ -95,6 +95,10 @@ def load_manifest_rule_issue(manifest_path: Path, profile: str) -> int:
     doc = json.loads(manifest_path.read_text(encoding="utf-8"))
     key = "server_ai" if profile == "SERVER_AI" else "gpt_chat"
     block = (doc.get("rule_planes") or {}).get(key) or {}
+    try:
+        _load_gate_module().manifest_development_entry(doc, profile)
+    except ValueError as exc:
+        raise RuntimeError("MANIFEST_DEVELOPMENT_ENTRY_INVALID") from exc
     num = block.get("issue_number")
     if not isinstance(num, int):
         raise RuntimeError("MANIFEST_RULE_ISSUE_INVALID")
@@ -131,6 +135,7 @@ def build_receipt(
     if project_item_id and not item_identity:
         raise RuntimeError("PROJECT_ITEM_CURRENT_IDENTITY_MISMATCH")
     rule_issue = load_manifest_rule_issue(manifest_path, profile)
+    entry = _load_gate_module().manifest_development_entry(manifest, profile)
     manifest_sha = sha256_file(manifest_path)
     rule_body = gh_issue_body(control_repo, rule_issue)
     current_body = gh_issue_body(control_repo, current_issue)
@@ -159,6 +164,8 @@ def build_receipt(
         "implementation_context": "adopted_main_implementation",
         "claimed_adopted_without_merge": False,
     }
+    if entry is not None:
+        receipt["development_entry"] = entry
     if source_design_aligned is True:
         receipt["source_design_aligned"] = True
     elif source_design_aligned is False:

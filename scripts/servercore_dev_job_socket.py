@@ -163,6 +163,55 @@ def select_registered_checkout(repository, entry, request, policy):
     return selected or entry
 
 
+def propose_cu445_checkout(*, expected_sha, sessions, project_control, root=ROOT):
+    """Prepare an exact registry entry for owner review, without granting it.
+
+    Use the existing committed policy and actual Project item/owner readback.
+    No session is invented, no registry is written, and no runtime is started.
+    The returned proposal is not admission.
+    """
+    from copy import deepcopy
+    root = Path(root)
+    repository = "G-ACE-inc/server-core"
+    owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+    if (root != Path(ROOT) or not SHA.fullmatch(str(expected_sha))
+            or not isinstance(sessions, list) or not sessions
+            or any(not isinstance(x, str) or not REQ_ID.fullmatch(x) for x in sessions)):
+        raise JobError("OWNER_REGISTRATION_PROPOSAL_INVALID")
+    path = root / "scripts/github_project_control.py"
+    if (not getattr(project_control, "__file__", None) or path.resolve(strict=True) != path
+            or Path(project_control.__file__).resolve(strict=True) != path
+            or committed_text(root, "scripts/github_project_control.py") != path.read_text(encoding="utf-8")):
+        raise JobError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+    policy = load_policy(root)
+    primary = policy["registered_repositories"][repository]
+    contract = json.loads(committed_text(root, "operations/github-project-control.json"))
+    project_control.validate_contract(contract)
+    project_control.verify_project_identity(contract)
+    item = project_control.find_item_id(owner, contract)
+    entry = {"owner": primary["owner"], "root": str(Path(primary["root"]) / ".worktrees/cu445"),
+             "branch": "feat/cu445-next-agent-loop", "expected_sha": expected_sha,
+             "project_item": item, "owner_current": owner, "change_unit": "CU445",
+             "mutation_owner": "GPT_CHAT", "sessions": list(sessions)}
+    if any(x.get("change_unit") == "CU445" for x in primary.get("isolated_checkouts", [])):
+        raise JobError("OWNER_REGISTRATION_ALREADY_EXISTS_REVIEW_REQUIRED")
+    # Validate the proposal with the actual existing registry selector, but
+    # only against a private copy. The committed contract remains unchanged.
+    proposed = deepcopy(policy)
+    target = proposed["registered_repositories"][repository]
+    target.setdefault("isolated_checkouts", []).append(entry)
+    for session in sessions:
+        selected = select_registered_checkout(repository, target,
+            {"session": session, "expected_sha": expected_sha}, proposed)
+        candidate = check_registered_root(selected, root)
+        check_head(candidate, selected, expected_sha)
+        verify_candidate_origin(candidate, repository, selected)
+    if project_control.read_registered_owner_project(entry, contract)["item_id"] != item:
+        raise JobError("OWNER_RUNTIME_PROJECT_ITEM_MISMATCH")
+    return {"registry_entry": entry, "candidate_binding_sha256": selected["candidate_binding_sha256"],
+            "proposal_only": True, "registry_written": False, "dispatch_authorized": False}
+
+
 def verify_candidate_origin(root, repository, entry):
     if "candidate_binding_sha256" not in entry:
         return
@@ -528,6 +577,139 @@ def handle_request(value, *, root=ROOT, **kwargs):
     check_head(registered_root, entry, request["expected_sha"])
     verify_candidate_origin(registered_root, request["repository"], entry)
     return execute(request, entry, policy, registered_root, **kwargs)
+
+
+def read_owner_development_entry(root):
+    """Consume the current committed provider entry, not a legacy pinned module.
+
+    No grant is inferred from this contract. The exact owner admission below
+    remains mandatory. The historical Planner/Gate stays separately pinned.
+    """
+    from types import ModuleType
+    path = root / "scripts/work_routine_design_entry_gate.py"
+    try:
+        source = committed_text(root, "scripts/work_routine_design_entry_gate.py")
+        if path.resolve(strict=True) != path or path.read_text(encoding="utf-8") != source:
+            raise JobError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+        gate = ModuleType("cu445_owner_current_entry_gate")
+        gate.__file__ = str(path)
+        exec(compile(source, str(path), "exec"), gate.__dict__)
+        doc = json.loads(committed_text(root, "operations/github-project-rule-plane.json"))
+        entry = gate.manifest_development_entry(doc, "GPT_CHAT")
+        if entry is None:
+            raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_REQUIRED")
+        return entry
+    except JobError:
+        raise
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, SyntaxError):
+        raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID") from None
+
+
+def run_owner_operation(*, session, expected_sha, owner_runtime, owner_job, project_control, root=ROOT):
+    """Trusted owner-process entry; deliberately not connected to Handler or CLI.
+
+    No candidate import, registry mutation, permission creation or Docker
+    dispatch occurs here. The existing owner supplies a reviewed, preloaded
+    entry and genuine capabilities from its own process. InstalledRuntime
+    independently checks its admission, Writer and effect boundaries.
+    """
+    import sys
+    from copy import deepcopy
+    root = Path(root)
+    if (root != Path(owner_job.ROOT) or not REQ_ID.fullmatch(str(session))
+            or not SHA.fullmatch(str(expected_sha))):
+        raise JobError("OWNER_RUNTIME_EXACT_SESSION_REQUIRED")
+    if (not isinstance(owner_runtime, dict) or set(owner_runtime) != {
+            "entry", "argv", "owner_admission", "capabilities", "owner_control", "current_reader"}):
+        raise JobError("OWNER_RUNTIME_CAPABILITIES_REQUIRED")
+    policy = load_policy(root)
+    repository = "G-ACE-inc/server-core"
+    owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+    entry = select_registered_checkout(repository, policy["registered_repositories"][repository],
+                                      {"session": session, "expected_sha": expected_sha}, policy)
+    if (not entry.get("candidate_binding_sha256") or entry.get("owner_current") != owner
+            or entry.get("change_unit") != "CU445" or entry.get("mutation_owner") != "GPT_CHAT"
+            or entry.get("expected_sha") != expected_sha or session not in entry.get("sessions", [])):
+        raise JobError("OWNER_RUNTIME_EXACT_SESSION_REQUIRED")
+    candidate = check_registered_root(entry, root)
+    check_head(candidate, entry, expected_sha)
+    verify_candidate_origin(candidate, repository, entry)
+    run = owner_runtime["entry"]
+    module = sys.modules.get(getattr(run, "__module__", ""))
+    source = candidate / "scripts/cu40_next_installed.py"
+    if (not callable(run) or module is None
+            or getattr(module, "run_registered_owner_operation", None) is not run
+            or not getattr(module, "__file__", None)
+            or source.resolve(strict=True) != source
+            or Path(module.__file__).resolve(strict=True) != source
+            or committed_text(candidate, "scripts/cu40_next_installed.py") != source.read_text(encoding="utf-8")):
+        raise JobError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+    # Reject tracked and untracked candidate script changes before entry.
+    dirty = git(candidate, "status", "--porcelain", "--untracked-files=all", "--", "scripts")
+    if dirty.returncode or dirty.stdout.strip():
+        raise JobError("OWNER_RUNTIME_SOURCE_DIRTY")
+    for trusted, filename in ((owner_job, "servercore_dev_job_socket.py"),
+                              (project_control, "github_project_control.py")):
+        path = root / "scripts" / filename
+        if (not getattr(trusted, "__file__", None) or path.resolve(strict=True) != path
+                or Path(trusted.__file__).resolve(strict=True) != path
+                or committed_text(root, "scripts/" + filename) != path.read_text(encoding="utf-8")):
+            raise JobError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+    development = read_owner_development_entry(root)
+    if development["controller"]["primary_current"] != entry["owner_current"]:
+        raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID")
+    contract = json.loads(committed_text(root, "operations/github-project-control.json"))
+    capabilities = project_control.bind_registered_owner_capabilities(entry, owner_runtime["capabilities"])
+    # Supply the existing real Project/placement read capability directly
+    # from the admitted provider. A changed-condition decision still belongs
+    # to the effect owner, and the legacy recovery verifier requires both.
+    if (callable(capabilities.get("project_changed_condition_reader"))
+            and capabilities.get("project_placement_reader") is None):
+        def read_placement(current, item_id, mutation_owner, change_unit):
+            if (current != entry["owner_current"] or item_id != entry["project_item"]
+                    or mutation_owner != entry["mutation_owner"] or change_unit != entry["change_unit"]):
+                raise JobError("OWNER_RUNTIME_PROJECT_PLACEMENT_SCOPE_MISMATCH")
+            latest = load_policy(root)
+            selected = select_registered_checkout(repository, latest["registered_repositories"][repository],
+                {"session": session, "expected_sha": expected_sha}, latest)
+            if selected != entry:
+                raise JobError("OWNER_RUNTIME_PROJECT_PLACEMENT_CHANGED")
+            target = check_registered_root(selected, root)
+            check_head(target, selected, expected_sha)
+            verify_candidate_origin(target, repository, selected)
+            actual = project_control.read_registered_owner_project(selected, contract)
+            if actual["item_id"] != item_id:
+                raise JobError("OWNER_RUNTIME_PROJECT_ITEM_MISMATCH")
+            return {"owner_current": current, "project_item_id": item_id,
+                "mutation_owner": mutation_owner, "change_unit": change_unit,
+                "canonical_parent_realpath": str(root.resolve()), "placement_realpath": str(target.resolve()),
+                "head": expected_sha, "branch": selected["branch"], "authority_evidence": current}
+        capabilities["project_placement_reader"] = read_placement
+    current_reader = owner_runtime["current_reader"]
+    authorize = owner_runtime["owner_admission"]
+    argv = owner_runtime["argv"]
+    if (not callable(current_reader) or not callable(authorize)
+            or not isinstance(argv, (tuple, list)) or any(not isinstance(x, str) for x in argv)):
+        raise JobError("OWNER_RUNTIME_CAPABILITIES_REQUIRED")
+    # Retain actual independent owner admission; the Project read is a
+    # necessary identity check, not permission to operate.
+    def admission(current, revision):
+        if revision != expected_sha or not isinstance(current, dict):
+            return False
+        if not project_control.registered_owner_current_matches(entry, current):
+            return False
+        latest = load_policy(root)
+        selected = select_registered_checkout(repository, latest["registered_repositories"][repository],
+                                             {"session": session, "expected_sha": revision}, latest)
+        if selected != entry:
+            return False
+        check_head(candidate, entry, revision)
+        project_control.read_registered_owner_project(entry, contract)
+        return authorize(deepcopy(current), revision) is True
+    if not admission(current_reader(owner), expected_sha):
+        raise JobError("OWNER_RUNTIME_ADMISSION_DENIED")
+    return run(list(argv), owner_job=owner_job, session=session, owner_admission=admission,
+               owner_control=owner_runtime["owner_control"], **capabilities)
 
 
 class Handler(socketserver.StreamRequestHandler):

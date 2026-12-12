@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import sys
 import time
 
 ROOT = Path("/home/admin1/server-core")
@@ -54,7 +55,7 @@ class AdmissionError(Exception):
     pass
 
 
-def git(*args):
+def git(*args, raw=False):
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
            "-c", "safe.directory=" + str(ROOT), "-C", str(ROOT), *args]
     try:
@@ -63,7 +64,7 @@ def git(*args):
         raise AdmissionError("GIT_PREFLIGHT_FAILED") from None
     if result.returncode:
         raise AdmissionError("GIT_PREFLIGHT_FAILED")
-    return result.stdout.strip()
+    return result.stdout if raw else result.stdout.strip()
 
 
 def preflight(expected_head):
@@ -90,6 +91,434 @@ def preflight(expected_head):
         raise AdmissionError("ROOT_INSTALL_DENIED")
     if UNIT.is_symlink():
         raise AdmissionError("UNIT_SYMLINK_DENIED")
+
+
+def run_registered_owner_operation(expected_head, *, session, expected_sha, owner_runtime,
+                                   owner_job, project_control):
+    """Entry for the existing trusted owner, not the sandbox systemd service.
+
+    No install, restart, dynamic candidate import or caller JSON is involved.
+    Source review and real capability supply remain the owner's responsibility.
+    """
+    preflight(expected_head)
+    if Path(owner_job.ROOT) != ROOT:
+        raise AdmissionError("OWNER_RUNTIME_PROVIDER_ROOT_MISMATCH")
+    return owner_job.run_owner_operation(session=session, expected_sha=expected_sha,
+                                        owner_runtime=owner_runtime, owner_job=owner_job,
+                                        project_control=project_control, root=ROOT)
+
+
+def _owner_provider_modules():
+    """Reuse the exact committed provider module checks at both local entrypoints."""
+    import sys
+    import importlib
+    import _imp
+    # The real caller may have already put the candidate scripts directory
+    # first to preload cu40_next_installed. Resolve the existing Provider
+    # modules from the committed owner checkout, not that candidate tree.
+    # Do not replace an already-loaded foreign module or execute its source.
+    provider_dir = ROOT / "scripts"
+    _imp.acquire_lock()
+    original_path = list(sys.path)
+    try:
+        for name in ("servercore_dev_job_socket", "github_project_control", "servercore_service_deploy_socket"):
+            path = provider_dir / (name + ".py")
+            if (not path.is_file() or path.resolve() != path
+                    or path.read_text(encoding="utf-8") != git("show", "HEAD:scripts/" + name + ".py", raw=True)):
+                raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+            loaded = sys.modules.get(name)
+            if loaded is not None and (not getattr(loaded, "__file__", None)
+                    or Path(loaded.__file__).resolve() != path):
+                raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+        sys.path.insert(0, str(provider_dir))
+        owner_job = importlib.import_module("servercore_dev_job_socket")
+        project_control = importlib.import_module("github_project_control")
+        deploy_owner = importlib.import_module("servercore_service_deploy_socket")
+        if any(Path(module.__file__).resolve() != provider_dir / (name + ".py")
+               for name, module in (("servercore_dev_job_socket", owner_job),
+                                    ("github_project_control", project_control),
+                                    ("servercore_service_deploy_socket", deploy_owner))):
+            raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+    finally:
+        sys.path[:] = original_path
+        _imp.release_lock()
+
+    return owner_job, project_control, deploy_owner
+
+
+def launch_registered_owner(expected_head, *, session, expected_sha, candidate_module,
+                            argv, owner_admission, capabilities, owner_control=None):
+    """Composition entry for the existing owner-local maintenance process.
+
+    Only an already reviewed, preloaded candidate can be used. The owner
+    supplies its actual effect capabilities and admission decision, not a
+    request document. Project and Current identity are read from originals.
+    The socket entry independently validates both provider and candidate
+    sources before invoking the reader or the installed runtime.
+    """
+    owner_job, project_control, deploy_owner = _owner_provider_modules()
+
+    if (not isinstance(session, str) or not owner_job.REQ_ID.fullmatch(session)
+            or not isinstance(expected_sha, str) or not SHA.fullmatch(expected_sha)
+            or sys.modules.get("cu40_next_installed") is not candidate_module
+            or not callable(getattr(candidate_module, "run_registered_owner_operation", None))
+            or not callable(getattr(candidate_module, "recover_current", None))
+            or not callable(owner_admission) or not isinstance(capabilities, dict)
+            or not isinstance(argv, (list, tuple)) or any(not isinstance(x, str) for x in argv)):
+        raise AdmissionError("OWNER_LAUNCH_CONTEXT_INVALID")
+    # No caller-controlled repository, Current, checkout or Project selection.
+    owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+    def current_reader(current):
+        if current != owner:
+            raise AdmissionError("OWNER_LAUNCH_CURRENT_MISMATCH")
+        policy = owner_job.load_policy(ROOT)
+        repository = "G-ACE-inc/server-core"
+        entry = owner_job.select_registered_checkout(
+            repository, policy["registered_repositories"][repository],
+            {"session": session, "expected_sha": expected_sha}, policy)
+        contract = json.loads(owner_job.committed_text(ROOT, "operations/github-project-control.json"))
+        project = project_control.read_registered_owner_project(entry, contract)
+        recovered = candidate_module.recover_current(owner, "GPT_CHAT", "CU445")["current"]
+        if (not project_control.registered_owner_current_matches(entry, recovered)
+                or project["item_id"] != recovered["item_id"]):
+            raise AdmissionError("OWNER_LAUNCH_CURRENT_MISMATCH")
+        return recovered
+
+    if owner_control is not None and argv:
+        raise AdmissionError("OWNER_LAUNCH_CONTEXT_INVALID")
+    # The actual existing service-deploy ledger owner is the fixed source
+    # of service receipt locators. InstalledRuntime still independently checks
+    # owner admission, committed origin, exact receipt identity and route grants.
+    if capabilities.get("deploy_owner") not in (None, deploy_owner):
+        raise AdmissionError("OWNER_DEPLOY_MODULE_UNVERIFIED")
+    capabilities = {**capabilities, "deploy_owner": deploy_owner}
+    # The native CLI remains the single operation executor. Return its
+    # actual structured result to the trusted caller (rather than its exit
+    # code alone); explicit owner-only controls retain their existing result.
+    control = {"operation": "native-cli", "args": list(argv)} if owner_control is None else owner_control
+    return run_registered_owner_operation(
+        expected_head, session=session, expected_sha=expected_sha,
+        owner_runtime={"entry": candidate_module.run_registered_owner_operation,
+                       "argv": [], "owner_admission": owner_admission,
+                       "capabilities": dict(capabilities),
+                       "owner_control": control, "current_reader": current_reader},
+        owner_job=owner_job, project_control=project_control)
+
+
+def exchange_registered_owner_work(expected_head, *, session, expected_sha, candidate_module,
+                                   owner_admission, capabilities, goal_identity, cursor=None,
+                                   candidates=None, work_command=None):
+    """Native owner caller: one same-Goal exchange via the real admitted entry.
+
+    No external model is invoked. The actual consumer performs its admitted
+    work and submits its original candidate envelopes on a subsequent call.
+    Claim/prepare/advance consume exact returned packets, not arbitrary argv.
+    """
+    if not isinstance(goal_identity, str) or not goal_identity:
+        raise AdmissionError("OWNER_NATIVE_GOAL_REQUIRED")
+    if candidates is not None and work_command is not None:
+        raise AdmissionError("OWNER_NATIVE_COMMAND_CONFLICT")
+    control = {"operation": "native-consumer-exchange", "goal_identity": goal_identity,
+               "cursor": cursor, "candidates": candidates}
+    if work_command is not None:
+        control["work_command"] = work_command
+    return launch_registered_owner(expected_head, session=session, expected_sha=expected_sha,
+        candidate_module=candidate_module, argv=[], owner_admission=owner_admission,
+        capabilities=capabilities, owner_control=control)
+
+
+def consume_registered_owner_session(expected_head, *, session, expected_sha, candidate_module,
+                                     owner_admission, capabilities, goal_identity, consume_work,
+                                     progress_sink, prepare_source=None, cursor=None, max_exchanges=50):
+    """Drive the existing native consumer contract in an admitted local caller.
+
+    The caller supplies its real, separately authorized Tool consumer. It must
+    recover existing operation IDs first and establish non-dispatch before any
+    new effect; this function never executes arbitrary Tool/Host commands or
+    starts another model. No new queue, checkpoint or writer is introduced.
+    consume_work also receives the existing gpt_review_packet when the Runtime
+    explicitly requests a continuation review, and may return its scoped replan
+    proposal or None. The same exchange validates and executes that proposal.
+    """
+    from copy import deepcopy
+    if (not callable(consume_work) or not callable(progress_sink)
+            or (prepare_source is not None and not callable(prepare_source))
+            or type(max_exchanges) is not int or not 1 <= max_exchanges <= 50):
+        raise AdmissionError("OWNER_NATIVE_CONSUMER_CAPABILITIES_REQUIRED")
+    context = dict(session=session, expected_sha=expected_sha, candidate_module=candidate_module,
+                   owner_admission=owner_admission, capabilities=capabilities, goal_identity=goal_identity)
+    def exchange(**kw):
+        return exchange_registered_owner_work(expected_head, **context, **kw)
+    delivery = exchange(cursor=cursor)
+    attempted = set()
+    last_advance = None
+    for index in range(max_exchanges):
+        if delivery.get("exit_code") != 0:
+            return delivery
+        result = delivery.get("result")
+        # The existing CLI returns prepare-host as {prepared_host,status};
+        # keep the actual packet intact, consume the nested native status.
+        prepared = isinstance(result, dict) and isinstance(result.get("prepared_host"), dict)
+        status = result.get("status") if prepared else result
+        if not isinstance(status, dict) or status.get("goal_identity") != goal_identity:
+            raise AdmissionError("OWNER_NATIVE_CONSUMER_GOAL_MISMATCH")
+        native = status.get("native_work")
+        if not isinstance(native, dict) or native.get("goal_identity") != goal_identity:
+            raise AdmissionError("OWNER_NATIVE_CONSUMER_RESULT_INVALID")
+        revision = status["snapshot_revision"]
+        if native.get("snapshot_revision") != revision:
+            raise AdmissionError("OWNER_NATIVE_CONSUMER_RESULT_INVALID")
+        # Return actual result/evaluation events before requesting more work.
+        # A callback failure does not imply delivery or authorize a replay.
+        progress = deepcopy(native)
+        if prepared:
+            instruction = result.get("prepared_host_instruction")
+            if not isinstance(instruction, dict) or instruction.get("dispatch_authorized") is not False:
+                raise AdmissionError("OWNER_NATIVE_PREPARED_INSTRUCTION_INVALID")
+            progress["prepared_host_instruction"] = deepcopy(instruction)
+        progress_sink(progress)
+        if status.get("phase") != "ACTIVE" or index + 1 == max_exchanges:
+            return delivery
+        cursor = native["progress_cursor"]
+        work = native.get("work", [])
+        control = next((w for w in work if w.get("stage") in
+                        ("CLAIM_BEFORE_WORK", "ADVANCE_AUTHORIZED_HOST")
+                        and (w.get("action"), w.get("stage"), w.get("operation_id")) not in attempted), None)
+        if control is not None:
+            key = (control["action"], control["stage"], control.get("operation_id"))
+            attempted.add(key)
+            command = {"action": control["action"], "stage": control["stage"], "snapshot_revision": revision}
+            if control["stage"] != "CLAIM_BEFORE_WORK":
+                command["candidate_identity"] = deepcopy(control["candidate_identity"])
+            delivery = exchange(cursor=cursor, work_command=command)
+            continue
+        # Manual preparation is needed only when the existing automatic
+        # owner-source path cannot proceed. Read the exact source through the
+        # separately admitted consumer; the Runtime still checks its digest
+        # and Host preflight. An unavailable source does not authorize a send.
+        if prepare_source is not None:
+            for item in work:
+                key = (item.get("action"), item.get("stage"), item.get("operation_id"))
+                if item.get("stage") not in ("PREPARE_HOST_BEFORE_SEND", "REPREPARE_HOST_BEFORE_SEND",
+                                               "INSPECT_HOST_CONTRACT_BEFORE_REPREPARE") or key in attempted:
+                    continue
+                attempted.add(key)
+                source = prepare_source(deepcopy(item))
+                if source is None:
+                    continue
+                if not isinstance(source, str):
+                    raise AdmissionError("OWNER_NATIVE_CONSUMER_SOURCE_INVALID")
+                command = {"action":item["action"], "stage":item["stage"], "snapshot_revision":revision,
+                           "candidate_identity":deepcopy(item["candidate_identity"]), "source":source}
+                delivery = exchange(cursor=cursor, work_command=command)
+                break
+            else:
+                command = None
+            if command is not None:
+                continue
+        # An unavailable original in one lane does not end other eligible
+        # lanes. Respect the existing three-work limit and never replay an ID.
+        submitted = False
+        eligible = [w for w in work if w.get("stage") in ("EXECUTE_MAPPED_WORK", "RECOVER_ORIGINAL_HOST_RESULT")
+                    and w.get("operation_id") and w["operation_id"] not in attempted]
+        for start in range(0, len(eligible), 3):
+            batch = eligible[start:start+3]
+            attempted.update(w["operation_id"] for w in batch)
+            candidates = consume_work(deepcopy(batch))
+            if candidates is None or candidates == {}:
+                continue
+            by_action = {w["action"]: w for w in batch}
+            if not isinstance(candidates, dict) or not set(candidates) <= set(by_action):
+                raise AdmissionError("OWNER_NATIVE_CONSUMER_CANDIDATE_SCOPE_INVALID")
+            for action, candidate in candidates.items():
+                identity = by_action[action]["candidate_identity"]
+                if (not isinstance(candidate, dict) or set(candidate) != set(identity) | {"result"}
+                        or any(candidate.get(k) != value for k, value in identity.items())
+                        or not isinstance(candidate["result"], dict)):
+                    raise AdmissionError("OWNER_NATIVE_CONSUMER_CANDIDATE_IDENTITY_INVALID")
+            delivery = exchange(cursor=cursor, candidates=candidates)
+            submitted = True
+            break
+        if submitted:
+            continue
+        # Mechanical continuation belongs to the same Runtime. No polling or
+        # retry of an unresolved external effect merely because it is pending.
+        if not work and native.get("next_step") == "CONTINUE_EXISTING_RUNTIME" and last_advance != revision:
+            last_advance = revision
+            delivery = exchange(cursor=cursor)
+            continue
+        # The same work consumer must be able to resolve an explicit Runtime
+        # review instead of ending the native/producer loop at this boundary.
+        # Do not infer a proposal or bypass the installed replan checks.
+        if not work and native.get("next_step") == "CONTINUATION_REVIEW_REQUIRED":
+            review = (native.get("continuation_review") or {}).get("gpt_review_packet")
+            if review is not None:
+                if (not isinstance(review, dict) or review.get("operation") != "replan"
+                        or review.get("goal_identity") != goal_identity
+                        or type(review.get("expected_revision")) is not int
+                        or review["expected_revision"] != revision):
+                    raise AdmissionError("OWNER_NATIVE_CONSUMER_REVIEW_INVALID")
+                key = ("replan", revision)
+                if key not in attempted:
+                    attempted.add(key)
+                    proposal = consume_work([deepcopy(review)])
+                    if proposal is not None and proposal != {}:
+                        if not isinstance(proposal, dict):
+                            raise AdmissionError("OWNER_NATIVE_CONSUMER_REVIEW_INVALID")
+                        delivery = exchange(cursor=cursor, work_command={
+                            "operation":"replan","expected_revision":revision,
+                            "goal_identity":goal_identity,"proposal":proposal})
+                        continue
+        # Exact source preparation and any unsupported capability remain in
+        # the returned native packet for the existing separately admitted caller.
+        return delivery
+    return delivery
+
+
+
+CONTINUING_OWNER_PRODUCERS = frozenset({"bind-owner-delivery-hosts", "bind-owner-native-work",
+               "bind-owner-successor", "bind-owner-host-effect",
+               "reconcile-owner-admission", "reconcile-owner-checkpoint",
+               "reconcile-owner-comparison", "reconcile-owner-delivery",
+               "reconcile-owner-zero", "reconcile-owner-formal-audit", "reconcile-owner-adoption"})
+
+
+def continue_registered_owner_producer(expected_head, *, session, expected_sha, candidate_module,
+                                       owner_admission, capabilities, goal_identity, owner_control,
+                                       consume_work=None, progress_sink=None, prepare_source=None, max_exchanges=50):
+    """Join an explicit owner producer to the same admitted native consumer.
+
+    The producer retains all existing mapping, readback and effect gates.
+    Restore, reserve-only, adoption and rollback are not implicit continuations.
+    Never replay a producer or advance a paused or unprojected result.
+    An interactive caller without an in-process Tool callback receives the
+    original native packet and cursor for the next separately admitted exchange.
+    """
+    from copy import deepcopy
+    allowed = CONTINUING_OWNER_PRODUCERS
+    if (not isinstance(owner_control, dict) or owner_control.get("operation") not in allowed
+            or type(owner_control.get("expected_revision")) is not int
+            or not isinstance(goal_identity, str) or not goal_identity):
+        raise AdmissionError("OWNER_PRODUCER_CONTROL_INVALID")
+    if ((consume_work is not None and (not callable(consume_work) or not callable(progress_sink)))
+            or (progress_sink is not None and not callable(progress_sink))
+            or (prepare_source is not None and (consume_work is None or not callable(prepare_source)))
+            or type(max_exchanges) is not int or not 1 <= max_exchanges <= 50):
+        raise AdmissionError("OWNER_NATIVE_CONSUMER_CAPABILITIES_REQUIRED")
+    context = dict(session=session, expected_sha=expected_sha, candidate_module=candidate_module,
+                   owner_admission=owner_admission, capabilities=capabilities)
+    before = launch_registered_owner(expected_head, **context, argv=["status"])
+    status = before.get("result") if before.get("exit_code") == 0 else None
+    if (not isinstance(status, dict) or status.get("goal_identity") != goal_identity
+            or status.get("snapshot_revision") != owner_control["expected_revision"]
+            or status.get("phase") != "ACTIVE"):
+        raise AdmissionError("OWNER_PRODUCER_CURRENT_MISMATCH")
+    original = launch_registered_owner(expected_head, **context, argv=[], owner_control=owner_control)
+    returned = {"owner_result": original, "native_delivery": None}
+    status = original.get("status") if isinstance(original, dict) else None
+    if not isinstance(status, dict) or status.get("goal_identity") != goal_identity:
+        raise AdmissionError("OWNER_PRODUCER_RESULT_MISMATCH")
+    native = status.get("native_work")
+    if (not isinstance(native, dict) or native.get("goal_identity") != goal_identity
+            or native.get("snapshot_revision") != status.get("snapshot_revision")):
+        raise AdmissionError("OWNER_NATIVE_CONSUMER_RESULT_INVALID")
+    if progress_sink is not None:
+        progress_sink(deepcopy(native))
+    if (original.get("projection") is None or status.get("phase") != "ACTIVE"
+            or owner_control["operation"] == "reconcile-owner-adoption"):
+        # T26's genuine decision is a separate boundary. Deliver it, never
+        # imply that T27 has been authorized by this continuation caller.
+        return returned
+    if consume_work is None:
+        # The result sink is the actual interactive caller's delivery path.
+        # No tool effect or body delivery is inferred here.
+        return returned
+    if not native.get("work") and native.get("next_step") not in (
+            "CONTINUE_EXISTING_RUNTIME", "CONTINUATION_REVIEW_REQUIRED"):
+        return returned
+    returned["native_delivery"] = consume_registered_owner_session(
+        expected_head, **context, goal_identity=goal_identity,
+        consume_work=consume_work, progress_sink=progress_sink, prepare_source=prepare_source,
+        cursor=native["progress_cursor"], max_exchanges=max_exchanges)
+    return returned
+
+
+
+def compose_registered_owner(expected_head, context):
+    """Compose the existing owner-local operation from its actual authority.
+
+    This is an in-process maintenance entry, not a socket/JSON contract. The
+    committed registration selects the candidate, and the existing owner
+    supplies its independent readers and decisions. No grant is constructed
+    from the registration or from the candidate's own claims.
+    """
+    preflight(expected_head)
+    import sys
+    owner_job, project_control, deploy_owner = _owner_provider_modules()
+    session = getattr(context, "session", None)
+    revision = getattr(context, "expected_sha", None)
+    candidate = getattr(context, "candidate_module", None)
+    if (not isinstance(session, str) or not owner_job.REQ_ID.fullmatch(session)
+            or not isinstance(revision, str) or not SHA.fullmatch(revision)
+            or candidate is None or sys.modules.get("cu40_next_installed") is not candidate):
+        raise AdmissionError("OWNER_LAUNCH_CONTEXT_INVALID")
+    repository = "G-ACE-inc/server-core"
+    policy = owner_job.load_policy(ROOT)
+    entry = owner_job.select_registered_checkout(repository, policy["registered_repositories"][repository],
+                    {"session": session, "expected_sha": revision}, policy)
+    if (not entry.get("candidate_binding_sha256") or entry.get("expected_sha") != revision
+            or session not in entry.get("sessions", []) or entry.get("owner_current") !=
+            "https://github.com/G-ACE-inc/server-core/issues/445"
+            or entry.get("change_unit") != "CU445" or entry.get("mutation_owner") != "GPT_CHAT"):
+        raise AdmissionError("OWNER_RUNTIME_EXACT_SESSION_REQUIRED")
+    root = owner_job.check_registered_root(entry, ROOT)
+    owner_job.check_head(root, entry, revision)
+    owner_job.verify_candidate_origin(root, repository, entry)
+    path = root / "scripts/cu40_next_installed.py"
+    if (not getattr(candidate, "__file__", None) or Path(candidate.__file__).resolve(strict=True) != path
+            or path.resolve(strict=True) != path
+            or owner_job.committed_text(root, "scripts/cu40_next_installed.py") != path.read_text(encoding="utf-8")
+            or not callable(getattr(candidate, "candidate_revision", None))
+            or candidate.candidate_revision() != revision):
+        raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+    contract = json.loads(owner_job.committed_text(ROOT, "operations/github-project-control.json"))
+    project = project_control.read_registered_owner_project(entry, contract)
+    current = candidate.recover_current(entry["owner_current"], entry["mutation_owner"], entry["change_unit"])["current"]
+    authorize = getattr(context, "owner_admission", None)
+    if (not project_control.registered_owner_current_matches(entry, current)
+            or project["item_id"] != current["item_id"] or not callable(authorize)
+            or authorize(current, revision) is not True):
+        raise AdmissionError("OWNER_RUNTIME_ADMISSION_DENIED")
+    manifest = json.loads(owner_job.committed_text(root, "operations/cu40-next-adopted-source-manifest.json"))
+    source_root = getattr(context, "source_root", None)
+    if not isinstance(source_root, (str, Path)) or not Path(source_root).is_absolute():
+        raise AdmissionError("OWNER_RUNTIME_ADOPTED_SOURCE_ROOT_REQUIRED")
+    source_root = Path(source_root)
+    if source_root.resolve(strict=True) != source_root:
+        raise AdmissionError("OWNER_RUNTIME_ADOPTED_SOURCE_ROOT_REQUIRED")
+    capabilities = {
+        "owner_current": entry["owner_current"], "mutation_owner": entry["mutation_owner"],
+        "change_unit": entry["change_unit"], "manifest": manifest, "source_root": source_root,
+        "store_authority_reader": getattr(context, "store_authority_reader", None),
+        "route_authorizer": getattr(context, "route_authorizer", None),
+        "projection_authorizer": getattr(context, "projection_authorizer", None),
+        "transfer_authorizer": getattr(context, "transfer_authorizer", None),
+        "admission_original_reader": getattr(context, "admission_original_reader", None),
+        "checkpoint_original_reader": getattr(context, "checkpoint_original_reader", None),
+        "work_receipt_reader": getattr(context, "work_receipt_reader", None),
+        "owner_host_source_reader": getattr(context, "owner_host_source_reader", None),
+        "acceptance_verifiers": getattr(context, "acceptance_verifiers", None),
+        "deploy_owner": deploy_owner,
+    }
+    for name in ("projection_writer", "resume_authorizer", "trial_verifier", "release_verifier",
+                 "continuation_catalog_reader", "source_hashes_reader", "project_changed_condition_reader",
+                 "verifiers", "formal_binding"):
+        value = getattr(context, name, None)
+        if value is not None:
+            capabilities[name] = value
+    capabilities = project_control.bind_registered_owner_capabilities(entry, capabilities)
+    return dict(session=session, expected_sha=revision, candidate_module=candidate,
+                owner_admission=authorize, capabilities=capabilities)
 
 
 def systemctl_user(*args):
@@ -133,14 +562,135 @@ def install(expected_head):
     return {"state": "DEV_JOB_READY", "sha": expected_head, "socket": str(SOCKET)}
 
 
-def main():
+def main(argv=None, *, owner_context=None, result_sink=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--expected-head", required=True)
-    parser.add_argument("--install", action="store_true")
-    args = parser.parse_args()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--install", action="store_true")
+    mode.add_argument("--owner-run", action="store_true", help="Trusted in-process maintenance context only")
+    mode.add_argument("--proposal-candidate", help="Read-only CU445 registration proposal for this exact candidate SHA")
+    parser.add_argument("--proposal-session", action="append", default=[],
+                        help="Exact session identifier supplied by the actual owner; not an admission")
+    args = parser.parse_args(argv)
+    if bool(args.proposal_candidate) != bool(args.proposal_session):
+        parser.error("proposal requires exact candidate and owner-supplied session together")
+    if args.owner_run != (owner_context is not None) or (args.owner_run and
+            (args.proposal_session or not callable(result_sink))):
+        parser.error("owner-run requires trusted in-process context and result sink")
     try:
-        if args.install:
+        if args.owner_run:
+            context = compose_registered_owner(args.expected_head, owner_context)
+            goal = getattr(owner_context, "goal_identity", None)
+            cursor = getattr(owner_context, "cursor", None)
+            operation = getattr(owner_context, "owner_control", None)
+            candidates = getattr(owner_context, "candidates", None)
+            work_command = getattr(owner_context, "work_command", None)
+            consume = getattr(owner_context, "consume_work", None)
+            progress = getattr(owner_context, "progress_sink", None)
+            prepare = getattr(owner_context, "prepare_source", None)
+            max_exchanges = getattr(owner_context, "max_exchanges", 50)
+            if operation is not None:
+                if candidates is not None or work_command is not None or cursor is not None:
+                    raise AdmissionError("OWNER_MAINTENANCE_OPERATION_CONFLICT")
+                if not isinstance(operation, dict):
+                    raise AdmissionError("OWNER_PRODUCER_CONTROL_INVALID")
+                # Connect existing producer-specific original/effect owners
+                # at the maintenance entry. The trusted owner supplies these
+                # callables; the operation carries only its mapped data.
+                # Keep compatibility with existing trusted in-process callers
+                # that already supplied the same callable in the control.
+                kind = operation.get("operation")
+                bindings = {
+                    "bind-owner-delivery-hosts": {"mapping_authorizer": "mapping_authorizer"},
+                    "bind-owner-native-work": {"mapping_authorizer": "mapping_authorizer"},
+                    "bind-owner-host-effect": {"mapping_authorizer": "mapping_authorizer"},
+                    "bind-owner-successor": {"mapping_authorizer": "mapping_authorizer",
+                                             "original_reader": "successor_original_reader"},
+                    "reconcile-owner-comparison": {"inventory_reader": "comparison_inventory_reader",
+                        "original_reader": "comparison_original_reader", "inventory_authorizer": "comparison_inventory_authorizer"},
+                    "compare-original-trials": {"inventory_reader": "comparison_inventory_reader",
+                        "original_reader": "comparison_original_reader", "inventory_authorizer": "comparison_inventory_authorizer"},
+                    "reserve-owner-delivery": {"original_reader": "delivery_original_reader",
+                        "original_authorizer": "delivery_original_authorizer"},
+                    "reconcile-owner-delivery": {"original_reader": "delivery_original_reader",
+                        "original_authorizer": "delivery_original_authorizer"},
+                    "reconcile-owner-zero": {"original_reader": "zero_original_reader"},
+                    "restore-delivery-checkpoint": {"checkpoint_reader": "transfer_checkpoint_reader"},
+                    "restore-initial": {"checkpoint_reader": "transfer_checkpoint_reader"},
+                    "restore-fenced": {"checkpoint_reader": "transfer_checkpoint_reader"},
+                    "rollback-delivery-canary": {"original_reader": "canary_original_reader", "legacy_reader": "legacy_reader",
+                        "legacy_writer": "legacy_writer", "fence_authorizer": "fence_authorizer"},
+                    "legacy-handoff": {"legacy_reader": "legacy_reader", "legacy_writer": "legacy_writer",
+                        "fence_authorizer": "fence_authorizer"},
+                    "reconcile-owner-adoption": {"decision_reader": "adoption_decision_reader",
+                        "decision_authorizer": "adoption_decision_authorizer"},
+                }
+                if not isinstance(kind, str):
+                    raise AdmissionError("OWNER_PRODUCER_CONTROL_INVALID")
+                operation = dict(operation)
+                for field, attribute in bindings.get(kind, {}).items():
+                    existing = operation.get(field)
+                    supplied = getattr(owner_context, attribute, None)
+                    if supplied is not None:
+                        if not callable(supplied) or (existing is not None and existing is not supplied):
+                            raise AdmissionError("OWNER_PRODUCER_CAPABILITY_BINDING_MISMATCH")
+                        operation[field] = supplied
+                    if not callable(operation.get(field)):
+                        raise AdmissionError("OWNER_PRODUCER_CAPABILITY_UNAVAILABLE")
+                if operation.get("operation") in CONTINUING_OWNER_PRODUCERS:
+                    result = continue_registered_owner_producer(args.expected_head, **context,
+                        goal_identity=goal, owner_control=operation, consume_work=consume,
+                        progress_sink=progress, prepare_source=prepare, max_exchanges=max_exchanges)
+                else:
+                    result = launch_registered_owner(args.expected_head, **context, argv=[], owner_control=operation)
+            elif consume is not None:
+                if candidates is not None or work_command is not None:
+                    raise AdmissionError("OWNER_MAINTENANCE_OPERATION_CONFLICT")
+                result = consume_registered_owner_session(args.expected_head, **context,
+                    goal_identity=goal, cursor=cursor, consume_work=consume,
+                    progress_sink=progress, prepare_source=prepare, max_exchanges=max_exchanges)
+            else:
+                result = exchange_registered_owner_work(args.expected_head, **context,
+                    goal_identity=goal, cursor=cursor, candidates=candidates, work_command=work_command)
+            result_sink(result)
+            return result.get("exit_code", 0) if isinstance(result, dict) else 0
+        elif args.install:
             result = install(args.expected_head)
+        elif args.proposal_candidate:
+            preflight(args.expected_head)
+            import importlib
+            import sys
+            # This is the existing owner-local CLI, not the socket request
+            # handler. Never import a caller-selected module or write registry.
+            provider = ROOT / "scripts"
+            for name in ("servercore_dev_job_socket", "github_project_control"):
+                path = provider / (name + ".py")
+                if (not path.is_file() or path.resolve() != path
+                        or path.read_text(encoding="utf-8") != git("show", "HEAD:scripts/" + name + ".py", raw=True)):
+                    raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+                loaded = sys.modules.get(name)
+                if loaded is not None and (not getattr(loaded, "__file__", None)
+                        or Path(loaded.__file__).resolve() != path):
+                    raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+            old_path = list(sys.path)
+            try:
+                sys.path.insert(0, str(provider))
+                job = importlib.import_module("servercore_dev_job_socket")
+                control = importlib.import_module("github_project_control")
+            finally:
+                sys.path[:] = old_path
+            if (Path(job.__file__).resolve() != provider / "servercore_dev_job_socket.py"
+                    or Path(control.__file__).resolve() != provider / "github_project_control.py"):
+                raise AdmissionError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+            try:
+                proposal = job.propose_cu445_checkout(expected_sha=args.proposal_candidate,
+                    sessions=args.proposal_session, project_control=control, root=ROOT)
+            except (job.JobError, control.ControlError) as exc:
+                code = str(exc)
+                raise AdmissionError(code if re.fullmatch(r"[A-Z][A-Z_0-9]{1,100}", code)
+                                     else "OWNER_REGISTRATION_PROPOSAL_FAILED") from None
+            result = {"state":"CU445_REGISTRATION_PROPOSAL_ONLY", "sha":args.expected_head,
+                      "mutation_performed":False, **proposal}
         else:
             preflight(args.expected_head)
             result = {"state": "DEV_JOB_PREFLIGHT_PASS", "sha": args.expected_head,

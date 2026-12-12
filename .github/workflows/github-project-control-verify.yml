@@ -130,6 +130,30 @@ jobs:
           python3 -m py_compile scripts/servercore_dev_job_socket.py scripts/servercore_dev_job_host_bootstrap.py tests/servercore_dev_job_test.py tests/servercore_dev_job_host_bootstrap_test.py
           python3 -m unittest discover -s tests -p servercore_dev_job_test.py -v
           python3 -m unittest discover -s tests -p servercore_dev_job_host_bootstrap_test.py -v
+      - name: CU445 actual owner runtime integration (isolated authority only)
+        if: steps.scope.outputs.remote_chat == 'true'
+        env:
+          GACE_CU445_CANDIDATE_SHA: "0b649dc229c71588323df664841e3dc4fe5fea32"
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$GACE_CU445_CANDIDATE_SHA"
+          git fetch --no-tags --depth=1 origin 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60
+          export GACE_CU445_LEGACY_ROOT="$RUNNER_TEMP/cu445-pinned-legacy"
+          git worktree add --detach "$GACE_CU445_LEGACY_ROOT" 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60
+          PYTHONPATH=tests python3 -B -m unittest servercore_dev_job_test.IndependentCheckoutAdmission.run_actual_runtime_integration -v
+          # Retain only the exact tested candidate source for the existing
+          # private artifact recovery path. No registry, owner data or secret.
+          mapfile -t candidate_files < <(git ls-tree -r --name-only "$GACE_CU445_CANDIDATE_SHA" scripts | grep -E '^scripts/(cu40_next_.*|test_cu40_next_.*)\.py$')
+          test "${#candidate_files[@]}" -gt 13
+          git archive --format=zip --output="$RUNNER_TEMP/cu445-exact-tested-source.zip" "$GACE_CU445_CANDIDATE_SHA" "${candidate_files[@]}" operations/cu40-next-adopted-source-manifest.json
+      - name: Retain exact tested CU445 source for isolated continuation
+        if: steps.scope.outputs.remote_chat == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/feat/cu445-owner-runtime-connection'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cu445-exact-tested-source
+          path: ${{ runner.temp }}/cu445-exact-tested-source.zip
+          if-no-files-found: error
+          retention-days: 1
       - name: TGserver ZERO full deploy coverage audit tests
         if: steps.scope.outputs.remote_chat == 'true'
         run: |
