@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Observe actual A-1 E03 reviewer terminal or pending state and established guard; no new model inference"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7641044914",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "A-1-existing-review-terminal",
+      "B-1-existing-guard"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/r7-e03-88781fb-20261212\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\np=Path('.')\nif (p/'exit').is_file():\n    e=(p/'exit').read_text().strip()\n    print('E03_REVIEW_EXIT',e)\n    if (p/'result.json').is_file():\n        b=(p/'result.json').read_bytes()\n        if b:\n            j=json.loads(b)\n            print('E03_RESULT_SHA256',hashlib.sha256(b).hexdigest())\n            print(json.dumps(j,ensure_ascii=False))\n    if e!='0':\n        b=(p/'stderr.log').read_bytes()\n        print('E03_REVIEW_ERROR',b.decode(errors='replace')[:1000])\nelse:\n    print('E03_REVIEW_NOT_TERMINAL', (p/'started').is_file())\nPY\nname=independent-chat-20261128-debug-ai-1\nactive=$(docker top \"$name\" -eo pid,args)\nprintf '%s\\n' \"$active\" | head -n1 | grep -Eq 'PID.*(COMMAND|ARGS)'\nif printf '%s\\n' \"$active\" | grep -Eq '[n]ode .*([r]eview-saved-|[r]un\\.cjs|[m]easure[^ ]*\\.cjs|[h]arness[^ ]*\\.cjs|[w]3-revision\\.cjs|[w]2-cache\\.cjs|[r]2-targeted\\.cjs|[q]ualify-command-module\\.cjs|[r]eal-debug-suite\\.cjs)'; then printf 'LORD_BENCHMARK_GUARD=OCCUPIED\\n'; else printf 'LORD_BENCHMARK_GUARD=IDLE\\n'; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
