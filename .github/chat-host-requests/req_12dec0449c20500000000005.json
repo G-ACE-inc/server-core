@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/debug-ai/issues/41",
+      "intent": "Verify exact existing a205 request's immutable inventory against updated source without model call or new request"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7644713310",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "C-real-a205-input-index-binding"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:debug-ai-personal-build"
+    ],
+    "command": "set -eu\ncd /home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128\nbase=\"$(pwd -P)/artifacts/benchmark-runs\"\nsource=\"$base/e03-source-4314f57-20261212\"\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = 4314f57e07febe60fded022a7394e5ccb9bf6170\ntest \"$(sha256sum \"$base/e01-product-25960ff-20261212/request.json\" | cut -d ' ' -f 1)\" = 810f79981441263f8e5a11dd7ba7e8aa46d8f68dbbe58c80af544460bc898ab8\nname=independent-chat-20261128-debug-ai-1\nworkspace=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/workspace\"}}{{.Source}}{{end}}{{end}}' \"$name\")\ncase \"$source\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncase \"$base\" in \"$workspace\"/*) ;; *) exit 1;; esac\ncs=\"/workspace/${source#\"$workspace\"/}\"\ninput=\"/workspace/${base#\"$workspace\"/}/e01-product-25960ff-20261212/request.json\"\ndocker exec -w \"$cs\" -e NODE_PATH=/app/node_modules \"$name\" node -e 'const fs=require(\"node:fs\"),a=require(\"node:assert/strict\"),crypto=require(\"node:crypto\"),g=require(\"./server/command-module/work-graph.js\");const req=JSON.parse(fs.readFileSync(process.argv[1]));const scope=g.scopedDevelopmentRequest(req.request);a.ok(scope);const items=g.scopedDevelopmentRequirementInventory(req.request);let cursor=0;for(const row of items){a.equal(scope.task.slice(row.start,row.end),row.text);a.match(scope.task.slice(cursor,row.start),/^\\s*$/);cursor=row.end;}a.match(scope.task.slice(cursor),/^\\s*$/);a.ok(items.length>0);console.log(JSON.stringify({request_id:req.request_id,source_head:\"4314f57e07febe60fded022a7394e5ccb9bf6170\",inventory_count:items.length,original_task_chars:scope.task.length,all_source_spans_exact:true,all_nonwhitespace_preserved:true,model_dispatches:0,request_replay:false,inventory_sha256:crypto.createHash(\"sha256\").update(JSON.stringify(items)).digest(\"hex\")}));' \"$input\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
