@@ -213,7 +213,7 @@ def exchange_registered_owner_work(expected_head, *, session, expected_sha, cand
 
 def consume_registered_owner_session(expected_head, *, session, expected_sha, candidate_module,
                                      owner_admission, capabilities, goal_identity, consume_work,
-                                     progress_sink, cursor=None, max_exchanges=50):
+                                     progress_sink, prepare_source=None, cursor=None, max_exchanges=50):
     """Drive the existing native consumer contract in an admitted local caller.
 
     The caller supplies its real, separately authorized Tool consumer. It must
@@ -223,6 +223,7 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
     """
     from copy import deepcopy
     if (not callable(consume_work) or not callable(progress_sink)
+            or (prepare_source is not None and not callable(prepare_source))
             or type(max_exchanges) is not int or not 1 <= max_exchanges <= 50):
         raise AdmissionError("OWNER_NATIVE_CONSUMER_CAPABILITIES_REQUIRED")
     context = dict(session=session, expected_sha=expected_sha, candidate_module=candidate_module,
@@ -262,6 +263,30 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
                 command["candidate_identity"] = deepcopy(control["candidate_identity"])
             delivery = exchange(cursor=cursor, work_command=command)
             continue
+        # Manual preparation is needed only when the existing automatic
+        # owner-source path cannot proceed. Read the exact source through the
+        # separately admitted consumer; the Runtime still checks its digest
+        # and Host preflight. An unavailable source does not authorize a send.
+        if prepare_source is not None:
+            for item in work:
+                key = (item.get("action"), item.get("stage"), item.get("operation_id"))
+                if item.get("stage") not in ("PREPARE_HOST_BEFORE_SEND", "REPREPARE_HOST_BEFORE_SEND",
+                                               "INSPECT_HOST_CONTRACT_BEFORE_REPREPARE") or key in attempted:
+                    continue
+                attempted.add(key)
+                source = prepare_source(deepcopy(item))
+                if source is None:
+                    continue
+                if not isinstance(source, str):
+                    raise AdmissionError("OWNER_NATIVE_CONSUMER_SOURCE_INVALID")
+                command = {"action":item["action"], "stage":item["stage"], "snapshot_revision":revision,
+                           "candidate_identity":deepcopy(item["candidate_identity"]), "source":source}
+                delivery = exchange(cursor=cursor, work_command=command)
+                break
+            else:
+                command = None
+            if command is not None:
+                continue
         batch = [w for w in work if w.get("stage") in ("EXECUTE_MAPPED_WORK", "RECOVER_ORIGINAL_HOST_RESULT")
                  and w.get("operation_id") and w["operation_id"] not in attempted][:3]
         if batch:

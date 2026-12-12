@@ -144,6 +144,44 @@ class BootstrapTests(unittest.TestCase):
                     goal_identity="original", work_command=command, candidates={"work":{}})
             launch.assert_called_once()
 
+    def test_native_consumer_continues_independent_work_without_repeating_unknown(self):
+        from unittest.mock import Mock
+        identity = {"operation_id":"next-original","goal_identity":"goal","action_digest":"digest"}
+        host = {"action":"host","stage":"PREPARE_HOST_BEFORE_SEND","operation_id":"next-host",
+                "candidate_identity":{**identity,"operation_id":"next-host"}}
+        work = {"action":"work","stage":"EXECUTE_MAPPED_WORK","operation_id":"next-original",
+                "candidate_identity":identity}
+        def result(rev, rows):
+            return {"exit_code":0,"result":{"goal_identity":"goal","snapshot_revision":rev,"phase":"ACTIVE",
+                "native_work":{"goal_identity":"goal","snapshot_revision":rev,"progress_cursor":{"rev":rev},
+                               "work":rows,"next_step":"EXECUTE_MAPPED_WORK"}}}
+        opts = dict(session="req_"+"a"*24,expected_sha="b"*40,candidate_module=object(),
+                    owner_admission=Mock(),capabilities={},goal_identity="goal")
+        event = []
+        progress = Mock(side_effect=lambda n:event.append(("progress",n["snapshot_revision"])))
+        consume = Mock(side_effect=lambda batch:event.append(("work",batch[0]["operation_id"])) or {"work":{**identity,"result":{"actual":True}}})
+        prepare = Mock(return_value=None)
+        with patch.object(m,"exchange_registered_owner_work",side_effect=[result(7,[host,work]),result(8,[host,work])]) as exchange:
+            out = m.consume_registered_owner_session(HEAD,**opts,consume_work=consume,progress_sink=progress,
+                                                     prepare_source=prepare)
+            self.assertEqual(out["result"]["snapshot_revision"],8)
+            self.assertEqual(event,[("progress",7),("work","next-original"),("progress",8)])
+            prepare.assert_called_once_with(host)
+            consume.assert_called_once()
+            self.assertEqual(exchange.call_count,2)
+        prepare = Mock(return_value="exact source")
+        with patch.object(m,"exchange_registered_owner_work",side_effect=[result(7,[host]),result(8,[])]) as exchange:
+            m.consume_registered_owner_session(HEAD,**opts,consume_work=Mock(),progress_sink=Mock(),
+                                               prepare_source=prepare)
+            self.assertEqual(exchange.call_args.kwargs["work_command"],
+                {"action":"host","stage":"PREPARE_HOST_BEFORE_SEND","snapshot_revision":7,
+                 "candidate_identity":host["candidate_identity"],"source":"exact source"})
+        with patch.object(m,"exchange_registered_owner_work",return_value=result(7,[work])) as exchange:
+            with self.assertRaisesRegex(m.AdmissionError,"CANDIDATE_IDENTITY_INVALID"):
+                m.consume_registered_owner_session(HEAD,**opts,consume_work=lambda _:{"work":{**identity,"operation_id":"wrong","result":{}}},
+                                                   progress_sink=Mock())
+            exchange.assert_called_once()
+
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):
             m.preflight(HEAD)
