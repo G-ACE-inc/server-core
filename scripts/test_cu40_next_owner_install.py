@@ -390,6 +390,41 @@ class Tests(unittest.TestCase):
         self.assertEqual(observe(follow)[0].detail,'OWNER_FORMAL_AUDIT_PRODUCER_ORIGINAL_MISMATCH')
         self.assertFalse(second.progress['pre_adoption_audit']['formal_acceptance'])
 
+    def test_master_adoption_scope_requires_completed_t24_original_pair(self):
+        from copy import deepcopy
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS
+        from cu40_next_formal import pre_adoption_requirement_scope
+        from cu40_next_runtime import digest
+        owner='https://github.com/G-ACE-inc/server-core/issues/445'
+        intent='fixture stage scope'
+        actions={}
+        for kind,p,q,effect,resource,requirements in OWNER_PRODUCT_PAIRS:
+            if kind not in ('acceptance-audit','adoption'):continue
+            a=dict(requirements=requirements.split(),resources=[resource],effect=effect,depends_on=[],
+                   owner_current=owner,intent=intent,runtime_route=None,verification_route='owner_execution_readback')
+            actions[p]=a
+            actions[q]={**deepcopy(a),'effect':'observe','depends_on':[p]}
+        _,p,q,*_=next(x for x in OWNER_PRODUCT_PAIRS if x[0]=='acceptance-audit')
+        _,adopt,follow,*_=next(x for x in OWNER_PRODUCT_PAIRS if x[0]=='adoption')
+        actions[adopt]['depends_on']=[q]
+        snapshot=dict(owner_current=owner,phase='ACTIVE',goal_identity='a'*64,mapping_digest='b'*64,
+                      goal={'scope':{'current':owner,'intent':intent},'requirements':{'T26':{'description':'actual criterion'}},'actions':actions},
+                      mapping_history=[],turn={'completed_actions':[]},intents={},observations={})
+        early=pre_adoption_requirement_scope(snapshot,p,'T26')
+        self.assertIn(p,early['deferred_actions'])
+        later=pre_adoption_requirement_scope(snapshot,adopt,'T26')
+        self.assertEqual(set(later['required_actions']),{p,q})
+        self.assertEqual(set(later['missing_actual_actions']),{p,q})
+        self.assertEqual(set(later['deferred_actions']),{adopt,follow})
+        for n in (p,q):
+            ident='original-'+n
+            snapshot['turn']['completed_actions'].append(n)
+            snapshot['intents'][n]={'id':ident,'state':'OBSERVED','payload_digest':digest(actions[n])}
+            snapshot['observations'][n]={'id':ident,'kind':'OBSERVED'}
+        self.assertEqual(pre_adoption_requirement_scope(snapshot,adopt,'T26')['missing_actual_actions'],[])
+        snapshot['observations'][q]['id']='wrong-original'
+        self.assertEqual(pre_adoption_requirement_scope(snapshot,adopt,'T26')['missing_actual_actions'],[q])
+
     def test_original_runner_pair_rebind_keeps_exact_historical_roles(self):
         from copy import deepcopy
         from cu40_next_adapters import OWNER_PRODUCT_PAIRS,bound_runner_pair,owner_product_pair_role

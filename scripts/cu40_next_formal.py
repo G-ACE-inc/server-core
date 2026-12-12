@@ -29,7 +29,7 @@ def pre_adoption_requirement_scope(snapshot,action_name,requirement_id):
     existing criterion binding authorizer before its semantic verifier runs.
     """
     role=_active_phase_role(snapshot,action_name)
-    if role is None or role[0]!='AUDIT_OBSERVATION' or snapshot.get('phase')!='ACTIVE':
+    if role is None or role[0] not in ('AUDIT_OBSERVATION','MASTER_ADOPTION') or snapshot.get('phase')!='ACTIVE':
         raise Conflict('PRE_ADOPTION_AUDIT_SCOPE_INVALID')
     goal=snapshot['goal'];actions=goal['actions']
     definition=goal['requirements'].get(requirement_id)
@@ -43,7 +43,10 @@ def pre_adoption_requirement_scope(snapshot,action_name,requirement_id):
         closure.add(n);pending.extend(actions[n].get('depends_on',[]))
     retired={n for e in snapshot.get('mapping_history',[]) for n in e.get('retired',[])}
     if closure & retired:raise Conflict('PRE_ADOPTION_DEPENDENCY_RETIRED')
-    deferred={n:_active_phase_role(snapshot,n)[0] for n in sorted(linked) if _active_phase_role(snapshot,n) is not None}
+    deferred_roles={'MASTER_ADOPTION','POST_CUTOVER'}
+    if role[0]=='AUDIT_OBSERVATION':deferred_roles.add('AUDIT_OBSERVATION')
+    deferred={n:_active_phase_role(snapshot,n)[0] for n in sorted(linked)
+              if _active_phase_role(snapshot,n) is not None and _active_phase_role(snapshot,n)[0] in deferred_roles}
     required=sorted(linked-set(deferred))
     observations=snapshot.get('observations',{});intents=snapshot.get('intents',{})
     complete=set(snapshot.get('turn',{}).get('completed_actions',[]))
@@ -127,7 +130,7 @@ class FormalAudit:
     def audit_pre_adoption(self,snapshot,action_name,deadline=None):
         """Scoped evidence progress; never write acceptance status or adopt."""
         role=_active_phase_role(snapshot,action_name)
-        if role is None or role[0]!='AUDIT_OBSERVATION' or snapshot.get('phase')!='ACTIVE':
+        if role is None or role[0] not in ('AUDIT_OBSERVATION','MASTER_ADOPTION') or snapshot.get('phase')!='ACTIVE':
             raise Conflict('PRE_ADOPTION_AUDIT_SCOPE_INVALID')
         inventory=self.inventory(snapshot,partial=True);proofs={};unverified={};scopes={}
         for key,condition in inventory.items():
