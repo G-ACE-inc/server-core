@@ -685,7 +685,16 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         previous=None  # no consumer acknowledgement supplied
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_host_effect(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
-        return native_work_view({'status':result,'projection':installed._project()},previous)
+        projection=installed._project()
+        if projection is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        # The existing Runtime performs prepare, send and recovery with
+        # independent route admission, durable intent and original IDs.
+        # Mapping authorization alone never dispatches a Host effect.
+        if result['phase']=='ACTIVE':
+            result=installed.runtime.advance(result['snapshot_revision'])
+            projection=installed._project()
+            if projection is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+        return native_work_view({'status':result,'projection':projection},previous)
     if kind=='reconcile-owner-checkpoint':
         from cu40_next_runtime import Observation
         required={'operation','expected_revision','action_name','facts'}

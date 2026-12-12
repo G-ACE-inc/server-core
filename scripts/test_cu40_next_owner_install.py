@@ -316,17 +316,22 @@ with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(result['status']['phase'],'MASTER_PAUSED')
             installed.runtime.advance.assert_not_called()
 
-    def test_registered_owner_effect_binding_uses_existing_runtime_and_no_dispatch(self):
+    def test_registered_owner_effect_binding_uses_existing_runtime_advance_after_projection(self):
         from unittest.mock import Mock
         request={'operation':'bind-owner-host-effect','expected_revision':5,'action_name':'write','verification_name':'read','source_revision':'a'*40,'draft':{},'language':'python','source':'print(1)','authority_evidence':'https://github.com/G-ACE-inc/server-core/issues/445','mapping_authorizer':Mock(return_value=True)}
         status={'schema_version':'cu40-next.status.v1','snapshot_revision':6,'goal_identity':'fixture-goal','phase':'ACTIVE','parallel_plan':{'external_evaluation':{'rows':[{'slot':'A','action':'write','operation_id':'next-fixture','state':'COMPLETE','snapshot_revision':6,'terminal_notification':True,'verdict':'UNKNOWN','line':'✅ A：write — 完了 ｜ 状態照合 UNKNOWN'}]}}}
         with patch.object(InstalledRuntime,'from_registered_dev_job') as build,patch('cu40_next_adapters.bind_owner_host_effect',return_value=status) as bind:
             installed=build.return_value;installed._project.return_value={'revision':6}
+            installed.runtime.advance.return_value=status
             args=dict(owner_job=object(),session='fixture',owner_admission=lambda *a:False,owner_control=request)
             result=run_registered_owner_operation([],**args);self.assertEqual(result['status']['snapshot_revision'],6)
             self.assertEqual(result['status']['native_work']['evaluated_terminal_lines'],['✅ A：write — 完了 ｜ 状態照合 UNKNOWN'])
             self.assertEqual(result['projection'],{'revision':6});self.assertNotIn('prepared_host_instruction',result)
-            installed.runtime._assert_write_authority.assert_called_once();bind.assert_called_once_with(installed.runtime,**{k:v for k,v in request.items() if k!='operation'});installed.main.assert_not_called()
+            installed.runtime._assert_write_authority.assert_called_once();bind.assert_called_once_with(installed.runtime,**{k:v for k,v in request.items() if k!='operation'});installed.main.assert_not_called();installed.runtime.advance.assert_called_once_with(6)
+            installed.runtime.advance.reset_mock()
+            installed._project.side_effect=[{'revision':5},None]
+            with self.assertRaisesRegex(Conflict,'CURRENT_PROJECTION_UNRESOLVED'):run_registered_owner_operation([],**args)
+            installed.runtime.advance.assert_not_called()
             with self.assertRaisesRegex(Conflict,'CONTROL_INVALID'):run_registered_owner_operation(['status'],**args)
 
     def test_registered_checkpoint_connection_uses_real_protected_store_and_exact_original(self):
