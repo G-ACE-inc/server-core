@@ -170,3 +170,65 @@ def compare_original_trials(snapshot, *, inventory_reader, original_reader, inve
     if missing or len(keys)!=2*len(pairs):
         result.update(minimum_candidate=False,quality_and_cost_candidate=False,status='NOT_MEASURED_OR_INCOMPLETE',targets={k:False for k in result['targets']})
     return result
+
+
+def comparison_readback_role(action_name, action):
+    """Only the existing T21 execution and independent-confirmation mappings.
+
+    A comparison is not a Host job/checkpoint. No other formal action can be
+    closed by this evaluator, and no caller-provided numeric result is trusted.
+    """
+    if (action.get('owner_current')!='https://github.com/G-ACE-inc/server-core/issues/445'
+            or action.get('runtime_route') is not None or action.get('host_request') is not None
+            or action.get('owner_readback') is not None or action.get('verification_route')!='owner_execution_readback'
+            or set(action.get('requirements',[]))!={'T21','T23','A07','A12','A13','V07','V12','V13'}
+            or action.get('resources')!=['comparison']):return None
+    if action_name=='T21-formal-authorized-matched-missions' and action.get('effect')=='mutate':return 'execution'
+    if (action_name.startswith('T21-comparison-after-control-') and action.get('effect')=='observe'
+            and action.get('depends_on')==['T21-formal-authorized-matched-missions']):return 'independent-confirmation'
+    return None
+
+
+def comparison_original_observation(snapshot, action, intent, candidate, *, installed_revision,
+                                    inventory_reader, original_reader, inventory_authorizer):
+    """Apply actual comparison originals to the exact original T21 operation.
+
+    Missing or different-condition trials remain unresolved. Real failed or
+    censored comparable attempts are measured outcomes, not quality acceptance;
+    retain them so T23 can correct real shortcomings. The later independent
+    confirmation must read the same inventory and result again.
+    """
+    from cu40_next_runtime import Observation,digest
+    name=intent.get('action','');role=comparison_readback_role(name,action)
+    if (role is None or candidate!={} or intent.get('owner_comparison_readback_only') is not True
+            or intent.get('payload_digest')!=digest(action) or snapshot.get('goal',{}).get('actions',{}).get(name)!=action
+            or snapshot.get('intents',{}).get(name)!=intent or snapshot.get('turn',{}).get('pending_actions',{}).get(name)!=intent.get('id')
+            or intent.get('binding',{}).get('goal_identity')!=snapshot.get('goal_identity')
+            or not re.fullmatch(r'[a-f0-9]{40}',str(installed_revision))):
+        return Observation('UNKNOWN',detail='OWNER_COMPARISON_OPERATION_BINDING_INVALID')
+    try:
+        result=compare_original_trials(snapshot,inventory_reader=inventory_reader,original_reader=original_reader,
+                                       inventory_authorizer=inventory_authorizer)
+    except (Conflict,ValueError,TypeError,KeyError,OSError):
+        return Observation('UNKNOWN',detail='OWNER_COMPARISON_ORIGINAL_UNAVAILABLE')
+    rows=result['pairs']
+    if (result['declared_pairs']<3 or result['total_pairs']!=result['declared_pairs'] or result['missing_originals']
+            or len(rows)!=result['declared_pairs'] or any(row['classification'] not in ('COMPLETE_PAIR','CENSORED_OR_FAILED')
+                or row['baseline_result']=='NOT_MEASURED' or row['next_result']=='NOT_MEASURED' for row in rows)):
+        return Observation('UNKNOWN',detail='OWNER_COMPARISON_MATCHED_ORIGINALS_INCOMPLETE')
+    measured={'inventory_sha256':result['inventory_sha256'],'comparison_sha256':digest(result),
+              'declared_pairs':result['declared_pairs'],'complete_equal_pairs':result['complete_equal_pairs'],
+              'quality_and_cost_candidate':result['quality_and_cost_candidate'],'targets':result['targets'],
+              'status':result['status'],'median_reduction':result['median_reduction'],
+              'failed_or_censored_pairs':[row['pair_id'] for row in rows if row['classification']=='CENSORED_OR_FAILED'],
+              'formal_acceptance':False,'evaluation_source_revision':installed_revision}
+    if role=='independent-confirmation':
+        producer='T21-formal-authorized-matched-missions';prior=snapshot['observations'].get(producer,{})
+        original=snapshot['intents'].get(producer,{})
+        if (original.get('state')!='OBSERVED' or original.get('owner_comparison_readback_only') is not True
+                or prior.get('kind')!='OBSERVED' or prior.get('id')!=original.get('id')
+                or prior.get('progress',{}).get('comparison')!=measured):
+            return Observation('UNKNOWN',detail='OWNER_COMPARISON_PRODUCER_ORIGINAL_MISMATCH')
+    return Observation('OBSERVED','owner-comparison-sha256:'+digest(result),installed_revision,
+                       'OWNER_MATCHED_TRIALS_MEASURED_NOT_FORMAL_ACCEPTANCE',
+                       progress={'comparison':measured,'comparison_role':role,'operation_id':intent['id']})

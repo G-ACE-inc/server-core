@@ -183,6 +183,59 @@ class Tests(unittest.TestCase):
             installed.runtime._assert_write_authority.assert_called_once();bind.assert_called_once_with(installed.runtime,**{k:v for k,v in request.items() if k!='operation'});installed.main.assert_not_called()
             with self.assertRaisesRegex(Conflict,'CONTROL_INVALID'):run_registered_owner_operation(['status'],**args)
 
+    def test_registered_owner_comparison_applies_exact_original_pair_and_rechecks(self):
+        from copy import deepcopy
+        from unittest.mock import Mock
+        from cu40_next_runtime import Runtime,digest,Observation
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_adapters import adopted_components
+        from cu40_next_comparison import IDENTITY,COUNTS,TIMES
+        planner,gate,*_=adopted_components()
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='b'*40
+        name='T21-formal-authorized-matched-missions';follow='T21-comparison-after-control-active-v2-delivery-rev520'
+        requirements=['T21','T23','A07','A12','A13','V07','V12','V13']
+        scope={'current':owner,'intent':'isolated comparison readback test only'}
+        a=dict(requirements=requirements,depends_on=[],resources=['comparison'],owner_current=owner,intent=scope['intent'],effect='mutate',source_revision=rev,runtime_route=None,verification_route='owner_execution_readback')
+        g=dict(scope=scope,objective='Exact comparison original application, not formal acceptance',requirements={r:{'status':'MISSING','description':'fixture only'} for r in requirements},actions={name:a,follow:{**deepcopy(a),'effect':'observe','depends_on':[name]}})
+        t=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='routine_fix',design_status='DESIGN_NOT_APPLICABLE',remaining_actions=list(g['actions']),independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(root)
+            allowed=[False];inventory=[];raw={};calls=[]
+            def authorize(stage,mapping,intent,turn):return stage=='owner-readback' and allowed[0] and turn['pending_actions'].get(intent['action'])==intent['id']
+            for n in range(3):
+                for engine in ('baseline','next'):
+                    ident=f'{n}-{engine}';ref=owner+'#issuecomment-'+str(100+n*2+(engine=='next'))
+                    condition={k:'a'*64 for k in IDENTITY};condition.update(start_sha='a'*40,model='fixture',load_band='fixture')
+                    trial=dict(pair_id=str(n),engine=engine,run_identity=ident,condition=condition,result='COMPLETE',evidence_refs=[ref],accepted_requirements=['r'],required_requirements=['r'],cost=1,**{k:0 for k in COUNTS},**{k:1 for k in TIMES})
+                    # The actual failure stays in the denominator and must not
+                    # be confused with quality/target acceptance.
+                    if ident=='2-next':trial.update(result='FAILED',accepted_requirements=[])
+                    raw[ident]=json.dumps(trial).encode();inventory.append(dict(pair_id=str(n),engine=engine,run_identity=ident,ref=ref,sha256=hashlib.sha256(raw[ident]).hexdigest()))
+            def read(row,snapshot):calls.append(row['run_identity']);return raw.get(row['run_identity'])
+            def invauth(rows,snapshot):return allowed[0] and any(i.get('owner_comparison_readback_only') and i['state']=='AWAIT_ACCEPTANCE' for i in snapshot['intents'].values())
+            old=lambda *a:Observation('UNKNOWN',detail='ORIGINAL_NOT_AVAILABLE')
+            r=Runtime(store,owner,planner,{},gate=gate,verifiers={'owner_execution_readback':old},route_authorizer=authorize,installed_revision=rev)
+            s=r.start(g,t);initial=store.load()
+            obj=Mock();obj.runtime=r;obj._project.side_effect=lambda:{'revision':store.load()['revision']};obj._read_current_snapshot.side_effect=lambda:{'snapshot_sha256':digest(store.load())}
+            def invoke(action):
+                control=dict(operation='reconcile-owner-comparison',expected_revision=store.load()['revision'],action_name=action,inventory_reader=lambda s:deepcopy(inventory),original_reader=read,inventory_authorizer=invauth)
+                with patch.object(InstalledRuntime,'from_registered_dev_job',return_value=obj):return run_registered_owner_operation([],owner_job=object(),session='test-only',owner_admission=lambda *a:False,owner_control=control)
+            with self.assertRaisesRegex(Conflict,'ACTION_NOT_READY'):invoke(follow)
+            with self.assertRaisesRegex(Conflict,'READBACK_UNAUTHORIZED'):invoke(name)
+            self.assertEqual(store.load(),initial);self.assertFalse(calls);allowed[0]=True
+            removed=raw.pop('2-next');out=invoke(name);i=store.load()['intents'][name];self.assertEqual(i['state'],'AWAIT_ACCEPTANCE');self.assertEqual(store.load()['observations'][name]['kind'],'UNKNOWN')
+            with self.assertRaisesRegex(Conflict,'NO_INDEPENDENT_VERIFIER'):r.reconcile(store.load()['revision'],name)
+            self.assertFalse(list(r._pending_entries(store.load())))
+            raw['2-next']=removed;out=invoke(name);snap=store.load();self.assertEqual(snap['intents'][name]['id'],i['id']);self.assertEqual(snap['observations'][name]['kind'],'OBSERVED');self.assertIn(follow,out['status']['ready_actions']);self.assertFalse(snap['observations'][name]['progress']['comparison']['quality_and_cost_candidate']);self.assertFalse(snap['observations'][name]['progress']['comparison']['formal_acceptance'])
+            # Independently re-read the same approved inventory/result. A valid
+            # but different set of originals cannot confirm the first result.
+            inventory.reverse();out=invoke(follow);sid=store.load()['intents'][follow]['id'];self.assertEqual(store.load()['observations'][follow]['detail'],'OWNER_COMPARISON_PRODUCER_ORIGINAL_MISMATCH')
+            inventory.reverse();out=invoke(follow);snap=store.load();self.assertEqual(snap['intents'][follow]['id'],sid);self.assertEqual(snap['observations'][follow]['kind'],'OBSERVED');self.assertEqual(snap['metrics']['gpt_claims'],0);self.assertEqual(snap['metrics']['gpt_submissions'],0);self.assertFalse(out['status']['verified_complete']);self.assertIs(r.verifiers['owner_execution_readback'],old)
+            self.assertTrue(any(row['operation_id']==sid and row['state']=='COMPLETE' for row in out['status']['native_work']['evaluated_progress_updates']))
+            self.assertIsNone(r._owner_comparison_verifier)
+            self.assertEqual(snap['observations'][follow]['progress']['comparison']['failed_or_censored_pairs'],['2'])
+            obj.main.assert_not_called()
+
     def test_owner_original_evaluation_entry_is_read_only_and_revision_bound(self):
         from cu40_next_runtime import digest
         from unittest.mock import Mock

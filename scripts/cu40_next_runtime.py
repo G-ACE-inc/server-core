@@ -135,6 +135,7 @@ class Runtime:
         self.workers, self.budget_seconds = workers, budget_seconds
         self._live_dispatches=set()
         self.verifiers = dict(verifiers or {})
+        self._owner_comparison_verifier = None
         self.acceptance_verifiers = dict(acceptance_verifiers or {})
         self.host_recoverers = dict(host_recoverers or {})
         self.evidence_refreshers = dict(evidence_refreshers or {})
@@ -908,6 +909,7 @@ class Runtime:
                 # Resume the same durable pre-effect intent under the same lock;
                 # a recovery callback is irrelevant until an effect may have run.
                 return self._dispatch_locked((name,route,deepcopy(action),intent),deadline)
+            if intent.get('owner_comparison_readback_only') is True:return False
             candidate=latest['candidates'].get(name)
             verification_interval=None
             ctx={**deepcopy(intent),'io_deadline_monotonic':deadline}
@@ -1024,6 +1026,7 @@ class Runtime:
         draining=paused and bool(s.get('scope_correction'))
         for name,identifier in s['turn'].get('pending_actions',{}).items():
             i=s['intents'][name]; a=s['goal']['actions'][name]; route=self.routes.get(a.get('runtime_route'))
+            if i.get('owner_comparison_readback_only') is True:continue
             if draining:
                 if name not in s['scope_correction']['original_pending']:continue
                 if i.get('host_stage')=='PREPARED_ONLY' or i['state']=='DISPATCH_INTENT':
@@ -1346,22 +1349,40 @@ class Runtime:
                 or not callable(self.route_authorizer) or not callable(self.verifiers.get('owner_placement_readback'))
                 or not self._packet_allowed(s,action)):
             raise Conflict('OWNER_ADMISSION_READBACK_MAPPING_INVALID')
+        return self._reserve_owner_original_readback(s,action,mapping,'owner_admission_readback_only','OWNER_ADMISSION_READBACK')
+
+    def reserve_owner_comparison_readback(self, expected_revision, action):
+        '''Reserve the existing T21 action for independently retained trial readback.
+
+        This is not a run grant. The trusted owner has to supply actual trial
+        originals and exact operation authority; no comparison effect is sent.
+        '''
+        from cu40_next_comparison import comparison_readback_role
+        self._assert_write_authority();s=self._load()
+        if s['revision']!=expected_revision:raise Conflict('STALE_REVISION')
+        mapping=s['goal']['actions'].get(action,{})
+        if (not self.product_scope or s['phase']!='ACTIVE' or comparison_readback_role(action,mapping) is None
+                or not callable(self.route_authorizer) or not callable(self._owner_comparison_verifier)
+                or not self._packet_allowed(s,action)):
+            raise Conflict('OWNER_COMPARISON_READBACK_MAPPING_INVALID')
+        return self._reserve_owner_original_readback(s,action,mapping,'owner_comparison_readback_only','OWNER_COMPARISON_READBACK')
+
+    def _reserve_owner_original_readback(self,s,action,mapping,marker,error_prefix):
         prior=s['intents'].get(action)
         if prior is not None:
             if (prior.get('state') not in ('AWAIT_ACCEPTANCE','OBSERVED','FAILED')
-                    or prior.get('owner_admission_readback_only') is not True
-                    or prior.get('payload_digest')!=digest(mapping)):
-                raise Conflict('OWNER_ADMISSION_READBACK_EXISTING_INTENT')
+                    or prior.get(marker) is not True or prior.get('payload_digest')!=digest(mapping)):
+                raise Conflict(error_prefix+'_EXISTING_INTENT')
             return self.status()
         plan=self._plan(s)
         if action not in plan['ready_actions']:raise Conflict('ACTION_NOT_READY')
         intent=self._intent(s,action,plan,'AWAIT_ACCEPTANCE')
-        intent['owner_admission_readback_only']=True
+        intent[marker]=True
         if self.route_authorizer('owner-readback',deepcopy(mapping),deepcopy(intent),deepcopy(s['turn'])) is not True:
-            raise Conflict('OWNER_ADMISSION_READBACK_UNAUTHORIZED')
+            raise Conflict(error_prefix+'_UNAUTHORIZED')
         s['candidates'][action]={'operation_id':intent['id'],'goal_identity':s['goal_identity'],
                                  'action_digest':intent['payload_digest'],'result':{}}
-        self._save(s,expected_revision)
+        self._save(s,s['revision'])
         return self.status()
 
     def reconcile(self, expected_revision, action):
@@ -1377,7 +1398,8 @@ class Runtime:
         if intent['state']!='AWAIT_ACCEPTANCE' or action not in s['candidates']:
             raise Conflict('USE_ORIGINAL_INTENT_RECOVERY')
         mapping=s['goal']['actions'][action]
-        verifier=self.verifiers.get(mapping.get('verification_route'))
+        verifier=(self._owner_comparison_verifier if intent.get('owner_comparison_readback_only') is True
+                  else self.verifiers.get(mapping.get('verification_route')))
         if verifier is None: raise Conflict('NO_INDEPENDENT_VERIFIER')
         lease=self._free_worker_slot()
         if lease is None: return self.status()

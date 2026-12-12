@@ -455,6 +455,41 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
         result=bind_owner_host_effect(installed.runtime,**{k:v for k,v in owner_control.items() if k!='operation'})
         return native_work_view({'status':result,'projection':installed._project()},previous)
+    if kind=='reconcile-owner-comparison':
+        from cu40_next_comparison import comparison_original_observation
+        from cu40_next_runtime import digest,Observation
+        from cu40_next_cli import prior_native_progress,native_work_view
+        required={'operation','expected_revision','action_name','inventory_reader','original_reader','inventory_authorizer'}
+        if set(owner_control)!=required or not all(callable(owner_control[k]) for k in ('inventory_reader','original_reader','inventory_authorizer')):
+            raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+        runtime=installed.runtime;runtime._assert_write_authority();previous=prior_native_progress(runtime)
+        name=owner_control['action_name'];old=runtime._owner_comparison_verifier
+        def verify(action,intent,candidate):
+            if intent.get('action')!=name or intent.get('owner_comparison_readback_only') is not True:
+                return Observation('UNKNOWN',detail='OWNER_COMPARISON_OPERATION_BINDING_INVALID')
+            runtime._assert_write_authority();snapshot=runtime._load()
+            if not callable(runtime.route_authorizer) or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True:
+                return Observation('UNKNOWN',detail='OWNER_COMPARISON_READBACK_UNAUTHORIZED')
+            original=installed._read_current_snapshot()
+            if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
+            result=comparison_original_observation(snapshot,action,intent,candidate,installed_revision=runtime.installed_revision,
+                **{k:owner_control[k] for k in ('inventory_reader','original_reader','inventory_authorizer')})
+            runtime._assert_write_authority()
+            if (runtime._load()!=snapshot or installed._read_current_snapshot()!=original
+                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+                return Observation('UNKNOWN',detail='OWNER_COMPARISON_AUTHORITY_OR_STATE_CHANGED')
+            return result
+        # The evaluator is scoped to this trusted owner invocation. The normal
+        # runtime never dispatches a T21 readback as a new Host/AI effect.
+        runtime._owner_comparison_verifier=verify
+        try:
+            if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+            status=runtime.reserve_owner_comparison_readback(owner_control['expected_revision'],name)
+            if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+            status=runtime.reconcile(status['snapshot_revision'],name)
+            return native_work_view({'status':status,'projection':installed._project()},previous)
+        finally:
+            runtime._owner_comparison_verifier=old
     if kind in ('formal-audit-progress','compare-original-trials'):
         from cu40_next_runtime import digest
         required={'operation','expected_revision'} if kind=='formal-audit-progress' else {'operation','expected_revision','inventory_reader','original_reader','inventory_authorizer'}
