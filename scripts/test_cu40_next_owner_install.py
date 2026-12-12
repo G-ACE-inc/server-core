@@ -390,6 +390,26 @@ class Tests(unittest.TestCase):
         self.assertEqual(observe(follow)[0].detail,'OWNER_FORMAL_AUDIT_PRODUCER_ORIGINAL_MISMATCH')
         self.assertFalse(second.progress['pre_adoption_audit']['formal_acceptance'])
 
+    def test_legacy_transfer_rechecks_fence_before_write_and_reads_existing_delivery(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from cu40_next_current import deliver_legacy_handoff
+        owner='https://github.com/G-ACE-inc/server-core/issues/445'
+        runtime=SimpleNamespace(owner=owner)
+        checkpoint={'goal_identity':'a'*64,'turn':{}}
+        handoff={'legacy_checkpoint':checkpoint,'goal_identity':'a'*64,'snapshot_sha256':'b'*64,'pending_sha256':'c'*64}
+        with patch('cu40_next_current.next_rollback_handoff',return_value=handoff):
+            writer=Mock()
+            fence=Mock(side_effect=[True,False])
+            with self.assertRaisesRegex(Conflict,'LEGACY_TRANSFER_FENCE_CHANGED'):
+                deliver_legacy_handoff(runtime,934,legacy_reader=lambda owner:None,legacy_writer=writer,fence_authorizer=fence)
+            writer.assert_not_called()
+            result=deliver_legacy_handoff(runtime,934,legacy_reader=lambda owner:checkpoint,legacy_writer=writer,fence_authorizer=lambda proposal:True)
+            self.assertTrue(result['legacy_checkpoint_readback_verified'])
+            self.assertFalse(result['dispatch_authorized'])
+            self.assertFalse(result['new_writer_activated'])
+            writer.assert_not_called()
+
     def test_master_adoption_scope_requires_completed_t24_original_pair(self):
         from copy import deepcopy
         from cu40_next_adapters import OWNER_PRODUCT_PAIRS

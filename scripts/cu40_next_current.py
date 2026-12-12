@@ -394,6 +394,9 @@ def deliver_legacy_handoff(runtime,expected_revision,*,legacy_reader,legacy_writ
         # A concurrent destination change must not be overwritten by this call.
         if legacy_reader(runtime.owner)!=original or next_rollback_handoff(runtime,expected_revision)['snapshot_sha256']!=handoff['snapshot_sha256']:
             raise Conflict('LEGACY_TRANSFER_SOURCE_OR_DESTINATION_CHANGED')
+        # Revalidate ownership after both original-state reads, immediately
+        # before the write. A revoked fence cannot authorize delivery.
+        if fence_authorizer(deepcopy(proposal)) is not True:raise Conflict('LEGACY_TRANSFER_FENCE_CHANGED')
         try:legacy_writer(runtime.owner,deepcopy(checkpoint),deepcopy(proposal))
         except (OSError,RuntimeError,ValueError):
             # Unknown delivery is distinguished from verified delivery below.
