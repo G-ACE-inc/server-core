@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\numask 077\ncid=gace-createvdobot-videobot-poll-1\nlive=sha256:4fb1387877c697649d9f7ce0c13c082ad13d3349ae9992aae9b5a89a82d876c4\nbase=gace-createvdobot-canonical-extra-test-20261213\ntag=gace-createvdobot-sticker-authority-debug-20261213\nref=9614aceaed6b57c678928b9b918a0f28357e40a5\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$live\"\ntest \"$(docker image inspect -f '{{.Id}}' \"$base\")\" = sha256:7994d1d215587d22d689353f466723b4b3182b13c9b50a3f35daeb257ca4b46b\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\nfor spec in 'src/telegram/stickerPackEditor.mjs 3a49eff004a801b02c0b06b24d96a07befa479d3' 'src/stickers/packAggregate.mjs 42e26f9696fefb5a013a64b373c24972966635a5' 'src/stickers/pgStickerSales.mjs e4c1633eee12e7fd14d928c5512c46e47aa3e40a' 'src/stickers/pgStickerTopicPosts.mjs e3adbeb143bbe772c0c8427b9fd055a9ad49c759' 'src/stickers/topicPublication.mjs 4fea1f6db39b26a2f349149ded14785eb1831c5b' 'src/telegram/stickerSales.mjs 359de4204255791dd748348dc88e8443e0f2929a';do\n read -r p h <<< \"$spec\"\n mkdir -p \"$stage/$(dirname \"$p\")\"\n gh api \"repos/seigo-gace/create-videobot/contents/$p?ref=$ref\" --jq .content|base64 -d > \"$stage/$p\"\n test \"$(git hash-object \"$stage/$p\")\" = \"$h\"\ndone\np=src/telegram/creatorWiring.mjs\ndocker exec \"$cid\" cat \"/opt/videobot/$p\" > \"$stage/$p\"\ntest \"$(git hash-object \"$stage/$p\")\" = c57ed2c3bc38fae858aaec46b2754ebfdcac788a\npython3 - \"$stage/$p\" <<'PY'\nimport pathlib,sys\np=pathlib.Path(sys.argv[1])\ns=p.read_text()\ndef sub(a,b):\n global s\n assert s.count(a)==1,a\n s=s.replace(a,b)\nsub(\"  const rawScreen=screenTransport??createVideoBotScreenTransport(telegramApi);\",\"  const canSetStars=async owner=>typeof gateOwner.verifyStarsPriceOwner==='function'&&await gateOwner.verifyStarsPriceOwner(owner).catch(()=>false)===true;\\n  const rawScreen=screenTransport??createVideoBotScreenTransport(telegramApi);\")\nsub(\"    dmCleanup,api:telegramApi,sessionStore,screenTransport:screen,\\n    salesStore:stickerSalesStore\",\"    dmCleanup,api:telegramApi,sessionStore,screenTransport:screen,canSetStars,\\n    salesStore:stickerSalesStore\")\nsub(\"    publishSnapshot:async({sellerId,packName,priceStars,productId,sellerFeeAccepted})=>{\",\"    publishSnapshot:async({sellerId,packName,priceStars,productId,sellerFeeAccepted})=>{\\n      if(!(await canSetStars(sellerId)))throw Error('STARS_PRICING_OWNER_ONLY');\")\nsub(\"releasePendingSticker,editPack:stickerPackEditor,gateOwner});\",\"releasePendingSticker,editPack:stickerPackEditor,gateOwner,canSetStars});\")\nsub(\"catalog:packCatalog,apply:packApply,termsUrl,\",\"catalog:packCatalog,apply:packApply,termsUrl,canSetStars,\")\np.write_text(s)\nPY\nprintf 'FROM %s\\nCOPY --chown=node:node --chmod=0644 src/telegram/*.mjs /opt/videobot/src/telegram/\\nCOPY --chown=node:node --chmod=0644 src/stickers/*.mjs /opt/videobot/src/stickers/\\n' \"$base\" > \"$stage/Dockerfile\"\ndocker build --network none --pull=false -t \"$tag\" \"$stage\"\nset +e\ndocker run --rm --network none --entrypoint node -w /opt/videobot \"$tag\" --test >\"$stage/full.tap\" 2>&1\nrc=$?\nset -e\ngrep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' \"$stage/full.tap\"|tail -8\ngrep -B4 -A20 '^not ok ' \"$stage/full.tap\" || true\necho FULL_EXIT=\"$rc\"\ndocker image inspect -f 'CANDIDATE_IMAGE={{.Id}}' \"$tag\"\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$live\"\necho LIVE_UNCHANGED=YES"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
