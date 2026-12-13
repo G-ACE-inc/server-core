@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "Reserve actual T22 existing relay receipt readback repair after independent T24 correction"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7664127058",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-T22-complete-existing-relay-comment-readback"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_CU445_RESERVE'\nimport json,os,pathlib,subprocess,sys,tempfile,hashlib,base64\ngoal='c8c8e88a6bd9c10b888825be50973535029d35373275ecd0d2b59f0215ff7728'\npin='0ca545982cdcd253856c01333ccbbc4bae1ad52e'\nprovider='a14721d4115f4953d28881b7256f858d0aa20a39'\nstate=pathlib.Path.home()/'.local/state/cu445-native-7651901146'\nassert state.resolve()==state and state.is_dir() and state.stat().st_uid==os.getuid() and state.stat().st_mode&0o077==0\nassert (state/'.cu40-next-test-only').is_file()\nsaved=state/'snapshot.json'\nassert saved.resolve()==saved and saved.is_file()\ndef snapshot():return json.loads(saved.read_text())\nbefore=snapshot()\nassert before['goal_identity']==goal and before['owner_current']=='https://github.com/G-ACE-inc/server-core/issues/445'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','PYTHONDONTWRITEBYTECODE':'1'}\ndef git(root,*args,timeout=35):\n    return subprocess.check_output(['git','-C',str(root),*args],env=env,stderr=subprocess.PIPE,timeout=timeout)\nwith tempfile.TemporaryDirectory(prefix='cu445-real-reserve-') as tmp:\n    root=pathlib.Path(tmp)/'candidate';root.mkdir()\n    git(root,'init','-q')\n    for sha in (pin,):\n        git(root,'fetch','--no-tags','--depth=1','https://github.com/G-ACE-inc/server-core.git',sha,timeout=45)\n    git(root,'checkout','--detach','-q',pin)\n    assert git(root,'rev-parse','HEAD').decode().strip()==pin\n    manifest=root/'operations/cu40-next-adopted-source-manifest.json'\n    def exchange(value,operation='resume-existing'):\n        p=subprocess.run([sys.executable,'-B',str(root/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(root),'--manifest',str(manifest),'--live-read-only','--active-only','--native-exchange','-',operation],input=json.dumps({'goal_identity':goal,**value}),cwd=root,env=env,capture_output=True,text=True,timeout=85)\n        o=json.loads(p.stdout)\n        if p.returncode:\n            print(json.dumps({'exit':p.returncode,'error':o.get('error'),'revision':snapshot()['revision']}));raise SystemExit(p.returncode)\n        assert o['goal_identity']==goal\n        return o\n    s=exchange({},'status');n=s['native_work']\n    assert snapshot()==before and s['snapshot_revision']==before['revision']\n    previous=before['observations']['T19-T24-formal-original-cache-correction']\n    assert previous['id']=='next-b642beab5a2649fba8f51451c7c01183' and previous['kind']=='OBSERVED'\n    name='T19-T22-complete-existing-relay-comment-readback'\n    review=(n.get('continuation_review') or {}).get('gpt_review_packet') or {}\n    if name not in before['goal']['actions']:\n        assert review.get('operation')=='replan' and review.get('goal_identity')==goal\n        checks=[{'workflow_path':'.github/workflows/server-core-guard.yml','event':'push','required_jobs':['guard']},{'workflow_path':'.github/workflows/github-project-control-verify.yml','event':'push','required_jobs':['verify']},{'workflow_path':'.github/workflows/project-control-runtime-readback-command-verify.yml','event':'push','required_jobs':['windows-parser']}]\n        paths=['scripts/cu40_next_adapters.py','scripts/test_cu40_next_delivery_event.py']\n        action={'requirements':['T19'],'depends_on':['T19-T24-formal-original-cache-correction'],'resources':paths,'work_paths':paths,'work_kind':'IMPLEMENTATION_TOOL','owner_current':before['owner_current'],'intent':before['goal']['scope']['intent'],'effect':'mutate','description':'Read complete existing TGserver relay receipt collection: actual issue 50 contains 116 comments and current first-page-only reader rejects it. Preserve strict unique receipt matching.','source_revision':pin,'source_path':paths[0],'required_ci':checks,'runtime_route':None,'verification_route':'native_effect_readback','expected_tests':['test_cu40_next_delivery_event.CanonicalDevlogOriginalTests.test_fixed_reader_uses_real_original_sources_and_rejects_wrong_identity']}\n        proposal={'add_actions':{name:action},'retire_actions':[],'reason':'Complete actual T22 original intake for the existing relay issue, after observed correction; preserve prior intents.','evidence':'https://github.com/seigo-gace/TGserver/issues/50#issuecomment-7666018901'}\n        s=exchange({'cursor':n['progress_cursor'],'work_command':{'operation':'replan','expected_revision':review['expected_revision'],'goal_identity':goal,'proposal':proposal}});n=s['native_work']\n    w=next((w for w in n['work'] if w['action']==name),None)\n    if w and w['stage']=='CLAIM_BEFORE_WORK':\n        s=exchange({'cursor':n['progress_cursor'],'work_command':{'action':name,'stage':w['stage'],'snapshot_revision':s['snapshot_revision']}});n=s['native_work']\n    w=next((w for w in n['work'] if w['action']==name),None)\n    assert w and w['stage']=='EXECUTE_MAPPED_WORK'\n    after=snapshot()\n    assert all(after['intents'].get(k,{}).get('id')==v['id'] for k,v in before['intents'].items())\n    print(json.dumps({'goal':goal,'previous_observation':previous,'before_revision':before['revision'],'revision':after['revision'],'work':n['work'],'cursor':n['progress_cursor'],'pending':after['turn']['pending_actions'],'review':n.get('continuation_review'),'formal_acceptance':False},separators=(',',':')))\nGACE_CU445_RESERVE\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
