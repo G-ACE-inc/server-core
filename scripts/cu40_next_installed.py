@@ -290,6 +290,16 @@ class InstalledRuntime:
             from cu40_next_formal import bind_formal_semantic_verifiers
             if formal_audit is not None or not isinstance(formal_binding,dict) or set(formal_binding)!={'inventory_reader','inventory_authorizer','criterion_bindings','binding_authorizer'}:
                 raise Conflict('FORMAL_BINDING_COMPOSITION_INVALID')
+            if owner_current==PRODUCT_CURRENT:
+                import time
+                from cu40_next_formal import adopted_formal_binding
+                from cu40_next_adapters import bounded_gh_runner
+                from scripts.chat_cu_continuation import api_read
+                saved=store.load()
+                if saved:
+                    deadline=time.monotonic()+min(budget_seconds,20)
+                    formal_binding=adopted_formal_binding(saved,formal_binding,
+                        lambda path:api_read(path,run=bounded_gh_runner(deadline)))
             formal_audit=bind_formal_semantic_verifiers(formal_binding['inventory_reader'],formal_binding['inventory_authorizer'],
                 formal_binding['criterion_bindings'],acceptance_verifiers,binding_authorizer=formal_binding['binding_authorizer'])
         if formal_audit is not None and owner_current==PRODUCT_CURRENT:
@@ -774,12 +784,16 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
             reserve,slot='_owner_delivery_verifier',verify=verify,advance_after=True)
     if kind=='reconcile-owner-zero':
-        from cu40_next_adapters import zero_delivery_original_observation,bounded_gh_runner
+        from cu40_next_adapters import zero_delivery_original_observation,bounded_gh_runner,canonical_devlog_original_reader
         from cu40_next_runtime import digest,Observation
         from scripts.chat_cu_continuation import api_read
         import time
-        if set(owner_control)!={'operation','expected_revision','action_name','original_reader'} or not callable(owner_control['original_reader']):
-            raise Conflict('OWNER_ZERO_ORIGINAL_CAPABILITY_REQUIRED')
+        required={'operation','expected_revision','action_name'}
+        if set(owner_control)==required|{'original_locator_reader'} and callable(owner_control['original_locator_reader']):
+            original_reader=canonical_devlog_original_reader(owner_control['original_locator_reader'])
+        elif set(owner_control)==required|{'original_reader'} and callable(owner_control['original_reader']):
+            original_reader=owner_control['original_reader']
+        else:raise Conflict('OWNER_ZERO_ORIGINAL_CAPABILITY_REQUIRED')
         runtime=installed.runtime;name=owner_control['action_name']
         def verify(action,intent,candidate):
             runtime._assert_write_authority();runtime.store.assert_authority();snapshot=runtime._load()
@@ -791,7 +805,7 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             binding=deepcopy(runtime.store.binding)
             runner=bounded_gh_runner(time.monotonic()+runtime.budget_seconds)
             result=zero_delivery_original_observation(snapshot,action,intent,candidate,
-                installed_revision=runtime.installed_revision,original_reader=owner_control['original_reader'],
+                installed_revision=runtime.installed_revision,original_reader=original_reader,
                 zero_route=runtime.routes.get('zero_search_read'),source_api=lambda path:api_read(path,run=runner))
             runtime._assert_write_authority();runtime.store.assert_authority()
             if (runtime.store.binding!=binding or runtime._load()!=snapshot or installed._read_current_snapshot()!=original

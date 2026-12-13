@@ -6,6 +6,31 @@ from cu40_next_installed import InstalledRuntime,registered_dev_job_admission,re
 from cu40_next_runtime import Conflict
 
 class Tests(unittest.TestCase):
+    def test_registered_zero_locator_uses_fixed_canonical_reader(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import digest,Observation
+        owner='https://github.com/G-ACE-inc/server-core/issues/445'
+        snapshot={'owner_current':owner,'turn':{},'goal_identity':'a'*64}
+        action={'requirements':['T22']};intent={'action':'zero'}
+        obj=Mock();runtime=obj.runtime;runtime._load.return_value=snapshot
+        runtime.route_authorizer.return_value=True;runtime.budget_seconds=20
+        runtime.installed_revision='b'*40
+        obj._read_current_snapshot.return_value={'snapshot_sha256':digest(snapshot)}
+        locator=lambda *args:None
+        canonical=lambda *args:None
+        def reconcile(installed,rev,name,reserve,**kw):
+            self.assertEqual(kw['verify'](action,intent,{}).kind,'UNKNOWN')
+            self.assertEqual(kw['slot'],'_owner_zero_verifier')
+            return {'status':'test'}
+        control={'operation':'reconcile-owner-zero','expected_revision':1,'action_name':'zero','original_locator_reader':locator}
+        with patch.object(InstalledRuntime,'from_registered_dev_job',return_value=obj),patch('cu40_next_adapters.canonical_devlog_original_reader',return_value=canonical) as bind,patch('cu40_next_installed._reconcile_registered_original',side_effect=reconcile),patch('cu40_next_adapters.zero_delivery_original_observation',return_value=Observation('UNKNOWN')) as observe:
+            result=run_registered_owner_operation([],owner_job=object(),session='test',owner_admission=lambda *a:False,owner_control=control)
+            bind.assert_called_once_with(locator)
+            self.assertIs(observe.call_args.kwargs['original_reader'],canonical)
+            self.assertEqual(result,{'status':'test'})
+            with self.assertRaisesRegex(Conflict,'OWNER_ZERO_ORIGINAL_CAPABILITY_REQUIRED'):
+                run_registered_owner_operation([],owner_job=object(),session='test',owner_admission=lambda *a:False,owner_control={**control,'original_reader':canonical})
+
     def test_zero_original_pair_rejects_unrelated_historical_event(self):
         from copy import deepcopy
         from cu40_next_adapters import OWNER_PRODUCT_PAIRS,zero_delivery_original_observation
