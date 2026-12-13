@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\nfor cid in deploy-gaybbs-1 gace-createvdobot-videobot-poll-1;do\n echo \"CONTAINER=$cid\"\n docker inspect -f 'running={{.State.Running}} restart={{.RestartCount}} image={{.Image}} started={{.State.StartedAt}}' \"$cid\"\n test \"$(docker inspect -f '{{.State.Running}}' \"$cid\")\" = true\n docker logs --since 30m \"$cid\" 2>&1 | python3 -c 'import sys,re,collections; d=collections.Counter(); patterns={\"error\":r\"\\b(?:ERROR|FATAL)\\b\",\"constraint\":r\"violates check constraint\",\"poll_fail\":r\"CREATOR_POLL_RUNTIME_FAILED\",\"poll_ready\":r\"CREATOR_DM_POLL_READY=PASS\",\"conflict\":r\"409 Conflict\",\"timeout\":r\"ETIMEDOUT|TimeoutError\"};[(d.update(k for k,p in patterns.items() if re.search(p,line,re.I))) for line in sys.stdin];print(dict(d))'\ndone\necho BOTH_BOTS_HEALTH_READBACK=PASS"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
