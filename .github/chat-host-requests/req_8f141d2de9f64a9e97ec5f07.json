@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ncid=deploy-gaybbs-1\ntest \"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs|cut -d' ' -f1)\" = ccd85ba019c8e98589c1f8684ea3edfb8fbe2425d58f298e06cb4e0f95232c53\nsystemctl --user is-active --quiet gace-userbot-verify.service\nsystemctl --user is-enabled --quiet gace-userbot-verify.service\ntest \"$(loginctl show-user \"$(id -un)\" -p Linger --value)\" = yes\ntest \"$(stat -c '%a' deploy/secrets/userbot_verify.sock)\" = 600\ntest \"$(stat -c '%a' deploy/secrets/userbot_verify.session)\" = 600\npid=\"$(systemctl --user show gace-userbot-verify.service -p MainPID --value)\"\ninode=\"$(stat -c '%d:%i' deploy/secrets/userbot_verify.session)\"\npy=deploy/.userbot-venv/bin/python\n\"$py\" -B scripts/userbot_test_client.py health\nsince=\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"\nfailed=0\nfor action in bot_start_menu help_button_burst_smoke profile_button_smoke room_private_smoke notice_private_smoke link_button_smoke; do\n echo \"ACTION=$action\"\n if \"$py\" -B scripts/userbot_test_client.py \"$action\"; then echo \"ACTION_RESULT=$action:PASS\"; else echo \"ACTION_RESULT=$action:FAIL\"; failed=1; fi\ndone\ntest \"$(systemctl --user show gace-userbot-verify.service -p MainPID --value)\" = \"$pid\"\ntest \"$(stat -c '%d:%i' deploy/secrets/userbot_verify.session)\" = \"$inode\"\ntest \"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs|cut -d' ' -f1)\" = ccd85ba019c8e98589c1f8684ea3edfb8fbe2425d58f298e06cb4e0f95232c53\ndocker logs --since \"$since\" \"$cid\" 2>&1 | awk '/\\[GAYBBS_ERROR\\]/ || /GAYBBS_POLLING_FAILURE/ || /GAYBBS_UPDATE_FAILED/ || /GAYBBS_POLLING_RECOVERED/ {print; n++} END{print \"TARGET_ERROR_OR_RECOVERY_LINES=\"n+0}'\necho GAYBBS_USERBOT_VERIFIED_SINGLE_RESIDENT=YES\nexit \"$failed\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
