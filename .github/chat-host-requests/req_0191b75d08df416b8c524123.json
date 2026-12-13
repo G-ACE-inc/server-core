@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\numask 077\ncid=gace-createvdobot-videobot-poll-1\nold=sha256:0a0164e92a9a14665ca6c817cecf96bda660e720d97772bbe739abd8e10465ba\nbase=gace-createvdobot-full-debug-r3-20261213\ntag=gace-createvdobot-full-debug-r3-fixture-20261213\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$old\"\ntest \"$(docker image inspect -f '{{.Id}}' \"$base\")\" = sha256:abb1a97f13a35cae2c567cdecf5517ba1fb135578176b845e11e0a71372ba261\nu=\"$(docker image inspect -f '{{.Config.User}}' \"$base\")\"\ntest \"$u\" = node\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\ndocker run --rm --network none --user 0 --entrypoint sh \"$base\" -c 'ls -ld /opt/videobot/test/fixtures; ls -l /opt/videobot/test/fixtures/creatorDmCleanupDb.mjs' \nmkdir -p \"$stage/fixtures\"\ngh api 'repos/seigo-gace/create-videobot/contents/test/fixtures/creatorDmCleanupDb.mjs?ref=f0d39127e78b4f8bbee9ee738e08dff85516f97f' --jq .content|base64 -d > \"$stage/fixtures/creatorDmCleanupDb.mjs\"\ntest \"$(git hash-object \"$stage/fixtures/creatorDmCleanupDb.mjs\")\" = f6a3c4289bedcdf5a94ec7824ee1fa1673d15f0e\nprintf 'FROM %s\\nUSER root\\nRUN chmod 0755 /opt/videobot/test/fixtures\\nCOPY --chown=node:node --chmod=0644 fixtures/creatorDmCleanupDb.mjs /opt/videobot/test/fixtures/creatorDmCleanupDb.mjs\\nUSER node\\n' \"$base\" > \"$stage/Dockerfile\"\ndocker build --network none --pull=false -t \"$tag\" \"$stage\"\ndocker run --rm --network none --entrypoint node -w /opt/videobot \"$tag\" --check test/fixtures/creatorDmCleanupDb.mjs\nset +e\ndocker run --rm --network none --entrypoint node -w /opt/videobot \"$tag\" --test > \"$stage/full.tap\" 2>&1\nrc=$?\nset -e\ngrep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' \"$stage/full.tap\"|tail -8\ngrep -B5 -A18 '^not ok ' \"$stage/full.tap\" || true\necho FULL_EXIT=\"$rc\"\ntest \"$rc\" = 0\ngrep -Fx '# fail 0' \"$stage/full.tap\"\ngrep -Fx '# skipped 0' \"$stage/full.tap\"\ngrep -Fx '# cancelled 0' \"$stage/full.tap\"\ngrep -Fx '# todo 0' \"$stage/full.tap\"\ndocker image inspect -f 'CANDIDATE_IMAGE={{.Id}}' \"$tag\"\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$old\"\necho FULL_DEBUG_CANDIDATE=PASS"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
