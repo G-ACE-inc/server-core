@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nunit=gace-userbot-verify.service\npy=deploy/.userbot-venv/bin/python\nsess=deploy/secrets/userbot_verify.session\nsock=deploy/secrets/userbot_verify.sock\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs|cut -d' ' -f1)\" = 0607ce50f45dbe78cc799ab38c3466b27ad22381d593f6b036300895ed53d03f\ntest \"$(git hash-object scripts/userbot_room_smoke.py)\" = a9ea7c1dc5a5d9c6b193a985fb858bc9db1e2759\nsystemctl --user is-active --quiet \"$unit\"\nsystemctl --user is-enabled --quiet \"$unit\"\ntest \"$(loginctl show-user \"$(id -un)\" -p Linger --value)\" = yes\ntest -f \"$sess\" && test ! -L \"$sess\" && test \"$(stat -c %a \"$sess\")\" = 600\ntest -S \"$sock\" && test \"$(stat -c %a \"$sock\")\" = 600\ninode=\"$(stat -c '%d:%i' \"$sess\")\"\npid=\"$(systemctl --user show \"$unit\" -p MainPID --value)\"\n\"$py\" -B scripts/userbot_test_client.py health\nsince=\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"\nset +e\n\"$py\" -B scripts/userbot_test_client.py room_private_smoke\nrc=$?\nset -e\necho ROOM_RECHECK_EXIT=$rc\ndocker logs --since \"$since\" deploy-gaybbs-1 2>&1|grep -E 'GAYBBS_UPDATE_(FAILED|COMPLETED|STILL_RUNNING)|GAYBBS_POLLING_(FAILURE|RECOVERED)'|tail -40 || true\ntest \"$(stat -c '%d:%i' \"$sess\")\" = \"$inode\"\ntest \"$(systemctl --user show \"$unit\" -p MainPID --value)\" = \"$pid\"\nsystemctl --user is-active --quiet \"$unit\"\n\"$py\" -B scripts/userbot_test_client.py health\necho ROOM_TEST_SESSION_UNCHANGED=YES\nexit \"$rc\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
