@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nroot=\"$(pwd -P)\"\nbase=\"$root/deploy/gserver-compose.yaml\"\noverlay=\"$HOME/.config/tgtumbler/gaybbs-mtproto.compose.yaml\"\ncid=deploy-gaybbs-1\nlocaltag=gace-tgtumbler-gaybbs:local\ncandidate=gace-tgtumbler-gaybbs:debug-0ed98e2\nrollback=gace-tgtumbler-gaybbs:rollback-debug-0ed98e2\nold=sha256:991c31aa6bdfd05e46c8ae2424391e5e6a8f493aae8efde60a3af156e344d69b\noldsha=637acac3bf1c21241d4545b0871073529b0a8ab125413ec4ee50be21b0f86f58\nnewsha=ccd85ba019c8e98589c1f8684ea3edfb8fbe2425d58f298e06cb4e0f95232c53\nhead=0ed98e2c283cceb78ff29fc9d6756190aeb6b422\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$old\"\ntest \"$(docker image inspect -f '{{.Id}}' \"$localtag\")\" = \"$old\"\ntest \"$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project.config_files\"}}' \"$cid\")\" = \"$base,$overlay\"\ntest \"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$oldsha\"\ntest \"$(gh run view 49068736119 -R seigo-gace/GateApp-Bot --json headSha,status,conclusion --jq '[.headSha,.status,.conclusion]|join(\" \")')\" = \"$head completed success\"\ntest \"$(gh api repos/seigo-gace/GateApp-Bot/actions/artifacts/16656479469 --jq .workflow_run.head_sha)\" = \"$head\"\nstage=\"$root/deploy/state/gaybbs-debug-0ed98e2\"\nmkdir -m 700 \"$stage\"\ngh run download 49068736119 -R seigo-gace/GateApp-Bot -n gaybbs-profile-bundle -D \"$stage\"\ntest \"$(sha256sum \"$stage/gaybbs.mjs\"|cut -d' ' -f1)\" = \"$newsha\"\nprintf 'FROM %s\\nUSER root\\nCOPY --chown=node:node --chmod=600 gaybbs.mjs /app/gaybbs.mjs\\nUSER node\\n' \"$localtag\" > \"$stage/Dockerfile\"\ndocker build --network none --pull=false -f \"$stage/Dockerfile\" -t \"$candidate\" \"$stage\"\ndocker run --rm --network none --entrypoint node \"$candidate\" --check /app/gaybbs.mjs\ntest \"$(docker run --rm --network none --entrypoint sha256sum \"$candidate\" /app/gaybbs.mjs|cut -d' ' -f1)\" = \"$newsha\"\nconfig_before=\"$(sha256sum \"$base\" \"$overlay\")\"\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$old\"\ndocker tag \"$old\" \"$rollback\"\nchanged=0\nrecover(){ rc=$?; if [ \"$changed\" = 1 ]; then docker tag \"$rollback\" \"$localtag\"; docker compose -f \"$base\" -f \"$overlay\" -p deploy up -d --no-deps --no-build --force-recreate gaybbs; echo GAYBBS_ROLLBACK_ATTEMPTED; fi; exit \"$rc\"; }\ntrap recover EXIT\nchanged=1\ndocker tag \"$candidate\" \"$localtag\"\ndocker compose -f \"$base\" -f \"$overlay\" -p deploy up -d --no-deps --no-build --force-recreate gaybbs\nfor i in $(seq 1 30); do\n if docker logs \"$cid\" 2>&1|grep -Fq GAYBBS_POLLING_READY; then break; fi\n sleep 2\ndone\ndocker logs \"$cid\" 2>&1|grep -F GAYBBS_POLLING_READY\ntest \"$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' \"$cid\")\" = \"true 0\"\ntest \"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs|cut -d' ' -f1)\" = \"$newsha\"\ntest \"$(sha256sum \"$base\" \"$overlay\")\" = \"$config_before\"\nchanged=0\ntrap - EXIT\necho GAYBBS_DIAGNOSTIC_LIVE=PASS\ndocker inspect -f 'image={{.Image}} started={{.State.StartedAt}} restarts={{.RestartCount}}' \"$cid\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
