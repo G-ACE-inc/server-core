@@ -1504,5 +1504,64 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
             api=lambda path: self.fail("unverified original must not be read")))
 
 
+    def test_native_caller_returns_actual_review_claim_and_submission_results(self):
+        from scripts import chat_cu_continuation as continuation
+        goal = "c" * 64
+        context = {"goal_identity": goal}
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "digest"}
+        calls = []
+        results = [
+            {"goal_identity": goal, "native_work": {"continuation_review": {"gpt_review_packet": {"operation": "replan"}}}},
+            {"goal_identity": goal, "native_work": {"work": [{"action": "real", "stage": "CLAIM_BEFORE_WORK"}]}},
+            {"goal_identity": goal, "native_work": {"work": [{"action": "real", "stage": "EXECUTE_MAPPED_WORK", "candidate_identity": identity}]}},
+            {"goal_identity": goal, "native_work": {"returned_events": [{"result": {"kind": "OBSERVED"}}], "work": [{"action": "next"}]}}
+        ]
+        def exchange(envelope, operation):
+            calls.append((envelope, operation))
+            return results[len(calls)-1]
+        def connect(value):
+            self.assertEqual(value, context)
+            return exchange
+        envelopes = [
+            {"goal_identity": goal},
+            {"goal_identity": goal, "work_command": {"operation": "replan", "proposal": {}}},
+            {"goal_identity": goal, "work_command": {"action": "real", "stage": "CLAIM_BEFORE_WORK"}},
+            {"goal_identity": goal, "candidates": {"real": {**identity, "result": {"source_revision": "actual"}}}}
+        ]
+        for index, envelope in enumerate(envelopes):
+            result = continuation.execute_cu445_native_caller(context, envelope,
+                "status" if index == 0 else "resume-existing", connect=connect)
+            self.assertIs(result, results[index])
+        self.assertEqual([operation for _, operation in calls],
+                         ["status", "resume-existing", "resume-existing", "resume-existing"])
+        self.assertEqual(result["native_work"]["work"], [{"action": "next"}])
+
+    def test_native_caller_rejects_other_goal_or_status_mutation_before_connection(self):
+        from scripts import chat_cu_continuation as continuation
+        ctx = {"goal_identity": "g"}
+        def connect(_):
+            self.fail("invalid envelope reached existing Runtime")
+        for envelope, operation in (
+            ({"goal_identity": "other"}, "resume-existing"),
+            ({"goal_identity": "g", "candidates": {}}, "status"),
+            ({"goal_identity": "g", "argv": ["start"]}, "resume-existing"),
+            ({"goal_identity": "g"}, "start"),
+        ):
+            with self.assertRaisesRegex(ValueError, "CU445_NATIVE_ENVELOPE_INVALID"):
+                continuation.execute_cu445_native_caller(ctx, envelope, operation, connect=connect)
+
+    def test_native_caller_does_not_replay_lost_tool_response(self):
+        from scripts import chat_cu_continuation as continuation
+        calls = []
+        def exchange(envelope, operation):
+            calls.append((envelope, operation))
+            raise TimeoutError("original response unavailable")
+        with self.assertRaises(TimeoutError):
+            continuation.execute_cu445_native_caller({"goal_identity": "g"},
+                {"goal_identity": "g", "candidates": {"real": {"result": {}}}},
+                "resume-existing", connect=lambda _: exchange)
+        self.assertEqual(len(calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
