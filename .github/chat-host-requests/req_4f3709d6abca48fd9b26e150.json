@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\numask 077\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\ndocker exec gace-createvdobot-videobot-poll-1 cat /opt/videobot/src/telegram/creatorWizard.mjs > \"$stage/live.mjs\"\ntest \"$(git hash-object \"$stage/live.mjs\")\" = 1d83c68c6b4e83f78a6b0bc3f3d8ffce4ec7175e\ngh api 'repos/seigo-gace/create-videobot/contents/src/telegram/creatorWizard.mjs?ref=bfac048505acbbe260a8bd43486f516ee844b61d' --jq .content|base64 -d > \"$stage/source.mjs\"\ntest \"$(git hash-object \"$stage/source.mjs\")\" = 0983dcd663f33d2ac3dac536efaf5961928ccef0\nset +e\ndiff -u --label canonical --label live \"$stage/source.mjs\" \"$stage/live.mjs\"\nrc=$?\nset -e\ntest \"$rc\" = 1\necho SOURCE_DIFF_READBACK=PASS"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
