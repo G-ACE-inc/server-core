@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ndocker exec \"$cid\" node --input-type=module - <<'JS'\nimport {readFileSync} from 'node:fs';\nimport {createHash} from 'node:crypto';\nconst hash=b=>createHash('sha1').update(Buffer.from('blob '+b.length+'\\0')).update(b).digest('hex');\nfor(const p of ['/opt/videobot/src/telegram/creatorWizard.mjs','/opt/videobot/test/creatorWizard.test.mjs']){\n const b=readFileSync(p),s=b.toString('utf8'),lines=s.split('\\n');console.log('BLOB='+hash(b)+' path='+p);\n if(p.endsWith('/creatorWizard.mjs')){\n  const i=lines.findIndex(x=>x.includes(\"if(code==='menu:sales'||code==='menu:home'||code==='menu:purchase')\"));\n  console.log('MENU_BRANCH',i+1,lines.slice(i,i+14).join('\\n'));\n  const a='        screenMessageId:messageId,draft:old?.draft??null,waiting:null,\\n        screen:target';\n  if(s.split(a).length!==2)throw Error('ANCHOR_MISMATCH');\n  const patched=s.replace(a,'        ...old,screenMessageId:messageId,draft:old?.draft??null,waiting:null,\\n        screen:target');\n  console.log('PATCHED_BLOB='+hash(Buffer.from(patched)));\n }else console.log('TEST_SETUP',lines.slice(0,70).join('\\n'));\n}\nJS"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
