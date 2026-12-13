@@ -1861,6 +1861,34 @@ class Runtime:
         if replaced_action not in s['goal']['actions'] or replacement_name in s['goal']['actions']:
             raise Conflict('DEPENDENCY_REPLACEMENT_INVALID')
         replacement=deepcopy(replacement)
+        if replaced_action=='T02-contabo-formal-devjob-admission' and self.product_scope:
+            # T02's original duty is formal admission, not a generic source
+            # or placement result. Only a genuine terminal original may be
+            # replaced, and the new route must retain the typed owner check.
+            from cu40_next_adapters import owner_readback_spec
+            prior=s['goal']['actions'][replaced_action]
+            intent=s['intents'].get(replaced_action,{})
+            observed=s['observations'].get(replaced_action,{})
+            proof=Observation('FAILED',observed.get('evidence',''),observed.get('revision',''),
+                              observed.get('detail',''),failure_binding=observed.get('failure_binding'))
+            if (intent.get('state')!='FAILED' or observed.get('kind')!='FAILED'
+                    or not intent.get('id') or observed.get('id')!=intent['id']
+                    or replaced_action in s['turn'].get('pending_actions',{})
+                    or proof.detail!='OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH'
+                    or checked_observation(prior,intent,proof).kind!='FAILED'):
+                raise Conflict('OWNER_ADMISSION_PREDECESSOR_NOT_TERMINAL')
+            spec=owner_readback_spec(replacement)
+            original=s['candidates'].get(replaced_action,{}).get('result',{})
+            if (not spec or spec['kind']!='dev_job_admission'
+                    or replacement.get('runtime_route') is not None or replacement.get('host_request') is not None
+                    or any(replacement.get(k)!=prior.get(k) for k in ('owner_current','intent','effect','requirements','depends_on','current_evidence_dependencies','resources'))
+                    or spec['facts']['expected_sha']!=replacement.get('source_revision')
+                    or spec['facts']['expected_sha']==prior.get('source_revision')
+                    or spec['facts']['project_item']!=original.get('project_item')
+                    or spec['facts']['session']==original.get('proposed_session')):
+                raise Conflict('OWNER_ADMISSION_SUCCESSOR_MAPPING_INVALID')
+            # This is only a mapping. The actual owner independently grants
+            # and verifies the new registration/session via existing readback.
         if replaced_action in replacement.get('depends_on',[]):raise Conflict('REPLACEMENT_DEPENDS_ON_RETIRED')
         # The replaced action really gets a new identity; an unstarted
         # descendant's identity does not change just because a prerequisite did.

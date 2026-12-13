@@ -366,6 +366,33 @@ class Tests(unittest.TestCase):
             self.assertFalse(executed)
             self.assertEqual(settled['goal']['actions']['follow']['depends_on'],[name])
             self.assertNotIn('follow',status['ready_actions'])
+            # Exercise the real native translation and existing DAG replacement,
+            # not merely a mocked CLI invocation. This remains isolated fixture
+            # evidence: the new owner original is not yet supplied.
+            from cu40_next_cli import native_operation_args
+            facts={'owner_current':owner,'project_item':candidate['project_item'],'mutation_owner':'GPT_CHAT',
+                   'change_unit':'CU445','repository':'G-ACE-inc/server-core',
+                   'root':'/home/admin1/server-core/.worktrees/cu445','branch':'feat/cu445-next-agent-loop',
+                   'expected_sha':'b'*40,'session':'req_'+'4'*24,'candidate_binding_sha256':'5'*64,
+                   'owner_revision':'6'*40,'policy_sha256':'7'*64}
+            replacement={**action,'source_revision':'b'*40,'owner_readback':{'kind':'dev_job_admission','facts':facts}}
+            proposal={'replaced_action':name,'replacement_name':name+'-successor','replacement':replacement,
+                      'reason':'terminal fixture supersession','evidence':owner}
+            with self.assertRaisesRegex(Conflict,'SUCCESSOR_MAPPING_INVALID'):
+                runtime.replan_dependency(settled['revision'],**{**proposal,'replacement':{**action,'source_revision':'b'*40}})
+            self.assertEqual(store.load(),settled)
+            command={'operation':'replan','expected_revision':settled['revision'],'goal_identity':settled['goal_identity'],'proposal':proposal}
+            with native_operation_args(runtime,settled,goal_identity=settled['goal_identity'],work_command=command) as argv:
+                self.assertEqual(argv[-1],'replan-dependency')
+                status=runtime.replan_dependency(settled['revision'],**json.loads(Path(argv[-2]).read_text()))
+            saved=store.load()
+            self.assertEqual(saved['intents'][name]['id'],intent['id'])
+            self.assertEqual(saved['observations'][name],settled['observations'][name])
+            self.assertEqual(saved['goal']['actions']['follow']['depends_on'],[proposal['replacement_name']])
+            self.assertEqual(saved['goal']['actions'][proposal['replacement_name']]['requirements'],action['requirements'])
+            self.assertNotIn('follow',status['ready_actions'])
+            self.assertFalse(executed)
+            self.assertFalse(status['verified_complete'])
 
     def test_pinned_dependency_namespace_denies_provider_shadow(self):
         from cu40_next_adapters import load_pinned_adopted_components
