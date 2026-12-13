@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nimport ast,pathlib,hashlib,re\nroot=pathlib.Path('scripts')\np=root/'userbot_resident_ipc.py'\nt=ast.parse(p.read_text())\nfor n in t.body:\n if isinstance(n,ast.Assign) and any(isinstance(k,ast.Name) and k.id=='ACTIONS' for k in n.targets):\n  actions=ast.literal_eval(n.value.args[0])\n  print('ALLOWLIST='+','.join(sorted(a for a in actions if re.fullmatch(r'[a-z_0-9]+',a))))\nfor p in (root/'userbot_notice_smoke.py',root/'userbot_creator_fixture.py'):\n if not p.is_file():print('ABSENT',p.name);continue\n s=p.read_text();print('SOURCE',p.name,hashlib.sha256(s.encode()).hexdigest())\n if p.name=='userbot_notice_smoke.py':\n  # Only test code from the adopted private fixture module; no session, message data or environment.\n  for n in ast.parse(s).body:\n   if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in ('rows','wait_for_screen','_run','run'):\n    print(ast.get_source_segment(s,n))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
