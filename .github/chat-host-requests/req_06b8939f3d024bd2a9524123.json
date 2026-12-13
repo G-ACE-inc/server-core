@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\nB=gace-createvdobot-videobot-poll-1\ndocker exec -i -w /opt/videobot \"$B\" node --input-type=module <<'JS'\nimport pg from 'pg';import {readFileSync} from 'node:fs';\nconst e=process.env;const db=new pg.Client({host:e.VIDEOBOT_DB_HOST,user:e.VIDEOBOT_DB_USER,database:e.VIDEOBOT_DB_NAME,password:readFileSync('/run/secrets/videobot_db_password','utf8').trim(),connectionTimeoutMillis:5000,statement_timeout:15000});\nawait db.connect();try{\n await db.query('BEGIN READ ONLY');\n const q=await db.query(\"SELECT q.update_id,q.payload,q.resolved_at,q.payload_sha256=w.payload_sha256 AS exact,w.status AS receipt_status FROM videobot_poll_quarantine q LEFT JOIN videobot_webhook_updates w USING(update_id) ORDER BY q.update_id\");\n const cols=await db.query(\"SELECT table_name,column_name FROM information_schema.columns WHERE table_schema='public' AND table_name LIKE 'videobot\\\\_%' ESCAPE '\\\\' AND column_name ~ '(^|_)(telegram_)?update_id$' AND table_name NOT IN ('videobot_poll_quarantine','videobot_webhook_updates','videobot_owner_update_jobs') ORDER BY table_name,column_name\");\n const safe=/^[a-z][a-z0-9_]*$/;const matches=new Map();\n for(const c of cols.rows){\n  if(!safe.test(c.table_name)||!safe.test(c.column_name))throw Error('RECONCILE_IDENTIFIER_INVALID');\n  const sql='SELECT q.update_id,COUNT(*)::integer AS count FROM videobot_poll_quarantine q JOIN \"'+c.table_name+'\" t ON t.\"'+c.column_name+'\"::text=q.update_id::text GROUP BY q.update_id';\n  for(const x of (await db.query(sql)).rows){const key=String(x.update_id);const a=matches.get(key)??[];a.push({table:c.table_name,column:c.column_name,count:x.count});matches.set(key,a)}\n }\n const summary={};\n for(const row of q.rows){\n  const p=row.payload,cb=p?.callback_query,data=cb?.data??'';\n  let action='OTHER';\n  if(p?.pre_checkout_query||p?.purchased_paid_media||p?.message?.successful_payment)action='PAYMENT_EVENT';\n  else if(/^vid:buy:/.test(data))action='VIDEO_BUY';\n  else if(/^sales:withdraw(?:\\|r[1-9][0-9]*)?$/.test(data))action='WITHDRAW';\n  else if(/^stkpage:/.test(data))action='STICKER_PAGE';\n  else if(/^review:publish(?:\\|r[1-9][0-9]*)?$/.test(data))action='PUBLICATION';\n  else if(/^review:/.test(data))action='REVIEW';\n  else if(/^edit:/.test(data))action='EDIT';\n  else if(/^menu:/.test(data))action='MENU';\n  else if(/^pk:/.test(data))action='PACK';\n  else if(/^video:/.test(data))action='VIDEO';\n  else if(/^sticker:/.test(data))action='STICKER';\n  else if(p?.message)action='MESSAGE';\n  const evidence=matches.get(String(row.update_id))??[];\n  const result=row.resolved_at?'ALREADY_RESOLVED':row.exact&&row.receipt_status==='completed'?'EXACT_COMPLETED_RECEIPT':evidence.length?'EXACT_DOWNSTREAM_REFERENCE_REQUIRES_VALIDATION':'UNKNOWN_EFFECT_NO_REPLAY';\n  summary[result]=(summary[result]??0)+1;\n  console.log(JSON.stringify({update_id:row.update_id,action,receipt_status:row.receipt_status,exact_digest:row.exact,exact_downstream_references:evidence,result}));\n }\n console.log('DOWNSTREAM_UPDATE_REFERENCE_COLUMNS='+JSON.stringify(cols.rows));\n console.log('RECONCILIATION_SUMMARY='+JSON.stringify(summary));\n await db.query('ROLLBACK');\n}finally{await db.end()}\nJS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
