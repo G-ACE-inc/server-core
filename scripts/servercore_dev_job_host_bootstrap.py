@@ -856,7 +856,6 @@ def main(argv=None, *, owner_context=None, result_sink=None):
         elif args.proposal_candidate:
             preflight(args.expected_head)
             import importlib
-            import sys
             # This is the existing owner-local CLI, not the socket request
             # handler. Never import a caller-selected module or write registry.
             provider = ROOT / "scripts"
