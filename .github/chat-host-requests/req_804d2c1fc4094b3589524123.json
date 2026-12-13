@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nowner=\"$(deploy/.userbot-venv/bin/python -B - <<'PY'\nimport asyncio,sys\nsys.path.insert(0,'scripts')\nfrom userbot_test_client import invoke\nr=asyncio.run(invoke('report_recipient_id'))\nassert r.get('status')=='PASS' and type(r.get('recipient_id')) is int and r['recipient_id']>0\nprint(r['recipient_id'])\nPY\n)\"\n[[ \"$owner\" =~ ^[1-9][0-9]{0,15}$ ]]\ndb=\"$(docker exec deploy-gaybbs-1 node -e 'const u=new URL(process.env.DATABASE_URL);const db=decodeURIComponent(u.pathname.slice(1));if(!/^[a-zA-Z0-9_]+$/.test(db))process.exit(1);console.log(db)')\"\ndocker exec -i deploy-postgres-1 sh -c 'exec psql -X -qAt -v ON_ERROR_STOP=1 -v owner=\"$1\" -U \"$POSTGRES_USER\" -d \"$2\"' _ \"$owner\" \"$db\" <<'SQL'\nBEGIN READ ONLY;\nSELECT 'RELEASE_GATES='||COALESCE(json_agg(x ORDER BY feature),'[]') FROM (SELECT feature,enabled,length(source_commit)=40 AS has_source,length(trim(ci_evidence))>0 AS has_ci,length(trim(gserver_runtime_evidence))>0 AS has_host,length(trim(COALESCE(telegram_dm_e2e_evidence,telegram_e2e_evidence)))>0 AS has_e2e,approved_by IS NOT NULL AS approved FROM gaybbs_feature_release_gates WHERE feature IN ('room','announcement')) x;\nSELECT 'NOTICE_DRAFT='||COALESCE(json_agg(x),'[]') FROM (SELECT step,revision,data->>'kind' AS kind,CASE WHEN data->>'editField' IN ('title','body','initial','deadline','link','media') THEN data->>'editField' ELSE 'OTHER' END AS edit_field,COALESCE(data->>'title','')<>'' OR COALESCE(data->>'text','')<>'' OR COALESCE(data->>'body','')<>'' AS has_text,COALESCE(data->>'title','')='【検証】告知プレビュー（未投稿）' AS known_fixture,CASE WHEN jsonb_typeof(data->'media')='array' THEN jsonb_array_length(data->'media') ELSE 0 END AS media_count,data?'savedTemplate' AS has_saved_template,data?'screenMessageId' AS has_screen FROM public_post_drafts WHERE owner_user_id=:'owner'::bigint AND module='announcement') x;\nROLLBACK;\nSQL\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
