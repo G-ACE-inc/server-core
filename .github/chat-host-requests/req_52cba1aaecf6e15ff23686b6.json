@@ -1,0 +1,39 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/GateApp-Bot/issues/7",
+      "intent": "Read-only classify observed post-improvement Bot errors, sanitized diagnostic text only, linked Current #6"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7666101612"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set -eu\nfor name in deploy-gaybbs-1 gace-createvdobot-videobot-poll-1; do\n  printf '\\nCONTAINER=%s\\n' \"$name\"\n  docker inspect --format 'workdir={{.Config.WorkingDir}} image_id={{.Image}} restart_count={{.RestartCount}}' \"$name\"\n  docker logs --timestamps --since 168h --tail 50000 \"$name\" 2>&1 | python3 -c 'import sys,re,collections\np=re.compile(r\"GAYBBS_ERROR|\\b(?:error|exception|traceback|TypeError|ReferenceError|SyntaxError|fatal|panic)\\b|SQLSTATE|violates|relation .*does not exist|column .*does not exist|duplicate key|bad request|forbidden|too many requests|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|ETIMEDOUT\",re.I)\nexclude=re.compile(r\"(?i)token|authorization|password|secret|api[_-]?key|cookie|session[_-]?string|phone\")\nrows=collections.Counter(); dates={}\nfor l in sys.stdin:\n if not p.search(l): continue\n ts=l.split(\" \",1)[0]; s=l.split(\" \",1)[-1].strip()\n if exclude.search(s): s=\"[sensitive-field error line omitted]\"\n else:\n  s=re.sub(r\"https?://\\S+\", \"[url]\", s)\n  s=re.sub(r\"(?<![A-Za-z0-9_])[-+]?\\d{5,}(?![A-Za-z0-9_])\", \"[id]\", s)\n  s=re.sub(r\"[A-Za-z0-9_-]{28,}\", \"[opaque]\", s)\n  s=re.sub(r\"\\{.*\\}|\\[\\s*\\{.*\", \"[payload]\", s)\n  s=re.sub(r\"(?i)(?:text|caption|username|first_name|last_name|file_id|chat_id|user_id)\\s*[:=].*\", \"[user field omitted]\", s)\n  s=s[:320]\n rows[s]+=1; dates[s]=ts\nfor s,n in rows.most_common(60):print(n,dates[s],s)'\ndone\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
