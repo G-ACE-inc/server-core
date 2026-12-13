@@ -467,6 +467,51 @@ def continue_registered_owner_producer(expected_head, *, session, expected_sha, 
             or status.get("snapshot_revision") != owner_control["expected_revision"]
             or status.get("phase") != "ACTIVE"):
         raise AdmissionError("OWNER_PRODUCER_CURRENT_MISMATCH")
+    if owner_control["operation"] == "bind-owner-delivery-hosts":
+        # The existing producer already owns the exact source originals. Its
+        # registered operation validates and authorizes the child mapping,
+        # then advances immediately. Make those originals available during
+        # that advance, not only to a subsequent interactive preparation.
+        # No new authority, persistence or effect route is introduced.
+        from hashlib import sha256
+        source_reader = capabilities.get("owner_host_source_reader")
+        specs = deepcopy(owner_control.get("host_specs"))
+        parent = owner_control.get("action_name")
+        if (not callable(source_reader) or not isinstance(parent, str) or not parent
+                or not isinstance(specs, dict) or set(specs) != {"gserver", "contabo"}):
+            raise AdmissionError("OWNER_BOTH_HOSTS_CAPABILITIES_REQUIRED")
+        for spec in specs.values():
+            if (not isinstance(spec, dict) or set(spec) != {"draft", "language", "source", "source_ref"}
+                    or not isinstance(spec["source"], str)):
+                raise AdmissionError("OWNER_BOTH_HOSTS_PACKET_INVALID")
+        def read_mapped_source(action, intent, deadline):
+            # Only the actual current parent's two child operations can use
+            # this invocation's source. Older/reconnected operations retain
+            # the independent existing reader and its original authority.
+            relation = action.get("owner_delivery_parent", {})
+            if relation.get("action") != parent:
+                return source_reader(action, intent, deadline)
+            target = relation.get("target")
+            if target not in specs or relation.get("kind") != "both-hosts":
+                raise AdmissionError("OWNER_BOTH_HOSTS_PACKET_INVALID")
+            spec = specs[target]
+            request = action.get("host_request", {})
+            binding = intent.get("binding", {})
+            draft = deepcopy(spec["draft"])
+            draft["chat_decision_checkpoint"]["remaining_actions"] = [parent + "-actual-" + target]
+            if (intent.get("action") != parent + "-actual-" + target
+                    or not intent.get("id") or binding.get("id") != intent["id"]
+                    or binding.get("goal_identity") != goal_identity
+                    or action.get("source_revision") != expected_sha
+                    or action.get("owner_host_source_ref") != spec["source_ref"]
+                    or request.get("language") != spec["language"]
+                    or request.get("draft") != draft
+                    or request.get("source_sha256") != sha256(spec["source"].encode()).hexdigest()):
+                raise AdmissionError("OWNER_BOTH_HOSTS_SOURCE_MISMATCH")
+            return spec["source"]
+        # The runtime's existing mapping, route, admission, CAS, preflight
+        # and receipt gates remain mandatory. Only its source supplier changes.
+        context["capabilities"] = {**capabilities, "owner_host_source_reader": read_mapped_source}
     original = launch_registered_owner(expected_head, **context, argv=[], owner_control=owner_control)
     returned = {"owner_result": original, "native_delivery": None}
     status = original.get("status") if isinstance(original, dict) else None

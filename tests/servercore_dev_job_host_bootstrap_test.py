@@ -316,6 +316,58 @@ class BootstrapTests(unittest.TestCase):
                 consume.assert_not_called()
 
 
+    def test_both_host_producer_supplies_exact_mapped_source_during_initial_advance(self):
+        from copy import deepcopy
+        from hashlib import sha256
+        from unittest.mock import Mock
+        parent = "both-hosts"
+        source_reader = Mock(return_value="previous original")
+        specs = {target: {"draft": {"chat_decision_checkpoint": {"remaining_actions": [parent]}},
+                          "language": "python", "source": "print(" + repr(target) + ")",
+                          "source_ref": sha256(target.encode()).hexdigest()}
+                 for target in ("gserver", "contabo")}
+        control = {"operation": "bind-owner-delivery-hosts", "expected_revision": 7,
+                   "action_name": parent, "host_specs": specs}
+        options = dict(session="req_"+"a"*24, expected_sha="b"*40, candidate_module=object(),
+                       owner_admission=Mock(), capabilities={"owner_host_source_reader": source_reader},
+                       goal_identity="original", owner_control=control)
+        before = {"exit_code": 0, "result": {"goal_identity": "original", "snapshot_revision": 7, "phase": "ACTIVE"}}
+        native = {"goal_identity": "original", "snapshot_revision": 8, "progress_cursor": {"rev": 8}, "work": []}
+        result = {"status": {"goal_identity": "original", "snapshot_revision": 8, "phase": "ACTIVE", "native_work": native},
+                  "projection": {"actual": True}}
+        def launch(*args, **kw):
+            read = kw["capabilities"]["owner_host_source_reader"]
+            if kw.get("argv") == ["status"]:
+                self.assertIs(read, source_reader)
+                return before
+            for target, spec in specs.items():
+                name = parent + "-actual-" + target
+                draft = deepcopy(spec["draft"])
+                draft["chat_decision_checkpoint"]["remaining_actions"] = [name]
+                action = {"owner_delivery_parent": {"action": parent, "kind": "both-hosts", "target": target},
+                          "source_revision": options["expected_sha"], "owner_host_source_ref": spec["source_ref"],
+                          "host_request": {"language": spec["language"], "draft": draft,
+                                           "source_sha256": sha256(spec["source"].encode()).hexdigest()}}
+                intent = {"action": name, "id": "next-original", "binding": {"id": "next-original", "goal_identity": "original"}}
+                self.assertEqual(read(action, intent, 10), spec["source"])
+                for bad in ({**action, "source_revision": "c"*40}, {**action, "owner_host_source_ref": "c"*64},
+                            {**action, "host_request": {**action["host_request"], "source_sha256": "c"*64}}):
+                    with self.assertRaisesRegex(m.AdmissionError, "SOURCE_MISMATCH"):
+                        read(bad, intent, 10)
+                with self.assertRaisesRegex(m.AdmissionError, "SOURCE_MISMATCH"):
+                    read(action, {**intent, "action": "other"}, 10)
+            self.assertEqual(read({}, {}, 10), "previous original")
+            return result
+        with patch.object(m, "launch_registered_owner", side_effect=launch) as run:
+            self.assertEqual(m.continue_registered_owner_producer(HEAD, **options)["owner_result"], result)
+            self.assertEqual(run.call_count, 2)
+        source_reader.assert_called_once_with({}, {}, 10)
+        self.assertIs(options["capabilities"]["owner_host_source_reader"], source_reader)
+        with patch.object(m, "launch_registered_owner", return_value=before) as run:
+            with self.assertRaisesRegex(m.AdmissionError, "CAPABILITIES_REQUIRED"):
+                m.continue_registered_owner_producer(HEAD, **{**options, "capabilities": {}})
+            run.assert_called_once()
+
     def test_interactive_producer_returns_exact_next_packet_without_tool_callback(self):
         from unittest.mock import Mock
         control = {"operation":"bind-owner-native-work","expected_revision":7}
