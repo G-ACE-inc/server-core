@@ -13,6 +13,7 @@ class Tests(unittest.TestCase):
             prefix={'additional_acceptance':'A','formal_verification':'V'}.get(group,'fixture-')
             self.inventory['groups'][group]=[{'id':f'{prefix}{i:02}','source':SOURCE,'approved_text_sha256':hashlib.sha256('原文\n'.encode()).hexdigest()} for i in range(1,(n or 1)+1)]
             for row in self.inventory['groups'][group]:self.verifiers[group+':'+row['id']]=lambda r,s,d:Observation('UNKNOWN',detail='NO_REAL_SEMANTIC_VERDICT')
+        self.expected_inventory=deepcopy(self.inventory)
         self.snapshot={'owner_current':OWNER,'revision':1,'goal_identity':'a'*64,'goal_digest':'b'*64,'mapping_digest':'c'*64,'acceptance_evidence':{},'observations':{}}
     def api(self,path):
         self.calls.append(path)
@@ -20,7 +21,7 @@ class Tests(unittest.TestCase):
         if '/git/blobs/' in path:return {'sha':self.blob,'encoding':'base64','content':base64.b64encode(self.raw).decode()}
         if path.endswith('/issues/comments/123'):return {'id':123,'issue_url':'https://api.github.com/repos/'+REPO+'/issues/445','html_url':OWNER+'#issuecomment-123','body':'Master original\n'}
         raise AssertionError(path)
-    def audit(self,authorized=True):return with_canonical_origins(FormalAudit(lambda s:deepcopy(self.inventory),lambda r,s:authorized,self.verifiers),self.api)
+    def audit(self,authorized=True):return with_canonical_origins(FormalAudit(lambda s:deepcopy(self.inventory),lambda r,s:authorized,self.verifiers,expected_inventory_reader=lambda s:deepcopy(self.expected_inventory)),self.api)
     def test_adoption_readiness_rejects_partial_originals_and_missing_pair(self):
         from cu40_next_formal import FormalAudit
         from cu40_next_runtime import digest
@@ -89,6 +90,30 @@ class Tests(unittest.TestCase):
     def test_shared_original_read_and_no_semantic_pass(self):
         audit=self.audit();rows=audit.inventory(self.snapshot);self.assertEqual(len(rows),60);self.assertEqual(len(self.calls),2)
         with self.assertRaisesRegex(Conflict,'FORMAL_CONDITIONS_UNVERIFIED'):audit.audit(self.snapshot)
+    def test_cumulative_nonempty_is_not_complete_without_independent_inventory(self):
+        audit=FormalAudit(lambda s:deepcopy(self.inventory),lambda *a:True,self.verifiers)
+        report=audit.audit_progress(self.snapshot)
+        self.assertIsNone(report['missing_inventory_counts']['cumulative_requirements'])
+        with self.assertRaisesRegex(Conflict,'EXPECTED_INVENTORY_UNAVAILABLE'):
+            audit.inventory(self.snapshot)
+        self.assertFalse(report['formal_accepted'])
+
+    def test_expected_inventory_detects_partial_and_substituted_cumulative_ids(self):
+        row=deepcopy(self.expected_inventory['groups']['cumulative_requirements'][0])
+        row['id']='second-approved-id'
+        self.expected_inventory['groups']['cumulative_requirements'].append(row)
+        audit=self.audit()
+        report=audit.audit_progress(self.snapshot)
+        self.assertEqual(report['missing_inventory_counts']['cumulative_requirements'],1)
+        with self.assertRaisesRegex(Conflict,'EXPECTED_INVENTORY_INCOMPLETE'):
+            audit.inventory(self.snapshot)
+        self.inventory['groups']['cumulative_requirements'].append({**row,'id':'unapproved-id'})
+        with self.assertRaisesRegex(Conflict,'EXPECTED_INVENTORY_MISMATCH'):
+            audit.audit_progress(self.snapshot)
+        self.inventory['groups']['cumulative_requirements'][-1]=row
+        self.assertEqual(audit.audit_progress(self.snapshot)['missing_inventory_counts']['cumulative_requirements'],0)
+        self.assertEqual(len(audit.inventory(self.snapshot)),61)
+
     def test_approval_and_old_twelve_remain_mandatory(self):
         with self.assertRaisesRegex(Conflict,'FORMAL_CANONICAL_AUTHORITY_UNVERIFIED'):self.audit(False).inventory(self.snapshot)
         self.assertFalse(self.calls)
@@ -105,7 +130,7 @@ class Tests(unittest.TestCase):
         req={'description':'exact requirement'};s={**self.snapshot,'goal':{'requirements':{'A01':req},'actions':{'real':{'requirements':['A01']}}},'turn':{'completed_actions':['real']},'mapping_history':[]}
         binding={'requirement_id':'A01','condition_sha256':digest(row),'requirement_sha256':digest(req)}
         def semantic(r,s):calls.append(r);return Observation('OBSERVED',OWNER,REV)
-        a=bind_formal_semantic_verifiers(lambda s:self.inventory,lambda *a:True,{key:binding},{'A01':semantic},binding_authorizer=lambda *a:True)
+        a=bind_formal_semantic_verifiers(lambda s:self.inventory,lambda *a:True,{key:binding},{'A01':semantic},binding_authorizer=lambda *a:True,expected_inventory_reader=lambda s:deepcopy(self.expected_inventory))
         self.assertEqual(a.verifiers[key](row,s,None).kind,'OBSERVED');self.assertEqual(calls,[req])
         s['turn']['completed_actions']=[];self.assertEqual(a.verifiers[key](row,s,None).kind,'UNKNOWN');self.assertEqual(len(calls),1)
         with self.assertRaisesRegex(Conflict,'INVENTORY_INCOMPLETE'):a.audit(s)

@@ -288,7 +288,8 @@ class InstalledRuntime:
             continuation_planner=reviewed_continuation_catalog(continuation_catalog_reader)
         if formal_binding is not None:
             from cu40_next_formal import bind_formal_semantic_verifiers
-            if formal_audit is not None or not isinstance(formal_binding,dict) or set(formal_binding)!={'inventory_reader','inventory_authorizer','criterion_bindings','binding_authorizer'}:
+            if (formal_audit is not None or not isinstance(formal_binding,dict) or set(formal_binding)-{'expected_inventory_reader'}!={'inventory_reader','inventory_authorizer','criterion_bindings','binding_authorizer'}
+                    or ('expected_inventory_reader' in formal_binding and not callable(formal_binding['expected_inventory_reader']))):
                 raise Conflict('FORMAL_BINDING_COMPOSITION_INVALID')
             if owner_current==PRODUCT_CURRENT:
                 import time
@@ -301,7 +302,8 @@ class InstalledRuntime:
                     formal_binding=adopted_formal_binding(saved,formal_binding,
                         lambda path:api_read(path,run=bounded_gh_runner(deadline)))
             formal_audit=bind_formal_semantic_verifiers(formal_binding['inventory_reader'],formal_binding['inventory_authorizer'],
-                formal_binding['criterion_bindings'],acceptance_verifiers,binding_authorizer=formal_binding['binding_authorizer'])
+                formal_binding['criterion_bindings'],acceptance_verifiers,binding_authorizer=formal_binding['binding_authorizer'],
+                expected_inventory_reader=formal_binding.get('expected_inventory_reader'))
         if formal_audit is not None and owner_current==PRODUCT_CURRENT:
             import time
             from cu40_next_formal import with_canonical_origins

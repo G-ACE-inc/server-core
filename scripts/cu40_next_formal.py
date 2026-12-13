@@ -61,14 +61,14 @@ def pre_adoption_requirement_scope(snapshot,action_name,requirement_id):
 
 
 class FormalAudit:
-    def __init__(self,inventory_reader,inventory_authorizer,verifiers,*,pre_adoption_verifiers=None):
+    def __init__(self,inventory_reader,inventory_authorizer,verifiers,*,pre_adoption_verifiers=None,expected_inventory_reader=None):
         self.inventory_reader=inventory_reader
         self.inventory_authorizer=inventory_authorizer
         self.verifiers=dict(verifiers)
         self._pre_adoption_verifiers=dict(pre_adoption_verifiers or {})
+        self.expected_inventory_reader=expected_inventory_reader
 
-    def inventory(self,snapshot,*,partial=False):
-        raw=self.inventory_reader(deepcopy(snapshot))
+    def _read_inventory(self,raw,snapshot,*,partial=False):
         if not isinstance(raw,dict) or set(raw)!={'owner_current','groups'} or raw['owner_current']!=snapshot['owner_current'] or not isinstance(raw['groups'],dict) or set(raw['groups'])!=set(GROUP_COUNTS):raise Conflict('FORMAL_CANONICAL_INVENTORY_MISSING')
         result={}
         for group,n in GROUP_COUNTS.items():
@@ -87,11 +87,32 @@ class FormalAudit:
         if self.inventory_authorizer(deepcopy(raw),deepcopy(snapshot)) is not True:raise Conflict('FORMAL_CANONICAL_AUTHORITY_UNVERIFIED')
         return result
 
+    def inventory(self,snapshot,*,partial=False,with_missing=False):
+        inventory=self._read_inventory(self.inventory_reader(deepcopy(snapshot)),snapshot,partial=partial)
+        expected=None
+        # The available rows cannot prove their own completeness. The owner
+        # supplies a separately sourced complete inventory under the existing
+        # authority and original-text checks.
+        if self.expected_inventory_reader is not None:
+            expected_raw=self.expected_inventory_reader(deepcopy(snapshot))
+            if expected_raw is not None:
+                expected=self._read_inventory(expected_raw,snapshot)
+                if any(expected.get(key)!=row for key,row in inventory.items()):
+                    raise Conflict('FORMAL_CANONICAL_EXPECTED_INVENTORY_MISMATCH')
+        missing=self.missing_inventory(inventory,expected)
+        if not partial:
+            if expected is None:
+                raise Conflict('FORMAL_CANONICAL_EXPECTED_INVENTORY_UNAVAILABLE')
+            if set(inventory)!=set(expected):
+                raise Conflict('FORMAL_CANONICAL_EXPECTED_INVENTORY_INCOMPLETE')
+        return (inventory,missing) if with_missing else inventory
+
     @staticmethod
-    def missing_inventory(inventory):
+    def missing_inventory(inventory,expected=None):
+        if expected is not None:
+            return {g:sum(k.startswith(g+':') for k in set(expected)-set(inventory)) for g in GROUP_COUNTS}
         counts={g:sum(k.startswith(g+':') for k in inventory) for g in GROUP_COUNTS}
-        return {g:(n-counts[g] if n is not None else None if not counts[g] else 0)
-                for g,n in GROUP_COUNTS.items()}
+        return {g:(n-counts[g] if n is not None else None) for g,n in GROUP_COUNTS.items()}
 
     @staticmethod
     def binding(snapshot):
@@ -118,7 +139,7 @@ class FormalAudit:
         Every available condition still needs canonical approval and independent
         semantic evidence. The strict full audit and final proof are unchanged.
         """
-        inventory=self.inventory(snapshot,partial=True);proofs={};unverified={}
+        inventory,missing_inventory=self.inventory(snapshot,partial=True,with_missing=True);proofs={};unverified={}
         for key,condition in inventory.items():
             if deadline is not None and time.monotonic()>=deadline:
                 unverified[key]='BUDGET_EXHAUSTED';continue
@@ -134,7 +155,7 @@ class FormalAudit:
         return {'kind':'FORMAL_INDEPENDENT_PROGRESS_ONLY','inventory_sha256':digest(inventory),
             'binding_sha256':self.binding(snapshot),'evaluated_revision':snapshot['revision'],
             'verified_conditions':proofs,'unverified_conditions':unverified,'missing_prior_acceptance_count':missing,
-            'missing_inventory_counts':self.missing_inventory(inventory),
+            'missing_inventory_counts':missing_inventory,
             'formal_accepted':False,'adoption_authorized':False}
 
     def audit_pre_adoption(self,snapshot,action_name,deadline=None):
@@ -142,7 +163,7 @@ class FormalAudit:
         role=_active_phase_role(snapshot,action_name)
         if role is None or role[0] not in ('AUDIT_OBSERVATION','MASTER_ADOPTION') or snapshot.get('phase')!='ACTIVE':
             raise Conflict('PRE_ADOPTION_AUDIT_SCOPE_INVALID')
-        inventory=self.inventory(snapshot,partial=True);proofs={};unverified={};scopes={}
+        inventory,missing_inventory=self.inventory(snapshot,partial=True,with_missing=True);proofs={};unverified={};scopes={}
         for key,condition in inventory.items():
             if deadline is not None and time.monotonic()>=deadline:
                 unverified[key]='BUDGET_EXHAUSTED';continue
@@ -159,7 +180,7 @@ class FormalAudit:
             'binding_sha256':self.binding(snapshot),'evaluated_revision':snapshot['revision'],'verified_conditions':proofs,
             'unverified_conditions':unverified,'criterion_scopes':scopes,
             'missing_prior_acceptance_count':GROUP_COUNTS['prior_acceptance']-sum(k.startswith('prior_acceptance:') for k in inventory),
-            'missing_inventory_counts':self.missing_inventory(inventory),
+            'missing_inventory_counts':missing_inventory,
             'formal_accepted':False,'adoption_authorized':False}
 
     def adoption_readiness(self,snapshot,action_name,deadline=None):
@@ -340,7 +361,7 @@ def with_canonical_origins(audit,api_read):
                     if hashlib.sha256(actual).hexdigest()!=row['approved_text_sha256']:return False
         except (OSError,RuntimeError,ValueError,KeyError,TypeError):return False
         return True
-    return FormalAudit(audit.inventory_reader,authorize,audit.verifiers,pre_adoption_verifiers=audit._pre_adoption_verifiers)
+    return FormalAudit(audit.inventory_reader,authorize,audit.verifiers,pre_adoption_verifiers=audit._pre_adoption_verifiers,expected_inventory_reader=audit.expected_inventory_reader)
 
 # Adopted main, not a candidate or the old Notion draft. The source owner
 # can change this pin only through the existing approved design change path.
@@ -361,7 +382,8 @@ def adopted_formal_binding(snapshot,approved,api_read):
     """
     import hashlib
     if (snapshot.get('owner_current')!='https://github.com/G-ACE-inc/server-core/issues/445'
-            or not isinstance(approved,dict) or set(approved)!={'inventory_reader','inventory_authorizer','criterion_bindings','binding_authorizer'}
+            or not isinstance(approved,dict) or set(approved)-{'expected_inventory_reader'}!={'inventory_reader','inventory_authorizer','criterion_bindings','binding_authorizer'}
+            or ('expected_inventory_reader' in approved and not callable(approved['expected_inventory_reader']))
             or not all(callable(approved[k]) for k in ('inventory_reader','inventory_authorizer','binding_authorizer'))
             or not callable(api_read) or not isinstance(approved['criterion_bindings'],dict)):
         raise Conflict('FORMAL_ADOPTED_BINDING_SCOPE_INVALID')
@@ -423,10 +445,11 @@ def adopted_formal_binding(snapshot,approved,api_read):
             groups[group]=deepcopy(rows)
         return {'owner_current':snapshot['owner_current'],'groups':groups}
     return {'inventory_reader':inventory_reader,'inventory_authorizer':approved['inventory_authorizer'],
-            'criterion_bindings':bindings,'binding_authorizer':approved['binding_authorizer']}
+            'criterion_bindings':bindings,'binding_authorizer':approved['binding_authorizer'],
+            **({'expected_inventory_reader':approved['expected_inventory_reader']} if 'expected_inventory_reader' in approved else {})}
 
 
-def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criterion_bindings,acceptance_verifiers,*,binding_authorizer):
+def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criterion_bindings,acceptance_verifiers,*,binding_authorizer,expected_inventory_reader=None):
     """Use independently installed requirement verifiers for exact approved criteria.
 
     Each binding is owner-approved for the full criterion digest and requirement
@@ -488,7 +511,7 @@ def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criteri
     for key,entry in bindings.items():
         verifiers[key]=build(key,entry)
         pre_adoption[key]=build_pre_adoption(key,entry)
-    return FormalAudit(inventory_reader,inventory_authorizer,verifiers,pre_adoption_verifiers=pre_adoption)
+    return FormalAudit(inventory_reader,inventory_authorizer,verifiers,pre_adoption_verifiers=pre_adoption,expected_inventory_reader=expected_inventory_reader)
 
 
 def pre_adoption_audit_observation(snapshot,action,intent,candidate,audit,*,installed_revision,deadline=None):
