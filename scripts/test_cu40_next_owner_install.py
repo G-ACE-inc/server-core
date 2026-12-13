@@ -56,6 +56,67 @@ class Tests(unittest.TestCase):
         jobs[102]['run_attempt']=2
         self.assertIsNone(produce(snap))
 
+    def test_native_both_hosts_parent_requires_two_exact_settled_children(self):
+        from copy import deepcopy
+        from cu40_next_installed import _ready_both_hosts_parent
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS
+        from cu40_next_runtime import digest
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';goal='a'*64
+        _,parent,_,effect,resource,req=next(p for p in OWNER_PRODUCT_PAIRS if p[0]=='both-hosts')
+        action={'owner_current':owner,'intent':'original','effect':effect,'resources':[resource],
+                'requirements':req.split(),'verification_route':'owner_execution_readback'}
+        snap={'owner_current':owner,'goal_identity':goal,'revision':9,'phase':'ACTIVE',
+              'goal':{'scope':{'current':owner,'intent':'original'},'actions':{parent:action}},
+              'turn':{'completed_actions':[]},'mapping_history':[],'intents':{},'observations':{}}
+        status={'phase':'ACTIVE','goal_identity':goal,'snapshot_revision':9,'ready_actions':[parent]}
+        for target in ('contabo','gserver'):
+            name=parent+'-actual-'+target
+            mapped={'owner_delivery_parent':{'action':parent,'digest':digest(action),'target':target,'kind':'both-hosts'}}
+            snap['goal']['actions'][name]=mapped;op='next-'+target
+            snap['intents'][name]={'id':op,'state':'OBSERVED','host_stage':'EVALUATED','payload_digest':digest(mapped),
+                'binding':{'goal_identity':goal},'prepared_host':{'operation_id':op,'action_digest':digest(mapped)}}
+            snap['observations'][name]={'id':op,'kind':'OBSERVED'};snap['turn']['completed_actions'].append(name)
+        self.assertEqual(_ready_both_hosts_parent(None,snap,status),parent)
+        for field,value in [('state','UNKNOWN'),('host_stage','PREPARED_ONLY'),('payload_digest','wrong')]:
+            changed=deepcopy(snap);changed['intents'][parent+'-actual-gserver'][field]=value
+            self.assertIsNone(_ready_both_hosts_parent(None,changed,status))
+        self.assertIsNone(_ready_both_hosts_parent(None,snap,{**status,'snapshot_revision':8}))
+        self.assertIsNone(_ready_both_hosts_parent(None,snap,{**status,'ready_actions':[]}))
+        snap['intents'][parent]={'state':'OBSERVED'}
+        self.assertIsNone(_ready_both_hosts_parent(None,snap,status))
+
+    def test_native_exchange_reconciles_ready_parent_with_owner_capabilities(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import digest
+        obj=object.__new__(InstalledRuntime)
+        obj.runtime=Mock();saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE'}
+        obj.runtime._load.return_value=saved
+        obj._project=Mock(return_value={'revision':7})
+        obj._read_current_snapshot=Mock(return_value={'snapshot_sha256':digest(saved)})
+        status={'schema_version':'cu40-next.status.v1','goal_identity':'goal','snapshot_revision':7,'phase':'ACTIVE',
+                'current_projection':{'revision':7,'readback_verified':True,'refresh_required':False}}
+        original={'exit_code':0,'result':status};obj.native_result=Mock(return_value=original)
+        reader=Mock();authorizer=Mock()
+        next_status={**status,'snapshot_revision':9,'native_work':{'work':['next']}}
+        projection={'projection':{'revision':9,'snapshot_sha256':'a'*64},'readback_verified':True}
+        with patch('cu40_next_installed._ready_both_hosts_parent',return_value='parent') as choose, \
+                patch('cu40_next_installed._registered_owner_delivery',return_value={'status':next_status,'projection':projection}) as reconcile:
+            self.assertEqual(obj.native_consumer_exchange(goal_identity='goal'),original)
+            choose.assert_not_called();reconcile.assert_not_called()
+            with self.assertRaisesRegex(Conflict,'CAPABILITY_REQUIRED'):
+                obj.native_consumer_exchange(goal_identity='goal',delivery_original_reader=reader)
+            result=obj.native_consumer_exchange(goal_identity='goal',delivery_original_reader=reader,delivery_original_authorizer=authorizer)
+            self.assertEqual(result['result']['snapshot_revision'],9)
+            self.assertEqual(result['result']['native_work']['work'],['next'])
+            reconcile.assert_called_once_with(obj,{'operation':'reconcile-owner-delivery','expected_revision':7,
+                'action_name':'parent','delivery_kind':'both-hosts','original_reader':reader,'original_authorizer':authorizer})
+            reconcile.reset_mock()
+            for projection in ({'readback_verified':False},{'readback_verified':True,'revision':6,'refresh_required':False}):
+                obj.native_result.return_value={'exit_code':0,'result':{**status,'current_projection':projection}}
+                self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',delivery_original_reader=reader,
+                    delivery_original_authorizer=authorizer),obj.native_result.return_value)
+            reconcile.assert_not_called()
+
     def test_registered_zero_locator_uses_fixed_canonical_reader(self):
         from unittest.mock import Mock
         from cu40_next_runtime import digest,Observation
