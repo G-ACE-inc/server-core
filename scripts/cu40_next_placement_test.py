@@ -21,6 +21,30 @@ class CandidatePlacementTests(unittest.TestCase):
             result=subprocess.run(argv,cwd=ROOT,check=True,capture_output=True,timeout=5)
             self.assertIn(b'--active-only',result.stdout)
 
+class FrozenOriginalTests(unittest.TestCase):
+    def test_exact_frozen_original_is_read_without_new_writer_or_lock(self):
+        import tempfile,os
+        from cu40_next_protected_store import ProtectedStore,local_host_identity
+        from cu40_next_runtime import Conflict,digest
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);st=root.stat();owner='https://github.com/G-ACE-inc/server-core/issues/445'
+            binding=dict(owner_current=owner,project_item_id='fixture',mutation_owner='GPT_CHAT',change_unit='CU445',root=tmp,
+                root_device=st.st_dev,root_inode=st.st_ino,host_identity=local_host_identity(),namespace='a'*64,writer_epoch=7,authority_evidence=owner)
+            saved=dict(snapshot_schema='cu40-next.snapshot.v2',owner_current=owner,phase='MASTER_PAUSED',goal_identity='b'*64,revision=5)
+            store=ProtectedStore(owner,lambda _:binding)
+            path=root/'snapshot.json';path.write_text(json.dumps(store._encode(saved)));path.chmod(0o600)
+            original=path.read_bytes();pin=dict(snapshot_sha256=digest(saved),snapshot_revision=5,goal_identity='b'*64)
+            self.assertEqual(ProtectedStore.read_frozen_original(binding,**pin),{'binding':binding,'snapshot':saved})
+            self.assertEqual(path.read_bytes(),original);self.assertFalse((root/'snapshot.lock').exists())
+            for changed in ({**pin,'snapshot_revision':6},{**pin,'snapshot_sha256':'c'*64},{**pin,'goal_identity':'d'*64}):
+                with self.assertRaises(Conflict):ProtectedStore.read_frozen_original(binding,**changed)
+            with self.assertRaises(Conflict):ProtectedStore.read_frozen_original({**binding,'writer_epoch':8},**pin)
+            (root/'.cu40-next-test-only').write_text('TEST ONLY')
+            with self.assertRaises(Conflict):ProtectedStore.read_frozen_original(binding,**pin)
+            self.assertEqual(path.read_bytes(),original);self.assertFalse((root/'snapshot.lock').exists())
+
+
 class CandidateNativeContractTests(unittest.TestCase):
     def test_native_zero_original_candidate_recovery_is_read_only(self):
         from cu40_next_adapters import native_source_effect_verifier
