@@ -607,6 +607,90 @@ def assess_diagnostic_context(context, continuation):
             "causal_claim_verified": False}
 
 
+
+CU445_CURRENT = "https://github.com/G-ACE-inc/server-core/issues/445"
+
+
+def deliver_cu445_native_original(continuation, goal_identity, exchange):
+    """Connect the existing recovery caller to the same native operation."""
+    if continuation.get("cu_issue_url") != CU445_CURRENT:
+        raise ValueError("CU445_CONTINUATION_SCOPE_MISMATCH")
+    status = exchange({"goal_identity": goal_identity}, "status")
+    if status.get("goal_identity") != goal_identity:
+        raise ValueError("CU445_NATIVE_GOAL_MISMATCH")
+    native = status["native_work"]
+    matches = [p for p in native["work"] if
+               p.get("host_request_id") == continuation.get("request_id")
+               and p.get("stage") == "RECOVER_ORIGINAL_HOST_RESULT"]
+    if len(matches) > 1:
+        raise ValueError("CU445_AMBIGUOUS_ORIGINAL_OPERATION")
+    proof = continuation.get("verified_host_output") or {}
+    if (not matches or not proof.get("output_complete")
+            or proof.get("request_id") != continuation.get("request_id")):
+        return {"submitted": False, "native_result": status}
+    packet = matches[0]
+    identity = packet["candidate_identity"]
+    if identity.get("goal_identity") != goal_identity or identity.get("operation_id") != packet.get("operation_id"):
+        raise ValueError("CU445_ORIGINAL_IDENTITY_MISMATCH")
+    candidate = {**identity, "result": {"commit_sha": continuation["source_sha"],
+                                       "run_id": continuation["run_id"]}}
+    result = exchange({"goal_identity": goal_identity, "cursor": native["progress_cursor"],
+                       "candidates": {packet["action"]: candidate}}, "resume-existing")
+    if result.get("goal_identity") != goal_identity:
+        raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
+    return {"submitted": True, "native_result": result}
+
+
+def run_cu445_native_original(context, continuation):
+    """Use the existing isolated CLI only; never admit a production writer."""
+    import os
+    import sys
+    if set(context) != {"candidate_root", "candidate_sha", "isolated_dir", "goal_identity"}:
+        raise ValueError("CU445_NATIVE_CONTEXT_INVALID")
+    root = Path(context["candidate_root"]).resolve(strict=True)
+    state = Path(context["isolated_dir"]).resolve(strict=True)
+    def git(directory, *args):
+        return subprocess.check_output(["git", "-C", str(directory), *args], text=True, timeout=15).strip()
+    provider = Path(__file__).resolve().parent.parent
+    common = Path(git(provider, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+    if (common.parent not in root.parents or
+            Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() != common
+            or Path(git(root, "rev-parse", "--show-toplevel")).resolve() != root
+            or git(root, "rev-parse", "HEAD") != context["candidate_sha"]
+            or git(root, "status", "--porcelain", "--untracked-files=all")):
+        raise ValueError("CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE")
+    if ((Path.home()/".local/state").resolve() not in state.parents or
+            state.stat().st_uid != os.getuid() or not (state/".cu40-next-test-only").is_file()):
+        raise ValueError("CU445_ISOLATED_STATE_REQUIRED")
+    script = root/"scripts/cu40_next_cli.py"
+    manifest = root/"operations/cu40-next-adopted-source-manifest.json"
+    for path in (script, manifest):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("CU445_NATIVE_SOURCE_MISSING")
+        git(root, "ls-files", "--error-unmatch", str(path.relative_to(root)))
+    def exchange(envelope, operation):
+        result = subprocess.run([sys.executable, "-B", str(script), "--isolated-dir", str(state),
+                                 "--source-root", str(root), "--manifest", str(manifest),
+                                 "--live-read-only", "--active-only", "--native-exchange", "-", operation],
+                                input=json.dumps(envelope), text=True, capture_output=True,
+                                check=True, timeout=90, cwd=root)
+        return json.loads(result.stdout)
+    return deliver_cu445_native_original(continuation, context["goal_identity"], exchange)
+
+
+def return_cu445_native(args, result):
+    if args.cu445_native_context is None:
+        return
+    context = json.loads(args.cu445_native_context.read_text(encoding="utf-8"))
+    delivery = run_cu445_native_original(context, result["continuation"])
+    native = delivery["native_result"]
+    result["cu445_native_delivery"] = {
+        "submitted": delivery["submitted"], "goal_identity": native["goal_identity"],
+        "snapshot_revision": native["snapshot_revision"]}
+    persist_receipt(args.receipt_json, result)
+    result["cu445_native_delivery"]["native_result"] = native
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint-json", type=Path, default=None)
@@ -616,6 +700,7 @@ def main():
     parser.add_argument("--request-id")
     parser.add_argument("--cu-issue-url")
     parser.add_argument("--receipt-json", type=Path)
+    parser.add_argument("--cu445-native-context", type=Path, help="Exact existing isolated native caller context")
     output_input = parser.add_mutually_exclusive_group()
     output_input.add_argument("--host-output-zip", type=Path, default=None,
                         help="Locally downloaded existing verified Host output ZIP")
@@ -632,6 +717,8 @@ def main():
     parser.add_argument("--goal-plan-json", type=Path,
                         help="Optional projection of owning Current for goal advice")
     args = parser.parse_args()
+    if args.cu445_native_context and (not args.receipt_json or (args.discover_head_sha and not args.request_id)):
+        parser.error("native original delivery requires correlated recovery and receipt")
     turn_state = (json.loads(args.turn_state_json.read_text(encoding="utf-8"))
                   if args.turn_state_json is not None else None)
     if args.turn_state_json is not None and turn_state is None:
@@ -669,6 +756,7 @@ def main():
             persist_receipt(args.receipt_json, result)
         elif args.receipt_json:
             parser.error("receipt requires correlated recovery")
+        return_cu445_native(args, result)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         return
     if args.checkpoint_json:
@@ -742,6 +830,7 @@ def main():
         result["development_evidence"]["acceptance"] = "SOURCE_ONLY_NOT_LIVE"
     if args.receipt_json:
         persist_receipt(args.receipt_json, result)
+    return_cu445_native(args, result)
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
 
 

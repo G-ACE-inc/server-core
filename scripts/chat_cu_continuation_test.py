@@ -1464,5 +1464,38 @@ class OrdinaryCiArtifactRecoveryTests(unittest.TestCase):
             self.assertFalse(out.exists())
 
 
+
+class CU445NativeOriginalCallerTests(unittest.TestCase):
+    def test_original_delivery_uses_exact_existing_operation_and_no_replay(self):
+        from scripts import chat_cu_continuation as continuation
+        goal = "g"
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "d"}
+        packet = {"action": "actual", "operation_id": "op", "candidate_identity": identity,
+                  "stage": "RECOVER_ORIGINAL_HOST_RESULT", "host_request_id": "req"}
+        original = {"cu_issue_url": continuation.CU445_CURRENT, "request_id": "req",
+                    "source_sha": "commit", "run_id": 12,
+                    "verified_host_output": {"request_id": "req", "output_complete": True}}
+        calls = []
+        def exchange(envelope, operation):
+            calls.append((operation, envelope))
+            return {"goal_identity": goal, "snapshot_revision": len(calls),
+                    "native_work": {"work": [packet] if len(calls)==1 else [], "progress_cursor": {}}}
+        out = continuation.deliver_cu445_native_original(original, goal, exchange)
+        self.assertTrue(out["submitted"])
+        self.assertEqual(calls[1], ("resume-existing", {"goal_identity": goal, "cursor": {},
+            "candidates": {"actual": {**identity, "result": {"commit_sha": "commit", "run_id": 12}}}}))
+        self.assertFalse(continuation.deliver_cu445_native_original(original, goal, exchange)["submitted"])
+        self.assertEqual(len(calls), 3)
+
+    def test_no_original_does_not_submit(self):
+        from scripts import chat_cu_continuation as continuation
+        def exchange(envelope, operation):
+            self.assertEqual(operation, "status")
+            return {"goal_identity": "g", "native_work": {"work": []}}
+        self.assertFalse(continuation.deliver_cu445_native_original(
+            {"cu_issue_url": continuation.CU445_CURRENT, "request_id": "req"}, "g", exchange)["submitted"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
