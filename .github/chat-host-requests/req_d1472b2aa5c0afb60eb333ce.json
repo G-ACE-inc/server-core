@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\nA=deploy-gaybbs-1\nB=gace-createvdobot-videobot-poll-1\nfor cid in \"$A\" \"$B\";do docker inspect -f 'name={{.Name}} image={{.Image}} running={{.State.Running}} restarts={{.RestartCount}} started={{.State.StartedAt}}' \"$cid\";done\ndocker logs --since 2026-12-13T09:47:21Z \"$A\" 2>&1|awk '/GAYBBS_UPDATE_FAILED/{a++}/GAYBBS_UPDATE_COMPLETED/{b++}/GAYBBS_UPDATE_STILL_RUNNING/{c++}/GAYBBS_POLLING_FAILURE/{d++}/GAYBBS_POLLING_RECOVERED/{e++}END{printf \"GAYBBS_NEW failed=%d completed=%d still_running=%d polling_failure=%d polling_recovered=%d\\n\",a,b,c,d,e}'\ndocker logs --since 2026-12-13T09:47:21Z \"$B\" 2>&1|awk '/violates check constraint/{a++}/CREATOR_POLL_RUNTIME_FAILED/{b++}/CREATOR_OWNER_JOB_NEEDS_RECONCILE/{c++}/CREATOR_UPDATES_QUARANTINED/{d++}/CREATOR_DM_POLL_READY=PASS/{e++}/CREATOR_DM_UPDATES_HANDLED=/{f++;split($0,v,\"=\");n+=v[length(v)]}END{printf \"CREATOR_NEW check_violations=%d poll_errors=%d owner_unknown=%d quarantine_batches=%d ready=%d accepted_batches=%d accepted_updates=%d\\n\",a,b,c,d,e,f,n}'\ndocker exec \"$B\" sh -c 'cd /opt/videobot && sha256sum src/telegram/creatorUi.mjs src/telegram/menuPanel.mjs src/telegram/creatorScreenTransport.mjs src/telegram/stickerWizard.mjs src/telegram/salesPanel.mjs'\necho READ_ONLY_NO_TELEGRAM_OPERATIONS=YES\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
