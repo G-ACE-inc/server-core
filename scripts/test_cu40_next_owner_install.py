@@ -493,6 +493,42 @@ with tempfile.TemporaryDirectory() as tmp:
             obj.native_consumer_exchange(goal_identity='goal',work_command=cmd)
         obj.native_result.assert_not_called()
 
+    def test_native_failed_dependency_replan_preserves_original_obligation(self):
+        from unittest.mock import Mock
+        from cu40_next_cli import native_operation_args
+        from cu40_next_runtime import digest, verified_failure
+        owner='https://github.com/G-ACE-inc/server-core/issues/445'
+        name='T02-contabo-formal-devjob-admission'
+        action={'effect':'mutate','owner_current':owner,'intent':'existing goal',
+                'requirements':['r1','r2'],'depends_on':['prior'],'source_revision':'a'*40}
+        intent={'id':'next-'+'1'*32,'state':'FAILED','payload_digest':digest(action)}
+        failure=verified_failure(action,intent,owner,'a'*40,'OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH',
+                                 category='VERIFIED_OBSERVATION_FAILED')
+        observation={'id':intent['id'],'kind':'FAILED','evidence':failure.evidence,
+                     'revision':failure.revision,'detail':failure.detail,'failure_binding':failure.failure_binding}
+        saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE','goal':{'actions':{name:action}},
+               'intents':{name:intent},'observations':{name:observation},'turn':{'pending_actions':{}}}
+        runtime=Mock()
+        runtime.status.return_value={'goal_identity':'goal','snapshot_revision':7,'phase':'ACTIVE',
+            'continuation_review':{'gpt_review_packet':{'operation':'replan','expected_revision':7,'goal_identity':'goal'}}}
+        proposal={'replaced_action':name,'replacement_name':'T02-successor',
+                  'replacement':{**action,'source_revision':'b'*40},'reason':'owner terminal','evidence':owner}
+        command={'operation':'replan','expected_revision':7,'goal_identity':'goal','proposal':proposal}
+        with native_operation_args(runtime,saved,goal_identity='goal',work_command=command) as argv:
+            self.assertEqual(argv[-1],'replan-dependency')
+            self.assertEqual(json.loads(Path(argv[-2]).read_text()),proposal)
+        for changed in ({**action,'requirements':['r1']},{**action,'depends_on':[]},{**action,'effect':'observe'}):
+            with self.assertRaisesRegex(Conflict,'OBLIGATION_CHANGED'):
+                with native_operation_args(runtime,saved,goal_identity='goal',
+                    work_command={**command,'proposal':{**proposal,'replacement':changed}}): pass
+        for state in ('AWAIT_ACCEPTANCE','UNKNOWN'):
+            with self.assertRaisesRegex(Conflict,'NOT_TERMINAL'):
+                with native_operation_args(runtime,{**saved,'intents':{name:{**intent,'state':state}}},
+                    goal_identity='goal',work_command=command): pass
+        with self.assertRaisesRegex(Conflict,'FAILURE_UNVERIFIED'):
+            with native_operation_args(runtime,{**saved,'observations':{name:{**observation,'failure_binding':None}}},
+                goal_identity='goal',work_command=command): pass
+
     def test_registered_entry_supplies_exact_owner_local_reader(self):
         from cu40_next_runtime import digest
         owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40;session='req_'+'2'*24

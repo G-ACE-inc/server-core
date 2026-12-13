@@ -266,9 +266,11 @@ def native_operation_args(runtime, saved, *, goal_identity, cursor=None, candida
             required={'operation','expected_revision','goal_identity','proposal'}
             proposal=work_command.get('proposal')
             fields={'add_actions','retire_actions','reason','evidence'}
+            dependency_fields={'replaced_action','replacement_name','replacement','reason','evidence'}
+            dependency_replan=isinstance(proposal,dict) and set(proposal)==dependency_fields
             if (set(work_command)!=required or type(work_command['expected_revision']) is not int
-                    or not isinstance(proposal,dict) or not fields<=set(proposal)
-                    or set(proposal)-fields-{'completed_replacements'}):
+                    or not isinstance(proposal,dict) or (not dependency_replan and
+                    (not fields<=set(proposal) or set(proposal)-fields-{'completed_replacements'}))):
                 raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
             status=runtime.status()
             review=(status.get('continuation_review') or {}).get('gpt_review_packet') or {}
@@ -280,10 +282,37 @@ def native_operation_args(runtime, saved, *, goal_identity, cursor=None, candida
             if (review.get('operation')!='replan' or review.get('goal_identity')!=goal_identity
                     or review.get('expected_revision')!=saved['revision']):
                 raise Conflict('NATIVE_CONSUMER_PACKET_CHANGED')
+            operation='replan'
+            if dependency_replan:
+                # Recover a terminal failed predecessor, never a pending or
+                # merely proposed effect. Preserve all original obligations;
+                # Runtime.replan_dependency owns the DAG/CAS/history checks.
+                from cu40_next_runtime import Observation, checked_observation
+                name=proposal['replaced_action']; successor=proposal['replacement_name']
+                replacement=proposal['replacement']
+                if not isinstance(name,str) or not isinstance(successor,str) or not successor or not isinstance(replacement,dict):
+                    raise Conflict('NATIVE_DEPENDENCY_REPLAN_INVALID')
+                actions=saved.get('goal',{}).get('actions',{})
+                previous=actions.get(name)
+                intent=saved.get('intents',{}).get(name,{})
+                observation=saved.get('observations',{}).get(name,{})
+                if (not isinstance(previous,dict) or successor in actions
+                        or intent.get('state')!='FAILED' or observation.get('kind')!='FAILED'
+                        or observation.get('id')!=intent.get('id')
+                        or name in saved.get('turn',{}).get('pending_actions',{})):
+                    raise Conflict('NATIVE_DEPENDENCY_PREDECESSOR_NOT_TERMINAL')
+                proof=Observation('FAILED',observation.get('evidence',''),observation.get('revision',''),
+                                  observation.get('detail',''),failure_binding=observation.get('failure_binding'))
+                if checked_observation(previous,intent,proof).kind!='FAILED':
+                    raise Conflict('NATIVE_DEPENDENCY_FAILURE_UNVERIFIED')
+                for key in ('effect','owner_current','intent','requirements','depends_on','current_evidence_dependencies'):
+                    if replacement.get(key)!=previous.get(key):
+                        raise Conflict('NATIVE_DEPENDENCY_OBLIGATION_CHANGED')
+                operation='replan-dependency'
             with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
                 path=Path(tmp)/'replan.json'
                 path.write_text(json.dumps(proposal,ensure_ascii=False,allow_nan=False),encoding='utf-8')
-                yield args+['--expected-revision',str(saved['revision']),'--input',str(path),'replan']
+                yield args+['--expected-revision',str(saved['revision']),'--input',str(path),operation]
                 return
         required={'action','stage','snapshot_revision'}
         if (not isinstance(work_command,dict) or not required<=set(work_command)
