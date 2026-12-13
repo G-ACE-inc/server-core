@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\numask 077\nref=98f8cc2d85394d4522c63cb7c214a24ea3af266a\nrepo=seigo-gace/create-videobot\nimage=gace-createvdobot-owner-free-integration-debug-20261213\ntest \"$(docker image inspect -f '{{.Id}}' \"$image\")\" = sha256:1e43fbba0991d5de0258a6c1f3d2ee67a179961b09dfebc336d832f159272c1f\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\ngh api \"repos/$repo/git/trees/$ref?recursive=1\" > \"$stage/tree.json\"\npython3 - \"$stage/tree.json\" <<'PY' > \"$stage/testpaths\"\nimport json,sys\nd=json.load(open(sys.argv[1])); assert not d.get('truncated')\nfor f in d['tree']:\n p=f['path']\n if f['type']=='blob' and p.startswith('test/') and p.endswith(('.mjs','.js','.json')) and '/node_modules/' not in p:print(p+' '+f['sha'])\nPY\nwhile read -r path sha; do\n mkdir -p \"$stage/canonical/$(dirname \"$path\")\"\n gh api \"repos/$repo/contents/$path?ref=$ref\" --jq .content | base64 -d > \"$stage/canonical/$path\"\n test \"$(git hash-object \"$stage/canonical/$path\")\" = \"$sha\"\ndone < \"$stage/testpaths\"\nchmod -R a+rX \"$stage/canonical\"\nset +e\ndocker run --rm --network none -v \"$stage/canonical/test:/opt/videobot/test:ro\" --entrypoint node -w /opt/videobot \"$image\" --test > \"$stage/union.tap\" 2>&1\nrc=$?\nset -e\nprintf 'CROSS_TEST_EXIT=%s\\n' \"$rc\"\nawk '/^not ok /{p=1} p{print} p&&/^  \\.\\.\\.$/{p=0} /^# (tests|pass|fail|cancelled|skipped|todo) /{print}' \"$stage/union.tap\"\necho CANDIDATE_SOURCE_JSONL_BEGIN\ndocker run --rm --network none --entrypoint node -w /opt/videobot \"$image\" --input-type=module -e '\nimport fs from \"node:fs\";import path from \"node:path\";import crypto from \"node:crypto\";\nfunction walk(d){for(const n of fs.readdirSync(d,{withFileTypes:true})){if([\"node_modules\",\".git\",\"mtproto-runtime\"].includes(n.name))continue;const f=path.join(d,n.name);if(n.isDirectory())walk(f);else if(n.isFile()&&/\\.(mjs|js|sql|json)$/.test(n.name)){const b=fs.readFileSync(f);console.log(JSON.stringify({path:f,sha:crypto.createHash(\"sha1\").update(\"blob \"+b.length+\"\\0\").update(b).digest(\"hex\"),content:b.toString(\"utf8\")}));}}}for(const d of [\"src\",\"sql\",\"test\"]){if(fs.existsSync(d))walk(d);}\n'\necho CANDIDATE_SOURCE_JSONL_END\necho LIVE_UNCHANGED=YES\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
