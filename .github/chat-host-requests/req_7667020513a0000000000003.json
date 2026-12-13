@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 actual reserved CHAT caller work: submit exact real Source/CI via implemented existing caller; return evaluation and next work"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7667020513",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-existing-chat-native-work-caller"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport json,os,pathlib,subprocess,sys,tempfile,hashlib\nprovider='eb580237c4092ae398c9163199c1d8650aa4b507'\ncandidate='66dd493407c7a6cf69c3da16813b55afbdfa2531'\ngoal='c8c8e88a6bd9c10b888825be50973535029d35373275ecd0d2b59f0215ff7728'\nstate=pathlib.Path.home()/'.local/state/cu445-native-7651901146'\nassert state.resolve()==state and state.stat().st_uid==os.getuid() and state.stat().st_mode&0o077==0 and (state/'.cu40-next-test-only').is_file()\nbefore=(state/'snapshot.json').read_bytes()\nassert json.loads(before)['goal_identity']==goal\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','PYTHONDONTWRITEBYTECODE':'1'}\ndef git(root,*args):\n return subprocess.check_output(['git','-C',str(root),*args],env=env,stderr=subprocess.PIPE,timeout=35)\nwith tempfile.TemporaryDirectory(prefix='cu445-existing-caller-') as temp:\n root=pathlib.Path(temp)/'provider';root.mkdir()\n git(root,'init','-q')\n git(root,'fetch','--no-tags','--depth=1','https://github.com/G-ACE-inc/server-core.git',provider,candidate)\n git(root,'checkout','--detach','-q',provider)\n work=root/'.isolated-candidate'\n git(root,'worktree','add','--detach','-q',str(work),candidate)\n assert git(root,'rev-parse','HEAD').decode().strip()==provider\n assert git(work,'rev-parse','HEAD').decode().strip()==candidate\n ctx=pathlib.Path(temp)/'context.json'\n ctx.write_text(json.dumps({'candidate_root':str(work),'candidate_sha':candidate,'isolated_dir':str(state),'goal_identity':goal}))\n ep=pathlib.Path(temp)/'native-envelope.json'\n cmd=[sys.executable,'-B',str(root/'scripts/chat_cu_continuation.py'),'--cu445-native-context',str(ctx),'--cu445-native-envelope',str(ep),'--cu445-native-operation']\n def exchange(payload,operation):\n  ep.write_text(json.dumps(payload))\n  proc=subprocess.run(cmd+[operation],cwd=root,env=env,capture_output=True,text=True,timeout=75)\n  if proc.returncode:\n   print(json.dumps({'exit':proc.returncode,'stdout':proc.stdout[-2400:],'stderr':proc.stderr[-2400:]}));raise SystemExit(proc.returncode)\n  return json.loads(proc.stdout)\n n=exchange({'goal_identity':goal},'status')\n name='T19-existing-chat-native-work-caller'\n w=next(x for x in n['native_work']['work'] if x['action']==name)\n assert w['candidate_identity']['operation_id']=='next-ca05945cba64439aa3054bafb0c37381' and w['candidate_identity']['action_digest']=='2746e540bc86439397eb8a8194c5f3868ed09435f0de52650b931865fb2e47b5'\n ci=[{**row,'run_id':run,'run_attempt':1} for row,run in zip(w['required_ci'],[49074212895,49074212887,49074212880])]\n files={x:git(root,'rev-parse',provider+':'+x).decode().strip() for x in w['work_paths']}\n result=exchange({'goal_identity':goal,'cursor':n['native_work']['progress_cursor'],'candidates':{name:{**w['candidate_identity'],'result':{'source_revision':provider,'source_files':files,'required_ci':ci}}}},'resume-existing')\n saved=json.loads((state/'snapshot.json').read_bytes())\n print(json.dumps({'provider':provider,'candidate':candidate,'goal':goal,'revision':saved['revision'],'observation':saved.get('observations',{}).get(name),'pending':saved['turn'].get('pending_actions'),'work':result['native_work']['work'],'review':result['native_work']['continuation_review'],'next_step':result['native_work']['next_step'],'returned_events':result['native_work']['returned_events'],'formal_acceptance':False},ensure_ascii=False))\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
