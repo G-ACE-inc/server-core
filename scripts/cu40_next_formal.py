@@ -61,14 +61,15 @@ def pre_adoption_requirement_scope(snapshot,action_name,requirement_id):
 
 
 class FormalAudit:
-    def __init__(self,inventory_reader,inventory_authorizer,verifiers,*,pre_adoption_verifiers=None,expected_inventory_reader=None):
+    def __init__(self,inventory_reader,inventory_authorizer,verifiers,*,pre_adoption_verifiers=None,expected_inventory_reader=None,canonical_api_read=None):
         self.inventory_reader=inventory_reader
         self.inventory_authorizer=inventory_authorizer
         self.verifiers=dict(verifiers)
         self._pre_adoption_verifiers=dict(pre_adoption_verifiers or {})
         self.expected_inventory_reader=expected_inventory_reader
+        self._canonical_api_read=canonical_api_read
 
-    def _read_inventory(self,raw,snapshot,*,partial=False):
+    def _read_inventory(self,raw,snapshot,*,partial=False,original_cache=None):
         if not isinstance(raw,dict) or set(raw)!={'owner_current','groups'} or raw['owner_current']!=snapshot['owner_current'] or not isinstance(raw['groups'],dict) or set(raw['groups'])!=set(GROUP_COUNTS):raise Conflict('FORMAL_CANONICAL_INVENTORY_MISSING')
         result={}
         for group,n in GROUP_COUNTS.items():
@@ -85,10 +86,20 @@ class FormalAudit:
             if group=='additional_acceptance' and identifiers!={f'A{i:02}' for i in range(1,16)}:raise Conflict('FORMAL_ACCEPTANCE_IDS_INVALID')
             if group=='formal_verification' and identifiers!={f'V{i:02}' for i in range(1,16)}:raise Conflict('FORMAL_VERIFICATION_IDS_INVALID')
         if self.inventory_authorizer(deepcopy(raw),deepcopy(snapshot)) is not True:raise Conflict('FORMAL_CANONICAL_AUTHORITY_UNVERIFIED')
+        if self._canonical_api_read is not None:
+            import hashlib
+            try:
+                for row in result.values():
+                    actual=canonical_condition_text(row['source'],self._canonical_api_read,original_cache)
+                    if hashlib.sha256(actual).hexdigest()!=row['approved_text_sha256']:
+                        raise Conflict('FORMAL_CANONICAL_AUTHORITY_UNVERIFIED')
+            except (OSError,RuntimeError,ValueError,KeyError,TypeError):
+                raise Conflict('FORMAL_CANONICAL_AUTHORITY_UNVERIFIED') from None
         return result
 
     def inventory(self,snapshot,*,partial=False,with_missing=False):
-        inventory=self._read_inventory(self.inventory_reader(deepcopy(snapshot)),snapshot,partial=partial)
+        original_cache={}
+        inventory=self._read_inventory(self.inventory_reader(deepcopy(snapshot)),snapshot,partial=partial,original_cache=original_cache)
         expected=None
         # The available rows cannot prove their own completeness. The owner
         # supplies a separately sourced complete inventory under the existing
@@ -96,7 +107,7 @@ class FormalAudit:
         if self.expected_inventory_reader is not None:
             expected_raw=self.expected_inventory_reader(deepcopy(snapshot))
             if expected_raw is not None:
-                expected=self._read_inventory(expected_raw,snapshot)
+                expected=self._read_inventory(expected_raw,snapshot,original_cache=original_cache)
                 if any(expected.get(key)!=row for key,row in inventory.items()):
                     raise Conflict('FORMAL_CANONICAL_EXPECTED_INVENTORY_MISMATCH')
         missing=self.missing_inventory(inventory,expected)
@@ -349,19 +360,12 @@ def with_canonical_origins(audit,api_read):
     the existing authority check, does not add conditions, infer prior approval,
     or accept a source/CI hash as proof of product behavior.
     """
-    import hashlib
     if type(audit) is not FormalAudit or not callable(api_read):raise Conflict('FORMAL_ORIGINAL_READER_REQUIRED')
-    def authorize(raw,snapshot):
-        if audit.inventory_authorizer(deepcopy(raw),deepcopy(snapshot)) is not True:return False
-        cache={}
-        try:
-            for rows in raw['groups'].values():
-                for row in rows:
-                    actual=canonical_condition_text(row['source'],api_read,cache)
-                    if hashlib.sha256(actual).hexdigest()!=row['approved_text_sha256']:return False
-        except (OSError,RuntimeError,ValueError,KeyError,TypeError):return False
-        return True
-    return FormalAudit(audit.inventory_reader,authorize,audit.verifiers,pre_adoption_verifiers=audit._pre_adoption_verifiers,expected_inventory_reader=audit.expected_inventory_reader)
+    # A per-inventory cache is shared by both independently authorized
+    # sets. It is never retained across audits or revisions.
+    return FormalAudit(audit.inventory_reader,audit.inventory_authorizer,audit.verifiers,
+        pre_adoption_verifiers=audit._pre_adoption_verifiers,expected_inventory_reader=audit.expected_inventory_reader,
+        canonical_api_read=api_read)
 
 # Adopted main, not a candidate or the old Notion draft. The source owner
 # can change this pin only through the existing approved design change path.
