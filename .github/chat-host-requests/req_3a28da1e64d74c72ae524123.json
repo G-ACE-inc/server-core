@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nowner=\"$(deploy/.userbot-venv/bin/python -B - <<'PY'\nimport asyncio,sys\nsys.path.insert(0,'scripts')\nfrom userbot_test_client import invoke\nr=asyncio.run(invoke('report_recipient_id'))\nassert r.get('status')=='PASS' and type(r.get('recipient_id')) is int and r['recipient_id']>0\nprint(r['recipient_id'])\nPY\n)\"\n[[ \"$owner\" =~ ^[1-9][0-9]{0,15}$ ]]\nB=gace-createvdobot-videobot-poll-1\ndocker exec -i -w /opt/videobot \"$B\" node --input-type=module - \"$owner\" <<'JS'\nimport pg from 'pg';import {readFileSync} from 'node:fs';\nimport {createTelegramBotApi} from './src/telegram/botApi.mjs';import {createCreatorTelegramFetch} from './src/runtime/creatorEgress.mjs';import {readPrivateToken} from './src/runtime/config.mjs';\nconst id=Number(process.argv[2]),e=process.env;const db=new pg.Client({host:e.VIDEOBOT_DB_HOST,user:e.VIDEOBOT_DB_USER,database:e.VIDEOBOT_DB_NAME,password:readFileSync('/run/secrets/videobot_db_password','utf8').trim(),connectionTimeoutMillis:5000,statement_timeout:10000});\nif(!Number.isSafeInteger(id)||id<=0)throw Error('TEST_OWNER_INVALID');\nawait db.connect();try{await db.query('BEGIN READ ONLY');const q=await db.query(\"SELECT state->>'screen' AS screen,state->>'waiting' IS NOT NULL AS waiting,COALESCE(state->>'publishing','') IN ('needs_reconcile','in_progress') AS publishing_unknown,COALESCE(state->'stickerPending'->>'status','') IN ('needs_reconcile','in_progress') AS sticker_unknown,(state->'packEditor'->'pending' IS NOT NULL AND state->'packEditor'->'pending'<>'null'::jsonb) AS pack_pending, (state->'draft' IS NOT NULL AND state->'draft'<>'null'::jsonb) AS has_draft FROM videobot_creator_sessions WHERE owner_user_id=$1\",[id]);const s=q.rows[0]??{};console.log('TEST_OWNER_STATE='+JSON.stringify({...s,screen:/^(home|my_videos|sales|sticker_pack_editor|editor|field|description|review|await_video)$/.test(s.screen??'')?s.screen:'OTHER_OR_ABSENT'}));const jobs=await db.query(\"SELECT status,COUNT(*)::integer AS count FROM videobot_owner_update_jobs WHERE owner_id=$1 GROUP BY status\",[id]);console.log('TEST_OWNER_JOB_COUNTS='+JSON.stringify(jobs.rows));const c=await db.query(\"SELECT updated_at FROM videobot_poll_cursor WHERE consumer_id='createvdobot'\");console.log('CURSOR_UPDATED_AT='+JSON.stringify(c.rows));await db.query('ROLLBACK')}finally{await db.end()}\nconst out=createCreatorTelegramFetch();try{const api=createTelegramBotApi({token:readPrivateToken(e.VIDEOBOT_TELEGRAM_TOKEN_FILE),fetchImpl:out.fetch,baseUrl:e.VIDEOBOT_LOCAL_API_URL??'https://api.telegram.org',timeoutMs:10000});const info=await api('getWebhookInfo',{});console.log('INGRESS_READONLY='+JSON.stringify({owner_jobs_enabled:e.VIDEOBOT_OWNER_JOBS==='YES',webhook_empty:info.url==='',pending_update_count:info.pending_update_count??null}));}finally{await out.close()}\nJS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
