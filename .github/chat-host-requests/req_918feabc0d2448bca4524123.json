@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\numask 077\nB=gace-createvdobot-videobot-poll-1\nimage=sha256:651c5576ea893d9b02ec60ba0f7a3e4d4c737e15c6b31678a89efd8edf857a7e\ntest \"$(docker inspect -f '{{.Image}}' \"$B\")\" = \"$image\"\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\nset +e\ndocker run --rm --network none --entrypoint node -w /opt/videobot \"$image\" --test test/creatorWizard.test.mjs > \"$stage/wizard.tap\" 2>&1\nrc=$?\nset -e\necho WIZARD_EXIT=\"$rc\"\ncat \"$stage/wizard.tap\"\necho WIZARD_ISOLATED_TEST_READBACK=PASS\ndir=\"$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}' \"$B\")\"\nif git -C \"$dir\" rev-parse --is-inside-work-tree >/dev/null 2>&1; then\n echo HOST_CHECKOUT_HEAD=\"$(git -C \"$dir\" rev-parse HEAD)\"\n echo HOST_CHECKOUT_BRANCH=\"$(git -C \"$dir\" branch --show-current)\"\n git -C \"$dir\" status --short --untracked-files=no -- src/telegram/creatorWizard.mjs test/creatorWizard.test.mjs\nfi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
