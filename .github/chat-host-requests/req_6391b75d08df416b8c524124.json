@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = sha256:4fb1387877c697649d9f7ce0c13c082ad13d3349ae9992aae9b5a89a82d876c4\nowner=\"$(docker exec deploy-gaybbs-1 node -e 'const v=process.env.MENU_PUBLISH_ADMIN_ID;if(!/^[1-9][0-9]*$/.test(v??\"\")||!Number.isSafeInteger(Number(v)))process.exit(1);process.stdout.write(v)')\"\ndocker exec -i -w /opt/videobot \"$cid\" node --input-type=module - \"$owner\" <<'JS'\nimport {readFileSync} from 'node:fs';\nimport {createTelegramBotApi} from './src/telegram/botApi.mjs';\nimport {configuredVideoSaleTopic} from './owner/gateOwner.mjs';\nconst owner=Number(process.argv[2]);\nif(!Number.isSafeInteger(owner)||owner<=0)throw Error('OWNER_ID_INVALID');\nconst e=process.env;\nconst {createCreatorTelegramFetch}=await import('./src/runtime/creatorEgress.mjs');\nconst outbound=createCreatorTelegramFetch();\ntry {\nconst api=createTelegramBotApi({token:readFileSync(e.VIDEOBOT_TELEGRAM_TOKEN_FILE,'utf8').trim(),baseUrl:e.VIDEOBOT_LOCAL_API_URL||'https://api.telegram.org',fetchImpl:outbound.fetch,timeoutMs:25000});\nconst topic=configuredVideoSaleTopic(e),member=await api('getChatMember',{chat_id:topic.chatId,user_id:owner});\nconst admins=await api('getChatAdministrators',{chat_id:topic.chatId});\nconst creators=admins.filter(x=>x.status==='creator'&&Number.isSafeInteger(x.user?.id));\nconsole.log(JSON.stringify({configuredAdminStatus:member?.status??'unknown',officialCreatorCount:creators.length,configuredAdminMatchesCreator:creators.some(x=>x.user.id===owner)}));\nconst verified=member?.status==='creator'&&member?.user?.id===owner;\nconsole.log('EXISTING_CONFIGURED_ADMIN_IS_VERIFIED_TELEGRAM_CREATOR='+verified);\nif(!verified)console.log('OWNER_IDENTITY_NOT_CONFIRMED');\nif(verified)console.log('PRICE_OWNER_SOURCE=EXISTING_GAYBBS_MENU_PUBLISH_ADMIN_ID');\n} finally {await outbound.close();}\nJS"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
