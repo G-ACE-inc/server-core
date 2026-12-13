@@ -1,0 +1,47 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 correct review-root check using original independent-clone construction; stage exact candidate pins only"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7671107453",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17",
+      "T19",
+      "T20"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport json, subprocess, pathlib\nparent=pathlib.Path('/home/admin1/server-core')\nrows=[('cu445-review-f65869f4','feat/cu445-native-exchange-rev989-review','f65869f4ab38bef4601c12beb201f9a834bad2a5','933182de18128451c6ed15351cfd100d4a5cdabd'),('cu445-provider-review-3e4b9295','feat/cu445-owner-runtime-connection','3e4b92952c032fbf9fcd5eda9a4779fc2568681a','1f13a6046cf80704804e3926275d9e604fa32f7b')]\ndef git(root,*args):\n return subprocess.check_output(['git','-C',str(root),*args],text=True,stderr=subprocess.PIPE,timeout=30).strip()\nfailed=False\nfor name,branch,old,target in rows:\n p=parent/'.worktrees'/name\n row={'path':str(p),'target':target}\n try:\n  if p.resolve()!=p or not p.is_dir() or git(p,'rev-parse','--show-toplevel')!=str(p) or not (p/'.git').is_dir() or (p/'.git').is_symlink() or git(p,'config','--get','remote.origin.url')!='https://github.com/G-ACE-inc/server-core.git':raise ValueError('REVIEW_ROOT_NOT_VERIFIED')\n  head=git(p,'rev-parse','HEAD'); row['before']=head\n  if git(p,'branch','--show-current')!=branch or git(p,'status','--porcelain','--untracked-files=all') or head not in (old,target):raise ValueError('REVIEW_BRANCH_OR_STATE_CHANGED')\n  if head!=target:\n   git(p,'fetch','--no-tags','--depth=100','origin','refs/heads/'+branch)\n   if git(p,'rev-parse','FETCH_HEAD')!=target:raise ValueError('REMOTE_PIN_CHANGED')\n   git(p,'merge-base','--is-ancestor',head,target)\n   git(p,'merge','--ff-only','--no-edit',target)\n  row['after']=git(p,'rev-parse','HEAD');row['clean']=not bool(git(p,'status','--porcelain','--untracked-files=all'))\n  row['state']='EXACT_REVIEW_STAGED' if row['after']==target and row['clean'] else 'READBACK_MISMATCH'\n except (ValueError,subprocess.SubprocessError,OSError) as e:\n  row['state']=str(e) if isinstance(e,ValueError) else type(e).__name__\n print(json.dumps(row,ensure_ascii=False))\n failed=failed or row['state']!='EXACT_REVIEW_STAGED'\nif failed: raise SystemExit(1)\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
