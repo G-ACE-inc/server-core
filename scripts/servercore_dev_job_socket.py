@@ -189,12 +189,28 @@ def propose_cu445_checkout(*, expected_sha, sessions, project_control, root=ROOT
     project_control.validate_contract(contract)
     project_control.verify_project_identity(contract)
     item = project_control.find_item_id(owner, contract)
-    entry = {"owner": primary["owner"], "root": str(Path(primary["root"]) / ".worktrees/cu445"),
-             "branch": "feat/cu445-next-agent-loop", "expected_sha": expected_sha,
-             "project_item": item, "owner_current": owner, "change_unit": "CU445",
-             "mutation_owner": "GPT_CHAT", "sessions": list(sessions)}
     if any(x.get("change_unit") == "CU445" for x in primary.get("isolated_checkouts", [])):
         raise JobError("OWNER_REGISTRATION_ALREADY_EXISTS_REVIEW_REQUIRED")
+    # Read the actual exact candidate checkout, rather than assuming that
+    # the historical development branch is the current reviewed branch.
+    # The canonical root, SHA, Project and session checks remain unchanged.
+    # This proposal grants nothing and never moves or updates a checkout.
+    candidate_root = Path(primary["root"]) / ".worktrees/cu445"
+    if (not candidate_root.is_absolute() or candidate_root != Path(os.path.realpath(candidate_root))
+            or candidate_root.is_symlink() or not (candidate_root / ".git").is_dir()
+            or (candidate_root / ".git").is_symlink()):
+        raise JobError("REGISTERED_ROOT_DENIED")
+    branch = git(candidate_root, "symbolic-ref", "--short", "-q", "HEAD")
+    if branch.returncode or branch.stdout.strip() not in (
+            "feat/cu445-next-agent-loop", "feat/cu445-native-exchange-rev989-review"):
+        raise JobError("OWNER_REGISTRATION_REVIEW_BRANCH_REQUIRED")
+    dirty = git(candidate_root, "status", "--porcelain", "--untracked-files=all")
+    if dirty.returncode or dirty.stdout.strip():
+        raise JobError("OWNER_REGISTRATION_CANDIDATE_DIRTY")
+    entry = {"owner": primary["owner"], "root": str(candidate_root),
+             "branch": branch.stdout.strip(), "expected_sha": expected_sha,
+             "project_item": item, "owner_current": owner, "change_unit": "CU445",
+             "mutation_owner": "GPT_CHAT", "sessions": list(sessions)}
     # Validate the proposal with the actual existing registry selector, but
     # only against a private copy. The committed contract remains unchanged.
     proposed = deepcopy(policy)

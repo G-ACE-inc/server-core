@@ -377,6 +377,27 @@ class IndependentCheckoutAdmission(Base):
             self.assertFalse(proposal["dispatch_authorized"])
             self.assertEqual((self.root / job.CONTRACT_REL).read_bytes(), original)
             self.assertNotIn("isolated_checkouts", base_policy["registered_repositories"][repo])
+            review_branch = "feat/cu445-native-exchange-rev989-review"
+            run_git(other, "checkout", "-qb", review_branch)
+            with patch.object(owner,"load_policy",return_value=base_policy):
+                reviewed = owner.propose_cu445_checkout(expected_sha=candidate["expected_sha"],
+                    sessions=candidate["sessions"], project_control=control, root=self.root)
+                self.assertEqual(reviewed["registry_entry"], {**candidate, "branch":review_branch})
+                self.assertFalse(reviewed["dispatch_authorized"])
+                self.assertFalse(reviewed["registry_written"])
+                marker = other / "uncommitted-candidate"
+                marker.write_text("preserve")
+                with self.assertRaisesRegex(owner.JobError,"OWNER_REGISTRATION_CANDIDATE_DIRTY"):
+                    owner.propose_cu445_checkout(expected_sha=candidate["expected_sha"],
+                        sessions=candidate["sessions"], project_control=control, root=self.root)
+                self.assertEqual(marker.read_text(),"preserve")
+                marker.unlink()
+                run_git(other, "checkout", "-qb", "feat/unreviewed")
+                with self.assertRaisesRegex(owner.JobError,"OWNER_REGISTRATION_REVIEW_BRANCH_REQUIRED"):
+                    owner.propose_cu445_checkout(expected_sha=candidate["expected_sha"],
+                        sessions=candidate["sessions"], project_control=control, root=self.root)
+            run_git(other, "checkout", "-q", candidate["branch"])
+            self.assertEqual((self.root / job.CONTRACT_REL).read_bytes(), original)
             self.assertEqual(argv,["status"])
             self.assertIs(passed["store_authority_reader"],caps["store_authority_reader"])
             self.assertIs(passed["admission_original_reader"],caps["admission_original_reader"])
