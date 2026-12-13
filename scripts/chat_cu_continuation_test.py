@@ -1497,5 +1497,12 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
 
 
 
+    def test_delivery_producer_does_not_infer_original_without_verified_result(self):
+        from scripts import chat_cu_continuation as continuation
+        self.assertIsNone(continuation.cu445_host_delivery_original(
+            {"continuation": {"cu_issue_url": continuation.CU445_CURRENT}, "checkpoint": {}},
+            api=lambda path: self.fail("unverified original must not be read")))
+
+
 if __name__ == "__main__":
     unittest.main()

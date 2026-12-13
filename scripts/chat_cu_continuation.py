@@ -678,12 +678,90 @@ def run_cu445_native_original(context, continuation):
     return deliver_cu445_native_original(continuation, context["goal_identity"], exchange)
 
 
+
+def cu445_host_delivery_original(result, api=api_read):
+    """Emit the existing T17 per-Host input from a real continuation receipt.
+
+    This is a producer output, not a T17 acceptance or authorization. The
+    existing owner evaluator must still independently verify both Host rows,
+    exact candidate CI, and the unchanged legacy originals.
+    """
+    import base64
+    from hashlib import sha1, sha256
+    c = result["continuation"]
+    cp = result["checkpoint"]
+    proof = c.get("verified_host_output") or {}
+    if (c.get("cu_issue_url") != CU445_CURRENT or c.get("repository") != "G-ACE-inc/server-core"
+            or c.get("observation") != "READY_FOR_ACCEPTANCE_VERIFICATION"
+            or cp.get("result_verified") is not True or cp.get("exit_code") != 0
+            or proof.get("output_complete") is not True
+            or proof.get("request_id") != c.get("request_id")):
+        return None
+    repo = c["repository"]
+    rid, rev, run_id = c["request_id"], c["source_sha"], c["run_id"]
+    if (not re.fullmatch(r"req_[a-f0-9]{24}", rid) or not re.fullmatch(r"[a-f0-9]{40}", rev)
+            or type(run_id) is not int or run_id <= 0):
+        raise ValueError("CU445_HOST_ORIGINAL_IDENTITY_INVALID")
+    path = ".github/chat-host-requests/" + rid + ".json"
+    commit = api(f"repos/{repo}/commits/{rev}")
+    files = commit.get("files", [])
+    if (commit.get("sha") != rev or len(files) != 1 or files[0].get("filename") != path
+            or files[0].get("status") != "added"):
+        raise ValueError("CU445_HOST_ORIGINAL_REQUEST_COMMIT_MISMATCH")
+    blob = files[0]["sha"]
+    record = api(f"repos/{repo}/git/blobs/{blob}")
+    raw = base64.b64decode("".join(record["content"].split()), validate=True)
+    if (record.get("sha") != blob or record.get("encoding") != "base64"
+            or sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != blob):
+        raise ValueError("CU445_HOST_ORIGINAL_REQUEST_BLOB_MISMATCH")
+    draft = json.loads(raw)
+    if draft["chat_decision_checkpoint"]["scope"]["current"] != CU445_CURRENT:
+        raise ValueError("CU445_HOST_ORIGINAL_SCOPE_MISMATCH")
+    bounded = draft["bounded_host_request"]
+    target = bounded.get("host_target") or "contabo"
+    if (target not in ("contabo", "gserver") or bounded.get("command_id") != "host.command"
+            or bounded.get("repository") != ("seigo-gace/G-ACEserver" if target == "gserver" else repo)
+            or not re.fullmatch(r"[a-f0-9]{40}", bounded.get("repo_sha", ""))):
+        raise ValueError("CU445_HOST_ORIGINAL_TARGET_MISMATCH")
+    try:
+        from scripts.chatgpt_isolated_request_select import prepare_data
+    except ModuleNotFoundError:
+        from chatgpt_isolated_request_select import prepare_data
+    command = prepare_data(draft)["bounded_host_request"]["command"]
+    run = api(f"repos/{repo}/actions/runs/{run_id}")
+    attempt = run.get("run_attempt")
+    if (run.get("id") != run_id or run.get("head_sha") != rev or run.get("status") != "completed"
+            or run.get("conclusion") != "success" or type(attempt) is not int or attempt <= 0
+            or str(run.get("path", "")).split("@", 1)[0] != ".github/workflows/chatgpt-live-api-verify.yml"):
+        raise ValueError("CU445_HOST_ORIGINAL_RUN_MISMATCH")
+    jobs = paginated_list(f"repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100", "jobs", api)
+    matches = [j for j in jobs if j.get("name") == "live-dogfood"]
+    if len(matches) != 1:
+        raise ValueError("CU445_HOST_ORIGINAL_JOB_AMBIGUOUS")
+    job = matches[0]
+    if (job.get("run_id") != run_id or job.get("head_sha") != rev or job.get("run_attempt") != attempt
+            or job.get("status") != "completed" or job.get("conclusion") != "success"
+            or type(job.get("id")) is not int or job["id"] <= 0):
+        raise ValueError("CU445_HOST_ORIGINAL_JOB_MISMATCH")
+    return {"target": target, "row": {"request_id": rid, "request_blob": blob, "commit_sha": rev,
+            "run_id": run_id, "request_sha256": sha256(raw).hexdigest(),
+            "command_sha256": sha256(command.encode()).hexdigest(), "repo_sha": bounded["repo_sha"],
+            "run_attempt": attempt, "job_id": job["id"]}}
+
+
 def return_cu445_native(args, result):
     if args.cu445_native_context is None:
         return
     context = json.loads(args.cu445_native_context.read_text(encoding="utf-8"))
     delivery = run_cu445_native_original(context, result["continuation"])
     native = delivery["native_result"]
+    try:
+        original = cu445_host_delivery_original(result)
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError):
+        original = None
+        result["cu445_host_delivery_original_status"] = "ORIGINAL_PRODUCER_UNVERIFIED"
+    if original is not None:
+        result["cu445_host_delivery_original"] = original
     result["cu445_native_delivery"] = {
         "submitted": delivery["submitted"], "goal_identity": native["goal_identity"],
         "snapshot_revision": native["snapshot_revision"]}
