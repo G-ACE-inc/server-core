@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\npython3 -B /home/gace/server-core/scripts/servercore_host_output_private_artifact_publish.py req_d2f87eac149b4f639a7120ed --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport ast,hashlib\nfor p in [Path('scripts/userbot_room_smoke.py'),Path('scripts/userbot_resident_ipc.py'),Path('scripts/userbot_notice_smoke.py')]:\n if not p.is_file(): print('TEST_ABSENT',p.name); continue\n s=p.read_text();print('TEST_FILE',p.name,hashlib.sha256(s.encode()).hexdigest())\n t=ast.parse(s)\n for n in ast.walk(t):\n  if isinstance(n,ast.Constant) and isinstance(n.value,str) and ('NOTICE_INPUT_GUIDE_MISSING' in n.value or 'ROOM_NEW_START_MENU_NOT_FOUND' in n.value):\n   print('TEST_ASSERTION',p.name,n.lineno)\n   print('\\n'.join(s.splitlines()[max(0,n.lineno-8):n.lineno+3]))\nPY\nfor cid in deploy-gaybbs-1 gace-createvdobot-videobot-poll-1; do\n docker inspect -f '{{.Name}} {{.Image}} {{.State.Running}} {{.RestartCount}}' \"$cid\"\ndone\ndocker logs --since 30m deploy-gaybbs-1 2>&1 | grep -E '^(\\[GAYBBS_ERROR\\]|GAYBBS_POLLING_FAILURE|GAYBBS_UPDATE_FAILED|GAYBBS_POLLING_RECOVERED)' | tail -40 || true\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
