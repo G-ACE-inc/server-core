@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\npython3 -B /home/gace/server-core/scripts/servercore_host_output_private_artifact_publish.py req_3dc4f6921b8345ac98524123 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\numask 077\ncid=gace-createvdobot-videobot-poll-1\ntag=gace-createvdobot-reconcile-lock-7046ff4-20261213\ntest \"$(docker inspect -f '{{.Config.Image}}' \"$cid\")\" = \"$tag\"\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$(docker image inspect -f '{{.Id}}' \"$tag\")\"\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\nfor p in src/telegram/creatorWizard.mjs src/telegram/creatorUi.mjs src/telegram/menuPanel.mjs src/sales/creatorDraft.mjs test/creatorWizard.test.mjs;do\n mkdir -p \"$stage/$(dirname \"$p\")\"\n if docker exec \"$cid\" test -f \"/opt/videobot/$p\";then\n  docker exec \"$cid\" cat \"/opt/videobot/$p\" > \"$stage/$p\"\n  echo \"STATIC_SOURCE_BEGIN $p $(git hash-object \"$stage/$p\")\"\n  cat \"$stage/$p\"\n  echo \"STATIC_SOURCE_END $p\"\n else\n  echo \"STATIC_SOURCE_ABSENT $p\"\n fi\ndone\ndocker inspect -f 'IMAGE={{.Image}} RUNNING={{.State.Running}} RESTARTS={{.RestartCount}}' \"$cid\"\ndocker image inspect -f 'REVISION_LABEL={{index .Config.Labels \"org.opencontainers.image.revision\"}}' \"$tag\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
