@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\numask 077\ncid=gace-createvdobot-videobot-poll-1\nref=9614aceaed6b57c678928b9b918a0f28357e40a5\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = sha256:4fb1387877c697649d9f7ce0c13c082ad13d3349ae9992aae9b5a89a82d876c4\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\nfor p in src/telegram/stickerPackEditor.mjs src/stickers/packAggregate.mjs src/stickers/pgStickerSales.mjs src/stickers/pgStickerTopicPosts.mjs src/stickers/topicPublication.mjs src/telegram/stickerSales.mjs src/telegram/creatorWiring.mjs src/runtime/creatorPollingMain.mjs src/runtime/creatorMigrate.mjs src/telegram/botApi.mjs;do\n mkdir -p \"$stage/live/$(dirname \"$p\")\" \"$stage/canonical/$(dirname \"$p\")\"\n docker exec \"$cid\" cat \"/opt/videobot/$p\" > \"$stage/live/$p\"\n gh api \"repos/seigo-gace/create-videobot/contents/$p?ref=$ref\" --jq .content|base64 -d > \"$stage/canonical/$p\"\n echo \"DIFF_PATH=$p LIVE=$(git hash-object \"$stage/live/$p\") CANONICAL=$(git hash-object \"$stage/canonical/$p\")\"\n diff -u --label \"live/$p\" --label \"canonical/$p\" \"$stage/live/$p\" \"$stage/canonical/$p\" || test \"$?\" = 1\ndone\ngh api \"repos/seigo-gace/create-videobot/contents/sql/028_free_creator_publication.sql?ref=$ref\" --jq .content|base64 -d\necho SOURCE_RECONCILIATION_DIFF=PASS"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
