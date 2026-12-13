@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nunit=gace-userbot-verify.service\ntarget=\"$PWD/scripts/userbot_room_smoke.py\"\nsess=\"$PWD/deploy/secrets/userbot_verify.session\"\nsock=\"$PWD/deploy/secrets/userbot_verify.sock\"\npy=\"$PWD/deploy/.userbot-venv/bin/python\"\nsystemctl --user is-active --quiet \"$unit\"\nsystemctl --user is-enabled --quiet \"$unit\"\ntest \"$(loginctl show-user \"$(id -un)\" -p Linger --value)\" = yes\ntest -f \"$sess\" && test ! -L \"$sess\" && test \"$(stat -c %a \"$sess\")\" = 600\ntest -S \"$sock\" && test \"$(stat -c %a \"$sock\")\" = 600\ninode=\"$(stat -c '%d:%i' \"$sess\")\"\nhealth(){ \"$py\" -B scripts/userbot_test_client.py health | grep -Fq 'USERBOT_TEST_RESULT=PASS'; }\nhealth\nwork=\"$(mktemp -d)\"\ncp -p \"$target\" \"$work/original.py\"\ntest \"$(sha256sum \"$target\"|cut -d' ' -f1)\" = 804e5e8bfd14738ecf9bd51180c8a2f267ca3563602f1f0b7082d1fa1e42c3fc\ngh api 'repos/seigo-gace/GateApp-Bot/contents/scripts/userbot_room_smoke.py?ref=999e0aad7ea5524ddcb1780ca5e2b700569d7be1' --jq .content|base64 -d > \"$work/fixed.py\"\ntest \"$(git hash-object \"$work/fixed.py\")\" = a9ea7c1dc5a5d9c6b193a985fb858bc9db1e2759\ngh api 'repos/seigo-gace/GateApp-Bot/contents/artifacts/bot/src/services/menuPanelRenderer.ts?ref=611835fd64f641c744d298866d65786855316256' --jq .content|base64 -d > \"$work/renderer.ts\"\n\"$py\" -B - \"$work\" <<'PY'\nimport ast,pathlib,re,sys\np=pathlib.Path(sys.argv[1])\na=(p/'original.py').read_text(); b=(p/'fixed.py').read_text()\nassert a.count('\"クリエーター有料ビデオ投稿\"')==1\nassert a.replace('\"クリエーター有料ビデオ投稿\"','\"クリエーター投稿\"')==b\ntree=ast.parse(b)\nmenu=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='EXPECTED_MENU' for t in n.targets))\nm=re.search(r'APPROVED_POSTING_ROWS\\s*=\\s*(\\[[\\s\\S]*?\\])\\s*as const;', (p/'renderer.ts').read_text())\nassert m and menu==ast.literal_eval(m.group(1))\nprint('ROOM_TEST_CONTRACT=PASS')\nPY\nchanged=0\nrestore(){ rc=$?; trap - EXIT; if test \"$changed\" = 1; then cp -p \"$work/original.py\" \"$target\"; systemctl --user restart \"$unit\"; echo ROOM_TEST_CODE_ROLLBACK; fi; rm -rf \"$work\"; exit \"$rc\"; }\ntrap restore EXIT\nchanged=1\ncp \"$work/fixed.py\" \"$target\"\nsystemctl --user restart \"$unit\"\nready=0\nfor i in $(seq 1 15); do\n if test -S \"$sock\" && health;then ready=1;break;fi\n sleep 2\ndone\ntest \"$ready\" = 1\ntest \"$(stat -c '%d:%i' \"$sess\")\" = \"$inode\"\ntest \"$(stat -c %a \"$sess\")\" = 600\nsystemctl --user is-active --quiet \"$unit\"\nsystemctl --user is-enabled --quiet \"$unit\"\nchanged=0\ntrap - EXIT\nrm -rf \"$work\"\necho ROOM_TEST_ACTIVATION=PASS\necho EXISTING_SESSION_AUTH=PASS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
