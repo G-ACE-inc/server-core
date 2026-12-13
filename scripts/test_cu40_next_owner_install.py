@@ -13,6 +13,7 @@ class Tests(unittest.TestCase):
         snapshot={'owner_current':owner,'turn':{},'goal_identity':'a'*64}
         action={'requirements':['T22']};intent={'action':'zero'}
         obj=Mock();runtime=obj.runtime;runtime._load.return_value=snapshot
+        runtime.store.assert_authority=Mock()
         runtime.route_authorizer.return_value=True;runtime.budget_seconds=20
         runtime.installed_revision='b'*40
         obj._read_current_snapshot.return_value={'snapshot_sha256':digest(snapshot)}
