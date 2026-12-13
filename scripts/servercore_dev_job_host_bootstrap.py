@@ -239,6 +239,11 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
     consume_work also receives the existing gpt_review_packet when the Runtime
     explicitly requests a continuation review, and may return its scoped replan
     proposal or None. The same exchange validates and executes that proposal.
+    The same work consumer may return {"candidates": <existing mapping>,
+    "comparison_originals": <mapped trial action to exact UTF-8 JSON text>}.
+    The same progress sink receives comparison_trial_originals before submission
+    so the actual owner can retain the original bytes even if evaluation fails.
+    The existing independent inventory/reader/authorizer still control comparison.
     """
     from copy import deepcopy
     if (not callable(consume_work) or not callable(progress_sink)
@@ -324,9 +329,18 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
         for start in range(0, len(eligible), 3):
             batch = eligible[start:start+3]
             attempted.update(w["operation_id"] for w in batch)
-            candidates = consume_work(deepcopy(batch))
-            if candidates is None or candidates == {}:
-                continue
+            returned = consume_work(deepcopy(batch))
+            # The actual mapped trial executor can return its exact measured
+            # original alongside the existing strict candidate envelope. The
+            # original is NOT a candidate field or a successful observation.
+            # Deliver its bytes to the same existing owner progress sink,
+            # which owns retention and the separately authorized comparison
+            # inventory. No measurement is guessed by the Runtime.
+            candidates, trial_originals = returned, {}
+            if isinstance(returned, dict) and set(returned) == {"candidates", "comparison_originals"}:
+                candidates, trial_originals = returned["candidates"], returned["comparison_originals"]
+            if candidates is None:
+                candidates = {}
             by_action = {w["action"]: w for w in batch}
             if not isinstance(candidates, dict) or not set(candidates) <= set(by_action):
                 raise AdmissionError("OWNER_NATIVE_CONSUMER_CANDIDATE_SCOPE_INVALID")
@@ -336,6 +350,46 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
                         or any(candidate.get(k) != value for k, value in identity.items())
                         or not isinstance(candidate["result"], dict)):
                     raise AdmissionError("OWNER_NATIVE_CONSUMER_CANDIDATE_IDENTITY_INVALID")
+            if not isinstance(trial_originals, dict) or not set(trial_originals) <= set(by_action):
+                raise AdmissionError("OWNER_TRIAL_ORIGINAL_SCOPE_INVALID")
+            if trial_originals:
+                import hashlib
+                originals = []
+                for action, raw in trial_originals.items():
+                    packet = by_action[action]
+                    spec = packet.get("owner_trial")
+                    if not isinstance(spec, dict) or not isinstance(raw, str):
+                        raise AdmissionError("OWNER_TRIAL_ORIGINAL_SCOPE_INVALID")
+                    try:
+                        data = raw.encode("utf-8")
+                        if not 0 < len(data) <= 1048576:
+                            raise ValueError("size")
+                        def unique(pairs):
+                            value = {}
+                            for k, v in pairs:
+                                if k in value:
+                                    raise ValueError("duplicate key")
+                                value[k] = v
+                            return value
+                        def invalid(_):
+                            raise ValueError("nonfinite")
+                        value = json.loads(data, object_pairs_hook=unique, parse_constant=invalid)
+                    except (UnicodeError, ValueError, TypeError):
+                        raise AdmissionError("OWNER_TRIAL_ORIGINAL_INVALID") from None
+                    fields = ("pair_id", "engine", "condition", "required_requirements")
+                    if (not isinstance(value, dict) or any(k not in spec or value.get(k) != spec[k] for k in fields)
+                            or value.get("run_identity") != packet["operation_id"]):
+                        raise AdmissionError("OWNER_TRIAL_ORIGINAL_IDENTITY_INVALID")
+                    # The independent comparison evaluator owns validation
+                    # of metrics, originals, conditions, execution receipts,
+                    # inventory and acceptance. Preserve even censored/failed
+                    # attempts; do not infer their values or rewrite the bytes.
+                    originals.append({"action": action, "operation_id": packet["operation_id"],
+                        "goal_identity": goal_identity, "action_digest": packet["candidate_identity"]["action_digest"],
+                        "original_json": raw, "sha256": hashlib.sha256(data).hexdigest()})
+                progress_sink({**deepcopy(native), "comparison_trial_originals": originals})
+            if not candidates:
+                continue
             delivery = exchange(cursor=cursor, candidates=candidates)
             submitted = True
             break

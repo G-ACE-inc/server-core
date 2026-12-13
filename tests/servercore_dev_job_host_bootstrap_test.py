@@ -188,6 +188,58 @@ class BootstrapTests(unittest.TestCase):
             exchange.assert_called_once()
 
 
+    def test_native_consumer_delivers_trial_original_before_candidate_and_keeps_failed_attempt(self):
+        import hashlib
+        import json
+        from unittest.mock import Mock
+        identity = {"operation_id":"next-original","goal_identity":"goal","action_digest":"digest"}
+        trial = {"pair_id":"pair","engine":"next","condition":{"scope":"same"},
+                 "required_requirements":["A01"]}
+        work = {"action":"work","stage":"EXECUTE_MAPPED_WORK","operation_id":"next-original",
+                "candidate_identity":identity,"owner_trial":trial}
+        def result(rev, rows):
+            return {"exit_code":0,"result":{"goal_identity":"goal","snapshot_revision":rev,"phase":"ACTIVE",
+                "native_work":{"goal_identity":"goal","snapshot_revision":rev,"progress_cursor":{"rev":rev},
+                               "work":rows,"next_step":"EXECUTE_MAPPED_WORK"}}}
+        raw = json.dumps({**trial,"run_identity":"next-original","result":"CENSORED",
+                          "elapsed_seconds":1.25,"cost":None}, indent=2)
+        candidate = {"work":{**identity,"result":{"actual":True}}}
+        order = []
+        def exchange(**kwargs):
+            order.append(("exchange",kwargs.get("candidates")))
+            return result(7,[work]) if len(order)==1 else result(8,[])
+        def progress(native):
+            if "comparison_trial_originals" in native:
+                order.append(("original",native["comparison_trial_originals"]))
+            else:
+                order.append(("progress",native["snapshot_revision"]))
+        opts = dict(session="req_"+"a"*24,expected_sha="b"*40,candidate_module=object(),
+                    owner_admission=Mock(),capabilities={},goal_identity="goal",progress_sink=progress)
+        with patch.object(m,"exchange_registered_owner_work",side_effect=lambda *a,**kw:exchange(**kw)) as call:
+            out = m.consume_registered_owner_session(HEAD,**opts,consume_work=lambda _:
+                {"candidates":candidate,"comparison_originals":{"work":raw}})
+            self.assertEqual(out["result"]["snapshot_revision"],8)
+            self.assertEqual([x[0] for x in order],["exchange","progress","original","exchange","progress"])
+            self.assertEqual(order[2][1],[{"action":"work","operation_id":"next-original",
+                "goal_identity":"goal","action_digest":"digest","original_json":raw,
+                "sha256":hashlib.sha256(raw.encode()).hexdigest()}])
+            self.assertEqual(call.call_args.kwargs["candidates"],candidate)
+        # A failed/censored original without a positive candidate is retained,
+        # without a submit or repeated execution.
+        order.clear()
+        with patch.object(m,"exchange_registered_owner_work",return_value=result(7,[work])) as call:
+            m.consume_registered_owner_session(HEAD,**opts,consume_work=lambda _:
+                {"candidates":{},"comparison_originals":{"work":raw}})
+            self.assertEqual([x[0] for x in order],["progress","original"])
+            call.assert_called_once()
+        for invalid in (raw.replace("next-original","other"),raw.replace('"CENSORED"','NaN')):
+            with patch.object(m,"exchange_registered_owner_work",return_value=result(7,[work])) as call:
+                with self.assertRaisesRegex(m.AdmissionError,"OWNER_TRIAL_ORIGINAL"):
+                    m.consume_registered_owner_session(HEAD,**opts,consume_work=lambda _:
+                        {"candidates":candidate,"comparison_originals":{"work":invalid}})
+                call.assert_called_once()
+
+
     def test_consumer_replans_and_refills_through_same_exchange(self):
         from unittest.mock import Mock
         identity={"operation_id":"next-original","goal_identity":"goal","action_digest":"digest"}
