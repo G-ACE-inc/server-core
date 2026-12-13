@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\numask 077\ncid=gace-createvdobot-videobot-poll-1\nbase=gace-createvdobot-full-debug-r3-fixture-20261213\nold=sha256:4fb1387877c697649d9f7ce0c13c082ad13d3349ae9992aae9b5a89a82d876c4\ntag=gace-createvdobot-canonical-extra-test-20261213\nref=9614aceaed6b57c678928b9b918a0f28357e40a5\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$old\"\ntest \"$(docker image inspect -f '{{.Id}}' \"$base\")\" = \"$old\"\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\nfor spec in 'test/commandMenuCleanup.test.mjs 29cb7d69ed7569daf36476c1c9411ecac34f2925' 'test/creatorDmCleanup.test.mjs 025d539b1c414c35472a1ed691408e4b579a4ed1' 'test/creatorPollingStartup.test.mjs 05318942d057c34e62a2c5ce4d41ccef5e3600e6' 'test/mtprotoMessageMutation.test.mjs dcd85b34613c7bc920183579f703e983af45ff6f' 'test/publishedVideoMetadata.test.mjs 66c3a3a1854524685965c780648e4ac48d8e7f64' 'test/stickerPackCatalog.test.mjs 49a5f3159e23842fd19e00f49c19545277d31ace' 'test/stickerPackEditor.test.mjs b28c9b65fd1485c937f9436b36fcf8f89d94f2b7' 'src/telegram/commandMenuCleanup.mjs e1bb35213c3f7122331ce9638dbf32f96ee17787';do\n read -r path blob <<< \"$spec\"\n mkdir -p \"$stage/$(dirname \"$path\")\"\n gh api \"repos/seigo-gace/create-videobot/contents/$path?ref=$ref\" --jq .content|base64 -d > \"$stage/$path\"\n test \"$(git hash-object \"$stage/$path\")\" = \"$blob\"\ndone\ntest \"$(docker exec \"$cid\" cat /opt/videobot/src/telegram/mtproto-runtime/mtprotoMessageMutation.mjs|git hash-object --stdin)\" = 242cded87151de7d2f448ab7e3aa4a9999b1680c\nprintf 'FROM %s\\nUSER root\\nCOPY --chown=node:node --chmod=0644 test/*.mjs /opt/videobot/test/\\nCOPY --chown=node:node --chmod=0644 src/telegram/*.mjs /opt/videobot/src/telegram/\\nRUN ln -s mtproto-runtime/mtprotoMessageMutation.mjs /opt/videobot/src/telegram/mtprotoMessageMutation.mjs && ln -s ../src/telegram/mtproto-runtime/node_modules /opt/videobot/test/node_modules\\nUSER node\\n' \"$base\" > \"$stage/Dockerfile\"\ndocker build --network none --pull=false -t \"$tag\" \"$stage\"\nset +e\ndocker run --rm --network none --entrypoint node -w /opt/videobot \"$tag\" --test test/commandMenuCleanup.test.mjs test/creatorDmCleanup.test.mjs test/creatorPollingStartup.test.mjs test/mtprotoMessageMutation.test.mjs test/publishedVideoMetadata.test.mjs test/stickerPackCatalog.test.mjs test/stickerPackEditor.test.mjs > \"$stage/extra.tap\" 2>&1\nrc=$?\nset -e\ncat \"$stage/extra.tap\"\necho EXTRA_CANONICAL_TEST_EXIT=\"$rc\"\ndocker image inspect -f 'EXTRA_TEST_IMAGE={{.Id}}' \"$tag\"\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$old\"\necho LIVE_UNCHANGED=YES"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
