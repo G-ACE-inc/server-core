@@ -307,6 +307,66 @@ class Tests(unittest.TestCase):
             allowed[0]=True;s=r.reconcile(s['snapshot_revision'],'admission');self.assertEqual(store.load()['intents']['admission']['state'],'OBSERVED');self.assertIn('follow',s['ready_actions']);self.assertEqual(reads,[i['id'],i['id']]);self.assertFalse(store.load()['observations']['admission']['progress']['formal_acceptance'])
             s=r.advance(s['snapshot_revision']);self.assertEqual(len(follow_calls),1);self.assertEqual(store.load()['intents']['admission']['id'],i['id']);self.assertFalse(s['verified_complete'])
 
+    def test_legacy_admission_reuses_original_intent_before_dependency_replan(self):
+        from copy import deepcopy
+        from cu40_next_runtime import Runtime,digest,Observation,Route
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_installed import registered_admission_terminal_verifier
+        from cu40_next_adapters import adopted_components
+        PLANNER,GATE,*_=adopted_components()
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40
+        name='T02-contabo-formal-devjob-admission'
+        scope={'current':owner,'intent':'legacy admission recovery test'}
+        action=dict(requirements=['r'],depends_on=[],resources=['admission'],owner_current=owner,
+            intent=scope['intent'],effect='mutate',source_revision=rev,runtime_route=None,
+            verification_route='owner_placement_readback')
+        follow=dict(requirements=['r'],depends_on=[name],resources=['follow'],owner_current=owner,
+            intent=scope['intent'],effect='observe',source_revision=rev,runtime_route='read',verification_route='fixture')
+        goal=dict(scope=scope,objective='preserve pending legacy original',requirements={'r':{'status':'MISSING','description':'fixture only'}},
+                  actions={name:action,'follow':follow})
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,
+            current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,
+            source_evidence=owner,mutation_scope='routine_fix',design_status='DESIGN_NOT_APPLICABLE',
+            remaining_actions=list(goal['actions']),independent_actions=[],completed_actions=[])
+        allowed=[True];original=[None];executed=[]
+        def authorize(stage,a,i,t):
+            return stage=='owner-readback' and allowed[0] and t['pending_actions'].get(i['action'])==i['id']
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(root)
+            verify=registered_admission_terminal_verifier(lambda *args:deepcopy(original[0]),
+                lambda a,i:authorize('owner-readback',a,i,store.load()['turn']))
+            runtime=Runtime(store,owner,PLANNER,{'read':Route(lambda a,i:(executed.append(i['id']),Observation('OBSERVED',owner,rev))[1])},
+                gate=GATE,verifiers={'owner_placement_readback':verify},route_authorizer=authorize)
+            status=runtime.start(goal,turn);status=runtime.claim_gpt(status['snapshot_revision'],name)
+            intent=store.load()['intents'][name]
+            candidate={'candidate_sha':rev,'project_item':'PVTI_fixture','proposed_session':'req_'+'3'*24,
+                       'registration_present':False,'authority_granted':False,'dispatch_performed':False}
+            status=runtime.submit_current({name:{'operation_id':intent['id'],'goal_identity':status['goal_identity'],
+                'action_digest':intent['payload_digest'],'result':candidate}})
+            before=store.load()
+            self.assertEqual(before['intents'][name]['state'],'AWAIT_ACCEPTANCE')
+            allowed[0]=False
+            with self.assertRaisesRegex(Conflict,'READBACK_UNAUTHORIZED'):
+                runtime.reserve_owner_admission_readback(before['revision'],name)
+            self.assertEqual(store.load(),before)
+            allowed[0]=True
+            status=runtime.reserve_owner_admission_readback(before['revision'],name)
+            self.assertEqual(store.load(),before)
+            original[0]={'source_revision':rev,'record':{'owner_current':owner,'expected_sha':rev,
+                'project_item':candidate['project_item'],'session':candidate['proposed_session'],'operation_id':intent['id'],
+                'goal_identity':status['goal_identity'],'payload_digest':intent['payload_digest'],'candidate_digest':digest(candidate),
+                'decision_evidence':owner,'dispatch_authorized':False,'protected_writer_admitted':False,'dispatch_performed':False,
+                'state':'OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH','terminal_decision':True,'registration_present':False}}
+            status=runtime.reconcile(status['snapshot_revision'],name)
+            settled=store.load()
+            self.assertEqual(settled['intents'][name]['state'],'FAILED')
+            self.assertEqual(settled['intents'][name]['id'],intent['id'])
+            self.assertNotIn(name,settled['turn']['pending_actions'])
+            self.assertEqual(runtime.reserve_owner_admission_readback(settled['revision'],name)['snapshot_revision'],settled['revision'])
+            self.assertFalse(executed)
+            self.assertEqual(settled['goal']['actions']['follow']['depends_on'],[name])
+            self.assertNotIn('follow',status['ready_actions'])
+
     def test_pinned_dependency_namespace_denies_provider_shadow(self):
         from cu40_next_adapters import load_pinned_adopted_components
         import sys

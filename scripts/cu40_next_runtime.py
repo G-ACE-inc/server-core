@@ -1412,6 +1412,43 @@ class Runtime:
         if s['revision']!=expected_revision:raise Conflict('STALE_REVISION')
         mapping=s['goal']['actions'].get(action,{})
         spec=owner_readback_spec(mapping)
+        # The historical T02 predates the typed owner_readback mapping. Its
+        # original candidate is already durably reserved; do not create a
+        # second intent or rewrite its digest to add the new schema.
+        if action=='T02-contabo-formal-devjob-admission' and mapping.get('owner_readback') is None:
+            intent=s['intents'].get(action,{})
+            candidate=s['candidates'].get(action,{})
+            result=candidate.get('result',{})
+            if (not self.product_scope or s['phase']!='ACTIVE'
+                    or mapping.get('owner_current')!=self.owner or mapping.get('effect')!='mutate'
+                    or mapping.get('verification_route')!='owner_placement_readback'
+                    or mapping.get('runtime_route') is not None or mapping.get('host_request') is not None
+                    or not callable(self.route_authorizer) or not callable(self.verifiers.get('owner_placement_readback'))
+                    or not isinstance(result,dict) or not intent.get('id')
+                    or intent.get('payload_digest')!=digest(mapping)
+                    or candidate.get('operation_id')!=intent['id']
+                    or candidate.get('goal_identity')!=s['goal_identity']
+                    or candidate.get('action_digest')!=intent['payload_digest']
+                    or result.get('candidate_sha')!=mapping.get('source_revision')
+                    or result.get('registration_present') is not False
+                    or result.get('authority_granted') is not False or result.get('dispatch_performed') is not False
+                    or intent.get('prepared_host') or intent.get('host_stage')):
+                raise Conflict('OWNER_ADMISSION_READBACK_MAPPING_INVALID')
+            if intent.get('state')=='FAILED':
+                observed=s['observations'].get(action,{})
+                proof=Observation('FAILED',observed.get('evidence',''),observed.get('revision',''),
+                                  observed.get('detail',''),failure_binding=observed.get('failure_binding'))
+                if (observed.get('id')!=intent['id'] or observed.get('kind')!='FAILED'
+                        or proof.detail!='OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH'
+                        or checked_observation(mapping,intent,proof).kind!='FAILED'):
+                    raise Conflict('OWNER_ADMISSION_READBACK_MAPPING_INVALID')
+                return self.status()
+            if (intent.get('state')!='AWAIT_ACCEPTANCE'
+                    or s['turn']['pending_actions'].get(action)!=intent['id']
+                    or not self._packet_allowed(s,action)
+                    or self.route_authorizer('owner-readback',deepcopy(mapping),deepcopy(intent),deepcopy(s['turn'])) is not True):
+                raise Conflict('OWNER_ADMISSION_READBACK_UNAUTHORIZED')
+            return self.status()
         if (not self.product_scope or s['phase']!='ACTIVE' or not spec or spec['kind']!='dev_job_admission'
                 or mapping.get('effect')!='mutate' or mapping.get('runtime_route') is not None
                 or mapping.get('host_request') is not None or mapping.get('verification_route')!='owner_placement_readback'
