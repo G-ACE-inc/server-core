@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "Recover exact pending T19 original operation locator for same Rev64 Goal, not a repeat effect"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7666393143",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-native-contabo-return"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport json,pathlib,os\ns=pathlib.Path.home()/'.local/state/cu445-native-7651901146'\nassert s.resolve()==s and s.stat().st_uid==os.getuid() and s.stat().st_mode&0o077==0 and (s/'.cu40-next-test-only').is_file()\nj=json.loads((s/'snapshot.json').read_text())\nassert j['goal_identity']=='c8c8e88a6bd9c10b888825be50973535029d35373275ecd0d2b59f0215ff7728'\nname='T19-native-contabo-return'\ni=j['intents'][name]\na=j['goal']['actions'][name]\nassert i['id']=='next-e2319d89f81745b3bb6564f2c623c249'\nprint(json.dumps({'revision':j['revision'],'goal':j['goal_identity'],'pending':j['turn']['pending_actions'],'original_intent':{k:i.get(k) for k in ['id','state','payload_digest','host_stage','sent_at','run_id','request_id','source_revision','progress','binding']},'prepared':{k:v for k,v in i.get('prepared_host',{}).items() if k in ['request_id','request_sha256','request_blob','commit_sha','source_sha','run_id','selected_command_sha256']},'mapped':{k:a.get(k) for k in ['request_id','request_blob','source_revision','run_id','verification_route','runtime_route','effect','expected_request_sha256','expected_command_sha256','require_host_success']},'remaining_action':{k:v for k,v in j['goal']['actions'].get('T19-T22-T24-owner-producer-execution-connection',{}).items() if k in ['description','depends_on','work_paths','resources','requirements','expected_tests','source_revision','verification_route','effect']},'observation':{k:v for k,v in j.get('observations',{}).get(name,{}).items() if k in ['id','kind','revision','evidence','detail','progress']}},ensure_ascii=False))\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
