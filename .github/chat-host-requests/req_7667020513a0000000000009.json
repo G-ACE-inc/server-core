@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 original full 139-requirement Goal: recover exact authenticated GitHub Source and CI originals for existing native independent evaluation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7667020513",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T21-T23-existing-owner-consumer-trial-original-delivery"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport json,subprocess,os\nrepo='G-ACE-inc/server-core'\nsha='3b4800227cefc6a331658657196e2baf20bf488e'\npaths=['scripts/servercore_dev_job_host_bootstrap.py','tests/servercore_dev_job_host_bootstrap_test.py']\nblobs=['a877d6a1f43a32d900dd30af68a3b7a3b3963aee','f5cf7d0b73e884dfe3268f62b53e745c99c21819']\nruns=[49075858791,49075858807,49075858801]\nendpoints=[f'repos/{repo}/commits/{sha}?per_page=100']\nfor path,blob in zip(paths,blobs):\n endpoints.extend([f'repos/{repo}/contents/{path}?ref={sha}',f'repos/{repo}/git/blobs/{blob}'])\nfor run in runs:\n endpoints.extend([f'repos/{repo}/actions/runs/{run}',f'repos/{repo}/actions/runs/{run}/attempts/1/jobs?per_page=100'])\nout={}\nfor endpoint in endpoints:\n response=subprocess.check_output(['gh','api',endpoint],env={**os.environ,'GH_PROMPT_DISABLED':'1'},timeout=10)\n out[endpoint]=json.loads(response)\nprint(json.dumps(out,ensure_ascii=False,separators=(',',':')))\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
