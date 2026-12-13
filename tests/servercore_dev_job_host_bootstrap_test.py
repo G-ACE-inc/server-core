@@ -489,10 +489,19 @@ class BootstrapTests(unittest.TestCase):
             self.assertIs(caps["deploy_owner"],deploy)
             self.assertIs(result["owner_admission"],context.owner_admission)
             job.check_head.assert_called_once_with(root,entry,revision)
+            self.assertNotIn("delivery_original_reader",caps)
+            self.assertNotIn("delivery_original_authorizer",caps)
+            context.delivery_original_reader=Mock()
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_DELIVERY_ORIGINAL_CAPABILITY_REQUIRED"):
+                m.compose_registered_owner(HEAD,context)
+            context.delivery_original_authorizer=Mock()
+            delivery=m.compose_registered_owner(HEAD,context)["capabilities"]
+            self.assertIs(delivery["delivery_original_reader"],context.delivery_original_reader)
+            self.assertIs(delivery["delivery_original_authorizer"],context.delivery_original_authorizer)
             context.owner_admission.return_value = False
             with self.assertRaisesRegex(m.AdmissionError,"OWNER_RUNTIME_ADMISSION_DENIED"):
                 m.compose_registered_owner(HEAD,context)
-            control.bind_registered_owner_capabilities.assert_called_once()
+            self.assertEqual(control.bind_registered_owner_capabilities.call_count,2)
 
     def test_fixed_candidate_loader_uses_only_committed_modules(self):
         from types import SimpleNamespace

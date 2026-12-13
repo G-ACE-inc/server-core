@@ -718,6 +718,15 @@ def compose_registered_owner(expected_head, context):
         "acceptance_verifiers": getattr(context, "acceptance_verifiers", None),
         "deploy_owner": deploy_owner,
     }
+    # These are the same actual owner capabilities already used by the
+    # explicit delivery producer. Carry both into ordinary native exchange
+    # so its settled children can return to independent parent evaluation.
+    delivery = {name: getattr(context, name, None) for name in
+                ("delivery_original_reader", "delivery_original_authorizer")}
+    if any(value is not None for value in delivery.values()):
+        if not all(callable(value) for value in delivery.values()):
+            raise AdmissionError("OWNER_DELIVERY_ORIGINAL_CAPABILITY_REQUIRED")
+        capabilities.update(delivery)
     for name in ("projection_writer", "resume_authorizer", "trial_verifier", "release_verifier",
                  "continuation_catalog_reader", "source_hashes_reader", "project_changed_condition_reader",
                  "verifiers", "formal_binding"):
