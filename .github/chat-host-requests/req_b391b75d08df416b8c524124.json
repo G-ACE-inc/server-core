@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\numask 077\nref=98f8cc2d85394d4522c63cb7c214a24ea3af266a\nrepo=seigo-gace/create-videobot\nimage=gace-createvdobot-owner-free-integration-debug-20261213\ntest \"$(docker image inspect -f '{{.Id}}' \"$image\")\" = sha256:1e43fbba0991d5de0258a6c1f3d2ee67a179961b09dfebc336d832f159272c1f\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\ngh api \"repos/$repo/git/trees/$ref?recursive=1\" > \"$stage/tree.json\"\npython3 - \"$stage/tree.json\" <<'PY' > \"$stage/testpaths\"\nimport json,sys\nd=json.load(open(sys.argv[1])); assert not d.get('truncated')\nfor f in d['tree']:\n p=f['path']\n if f['type']=='blob' and p.startswith('test/') and p.endswith(('.mjs','.js','.json')) and '/node_modules/' not in p:print(p+' '+f['sha'])\nPY\nwhile read -r path sha; do\n mkdir -p \"$stage/canonical/$(dirname \"$path\")\"\n gh api \"repos/$repo/contents/$path?ref=$ref\" --jq .content | base64 -d > \"$stage/canonical/$path\"\n test \"$(git hash-object \"$stage/canonical/$path\")\" = \"$sha\"\ndone < \"$stage/testpaths\"\nchmod -R a+rX \"$stage/canonical\"\nprintf 'CANONICAL_TEST_FILES=%s\\n' \"$(wc -l < \"$stage/testpaths\")\"\n# Overlay only the immutable canonical tests into a disposable container; source and production are unchanged.\nset +e\ndocker run --rm --network none -v \"$stage/canonical/test:/opt/videobot/test:ro\" --entrypoint node -w /opt/videobot \"$image\" --test > \"$stage/union.tap\" 2>&1\nrc=$?\nset -e\ngrep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' \"$stage/union.tap\" || true\ngrep -E '^(not ok|# Error:|# SyntaxError:|# TypeError:|# ReferenceError:)' \"$stage/union.tap\" || true\necho CANONICAL_TESTS_AGAINST_INTEGRATED_SOURCE_EXIT=\"$rc\"\necho LIVE_UNCHANGED=YES\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
