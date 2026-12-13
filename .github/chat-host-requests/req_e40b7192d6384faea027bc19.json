@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "cd /home/gace/Project/Gserver/projects/TGtumbler/GateApp-Bot\nowner=\"$(deploy/.userbot-venv/bin/python -B - <<'PY'\nimport asyncio\nimport sys\nsys.path.insert(0,'scripts')\nfrom userbot_test_client import invoke\nr=asyncio.run(invoke('report_recipient_id'))\nassert r.get('status')=='PASS' and type(r.get('recipient_id')) is int\nprint(int(r['recipient_id']))\nPY\n)\"\ndocker exec -i -w /opt/videobot gace-createvdobot-videobot-poll-1 node --input-type=module - \"$owner\" <<'JS'\nimport pg from 'pg'; import {readFileSync} from 'node:fs';\nconst id=Number(process.argv[2]),e=process.env;\nconst db=new pg.Client({host:e.VIDEOBOT_DB_HOST,user:e.VIDEOBOT_DB_USER,database:e.VIDEOBOT_DB_NAME,password:readFileSync('/run/secrets/videobot_db_password','utf8').trim(),connectionTimeoutMillis:5000,statement_timeout:10000});\nawait db.connect();try{await db.query('BEGIN READ ONLY');\nconst tables=await db.query(\"SELECT table_name,column_name FROM information_schema.columns WHERE table_name IN ('videobot_creator_sessions','videobot_owner_update_jobs') ORDER BY table_name,ordinal_position\");console.log('SCHEMA',JSON.stringify(tables.rows));\nconst s=await db.query(\"SELECT state FROM videobot_creator_sessions WHERE owner_user_id=$1\",[id]);const v=s.rows[0]?.state??{};const known=(x,allowed)=>allowed.includes(x)?x:x==null?null:'OTHER';\nconsole.log('STATE',JSON.stringify({screen:known(v.screen,['home','video','sticker_pack_editor','sticker_editor','video_list']),view:known(v.packEditor?.view,['list','name','editor','items','add','batch','replace','emoji','position','title','description','price','custom','terms','pending']),waiting:v.waiting!=null,publishing:known(v.publishing,['needs_reconcile','in_progress']),stickerPending:!!v.stickerPending,stickerPendingStatus:known(v.stickerPending?.status,['needs_reconcile','in_progress','completed','failed']),stickerEditPending:!!v.stickerEditPending,packPending:v.packEditor?.pending!=null,packDraft:v.packEditor?.draft!=null,videoDraft:v.draft!=null}));\nconst j=await db.query(\"SELECT status,count(*)::int AS count FROM videobot_owner_update_jobs WHERE owner_id=$1 GROUP BY status ORDER BY status\",[id]);console.log('JOBS',JSON.stringify(j.rows));await db.query('ROLLBACK')}finally{await db.end()}\nJS"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
