@@ -370,11 +370,11 @@ def adopted_formal_binding(snapshot,approved,api_read):
     for group,(path,blob,prefix) in ADOPTED_FORMAL_FILES.items():
         source=root+'blob/'+ADOPTED_FORMAL_REV+'/'+path
         raw=canonical_condition_text(source,api_read,cache)
-        if hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\\0'+raw).hexdigest()!=blob:
+        if hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=blob:
             raise Conflict('FORMAL_ADOPTED_DOCUMENT_BLOB_MISMATCH')
         rows=[]
         for idx,line in enumerate(raw.splitlines(keepends=True),1):
-            match=re.match(rb'\\| ('+prefix.encode()+rb'[0-9]{2}) \\| ',line)
+            match=re.match(rb'\| ('+prefix.encode()+rb'[0-9]{2}) \| ',line)
             if match:
                 rows.append({'id':match.group(1).decode('ascii'),'source':source+'#L'+str(idx),
                              'approved_text_sha256':hashlib.sha256(line).hexdigest()})
@@ -390,7 +390,7 @@ def adopted_formal_binding(snapshot,approved,api_read):
     body=raw.decode('utf-8')
     heading='## 絶対遵守の開発実行ルール（GPT CHAT）'
     if body.count(heading)!=1:raise Conflict('FORMAL_RULE17_ORIGINAL_UNAVAILABLE')
-    section=body.split(heading,1)[1].split('\\n## ',1)[0]
+    section=body.split(heading,1)[1].split('\n## ',1)[0]
     numbers=re.findall(r'^([1-9])\. \S.*$',section,re.MULTILINE)
     if numbers!=[str(n) for n in range(1,10)]:raise Conflict('FORMAL_RULE17_ORIGINAL_INVENTORY_INVALID')
     fixed['prior_rules']=[{'id':f'RULE-{n:02}','source':rule_source,

@@ -398,11 +398,11 @@ class AdoptedInventoryTests(unittest.TestCase):
         from cu40_next_formal import adopted_formal_binding,bind_formal_semantic_verifiers,ADOPTED_FORMAL_FILES
         from cu40_next_runtime import digest
         owner=OWNER;goal='1'*64
-        source_rows={p:('first\\n'+''.join(f'| {prefix}{i:02} | Actual condition {i} |\\n' for i in range(1,16))).encode()
+        source_rows={p:('first\n'+''.join(f'| {prefix}{i:02} | Actual condition {i} |\n' for i in range(1,16))).encode()
             for _,(p,blob,prefix) in ADOPTED_FORMAL_FILES.items()}
-        files={g:(p,hashlib.sha1(b'blob '+str(len(source_rows[p])).encode()+b'\\0'+source_rows[p]).hexdigest(),prefix)
+        files={g:(p,hashlib.sha1(b'blob '+str(len(source_rows[p])).encode()+b'\0'+source_rows[p]).hexdigest(),prefix)
                for g,(p,blob,prefix) in ADOPTED_FORMAL_FILES.items()}
-        rules=('## 絶対遵守の開発実行ルール（GPT CHAT）\\n\\n'+''.join(f'{i}. Rule {i}\\n' for i in range(1,10))+'\\n## Other\\n').encode()
+        rules=('## 絶対遵守の開発実行ルール（GPT CHAT）\n\n'+''.join(f'{i}. Rule {i}\n' for i in range(1,10))+'\n## Other\n').encode()
         ids=[f'{p}{i:02}' for p in ('A','V') for i in range(1,16)]+[f'RULE-{i:02}' for i in range(1,10)]
         snap={'owner_current':owner,'goal_identity':goal,'goal':{'requirements':{i:{'status':'MISSING','description':i} for i in ids},'actions':{}},
               'revision':1,'goal_digest':'2'*64,'mapping_digest':'3'*64,'acceptance_evidence':{},'observations':{},'turn':{'completed_actions':[]}}
