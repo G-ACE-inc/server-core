@@ -6,6 +6,56 @@ from cu40_next_installed import InstalledRuntime,registered_dev_job_admission,re
 from cu40_next_runtime import Conflict
 
 class Tests(unittest.TestCase):
+
+    def test_t17_producer_uses_settled_child_host_originals(self):
+        from copy import deepcopy
+        from cu40_next_installed import produce_registered_both_hosts_original
+        from cu40_next_runtime import digest
+        goal='a'*64;parent='T17-parent';action={'requirements':['T17']}
+        intent={'action':parent,'id':'next-'+'a'*32,'payload_digest':digest(action)}
+        snap={'goal_identity':goal,'goal':{'actions':{parent:action}},'intents':{parent:intent},
+              'observations':{},'candidates':{},'turn':{'completed_actions':[]},'mapping_history':[]}
+        runs={};jobs={}
+        for index,target in enumerate(('contabo','gserver'),1):
+            name=parent+'-'+target;op='next-'+str(index)*32
+            mapped={'owner_delivery_parent':{'action':parent,'digest':digest(action),'kind':'both-hosts','target':target}}
+            rid='req_'+str(index)*24;rev=str(index)*40;run_id=100+index
+            bounded={'repository':'G-ACE-inc/server-core' if target=='contabo' else 'seigo-gace/G-ACEserver',
+                     'repo_sha':'b'*40}
+            if target=='gserver':bounded['host_target']='gserver'
+            packet={'operation_id':op,'action_digest':digest(mapped),'request_id':rid,'request_blob':'c'*40,
+                'request_sha256':'d'*64,'selected_command_sha256':'e'*64,
+                'request_text':json.dumps({'bounded_host_request':bounded})}
+            i={'id':op,'state':'OBSERVED','host_stage':'EVALUATED','payload_digest':digest(mapped),
+                'binding':{'goal_identity':goal},'prepared_host':packet}
+            if index==1:i['host_progress']={'request_id':rid,'commit_sha':rev,'run_id':run_id}
+            else:snap['candidates'][name]={'result':{'commit_sha':rev,'run_id':run_id}}
+            snap['goal']['actions'][name]=mapped;snap['intents'][name]=i
+            snap['observations'][name]={'id':op,'kind':'OBSERVED','revision':rev}
+            snap['turn']['completed_actions'].append(name)
+            runs[run_id]={'id':run_id,'head_sha':rev,'status':'completed','conclusion':'success',
+                'event':'push','path':'.github/workflows/chatgpt-live-api-verify.yml','run_attempt':1}
+            jobs[run_id]={'id':200+index,'name':'live-dogfood','run_id':run_id,'head_sha':rev,
+                'run_attempt':1,'status':'completed','conclusion':'success'}
+        def api(path):
+            rid=int(path.split('/runs/')[1].split('/')[0])
+            if '/jobs?' in path:return {'total_count':1,'jobs':[jobs[rid]]}
+            return runs[rid]
+        record={'kind':'both-hosts','operation_id':intent['id'],'action_digest':intent['payload_digest'],
+                'goal_identity':goal,'original':{'legacy_before':'f'*64,'legacy_after':'f'*64,'required_ci':[]}}
+        def produce(state):return produce_registered_both_hosts_original(action,intent,state,
+            original_reader=lambda *a:deepcopy(record),source_api=api)
+        result=produce(snap)
+        self.assertEqual(result['original']['hosts']['contabo']['run_id'],101)
+        self.assertEqual(result['original']['hosts']['gserver']['job_id'],202)
+        self.assertNotIn('hosts',record['original'])
+        stale=deepcopy(snap);stale['intents'][parent+'-gserver']['state']='UNKNOWN'
+        self.assertIsNone(produce(stale))
+        stale=deepcopy(snap);stale['candidates'][parent+'-gserver']['result']['commit_sha']='0'*40
+        self.assertIsNone(produce(stale))
+        jobs[102]['run_attempt']=2
+        self.assertIsNone(produce(snap))
+
     def test_registered_zero_locator_uses_fixed_canonical_reader(self):
         from unittest.mock import Mock
         from cu40_next_runtime import digest,Observation

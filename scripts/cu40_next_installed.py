@@ -610,6 +610,91 @@ def _reconcile_registered_original(installed,expected_revision,name,reserve,*,sl
     return native_work_view({'status':status,'projection':projection},previous)
 
 
+
+def produce_registered_both_hosts_original(action,intent,snapshot,*,original_reader,source_api):
+    """Complete the existing T17 producer from its actual settled child operations.
+
+    The owning original supplies the separately retained legacy before/after
+    and approved CI inventory. The Host rows come from the existing Runtime
+    child receipts and exact GitHub Run/Job metadata, not caller PASS text.
+    The existing independent original_authorizer and semantic evaluator still
+    decide whether the assembled original is admissible. No send or new grant.
+    """
+    import json,re
+    from cu40_next_runtime import digest
+    from cu40_next_adapters import delivery_children,SHA,REPO
+    from scripts.chat_host_observation_gh_restore import paginated_list
+    record=original_reader(deepcopy(action),deepcopy(intent),deepcopy(snapshot))
+    if not isinstance(record,dict) or not isinstance(record.get('original'),dict):
+        return record
+    original=record['original']
+    # Previously retained complete owner originals keep their exact bytes.
+    if original.get('hosts'):
+        return record
+    if (set(original) not in ({'legacy_before','legacy_after','required_ci'},
+                             {'legacy_before','legacy_after','required_ci','hosts'})
+            or record.get('kind')!='both-hosts'
+            or record.get('operation_id')!=intent.get('id')
+            or record.get('action_digest')!=intent.get('payload_digest')
+            or record.get('goal_identity')!=snapshot.get('goal_identity')):
+        return None
+    try:
+        parent=intent['action']
+        children=delivery_children(snapshot,parent)
+        if len(children)!=2 or {a['owner_delivery_parent'].get('target') for a in children.values()}!={'contabo','gserver'}:
+            return None
+        rows={}
+        for name,mapped in children.items():
+            i=snapshot['intents'][name];o=snapshot['observations'][name];packet=i['prepared_host']
+            target=mapped['owner_delivery_parent']['target']
+            if (name not in snapshot['turn']['completed_actions'] or i.get('state')!='OBSERVED'
+                    or i.get('host_stage')!='EVALUATED' or o.get('kind')!='OBSERVED' or o.get('id')!=i.get('id')
+                    or i.get('payload_digest')!=digest(mapped) or i.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+                    or packet.get('operation_id')!=i.get('id') or packet.get('action_digest')!=i['payload_digest']):
+                return None
+            rid=packet['request_id'];rev=o['revision']
+            if (not re.fullmatch(r'req_[a-f0-9]{24}',rid) or not SHA.fullmatch(rev)
+                    or not SHA.fullmatch(packet['request_blob'])
+                    or any(not re.fullmatch(r'[a-f0-9]{64}',packet[k]) for k in ('request_sha256','selected_command_sha256'))):
+                return None
+            progress=i.get('host_progress') or {}
+            candidate=snapshot.get('candidates',{}).get(name,{}).get('result') or {}
+            locations=[]
+            if progress.get('run_id') is not None:
+                if progress.get('request_id')!=rid or progress.get('commit_sha')!=rev:return None
+                locations.append(progress['run_id'])
+            if candidate.get('run_id') is not None:
+                if candidate.get('commit_sha')!=rev:return None
+                locations.append(candidate['run_id'])
+            if (not locations or any(type(x) is not int or x<=0 for x in locations)
+                    or len(set(locations))!=1):return None
+            run_id=locations[0];run=source_api(f'repos/{REPO}/actions/runs/{run_id}')
+            attempt=run.get('run_attempt')
+            if (run.get('id')!=run_id or run.get('head_sha')!=rev or run.get('status')!='completed'
+                    or run.get('conclusion')!='success' or run.get('event')!='push'
+                    or str(run.get('path','')).split('@',1)[0]!='.github/workflows/chatgpt-live-api-verify.yml'
+                    or type(attempt) is not int or attempt<=0):return None
+            jobs=paginated_list(f'repos/{REPO}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100','jobs',source_api)
+            matches=[j for j in jobs if j.get('name')=='live-dogfood']
+            if len(matches)!=1:return None
+            job=matches[0]
+            if (job.get('run_id')!=run_id or job.get('head_sha')!=rev or job.get('run_attempt')!=attempt
+                    or job.get('status')!='completed' or job.get('conclusion')!='success'):return None
+            bounded=json.loads(packet['request_text'])['bounded_host_request']
+            if ((bounded.get('host_target') or 'contabo')!=target
+                    or bounded.get('repository')!=('seigo-gace/G-ACEserver' if target=='gserver' else REPO)
+                    or not SHA.fullmatch(bounded['repo_sha'])):return None
+            rows[target]={'request_id':rid,'request_blob':packet['request_blob'],'commit_sha':rev,
+                'run_id':run_id,'request_sha256':packet['request_sha256'],
+                'command_sha256':packet['selected_command_sha256'],'repo_sha':bounded['repo_sha'],
+                'run_attempt':attempt,'job_id':job['id']}
+        if len({row['request_id'] for row in rows.values()})!=2 or len({row['run_id'] for row in rows.values()})!=2:
+            return None
+        return {**deepcopy(record),'original':{**deepcopy(original),'hosts':rows}}
+    except (Conflict,ValueError,TypeError,KeyError,AttributeError,OSError,RuntimeError):
+        return None
+
+
 def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owner_control=None,**capabilities):
     """Trusted owner-side execution entry for one existing Runtime operation.
 
@@ -758,10 +843,18 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             original=installed._read_current_snapshot()
             if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
             runner=bounded_gh_runner(time.monotonic()+runtime.budget_seconds)
+            source_api=lambda path:api_read(path,run=runner)
+            reader=owner_control['original_reader']
+            if delivery_kind=='both-hosts':
+                # The real parent producer consumes the settled child receipts.
+                # Legacy/CI originals and final authority remain owner-supplied.
+                def reader(a,i,s):
+                    return produce_registered_both_hosts_original(a,i,s,
+                        original_reader=owner_control['original_reader'],source_api=source_api)
             result=owner_delivery_original_observation(snapshot,action,intent,candidate,
-                installed_revision=runtime.installed_revision,original_reader=owner_control['original_reader'],
+                installed_revision=runtime.installed_revision,original_reader=reader,
                 original_authorizer=owner_control['original_authorizer'],routes=runtime.routes,
-                source_api=lambda path:api_read(path,run=runner),active_binding=binding)
+                source_api=source_api,active_binding=binding)
             runtime._assert_write_authority();runtime.store.assert_authority()
             if (runtime.store.binding!=binding or runtime._load()!=snapshot or installed._read_current_snapshot()!=original
                     or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
