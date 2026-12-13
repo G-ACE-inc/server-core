@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport ast,hashlib\np=Path('scripts/userbot_resident_ipc.py');s=p.read_text();t=ast.parse(s)\nfor n in ast.walk(t):\n if isinstance(n,ast.If) and isinstance(n.test,ast.Compare) and isinstance(n.test.left,ast.Name) and n.test.left.id=='action' and any(isinstance(c,ast.Constant) and c.value in ('report_recipient_id','notice_private_smoke') for c in n.test.comparators):\n  print(ast.get_source_segment(s,n))\np=Path('scripts/userbot_notice_smoke.py');s=p.read_text();print('NOTICE_SOURCE_SHA='+hashlib.sha256(s.encode()).hexdigest())\nprint(s.split('async def run(')[0])\nPY\ndocker exec -i deploy-gaybbs-1 node --input-type=module <<'JS'\nimport pg from 'pg';\nconst db=new pg.Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000,statement_timeout:5000});\nawait db.connect();try{await db.query('BEGIN READ ONLY');const x=await db.query(\"SELECT feature,enabled,length(source_commit)=40 AS has_source,length(trim(ci_evidence))>0 AS has_ci,length(trim(gserver_runtime_evidence))>0 AS has_host,length(trim(COALESCE(telegram_dm_e2e_evidence,telegram_e2e_evidence)))>0 AS has_e2e,approved_by IS NOT NULL AS approved FROM gaybbs_feature_release_gates WHERE feature IN ('room','announcement') ORDER BY feature\");console.log('RELEASE_GATES='+JSON.stringify(x.rows));await db.query('ROLLBACK')}finally{await db.end()}\nJS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
