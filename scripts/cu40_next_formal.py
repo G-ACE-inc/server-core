@@ -73,7 +73,10 @@ class FormalAudit:
         result={}
         for group,n in GROUP_COUNTS.items():
             rows=raw['groups'][group]
-            if not isinstance(rows,list) or (partial and group=='prior_acceptance' and len(rows)>n) or (not (partial and group=='prior_acceptance') and (not rows or (n is not None and len(rows)!=n))):raise Conflict('FORMAL_CANONICAL_COUNT_MISMATCH:'+group)
+            partial_legacy=partial and group in ('prior_acceptance','residual_requirements','cumulative_requirements')
+            if (not isinstance(rows,list) or (partial_legacy and n is not None and len(rows)>n)
+                    or (not partial_legacy and (not rows or (n is not None and len(rows)!=n)))):
+                raise Conflict('FORMAL_CANONICAL_COUNT_MISMATCH:'+group)
             identifiers=set()
             for r in rows:
                 if (not isinstance(r,dict) or set(r)!={'id','source','approved_text_sha256'} or not isinstance(r['id'],str) or not r['id'] or ':' in r['id']
@@ -83,6 +86,12 @@ class FormalAudit:
             if group=='formal_verification' and identifiers!={f'V{i:02}' for i in range(1,16)}:raise Conflict('FORMAL_VERIFICATION_IDS_INVALID')
         if self.inventory_authorizer(deepcopy(raw),deepcopy(snapshot)) is not True:raise Conflict('FORMAL_CANONICAL_AUTHORITY_UNVERIFIED')
         return result
+
+    @staticmethod
+    def missing_inventory(inventory):
+        counts={g:sum(k.startswith(g+':') for k in inventory) for g in GROUP_COUNTS}
+        return {g:(n-counts[g] if n is not None else None if not counts[g] else 0)
+                for g,n in GROUP_COUNTS.items()}
 
     @staticmethod
     def binding(snapshot):
@@ -105,7 +114,7 @@ class FormalAudit:
     def audit_progress(self,snapshot,deadline=None):
         """Evaluate approved available originals without granting adoption.
 
-        Only the missing prior-acceptance inventory can be incomplete here.
+        Missing legacy originals remain explicit; full audit still requires all.
         Every available condition still needs canonical approval and independent
         semantic evidence. The strict full audit and final proof are unchanged.
         """
@@ -125,6 +134,7 @@ class FormalAudit:
         return {'kind':'FORMAL_INDEPENDENT_PROGRESS_ONLY','inventory_sha256':digest(inventory),
             'binding_sha256':self.binding(snapshot),'evaluated_revision':snapshot['revision'],
             'verified_conditions':proofs,'unverified_conditions':unverified,'missing_prior_acceptance_count':missing,
+            'missing_inventory_counts':self.missing_inventory(inventory),
             'formal_accepted':False,'adoption_authorized':False}
 
     def audit_pre_adoption(self,snapshot,action_name,deadline=None):
@@ -149,6 +159,7 @@ class FormalAudit:
             'binding_sha256':self.binding(snapshot),'evaluated_revision':snapshot['revision'],'verified_conditions':proofs,
             'unverified_conditions':unverified,'criterion_scopes':scopes,
             'missing_prior_acceptance_count':GROUP_COUNTS['prior_acceptance']-sum(k.startswith('prior_acceptance:') for k in inventory),
+            'missing_inventory_counts':self.missing_inventory(inventory),
             'formal_accepted':False,'adoption_authorized':False}
 
     def adoption_readiness(self,snapshot,action_name,deadline=None):
@@ -330,6 +341,260 @@ def with_canonical_origins(audit,api_read):
         except (OSError,RuntimeError,ValueError,KeyError,TypeError):return False
         return True
     return FormalAudit(audit.inventory_reader,authorize,audit.verifiers,pre_adoption_verifiers=audit._pre_adoption_verifiers)
+
+# Adopted main, not a candidate or the old Notion draft. The source owner
+# can change this pin only through the existing approved design change path.
+ADOPTED_FORMAL_REV='47cb4c4092c5ec48039da8a64b4347ded502c5ac'
+ADOPTED_FORMAL_FILES={
+    'additional_acceptance':('docs/CU445_AGENT_LOOP_DESIGN.md','3212c0d51fcb2d7aa7e123179c72ba17e1657e1a','A'),
+    'formal_verification':('docs/CU445_AGENT_LOOP_DEVELOPMENT_PLAN.md','8b6432c80f452441202658b4574e08978402eb21','V'),
+}
+
+
+def adopted_formal_binding(snapshot,approved,api_read):
+    """Supply the real adopted A/V and Rule #17 originals to FormalAudit.
+
+    Reuse the owner's existing inventory and semantic-binding authorizers.
+    The known original texts are not an approval of the implementation, an
+    authorization to cut over, or a replacement for the missing old twelve.
+    Legacy residual/cumulative inventory remains independently supplied.
+    """
+    import hashlib
+    if (snapshot.get('owner_current')!='https://github.com/G-ACE-inc/server-core/issues/445'
+            or not isinstance(approved,dict) or set(approved)!={'inventory_reader','inventory_authorizer','criterion_bindings','binding_authorizer'}
+            or not all(callable(approved[k]) for k in ('inventory_reader','inventory_authorizer','binding_authorizer'))
+            or not callable(api_read) or not isinstance(approved['criterion_bindings'],dict)):
+        raise Conflict('FORMAL_ADOPTED_BINDING_SCOPE_INVALID')
+    root='https://github.com/G-ACE-inc/server-core/'
+    fixed={};cache={}
+    for group,(path,blob,prefix) in ADOPTED_FORMAL_FILES.items():
+        source=root+'blob/'+ADOPTED_FORMAL_REV+'/'+path
+        raw=canonical_condition_text(source,api_read,cache)
+        if hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\\0'+raw).hexdigest()!=blob:
+            raise Conflict('FORMAL_ADOPTED_DOCUMENT_BLOB_MISMATCH')
+        rows=[]
+        for idx,line in enumerate(raw.splitlines(keepends=True),1):
+            match=re.match(rb'\\| ('+prefix.encode()+rb'[0-9]{2}) \\| ',line)
+            if match:
+                rows.append({'id':match.group(1).decode('ascii'),'source':source+'#L'+str(idx),
+                             'approved_text_sha256':hashlib.sha256(line).hexdigest()})
+        if len(rows)!=15 or {r['id'] for r in rows}!={f'{prefix}{i:02}' for i in range(1,16)}:
+            raise Conflict('FORMAL_ADOPTED_CONDITION_INVENTORY_INVALID:'+group)
+        fixed[group]=rows
+    # GitHub Issues expose the entire original body, not immutable per-line
+    # anchors. Bind each individual rule ID to the exact whole-body digest;
+    # the original numbered lines are checked here, never reconstructed from
+    # the design's summary or substituted with an inferred rule.
+    rule_source=root+'issues/17'
+    raw=canonical_condition_text(rule_source,api_read,cache)
+    body=raw.decode('utf-8')
+    heading='## 絶対遵守の開発実行ルール（GPT CHAT）'
+    if body.count(heading)!=1:raise Conflict('FORMAL_RULE17_ORIGINAL_UNAVAILABLE')
+    section=body.split(heading,1)[1].split('\\n## ',1)[0]
+    numbers=re.findall(r'^([1-9])\\. \\S.*inventory_reader,inventory_authorizer,criterion_bindings,acceptance_verifiers,*,binding_authorizer):
+    """Use independently installed requirement verifiers for exact approved criteria.
+
+    Each binding is owner-approved for the full criterion digest and requirement
+    definition digest. A similarly named criterion is not sufficient. A missing
+    criterion is deliberately left unverified; prior VERIFIED is not proof.
+    """
+    if not all(callable(v) for v in (inventory_reader,inventory_authorizer,binding_authorizer)) or not isinstance(criterion_bindings,dict):raise Conflict('FORMAL_BINDING_AUTHORITY_REQUIRED')
+    bindings=deepcopy(criterion_bindings);verifiers={};pre_adoption={}
+    def build(key,entry):
+        def verify(criterion,snapshot,deadline):
+            if (not isinstance(entry,dict) or set(entry)!={'requirement_id','condition_sha256','requirement_sha256'}
+                    or digest(criterion)!=entry['condition_sha256']):return Observation('UNKNOWN',detail='FORMAL_CRITERION_BINDING_MISMATCH')
+            req=entry['requirement_id'];goal=snapshot.get('goal',{});definition=goal.get('requirements',{}).get(req)
+            if definition is None or digest(definition)!=entry['requirement_sha256'] or not callable(acceptance_verifiers.get(req)):
+                return Observation('UNKNOWN',detail='FORMAL_REQUIREMENT_VERIFIER_UNAVAILABLE')
+            retired={n for event in snapshot.get('mapping_history',[]) for n in event.get('retired',[])}
+            linked={n for n,a in goal.get('actions',{}).items() if n not in retired and req in a.get('requirements',[])}
+            if not linked or not linked<=set(snapshot.get('turn',{}).get('completed_actions',[])):
+                return Observation('UNKNOWN',detail='FORMAL_REQUIREMENT_WORK_INCOMPLETE')
+            if binding_authorizer(key,deepcopy(entry),deepcopy(snapshot)) is not True:return Observation('UNKNOWN',detail='FORMAL_BINDING_UNAUTHORIZED')
+            if deadline is not None and time.monotonic()>=deadline:return Observation('UNKNOWN',detail='FORMAL_AUDIT_BUDGET_EXHAUSTED')
+            result=acceptance_verifiers[req](deepcopy(definition),deepcopy(snapshot))
+            if binding_authorizer(key,deepcopy(entry),deepcopy(snapshot)) is not True:return Observation('UNKNOWN',detail='FORMAL_BINDING_AUTHORITY_CHANGED')
+            if not isinstance(result,Observation):return Observation('UNKNOWN',detail='FORMAL_SEMANTIC_RESULT_INVALID')
+            return result
+        return verify
+    def build_pre_adoption(key,entry):
+        def verify(criterion,snapshot,deadline,action_name):
+            if (not isinstance(entry,dict) or set(entry)!={'requirement_id','condition_sha256','requirement_sha256'}
+                    or digest(criterion)!=entry['condition_sha256']):
+                return Observation('UNKNOWN',detail='FORMAL_CRITERION_BINDING_MISMATCH'),None
+            req=entry['requirement_id'];definition=snapshot.get('goal',{}).get('requirements',{}).get(req)
+            if definition is None or digest(definition)!=entry['requirement_sha256'] or not callable(acceptance_verifiers.get(req)):
+                return Observation('UNKNOWN',detail='FORMAL_REQUIREMENT_VERIFIER_UNAVAILABLE'),None
+            scope=pre_adoption_requirement_scope(snapshot,action_name,req)
+            if not scope['required_actions']:
+                if not scope['deferred_actions']:
+                    return Observation('UNKNOWN',detail='FORMAL_REQUIREMENT_MAPPING_EMPTY'),scope
+                binding={**entry,'pre_adoption_scope':deepcopy(scope)}
+                if binding_authorizer(key,deepcopy(binding),deepcopy(snapshot)) is not True:
+                    return Observation('UNKNOWN',detail='PRE_ADOPTION_BINDING_UNAUTHORIZED'),scope
+                return Observation('UNKNOWN',detail='DEFERRED_FINAL_STAGE_ONLY'),scope
+            if scope['missing_actual_actions']:
+                return Observation('UNKNOWN',detail='FORMAL_REQUIREMENT_WORK_INCOMPLETE'),scope
+            # Exact phase scope is independently authorized; no older broad
+            # criterion approval is silently extended to these exclusions.
+            binding={**entry,'pre_adoption_scope':deepcopy(scope)}
+            if binding_authorizer(key,deepcopy(binding),deepcopy(snapshot)) is not True:
+                return Observation('UNKNOWN',detail='PRE_ADOPTION_BINDING_UNAUTHORIZED'),scope
+            if deadline is not None and time.monotonic()>=deadline:
+                return Observation('UNKNOWN',detail='FORMAL_AUDIT_BUDGET_EXHAUSTED'),scope
+            result=acceptance_verifiers[req](deepcopy(definition),deepcopy(snapshot))
+            if binding_authorizer(key,deepcopy(binding),deepcopy(snapshot)) is not True:
+                return Observation('UNKNOWN',detail='FORMAL_BINDING_AUTHORITY_CHANGED'),scope
+            if not isinstance(result,Observation):
+                return Observation('UNKNOWN',detail='FORMAL_SEMANTIC_RESULT_INVALID'),scope
+            return result,scope
+        return verify
+    for key,entry in bindings.items():
+        verifiers[key]=build(key,entry)
+        pre_adoption[key]=build_pre_adoption(key,entry)
+    return FormalAudit(inventory_reader,inventory_authorizer,verifiers,pre_adoption_verifiers=pre_adoption)
+
+
+def pre_adoption_audit_observation(snapshot,action,intent,candidate,audit,*,installed_revision,deadline=None):
+    """Apply a real independent audit invocation to the exact T24 intent.
+
+    Hashes are correlation with the registered inventory/verifiers, never
+    substitutes for those verifiers. A completed audit can report unresolved
+    criteria. The independent successor repeats the same semantic evaluation,
+    without using the producer's own observation as a condition input.
+    """
+    name=intent.get('action','');role=_active_phase_role(snapshot,name)
+    if (role is None or role[0]!='AUDIT_OBSERVATION' or candidate!={}
+            or intent.get('owner_formal_readback_only') is not True or intent.get('owner_formal_source_revision')!=installed_revision
+            or snapshot['goal']['actions'].get(name)!=action or snapshot['intents'].get(name)!=intent
+            or snapshot['turn'].get('pending_actions',{}).get(name)!=intent.get('id')
+            or intent.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+            or intent.get('payload_digest')!=digest(action) or type(audit) is not FormalAudit
+            or not re.fullmatch(r'[a-f0-9]{40}',str(installed_revision))):
+        return Observation('UNKNOWN',detail='OWNER_FORMAL_AUDIT_OPERATION_BINDING_INVALID'),None
+    producer=action['depends_on'][0] if role[2]=='independent-confirmation' else name
+    try:report=audit.audit_pre_adoption(snapshot,producer,deadline)
+    except (Conflict,ValueError,TypeError,KeyError,OSError):
+        return Observation('UNKNOWN',detail='OWNER_FORMAL_AUDIT_ORIGINAL_UNAVAILABLE'),None
+    # A timeout or an entirely unavailable verifier set is not a performed
+    # audit. Retain partial diagnostic output, without settling the intent.
+    if ('BUDGET_EXHAUSTED' in report['unverified_conditions'].values() or not report['verified_conditions']):
+        return Observation('UNKNOWN',detail='OWNER_FORMAL_AUDIT_INCOMPLETE'),report
+    # Full applicability is preserved in the report. For the second read,
+    # compare only the fixed actual evidence input plus the explicit stage
+    # deferral scope: the audit's own later observation is not recursive input.
+    scopes={k:{field:value for field,value in v.items() if field!='full_applicability_sha256'}
+            for k,v in report['criterion_scopes'].items()}
+    proofs={k:{field:value for field,value in v.items() if field!='scope_sha256'}
+            for k,v in report['verified_conditions'].items()}
+    measured={'producer_action':producer,'goal_identity':snapshot['goal_identity'],'mapping_digest':snapshot['mapping_digest'],
+        'inventory_sha256':report['inventory_sha256'],'actual_scope_sha256':digest(scopes),'proofs_sha256':digest(proofs),
+        'unverified_sha256':digest(report['unverified_conditions']),
+        'verified_count':len(proofs),'unverified_count':len(report['unverified_conditions']),
+        'missing_prior_acceptance_count':report['missing_prior_acceptance_count'],
+        'missing_inventory_counts':report['missing_inventory_counts'],
+        'evaluation_source_revision':installed_revision,'formal_acceptance':False,'adoption_authorized':False}
+    if role[2]=='independent-confirmation':
+        original=snapshot['intents'].get(producer,{});prior=snapshot['observations'].get(producer,{})
+        if (original.get('state')!='OBSERVED' or original.get('owner_formal_readback_only') is not True
+                or prior.get('kind')!='OBSERVED' or prior.get('id')!=original.get('id')
+                or prior.get('progress',{}).get('pre_adoption_audit')!=measured):
+            return Observation('UNKNOWN',detail='OWNER_FORMAL_AUDIT_PRODUCER_ORIGINAL_MISMATCH'),report
+    return Observation('OBSERVED','owner-formal-audit-sha256:'+digest(report),installed_revision,
+        'OWNER_PRE_ADOPTION_AUDIT_PERFORMED_NOT_FORMAL_ACCEPTANCE',
+        progress={'pre_adoption_audit':measured,'report_sha256':digest(report),'evaluated_revision':snapshot['revision'],
+                  'evaluated_snapshot_sha256':digest(snapshot),'audit_role':role[2],'operation_id':intent['id']}),report
+
+def master_adoption_observation(snapshot,action,intent,candidate,audit,*,installed_revision,
+                                decision_reader,decision_authorizer,source_api,deadline=None):
+    """Read the genuine owner's adoption decision, never create one or cut over."""
+    import hashlib
+    from cu40_next_runtime import verified_failure
+    name=intent.get('action','');role=_active_phase_role(snapshot,name)
+    def unknown(detail):return Observation('UNKNOWN',detail=detail)
+    if (role is None or role[0]!='MASTER_ADOPTION' or candidate!={}
+            or intent.get('owner_formal_readback_only') is not True or intent.get('owner_formal_adoption_only') is not True
+            or intent.get('owner_formal_source_revision')!=installed_revision
+            or snapshot['goal']['actions'].get(name)!=action or snapshot['intents'].get(name)!=intent
+            or snapshot['turn']['pending_actions'].get(name)!=intent.get('id')
+            or intent.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+            or intent.get('payload_digest')!=digest(action) or type(audit) is not FormalAudit
+            or not re.fullmatch(r'[a-f0-9]{40}',str(installed_revision))
+            or not all(callable(x) for x in (decision_reader,decision_authorizer,source_api))):
+        return unknown('MASTER_ADOPTION_OPERATION_BINDING_INVALID')
+    producer=action['depends_on'][0] if role[2]=='independent-confirmation' else name
+    try:
+        pa=snapshot['goal']['actions'][producer];pi=snapshot['intents'][producer]
+        if (pi.get('owner_formal_adoption_only') is not True or pi.get('owner_formal_readback_only') is not True
+                or pi.get('owner_formal_source_revision')!=installed_revision or pi.get('payload_digest')!=digest(pa)
+                or pi.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']):
+            return unknown('MASTER_ADOPTION_PRODUCER_BINDING_INVALID')
+        readiness=audit.adoption_readiness(snapshot,producer,deadline)
+        cutover={n:digest(a) for n,a in snapshot['goal']['actions'].items() if (_active_phase_role(snapshot,n) or ('',))[0]=='POST_CUTOVER'}
+        if len(cutover)!=2:return unknown('MASTER_ADOPTION_CUTOVER_SCOPE_INVALID')
+        expected={'operation_id':pi['id'],'payload_digest':pi['payload_digest'],'goal_identity':snapshot['goal_identity'],
+                  'mapping_digest':snapshot['mapping_digest'],'candidate_sha':installed_revision,
+                  'preconditions_sha256':readiness['preconditions_sha256'],'cutover_scope':cutover}
+        record=decision_reader(deepcopy(pa),deepcopy(pi),deepcopy(snapshot),deepcopy(readiness))
+        if (not isinstance(record,dict) or set(record)!=set(expected)|{'source','approved_text_sha256','decision'}
+                or any(record.get(k)!=v for k,v in expected.items()) or record['decision'] not in ('APPROVE','DENY')
+                or not HEX64.fullmatch(str(record['approved_text_sha256']))
+                or not re.fullmatch(re.escape(snapshot['owner_current'])+r'#issuecomment-[1-9][0-9]*',str(record['source']))):
+            return unknown('MASTER_ADOPTION_CANONICAL_DECISION_UNAVAILABLE')
+        raw=canonical_condition_text(record['source'],source_api)
+        if (hashlib.sha256(raw).hexdigest()!=record['approved_text_sha256']
+                or decision_authorizer(deepcopy(record),raw,deepcopy(snapshot)) is not True):
+            return unknown('MASTER_ADOPTION_DECISION_UNVERIFIED')
+        if deadline is not None and time.monotonic()>=deadline:return unknown('MASTER_ADOPTION_READBACK_BUDGET_EXHAUSTED')
+        if record['decision']=='DENY':
+            from dataclasses import replace
+            return replace(verified_failure(action,intent,record['source'],installed_revision,'MASTER_ADOPTION_EXPLICITLY_DENIED',category='VERIFIED_OBSERVATION_FAILED'),progress={'evaluated_snapshot_sha256':digest(snapshot),'decision_sha256':digest(record)})
+        measured={**expected,'decision_source':record['source'],'decision_sha256':digest(record),'master_approval_verified':True,
+                  'formal_acceptance':False,'cutover_authorized':False}
+        if role[2]=='independent-confirmation':
+            prior=snapshot['observations'].get(producer,{})
+            if (pi.get('state')!='OBSERVED' or prior.get('kind')!='OBSERVED' or prior.get('id')!=pi['id']
+                    or prior.get('progress',{}).get('master_adoption')!=measured):
+                return unknown('MASTER_ADOPTION_PRODUCER_ORIGINAL_MISMATCH')
+        return Observation('OBSERVED',record['source'],installed_revision,'MASTER_ADOPTION_DECISION_READBACK_NOT_CUTOVER',
+                           progress={'master_adoption':measured,'evaluated_snapshot_sha256':digest(snapshot),'operation_id':intent['id']})
+    except (Conflict,ValueError,KeyError,TypeError,AttributeError,OSError,RuntimeError):
+        return unknown('MASTER_ADOPTION_PRECONDITIONS_OR_ORIGINAL_UNVERIFIED')
+,section,re.MULTILINE)
+    if numbers!=[str(n) for n in range(1,10)]:raise Conflict('FORMAL_RULE17_ORIGINAL_INVENTORY_INVALID')
+    fixed['prior_rules']=[{'id':f'RULE-{n:02}','source':rule_source,
+        'approved_text_sha256':hashlib.sha256(raw).hexdigest()} for n in range(1,10)]
+    bindings=deepcopy(approved['criterion_bindings'])
+    definitions=snapshot.get('goal',{}).get('requirements',{})
+    for group,rows in fixed.items():
+        for row in rows:
+            req=row['id'];key=group+':'+req
+            if req not in definitions:raise Conflict('FORMAL_ADOPTED_GOAL_REQUIREMENT_MISSING:'+req)
+            expected={'requirement_id':req,'condition_sha256':digest(row),'requirement_sha256':digest(definitions[req])}
+            if key in bindings and bindings[key]!=expected:raise Conflict('FORMAL_ADOPTED_CRITERION_BINDING_CONFLICT:'+key)
+            bindings[key]=expected
+    original_reader=approved['inventory_reader']
+    goal=snapshot.get('goal_identity')
+    def inventory_reader(current):
+        if current.get('goal_identity')!=goal or current.get('owner_current')!=snapshot['owner_current']:
+            raise Conflict('FORMAL_ADOPTED_GOAL_CHANGED')
+        prior=original_reader(deepcopy(current))
+        if (not isinstance(prior,dict) or set(prior)!={'owner_current','groups'}
+                or prior['owner_current']!=snapshot['owner_current'] or not isinstance(prior['groups'],dict)
+                or set(prior['groups'])-set(GROUP_COUNTS)):
+            raise Conflict('FORMAL_ADOPTED_LEGACY_INVENTORY_INVALID')
+        groups={}
+        for group in GROUP_COUNTS:
+            rows=prior['groups'].get(group,[])
+            if group in fixed:
+                if rows and rows!=fixed[group]:raise Conflict('FORMAL_ADOPTED_ORIGINAL_CONFLICT:'+group)
+                rows=fixed[group]
+            groups[group]=deepcopy(rows)
+        return {'owner_current':snapshot['owner_current'],'groups':groups}
+    return {'inventory_reader':inventory_reader,'inventory_authorizer':approved['inventory_authorizer'],
+            'criterion_bindings':bindings,'binding_authorizer':approved['binding_authorizer']}
+
 
 def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criterion_bindings,acceptance_verifiers,*,binding_authorizer):
     """Use independently installed requirement verifiers for exact approved criteria.
