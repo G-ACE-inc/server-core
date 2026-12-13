@@ -102,18 +102,26 @@ class CanonicalDevlogOriginalTests(unittest.TestCase):
             url=f'https://github.com/{tg}/issues/3#issuecomment-4';runurl=f'https://github.com/{tg}/actions/runs/5'
             comment={'id':4,'html_url':url,'issue_url':f'https://api.github.com/repos/{tg}/issues/3',
                      'user':{'login':'seigo-gace'},'body':'[DEVLOG]'+json.dumps(raw)}
-            calls=[]
+            calls=[];bad_page=False;changed_count=False;issue_reads=0
             def api(path,**kw):
+                nonlocal issue_reads
                 calls.append(path)
                 if path.endswith('/issues/comments/4'):return comment
-                if path.endswith('/issues/3'):return {'number':3}
+                if path.endswith('/issues/3'):
+                    issue_reads+=1
+                    return {'number':3,'comments':117 if changed_count and issue_reads%2==0 else 116,'updated_at':'2026-12-13T00:00:00Z'}
                 if path.endswith('/actions/runs/5'):return {'id':5,'head_sha':sha,'repository':{'full_name':tg},'event':'issue_comment','status':'completed','conclusion':'success','actor':{'login':'seigo-gace'},'path':'.github/workflows/tgserver-zero-devlog-relay.yml'}
                 if '/contents/' in path:
                     p=path.split('/contents/',1)[1].split('?')[0]
                     blob='d7a7797ef92d3e40f9625455166c1f440960443f' if p.startswith('.github') else '27089ac1fd2fecf308390412fdc3ed1360f7d1e3'
                     return {'path':p,'type':'file','sha':blob}
                 if '/artifacts?' in path:return {'total_count':1,'artifacts':[{'id':6,'name':'tgserver-chat-devlog-5','expired':False,'digest':'sha256:'+h,'workflow_run':{'id':5,'head_sha':sha},'size_in_bytes':archive.stat().st_size}]}
-                if '/comments?' in path:return [{'user':{'login':'github-actions[bot]'},'body':f'- event_id: {event_id}\n- gateway_event_id: gateway-id\n- artifact: tgserver-chat-devlog-5\n- workflow run: {runurl}'}]
+                if '/comments?' in path:
+                    if '&page=2' in path:
+                        rows=[{'id':n,'user':{'login':'seigo-gace'},'body':'unrelated'} for n in range(101,116)]
+                        rows.append({'id':1 if bad_page else 116,'user':{'login':'github-actions[bot]'},'body':f'- event_id: {event_id}\n- gateway_event_id: gateway-id\n- artifact: tgserver-chat-devlog-5\n- workflow run: {runurl}'})
+                        return rows
+                    return [{'id':n,'user':{'login':'seigo-gace'},'body':'unrelated'} for n in range(1,101)]
                 raise AssertionError(path)
             def download(repository,artifact_id,path,limit,run):
                 self.assertEqual((repository,artifact_id),(tg,6));path.write_bytes(archive.read_bytes())
@@ -129,6 +137,12 @@ class CanonicalDevlogOriginalTests(unittest.TestCase):
                 record=reader(a,i,snapshot)
                 self.assertEqual(record['event']['event_id'],event_id);self.assertEqual(record['source_ref'],url)
                 self.assertEqual(record['gateway'],gateway);self.assertEqual(record['zero'],locator['zero'])
+                self.assertTrue(any('&page=2' in p for p in calls))
+                bad_page=True
+                with self.assertRaisesRegex(Conflict,'OWNER_ZERO_RELAY_RECEIPT_UNVERIFIED'):reader(a,i,snapshot)
+                bad_page=False;changed_count=True;issue_reads=0
+                with self.assertRaisesRegex(Conflict,'OWNER_ZERO_RELAY_RECEIPT_UNVERIFIED'):reader(a,i,snapshot)
+                changed_count=False
                 before=len(calls);locator['source_operation_id']='next-'+'9'*32
                 with self.assertRaisesRegex(Conflict,'OWNER_ZERO_SOURCE_BINDING_INVALID'):reader(a,i,snapshot)
                 self.assertEqual(len(calls),before)

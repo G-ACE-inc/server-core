@@ -1888,10 +1888,23 @@ def read_canonical_devlog_original(locator,action,intent,snapshot):
             or not isinstance(gr.get('gateway_event_id'),str) or not gr['gateway_event_id']):
         invalid('OWNER_ZERO_RELAY_EVENT_MISMATCH')
     run_url=f'https://github.com/{tg}/actions/runs/{rid}'
-    comments=api(f'repos/{tg}/issues/{iid}/comments?per_page=100')
+    # GitHub issue comments use an array response, unlike Actions lists.
+    # Adapt the issue's own count to the existing complete-list verifier;
+    # re-read the issue after pagination to reject a changing collection.
+    count=issue.get('comments')
+    def comment_page(path):
+        return {'total_count':count,'comments':api(path)}
+    try:
+        comments=paginated_list(f'repos/{tg}/issues/{iid}/comments?per_page=100','comments',comment_page)
+    except ValueError:
+        invalid('OWNER_ZERO_RELAY_RECEIPT_UNVERIFIED')
+    latest=api(f'repos/{tg}/issues/{iid}')
+    if (latest.get('number')!=iid or latest.get('comments')!=count
+            or latest.get('updated_at')!=issue.get('updated_at') or 'pull_request' in latest):
+        invalid('OWNER_ZERO_RELAY_RECEIPT_UNVERIFIED')
     exact={f'- event_id: {event["event_id"]}',f'- gateway_event_id: {gr["gateway_event_id"]}',
            f'- artifact: {artifact_name}',f'- workflow run: {run_url}'}
-    if not isinstance(comments,list) or len(comments)>=100 or len([c for c in comments
+    if len([c for c in comments
             if c.get('user',{}).get('login')=='github-actions[bot]' and exact<=set(c.get('body','').splitlines())])!=1:
         invalid('OWNER_ZERO_RELAY_RECEIPT_UNVERIFIED')
     # Gateway readback is the separately retained actual Host original.
