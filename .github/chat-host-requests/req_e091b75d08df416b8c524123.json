@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ntag=gace-createvdobot-full-debug-r3-20261213\ndocker image inspect -f 'CANDIDATE_IMAGE={{.Id}}' \"$tag\"\ndocker run --rm --network none --entrypoint node -w /opt/videobot \"$tag\" --check test/fixtures/creatorDmCleanupDb.mjs || true\ndocker run --rm --network none --entrypoint node -w /opt/videobot \"$tag\" --test test/creatorLiveService.test.mjs test/creatorSourceIntegration.test.mjs test/fixtures/creatorDmCleanupDb.mjs || true\necho FIXTURE_DIAG_DONE=YES"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
