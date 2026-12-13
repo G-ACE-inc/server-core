@@ -1,0 +1,51 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 preserve exact integrated candidate pair in independent Git clones without changing current canonical checkout or owner authority"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7667020513",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02",
+      "T06",
+      "T07",
+      "T17",
+      "T19",
+      "T21",
+      "T23"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport os,subprocess,pathlib,json\nroot=pathlib.Path('/home/admin1/server-core');parent=root/'.worktrees'\nassert parent.is_dir() and parent.resolve()==parent\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','PYTHONDONTWRITEBYTECODE':'1'}\ndef git(cwd,*args):return subprocess.check_output(['git','-C',str(cwd),*args],env=env,stderr=subprocess.PIPE,timeout=40).decode().strip()\ndef state(cwd):return {'head':git(cwd,'rev-parse','HEAD'),'branch':git(cwd,'symbolic-ref','--short','HEAD'),'status':git(cwd,'status','--porcelain','--untracked-files=all')}\nold=root/'.worktrees/cu445';before={str(p):state(p) for p in (root,old)}\npairs=[('cu445-review-f65869f4','feat/cu445-native-exchange-rev989-review','f65869f4ab38bef4601c12beb201f9a834bad2a5'),('cu445-provider-review-3e4b9295','feat/cu445-owner-runtime-connection','3e4b92952c032fbf9fcd5eda9a4779fc2568681a')]\nresult=[]\nfor name,branch,sha in pairs:\n target=parent/name\n if not target.exists():\n  target.mkdir(mode=0o700)\n  git(target,'init','-q');git(target,'remote','add','origin','https://github.com/G-ACE-inc/server-core.git')\n  git(target,'fetch','--no-tags','--depth=1','origin',sha);git(target,'checkout','-q','-b',branch,sha)\n assert target.resolve()==target and (target/'.git').is_dir() and not (target/'.git').is_symlink()\n t=state(target);assert t=={'head':sha,'branch':branch,'status':''}\n assert git(target,'rev-parse','--show-toplevel')==str(target)\n assert git(target,'config','--get','remote.origin.url')=='https://github.com/G-ACE-inc/server-core.git'\n result.append({'root':str(target),**t})\nassert {str(p):state(p) for p in (root,old)}==before\nprint(json.dumps({'pair':result,'canonical_root':str(old),'canonical_head':before[str(old)]['head'],'canonical_dirty':bool(before[str(old)]['status']),'old_and_parent_unchanged':True,'formal_registered':False,'writer_started':False,'formal_acceptance':False}))\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
