@@ -1,0 +1,47 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 original full Goal Rev1085: independent verification of new exact committed implementation and CI originals"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7669330599",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T17-resume-existing-both-host-parent-readback",
+      "T19-existing-chat-native-owner-local-call",
+      "T17-owner-host-producer-exact-source-continuation"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport json,subprocess,os\nrepo='G-ACE-inc/server-core'\nspecs=json.loads(\"[[\\\"69b85928f827ca771a0421652d3f0db35882408b\\\",{\\\"scripts/cu40_next_installed.py\\\":\\\"7399a74f1828bcec9857cf4e139f71acefc8b7b3\\\",\\\"scripts/test_cu40_next_owner_install.py\\\":\\\"137df011df19eab96595f230a87ef2e246b2d230\\\"},[[49096784847,1],[49096784860,1],[49096784812,1]]],[\\\"824212474f24c2c2b457ac88f472df859f6b5d3a\\\",{\\\"scripts/chat_cu_continuation.py\\\":\\\"4d523073407db5f01a49ce2a0815acd2ae93134e\\\",\\\"scripts/chat_cu_continuation_test.py\\\":\\\"5a8be4279ade522a3b7ecfebba731853548b19f0\\\"},[[49097041377,1],[49097041353,1],[49097041356,1]]],[\\\"38ee481dfd73554ebe58995b06259c270e382a90\\\",{\\\"scripts/servercore_dev_job_host_bootstrap.py\\\":\\\"0ff1f03b0db103c8369576344a9cd775d720444c\\\",\\\"tests/servercore_dev_job_host_bootstrap_test.py\\\":\\\"59e22e2a5420f29db75b50925389b9ca1ce6d397\\\",\\\".github/workflows/github-project-control-verify.yml\\\":\\\"9ea7e64254205184bd2545230565e084f8e5783a\\\"},[[49097524979,1],[49097524998,1],[49097524965,1]]]]\")\nendpoints=[]\nfor sha,files,runs in specs:\n endpoints.append(f'repos/{repo}/commits/{sha}?per_page=100')\n for path,blob in files.items():\n  endpoints.extend([f'repos/{repo}/contents/{path}?ref={sha}',f'repos/{repo}/git/blobs/{blob}'])\n for run,attempt in runs:\n  endpoints.extend([f'repos/{repo}/actions/runs/{run}',f'repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100'])\nout={}\nfor endpoint in endpoints:\n response=subprocess.check_output(['gh','api',endpoint],env={**os.environ,'GH_PROMPT_DISABLED':'1'},timeout=10)\n out[endpoint]=json.loads(response)\nprint(json.dumps(out,ensure_ascii=False,separators=(',',':')))\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
