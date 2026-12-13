@@ -167,7 +167,7 @@ def read_comparison_host_original(row,snapshot):
     return raw
 
 
-def compare_original_trials(snapshot, *, inventory_reader, original_reader, inventory_authorizer):
+def compare_original_trials(snapshot, *, inventory_reader, original_reader, inventory_authorizer, trial_validator=None):
     """Use the owner's exact approved inventory and immutable trial originals.
 
     The reader returns original JSON bytes, not caller measurements. Missing or
@@ -177,7 +177,8 @@ def compare_original_trials(snapshot, *, inventory_reader, original_reader, inve
     import json,hashlib
     from copy import deepcopy
     from cu40_next_runtime import digest
-    if not all(callable(x) for x in (inventory_reader,original_reader,inventory_authorizer)):
+    if (not all(callable(x) for x in (inventory_reader,original_reader,inventory_authorizer))
+            or (trial_validator is not None and not callable(trial_validator))):
         raise Conflict('COMPARISON_ORIGINAL_CAPABILITIES_REQUIRED')
     inventory=inventory_reader(deepcopy(snapshot))
     if not isinstance(inventory,list) or not inventory or len(inventory)>200:raise Conflict('COMPARISON_ORIGINAL_INVENTORY_INVALID')
@@ -212,6 +213,10 @@ def compare_original_trials(snapshot, *, inventory_reader, original_reader, inve
             if not isinstance(raw,bytes) or len(raw)>1048576 or hashlib.sha256(raw).hexdigest()!=row['sha256']:raise ValueError('original')
             value=trial(json.loads(raw,object_pairs_hook=unique,parse_constant=invalid))
             if any(value[k]!=row[k] for k in ('pair_id','engine','run_identity')) or row['ref'] not in value['evidence_refs']:raise ValueError('identity')
+            # Apply the same mapped-work verification after either actual
+            # original reader. Host artifact authenticity alone is not proof
+            # that the original belongs to the mapped trial or accepted work.
+            if trial_validator is not None:trial_validator(deepcopy(value))
             verified.append(value)
         except (ValueError,TypeError,KeyError,RuntimeError,OSError):missing.append({'pair_id':row['pair_id'],'engine':row['engine'],'run_identity':row['run_identity']})
     if inventory_authorizer(deepcopy(inventory),deepcopy(snapshot)) is not True:raise Conflict('COMPARISON_ORIGINAL_AUTHORITY_CHANGED')
@@ -267,6 +272,7 @@ def comparison_original_observation(snapshot, action, intent, candidate, *, inst
         from cu40_next_adapters import delivery_children,_delivery_work
         producer=action['depends_on'][0] if role=='independent-confirmation' else name
         children=delivery_children(snapshot,producer)
+        trial_validator=None
         if children:
             # The approved inventory is the actual set of mapped trial runs,
             # not a new measurement supplied after the mission finished.
@@ -276,21 +282,20 @@ def comparison_original_observation(snapshot, action, intent, candidate, *, inst
                 if not spec or not ci.get('id') or ci.get('payload_digest')!=digest(mapped) or ci.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']:
                     return Observation('UNKNOWN',detail='OWNER_MATCHED_TRIAL_CHILD_NOT_EXECUTED')
                 expected[ci['id']]=(child,spec)
-            actual_reader,actual_inventory=original_reader,inventory_reader
+            actual_inventory=inventory_reader
             def inventory_reader(state):
                 rows=actual_inventory(state)
                 if not isinstance(rows,list) or len(rows)!=len(expected) or {r.get('run_identity') for r in rows}!=set(expected):
                     raise Conflict('OWNER_MATCHED_TRIAL_INVENTORY_MISMATCH')
                 return rows
-            def original_reader(row,state):
-                raw=actual_reader(row,state);value=trial(__import__('json').loads(raw));child,spec=expected[row['run_identity']]
+            def trial_validator(value):
+                child,spec=expected[value['run_identity']]
                 if any(value[k]!=spec[k] for k in ('pair_id','engine','condition','required_requirements')):
                     raise Conflict('OWNER_MATCHED_TRIAL_CONDITIONS_CHANGED')
                 if value['result']=='COMPLETE' and _delivery_work(snapshot,child) is None:
                     raise Conflict('OWNER_MATCHED_TRIAL_EFFECT_UNVERIFIED')
-                return raw
         result=compare_original_trials(snapshot,inventory_reader=inventory_reader,original_reader=original_reader,
-                                       inventory_authorizer=inventory_authorizer)
+                                       inventory_authorizer=inventory_authorizer,trial_validator=trial_validator)
     except (Conflict,ValueError,TypeError,KeyError,OSError):
         return Observation('UNKNOWN',detail='OWNER_COMPARISON_ORIGINAL_UNAVAILABLE')
     rows=result['pairs']

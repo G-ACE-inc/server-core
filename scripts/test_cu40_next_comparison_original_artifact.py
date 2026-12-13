@@ -69,3 +69,47 @@ class OriginalArtifactTests(unittest.TestCase):
             with self.assertRaisesRegex(Conflict,'COMPARISON_HOST_TRIAL_DIGEST_UNVERIFIED'):
                 read_comparison_host_original(row,self.snapshot)
             private.assert_not_called()
+
+    def test_mapped_trial_checks_apply_to_existing_host_original_route(self):
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS
+        from cu40_next_runtime import digest
+        from cu40_next_comparison import comparison_original_observation
+        _,parent,follow,effect,resource,req=next(p for p in OWNER_PRODUCT_PAIRS if p[0]=='comparison')
+        a=dict(owner_current=self.owner,intent='fixture',effect=effect,resources=[resource],
+               requirements=req.split(),verification_route='owner_execution_readback',depends_on=[])
+        goal='a'*64;rev='b'*40
+        i=dict(action=parent,id='next-parent',state='AWAIT_ACCEPTANCE',binding={'goal_identity':goal},
+               payload_digest=digest(a),owner_comparison_readback_only=True)
+        s=dict(owner_current=self.owner,goal_identity=goal,revision=9,goal={'scope':{'current':self.owner,'intent':'fixture'},'actions':{parent:a,follow:{**a,'effect':'observe','depends_on':[parent]}}},
+               intents={parent:i},turn={'pending_actions':{parent:i['id']},'completed_actions':[]},observations={},mapping_history=[])
+        rows=[];originals={}
+        for j in range(3):
+            for engine in ('baseline','next'):
+                name=parent+'-actual-'+str(j)+'-'+engine;ident='next-'+str(j)+'-'+engine
+                value={**deepcopy(self.trial),'pair_id':str(j),'engine':engine,'run_identity':ident}
+                spec={k:deepcopy(value[k]) for k in ('pair_id','engine','condition','required_requirements')}
+                child={**a,'owner_trial':spec,'owner_delivery_parent':{'action':parent,'kind':'comparison','digest':digest(a)}}
+                s['goal']['actions'][name]=child
+                s['intents'][name]={'id':ident,'payload_digest':digest(child),'binding':{'goal_identity':goal}}
+                originals[ident]=value
+                rows.append({**self.row,'pair_id':str(j),'engine':engine,'run_identity':ident})
+        def observe():
+            for row in rows:
+                row['sha256']=hashlib.sha256(json.dumps(originals[row['run_identity']]).encode()).hexdigest()
+            return comparison_original_observation(s,a,i,{},installed_revision=rev,
+                inventory_reader=lambda _:deepcopy(rows),original_reader=lambda *_:self.fail('alternate reader used'),
+                inventory_authorizer=lambda *_:True)
+        def host_read(row,_):return json.dumps(originals[row['run_identity']]).encode()
+        with patch('cu40_next_comparison.read_comparison_host_original',side_effect=host_read) as reader:
+            # Authentic fixture bytes with no independently settled work may
+            # not count as a completed comparison. The real child evaluator
+            # sees missing completion and work receipt in this snapshot.
+            self.assertEqual(observe().kind,'UNKNOWN')
+            self.assertEqual(reader.call_count,6)
+            for value in originals.values():value.update(result='CENSORED',accepted_requirements=[])
+            self.assertEqual(observe().kind,'OBSERVED')
+            originals['next-0-next']['condition']['model']='different'
+            self.assertEqual(observe().kind,'UNKNOWN')
+            originals['next-0-next']['condition']['model']=self.trial['condition']['model']
+            originals['next-0-next']['required_requirements']=['unmapped']
+            self.assertEqual(observe().kind,'UNKNOWN')
