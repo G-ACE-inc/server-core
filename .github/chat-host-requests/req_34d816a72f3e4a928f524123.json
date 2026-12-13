@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nunit=gace-userbot-verify.service\npy=deploy/.userbot-venv/bin/python\nsess=deploy/secrets/userbot_verify.session\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs|cut -d' ' -f1)\" = 0607ce50f45dbe78cc799ab38c3466b27ad22381d593f6b036300895ed53d03f\nsystemctl --user is-active --quiet \"$unit\"\ntest -f \"$sess\" && test ! -L \"$sess\" && test \"$(stat -c %a \"$sess\")\" = 600\ninode=\"$(stat -c '%d:%i' \"$sess\")\"\npid=\"$(systemctl --user show \"$unit\" -p MainPID --value)\"\n\"$py\" -B scripts/userbot_test_client.py health\nstart=\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"\nset +e\n\"$py\" -B scripts/userbot_test_client.py notice_private_smoke\nrc=$?\nset -e\necho NOTICE_RECHECK_EXIT=$rc\ndocker logs --since \"$start\" deploy-gaybbs-1 2>&1|grep -E 'GAYBBS_UPDATE_(BATCH_RECEIVED|COMPLETED)|GAYBBS_POLLING_READY'|tail -40 || true\ntest \"$(stat -c '%d:%i' \"$sess\")\" = \"$inode\"\ntest \"$(systemctl --user show \"$unit\" -p MainPID --value)\" = \"$pid\"\n\"$py\" -B scripts/userbot_test_client.py health\ntest \"$rc\" = 0"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
