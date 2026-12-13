@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\npython3 -B /home/gace/server-core/scripts/servercore_host_output_private_artifact_publish.py req_18cae2c199b1462aac524123 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\"\ncid=gace-createvdobot-videobot-poll-1\ndocker inspect -f 'image={{.Image}} started={{.State.StartedAt}} restarts={{.RestartCount}} running={{.State.Running}}' \"$cid\"\nfor spec in 'creatorPollingConsumer.mjs 0d56e974fbbfeb75bb1a0fb53a4f7dd017a6ab5f' 'creatorOwnerUpdateJobs.mjs c52e6f45c35b869d5a062bd611ada9eea7d00f3b'; do\n read -r path expected <<< \"$spec\"\n actual=\"$(docker exec \"$cid\" cat \"/opt/videobot/src/runtime/$path\" | git hash-object --stdin)\"\n test \"$actual\" = \"$expected\"\n printf 'LIVE_BLOB=%s:%s\\n' \"$path\" \"$actual\"\ndone\ndocker logs \"$cid\" 2>&1 | awk '/violates check constraint/{a++}/CREATOR_POLL_RUNTIME_FAILED/{b++}/CREATOR_OWNER_JOB_NEEDS_RECONCILE/{c++}/CREATOR_UPDATES_QUARANTINED/{d++}/CREATOR_DM_POLL_READY=PASS/{e++}/CREATOR_DM_UPDATES_HANDLED=/{f++}END{printf \"check_violations=%d poll_errors=%d owner_unknown=%d quarantine_batches=%d ready=%d accepted_batches=%d\\n\",a,b,c,d,e,f}'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
