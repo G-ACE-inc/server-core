@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ntag=gace-createvdobot-editor-debug-c107d60-20261213\ntest \"$(docker image inspect -f '{{.Id}}' \"$tag\")\" = sha256:63b5c8f78ac82b589e3163783852ba9c7b60e4a08efa54bdacf9ce74f8c66345\ndocker run --rm --network none -i --entrypoint node -w /opt/videobot \"$tag\" --input-type=module - <<'JS'\nimport fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';\nconst root='/opt/videobot',seen=new Set(),queue=['test/album-readback.test.mjs','test/autoPreview.test.mjs','test/botApi.test.mjs','test/creatorBot.test.mjs','test/creatorLiveService.test.mjs','test/creatorMigrate.test.mjs','test/creatorScreenTransport.test.mjs','test/creatorSourceIntegration.test.mjs','test/creatorUi.test.mjs','test/creatorWiring.test.mjs','test/mediaProcessor.test.mjs','test/menuPanel.test.mjs','test/paidListingPublisher.test.mjs','test/pgListings.test.mjs','test/pgPostingReceipts.test.mjs','test/pgUnifiedStarsSales.test.mjs','test/salesPanel.test.mjs'];\nlet total=0;\nfor(const n of fs.readdirSync(path.join(root,'sql')))if(/^\\d+_[a-z0-9_]+\\.sql$/.test(n))queue.push('sql/'+n);\nwhile(queue.length){\n const rel=queue.shift();if(seen.has(rel))continue;\n if(!/^(src|test|sql)\\/[a-zA-Z0-9_./-]+\\.(mjs|js|json|sql)$/.test(rel)||rel.includes('..')||rel.includes('mtproto-runtime/'))throw Error('STATIC_DEPENDENCY_SCOPE '+rel);\n seen.add(rel);\n const b=fs.readFileSync(path.join(root,rel)),s=b.toString('utf8');\n total+=b.length;if(b.length>300000||seen.size>160||total>3000000)throw Error('STATIC_DEPENDENCY_SIZE');\n const sha=createHash('sha1').update('blob '+b.length+'\\0').update(b).digest('hex');\n console.log('STATIC_DEPENDENCY '+JSON.stringify({path:rel,sha,bytes:b.length,base64:b.toString('base64')}));\n for(const m of s.matchAll(/(?:from\\s*|import\\s*\\(\\s*|import\\s*)['\"](\\.[^'\"]+\\.(?:mjs|js|json))['\"]/g)){\n  const child=path.posix.normalize(path.posix.join(path.posix.dirname(rel),m[1]));\n  if(!seen.has(child))queue.push(child);\n }\n}\nconsole.log('STATIC_DEPENDENCY_COUNT='+seen.size+' BYTES='+total)\nJS"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
