@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 Rev1076: obtain only new T24 source/CI original evidence for reserved actions"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7668562025",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T24-adopted-formal-independent-expected-inventory",
+      "T24-exact-integrated-formal-inventory-ci-pin"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport json,subprocess,os\nrepo='G-ACE-inc/server-core'\nspecs=[\n('03b2f46b87b16a0e63d6f2f5e5302cf3c29bc830',{'scripts/cu40_next_formal.py':'8817bd42c3182ad16cdc6ec7ea33dc3689ae5abb','scripts/test_cu40_next_formal_origins.py':'f8ab6dda05ff020c57ae4c8896e2e5e29a84f761'},[(49088250411,1),(49088250345,1),(49088250376,1)]),\n('c6690e08851129a631d40f833aef9741dc8b8bf1',{'.github/workflows/github-project-control-verify.yml':'e4e5cb1d167ae002c55a2e03e4157de3a22871ec'},[(49088313126,1),(49088313167,1),(49088313137,1)])]\nendpoints=[]\nfor sha,files,runs in specs:\n endpoints.append(f'repos/{repo}/commits/{sha}?per_page=100')\n for path,blob in files.items():\n  endpoints.extend([f'repos/{repo}/contents/{path}?ref={sha}',f'repos/{repo}/git/blobs/{blob}'])\n for run,attempt in runs:\n  endpoints.extend([f'repos/{repo}/actions/runs/{run}',f'repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100'])\nout={}\nfor endpoint in endpoints:\n response=subprocess.check_output(['gh','api',endpoint],env={**os.environ,'GH_PROMPT_DISABLED':'1'},timeout=10)\n out[endpoint]=json.loads(response)\nprint(json.dumps(out,ensure_ascii=False,separators=(',',':')))\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
