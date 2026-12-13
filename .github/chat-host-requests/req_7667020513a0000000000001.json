@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 actual existing Rev64 review to native caller implementation reservation, retain original pending"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7667020513",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-existing-chat-native-work-caller"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport json,os,pathlib,subprocess,sys,tempfile,hashlib\nprovider='04aa0ab90c413cec8ee7a617abbb0b29dcc60174'\ncandidate='66dd493407c7a6cf69c3da16813b55afbdfa2531'\ngoal='c8c8e88a6bd9c10b888825be50973535029d35373275ecd0d2b59f0215ff7728'\nstate=pathlib.Path.home()/'.local/state/cu445-native-7651901146'\nassert state.resolve()==state and state.stat().st_uid==os.getuid() and state.stat().st_mode&0o077==0 and (state/'.cu40-next-test-only').is_file()\nbefore=(state/'snapshot.json').read_bytes()\nassert json.loads(before)['goal_identity']==goal\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','PYTHONDONTWRITEBYTECODE':'1'}\ndef git(root,*args):\n return subprocess.check_output(['git','-C',str(root),*args],env=env,stderr=subprocess.PIPE,timeout=35)\nwith tempfile.TemporaryDirectory(prefix='cu445-existing-caller-') as temp:\n root=pathlib.Path(temp)/'provider';root.mkdir()\n git(root,'init','-q')\n git(root,'fetch','--no-tags','--depth=1','https://github.com/G-ACE-inc/server-core.git',provider,candidate)\n git(root,'checkout','--detach','-q',provider)\n work=root/'.isolated-candidate'\n git(root,'worktree','add','--detach','-q',str(work),candidate)\n assert git(root,'rev-parse','HEAD').decode().strip()==provider\n assert git(work,'rev-parse','HEAD').decode().strip()==candidate\n base=[sys.executable,'-B',str(work/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(work),'--manifest',str(work/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','--active-only','--native-exchange','-']\n def exchange(envelope,op='resume-existing'):\n  x=subprocess.run(base+[op],input=json.dumps(envelope),text=True,capture_output=True,cwd=work,env=env,timeout=65)\n  if x.returncode:\n   print(json.dumps({'exit':x.returncode,'stdout':x.stdout[-1600:],'stderr':x.stderr[-1600:]}));raise SystemExit(x.returncode)\n  return json.loads(x.stdout)\n status=exchange({'goal_identity':goal},'status')\n j=json.loads(before)\n assert status['snapshot_revision']==64 and j['revision']==64 and status['native_work']['next_step']=='CONTINUATION_REVIEW_REQUIRED'\n old=j['goal']['actions']['T19-T22-T24-owner-producer-execution-connection']\n name='T19-existing-chat-native-work-caller'\n paths=['scripts/chat_cu_continuation.py','scripts/chat_cu_continuation_test.py']\n ci=[{'workflow_path':'.github/workflows/github-project-control-verify.yml','event':'push','required_jobs':['verify']},{'workflow_path':'.github/workflows/project-control-runtime-readback-command-verify.yml','event':'push','required_jobs':['windows-parser']},{'workflow_path':'.github/workflows/server-core-guard.yml','event':'push','required_jobs':['guard']}]\n a={k:v for k,v in old.items() if k not in ('method_choice','retry_context','owner_delivery_parent','owner_trial','source_path','source_blob','host_request','owner_readback')}\n a.update(description='Connect existing CHAT continuation CLI to same Goal native replan, claim, actual Tool submit and next-work return; preserve original pending ID and isolated boundary',depends_on=[],resources=paths,work_paths=paths,source_revision=provider,expected_tests=['chat_cu_continuation_test'],required_ci=ci,method=name,work_kind='IMPLEMENTATION_TOOL')\n prop={'add_actions':{name:a},'retire_actions':[],'reason':'Latest approved real caller integration; original Rev64 review requests independent unfinished implementation, not another confirmation Goal','evidence':'https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7667020513'}\n n=exchange({'goal_identity':goal,'cursor':status['native_work']['progress_cursor'],'work_command':{'operation':'replan','expected_revision':64,'goal_identity':goal,'proposal':prop}})\n packet=next((x for x in n['native_work']['work'] if x['action']==name),None)\n if packet and packet['stage']=='CLAIM_BEFORE_WORK':\n  n=exchange({'goal_identity':goal,'cursor':n['native_work']['progress_cursor'],'work_command':{'action':name,'stage':'CLAIM_BEFORE_WORK','snapshot_revision':n['snapshot_revision']}})\n  packet=next((x for x in n['native_work']['work'] if x['action']==name),None)\n print(json.dumps({'goal':goal,'revision':n['snapshot_revision'],'packet':packet,'work':n['native_work']['work'],'next_step':n['native_work']['next_step'],'pending':n.get('pending_actions'),'review':n['native_work']['continuation_review']},ensure_ascii=False))\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
