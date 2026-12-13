@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = sha256:4fb1387877c697649d9f7ce0c13c082ad13d3349ae9992aae9b5a89a82d876c4\ndocker exec -i -w /opt/videobot \"$cid\" node --input-type=module - <<'JS'\nimport pg from 'pg';\nimport {readFileSync,existsSync} from 'node:fs';\nimport {createHash} from 'node:crypto';\nconst e=process.env, p='/opt/videobot/owner/gateOwner.mjs';\nconsole.log('OWNER_ADAPTER_CONFIGURED='+String(e.VIDEOBOT_GATE_OWNER_ADAPTER===p));\nif(existsSync(p)){\n const s=readFileSync(p,'utf8');\n console.log('OWNER_ADAPTER_SHA256='+createHash('sha256').update(s).digest('hex'));\n console.log('OWNER_PRICING_METHOD_PRESENT='+String(/\\bverifyStarsPriceOwner\\b/.test(s)));\n}\nconst db=new pg.Client({host:e.VIDEOBOT_DB_HOST,user:e.VIDEOBOT_DB_USER,database:e.VIDEOBOT_DB_NAME,password:readFileSync('/run/secrets/videobot_db_password','utf8').trim(),connectionTimeoutMillis:5000,statement_timeout:10000});\nawait db.connect();try{\n await db.query('BEGIN READ ONLY');\n const c=await db.query(\"SELECT table_name,column_name,is_nullable FROM information_schema.columns WHERE table_schema=current_schema() AND table_name IN ('videobot_listings','videobot_sticker_products') AND column_name='price_stars' ORDER BY table_name\");\n console.log('PRICE_COLUMNS='+JSON.stringify(c.rows));\n const k=await db.query(\"SELECT conrelid::regclass::text AS table_name,conname,pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid IN ('videobot_listings'::regclass,'videobot_sticker_products'::regclass) AND contype='c' AND pg_get_constraintdef(oid) ILIKE '%price_stars%' ORDER BY 1,2\");\n console.log('PRICE_CONSTRAINTS='+JSON.stringify(k.rows));\n await db.query('ROLLBACK')\n}finally{await db.end()}\nJS\necho AUTHORITY_PREREQUISITES_READBACK=PASS"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
