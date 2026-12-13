@@ -62,4 +62,77 @@ class DeliveryEventTests(unittest.TestCase):
             self.assertEqual(len({i['id'] for i in snap['intents'].values()}),3)
             for name in snap['intents']:self.assertEqual((d/(name+'.started')).read_text(),snap['intents'][name]['id'])
 
+
+class CanonicalDevlogOriginalTests(unittest.TestCase):
+    def test_fixed_reader_uses_real_original_sources_and_rejects_wrong_identity(self):
+        import hashlib,zipfile
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from cu40_next_adapters import canonical_devlog_original_reader
+        from cu40_next_runtime import digest,Conflict
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';repo='G-ACE-inc/server-core';tg='seigo-gace/TGserver'
+        sha='a'*40;goal='b'*64;source_id='next-'+'1'*32;oid='next-'+'2'*32
+        sa={'requirements':['T19'],'depends_on':[]};a={'depends_on':['source']}
+        i={'action':'zero','id':oid,'payload_digest':digest(a),'binding':{'goal_identity':goal}}
+        ref=f'https://github.com/{repo}/commit/{sha}'
+        snapshot={'owner_current':owner,'goal_identity':goal,'goal':{'actions':{'source':sa,'zero':a}},
+            'intents':{'source':{'id':source_id,'state':'OBSERVED','payload_digest':digest(sa),'binding':{'goal_identity':goal}}},
+            'observations':{'source':{'id':source_id,'kind':'OBSERVED','revision':sha,'evidence':ref}},
+            'turn':{'completed_actions':['source']}}
+        raw={'kind':'gace-chat-devlog','occurred_at':'2026-12-13T00:00:00Z','session_id':'isolated-original','sequence':1,
+            'repo':repo,'stream':'default','event_type':'CI_RESULT','severity':'info','summary':'Verified original',
+            'outcome':'PASS','evidence':[ref],'privacy':{'redacted':True,'contains_internal_reasoning':False},
+            'task_issue':owner,'commit_sha':sha,'workflow_run_id':12}
+        event_id=hashlib.sha256('\n'.join(('gace.development.event.v1','chat',repo,'default','isolated-original','1')).encode()).hexdigest()
+        relay={'schema':'gace-chat-devlog-relay-meta/v1','event_id':event_id,'gateway_receipt':{'event_id':event_id,'gateway_event_id':'gateway-id'}}
+        gateway={'event_id':event_id,'expected_gateway_event_id':'gateway-id','mutation_performed':False}
+        gateway_bytes=json.dumps(gateway).encode();gs=hashlib.sha256(gateway_bytes).hexdigest()
+        streams={'stdout':{'bytes':len(gateway_bytes),'chars':len(gateway_bytes),'sha256':gs},
+                 'stderr':{'bytes':0,'chars':0,'sha256':hashlib.sha256(b'').hexdigest()}}
+        with tempfile.TemporaryDirectory() as tmp:
+            base=pathlib.Path(tmp);archive=base/'relay.zip';host_zip=base/'host.zip'
+            with zipfile.ZipFile(archive,'w') as z:z.writestr('chat-development-event-meta.json',json.dumps(relay))
+            with zipfile.ZipFile(host_zip,'w') as z:z.writestr('stdout.txt',gateway_bytes)
+            h=hashlib.sha256(archive.read_bytes()).hexdigest();locator={
+                'operation_id':oid,'goal_identity':goal,'payload_digest':digest(a),'source_action':'source',
+                'source_operation_id':source_id,'source_action_digest':digest(sa),'relay_issue':3,'comment_id':4,
+                'relay_run_id':5,'relay_artifact_id':6,'relay_archive_sha256':h,
+                'gateway_host':{'request_id':'req_'+'a'*24,'source_run_id':7,'source_commit':sha,'private_run_id':8,'artifact_id':9,'stdout_sha256':gs},
+                'zero':{'zero_issue':10,'zero_run_id':11,'zero_artifact_id':12,'zero_archive_sha256':'c'*64,'source_revision':sha,'telegram_message_id':13}}
+            url=f'https://github.com/{tg}/issues/3#issuecomment-4';runurl=f'https://github.com/{tg}/actions/runs/5'
+            comment={'id':4,'html_url':url,'issue_url':f'https://api.github.com/repos/{tg}/issues/3',
+                     'user':{'login':'seigo-gace'},'body':'[DEVLOG]'+json.dumps(raw)}
+            calls=[]
+            def api(path,**kw):
+                calls.append(path)
+                if path.endswith('/issues/comments/4'):return comment
+                if path.endswith('/issues/3'):return {'number':3}
+                if path.endswith('/actions/runs/5'):return {'id':5,'head_sha':sha,'repository':{'full_name':tg},'event':'issue_comment','status':'completed','conclusion':'success','actor':{'login':'seigo-gace'},'path':'.github/workflows/tgserver-zero-devlog-relay.yml'}
+                if '/contents/' in path:
+                    p=path.split('/contents/',1)[1].split('?')[0]
+                    blob='d7a7797ef92d3e40f9625455166c1f440960443f' if p.startswith('.github') else '27089ac1fd2fecf308390412fdc3ed1360f7d1e3'
+                    return {'path':p,'type':'file','sha':blob}
+                if '/artifacts?' in path:return {'total_count':1,'artifacts':[{'id':6,'name':'tgserver-chat-devlog-5','expired':False,'digest':'sha256:'+h,'workflow_run':{'id':5,'head_sha':sha},'size_in_bytes':archive.stat().st_size}]}
+                if '/comments?' in path:return [{'user':{'login':'github-actions[bot]'},'body':f'- event_id: {event_id}\n- gateway_event_id: gateway-id\n- artifact: tgserver-chat-devlog-5\n- workflow run: {runurl}'}]
+                raise AssertionError(path)
+            def download(repository,artifact_id,path,limit,run):
+                self.assertEqual((repository,artifact_id),(tg,6));path.write_bytes(archive.read_bytes())
+            def restore(repo_arg,rid,rq,**kw):
+                self.assertEqual((repo_arg,rid,rq),(repo,7,locator['gateway_host']['request_id']))
+                return {'repository':repo,'run_id':7,'request_id':rq,'source_sha':sha,'result_verified':True,'exit_code':0,'command_id':'host.command','stream_metadata':streams}
+            @contextmanager
+            def private(rid,rq,expected,**kw):
+                self.assertEqual((rid,rq,expected),(8,locator['gateway_host']['request_id'],streams))
+                yield host_zip,{'repository':tg,'run_id':8,'artifact_id':9,'request_id':rq,'output_complete':True,'streams':streams}
+            reader=canonical_devlog_original_reader(lambda *_:locator)
+            with patch('scripts.chat_cu_continuation.api_read',side_effect=api),patch('scripts.chat_host_observation_gh_restore._download_artifact',side_effect=download),patch('scripts.chat_host_observation_gh_restore.restore',side_effect=restore),patch('scripts.chat_host_observation_gh_restore.private_host_output',side_effect=private):
+                record=reader(a,i,snapshot)
+                self.assertEqual(record['event']['event_id'],event_id);self.assertEqual(record['source_ref'],url)
+                self.assertEqual(record['gateway'],gateway);self.assertEqual(record['zero'],locator['zero'])
+                before=len(calls);locator['source_operation_id']='next-'+'9'*32
+                with self.assertRaisesRegex(Conflict,'OWNER_ZERO_SOURCE_BINDING_INVALID'):reader(a,i,snapshot)
+                self.assertEqual(len(calls),before)
+                locator['source_operation_id']=source_id;locator['relay_archive_sha256']='0'*64
+                with self.assertRaisesRegex(Conflict,'OWNER_ZERO_RELAY_ARTIFACT_UNVERIFIED'):reader(a,i,snapshot)
+
 if __name__=='__main__' and len(sys.argv)==3 and sys.argv[1]=='--child':raise SystemExit(child(pathlib.Path(sys.argv[2])))

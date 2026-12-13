@@ -1746,6 +1746,181 @@ def owner_delivery_original_observation(snapshot,action,intent,candidate,*,insta
         return unknown('OWNER_DELIVERY_ORIGINAL_UNAVAILABLE')
 
 
+def canonical_devlog_original_reader(locator_reader):
+    """Bind the existing TGserver CHAT producer and exact retained originals.
+
+    The admitted owner supplies only the locator of the original operation,
+    not an event, Gateway verdict or acceptance flag. This reader performs
+    no POST, new event, search, Host execution, credential or registry change.
+    The existing T22 evaluator independently correlates the ZERO archive.
+    """
+    if not callable(locator_reader):raise ValueError('OWNER_ZERO_LOCATOR_READER_REQUIRED')
+    def read(action,intent,snapshot):
+        from copy import deepcopy
+        from cu40_next_runtime import Conflict
+        if (snapshot.get('owner_current')!='https://github.com/G-ACE-inc/server-core/issues/445'
+                or intent.get('payload_digest')!=digest(action)
+                or intent.get('binding',{}).get('goal_identity')!=snapshot.get('goal_identity')):
+            raise Conflict('OWNER_ZERO_ORIGINAL_SCOPE_INVALID')
+        locator=locator_reader(deepcopy(action),deepcopy(intent),deepcopy(snapshot))
+        return read_canonical_devlog_original(locator,action,intent,snapshot)
+    return read
+
+
+def read_canonical_devlog_original(locator,action,intent,snapshot):
+    """Resolve the exact existing [DEVLOG] comment, relay and Gateway readback.
+
+    The comment projection follows the fixed producer's immutable event shape;
+    the original event bytes must independently agree with ZERO in the existing
+    zero_delivery_original_observation. No external code is executed on read.
+    """
+    import hashlib,json,zipfile,stat,time
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from cu40_next_runtime import Conflict
+    from cu40_next_current import _unique_pairs
+    from scripts.chat_cu_continuation import api_read
+    from scripts.chat_host_observation_gh_restore import paginated_list,_download_artifact,restore,private_host_output
+    tg='seigo-gace/TGserver';owner='https://github.com/G-ACE-inc/server-core/issues/445'
+    required={'operation_id','goal_identity','payload_digest','source_action','source_operation_id',
+        'source_action_digest','relay_issue','comment_id','relay_run_id','relay_artifact_id',
+        'relay_archive_sha256','gateway_host','zero'}
+    def invalid(code):raise Conflict(code)
+    def positive(v):return type(v) is int and v>0
+    def hex64(v):return isinstance(v,str) and re.fullmatch(r'[0-9a-f]{64}',v) is not None
+    def parse(raw):
+        def reject(_):raise ValueError('NONFINITE_DEVLOG_ORIGINAL')
+        return json.loads(raw,object_pairs_hook=_unique_pairs,parse_constant=reject)
+    if (not isinstance(locator,dict) or set(locator)!=required or snapshot.get('owner_current')!=owner
+            or locator['operation_id']!=intent.get('id') or locator['goal_identity']!=snapshot.get('goal_identity')
+            or locator['payload_digest']!=digest(action) or intent.get('payload_digest')!=digest(action)
+            or any(not positive(locator[k]) for k in ('relay_issue','comment_id','relay_run_id','relay_artifact_id'))
+            or not hex64(locator['relay_archive_sha256'])):
+        invalid('OWNER_ZERO_LOCATOR_BINDING_INVALID')
+    source=locator['source_action'];actions=snapshot['goal']['actions'];intents=snapshot['intents'];obs=snapshot['observations']
+    if not isinstance(source,str):invalid('OWNER_ZERO_SOURCE_BINDING_INVALID')
+    closure=set();todo=list(action.get('depends_on',[]))
+    while todo:
+        name=todo.pop()
+        if name not in actions or name==intent.get('action'):invalid('OWNER_ZERO_SOURCE_BINDING_INVALID')
+        if name in closure:continue
+        closure.add(name);todo.extend(actions[name].get('depends_on',[]))
+    si=intents.get(source,{});so=obs.get(source,{})
+    if (source not in closure or source not in snapshot['turn'].get('completed_actions',[])
+            or source in {n for e in snapshot.get('mapping_history',[]) for n in e.get('retired',[])}
+            or si.get('id')!=locator['source_operation_id'] or si.get('state')!='OBSERVED'
+            or si.get('payload_digest')!=locator['source_action_digest'] or digest(actions[source])!=si.get('payload_digest')
+            or si.get('binding',{}).get('goal_identity')!=snapshot['goal_identity'] or so.get('id')!=si.get('id')
+            or so.get('kind')!='OBSERVED' or not SHA.fullmatch(str(so.get('revision')))):
+        invalid('OWNER_ZERO_SOURCE_BINDING_INVALID')
+    gateway=locator['gateway_host'];zero=locator['zero']
+    if (not isinstance(gateway,dict) or set(gateway)!={'request_id','source_run_id','source_commit','private_run_id','artifact_id','stdout_sha256'}
+            or not re.fullmatch(r'req_[a-f0-9]{24}',str(gateway['request_id']))
+            or not SHA.fullmatch(str(gateway['source_commit'])) or not hex64(gateway['stdout_sha256'])
+            or any(not positive(gateway[k]) for k in ('source_run_id','private_run_id','artifact_id'))
+            or not isinstance(zero,dict) or set(zero)!={'zero_issue','zero_run_id','zero_artifact_id','zero_archive_sha256','source_revision','telegram_message_id'}
+            or any(not positive(zero[k]) for k in ('zero_issue','zero_run_id','zero_artifact_id','telegram_message_id'))
+            or not hex64(zero['zero_archive_sha256']) or not SHA.fullmatch(str(zero['source_revision']))):
+        invalid('OWNER_ZERO_ORIGINAL_LOCATOR_INVALID')
+    run=bounded_gh_runner(time.monotonic()+20)
+    def api(path):return api_read(path,run=run)
+    iid=locator['relay_issue'];cid=locator['comment_id'];rid=locator['relay_run_id']
+    source_ref=f'https://github.com/{tg}/issues/{iid}#issuecomment-{cid}'
+    comment=api(f'repos/{tg}/issues/comments/{cid}')
+    issue=api(f'repos/{tg}/issues/{iid}')
+    if (comment.get('id')!=cid or comment.get('html_url')!=source_ref or comment.get('issue_url')!=f'https://api.github.com/repos/{tg}/issues/{iid}'
+            or comment.get('user',{}).get('login') not in ('seigo-gace','chatgpt-codex-connector[bot]')
+            or issue.get('number')!=iid or 'pull_request' in issue or not isinstance(comment.get('body'),str)
+            or not comment['body'].startswith('[DEVLOG]') or len(comment['body'].encode())>65536):
+        invalid('OWNER_ZERO_DEVLOG_COMMENT_UNVERIFIED')
+    raw=parse(comment['body'][len('[DEVLOG]'):].strip())
+    common=('occurred_at','session_id','sequence','event_type','severity','summary','outcome')
+    optional=('source_instance','task_issue','branch','commit_sha','pr_number','workflow_run_id','artifact_id','environment','policy')
+    if (not isinstance(raw,dict) or set(raw)-set(common+optional+('kind','repo','stream','privacy','evidence'))
+            or any(k not in raw for k in common) or raw.get('kind')!='gace-chat-devlog'
+            or raw.get('repo')!=REPO or raw.get('stream')!='default' or raw.get('task_issue')!=owner
+            or raw.get('privacy')!={'redacted':True,'contains_internal_reasoning':False}
+            or raw.get('commit_sha')!=so['revision'] or not positive(raw.get('workflow_run_id'))
+            or not isinstance(raw.get('evidence'),list) or so.get('evidence') not in raw['evidence']
+            or not isinstance(raw['session_id'],str) or not raw['session_id'] or '\n' in raw['session_id']
+            or not positive(raw['sequence'])):
+        invalid('OWNER_ZERO_DEVLOG_SOURCE_MISMATCH')
+    # This is an immutable readback of the existing producer input, not a
+    # second producer. The exact canonical downstream event is checked again
+    # by the existing ZERO route against digest(event).
+    event={**{k:raw[k] for k in common},'schema':'gace.development.event.v1','source_surface':'chat',
+        'project':{'repository':REPO,'stream':'default'},'log_domain':'development','privacy':{'redacted':True}}
+    event.update({k:raw[k] for k in optional if k in raw})
+    if raw['evidence']:event['evidence']=raw['evidence']
+    event['event_id']=hashlib.sha256('\n'.join((event['schema'],'chat',REPO,'default',event['session_id'],str(event['sequence']))).encode()).hexdigest()
+    relay_run=api(f'repos/{tg}/actions/runs/{rid}')
+    rev=relay_run.get('head_sha')
+    if (relay_run.get('id')!=rid or relay_run.get('repository',{}).get('full_name')!=tg
+            or relay_run.get('event')!='issue_comment' or relay_run.get('status')!='completed' or relay_run.get('conclusion')!='success'
+            or relay_run.get('actor',{}).get('login')!=comment['user']['login'] or not SHA.fullmatch(str(rev))
+            or str(relay_run.get('path','')).split('@',1)[0]!='.github/workflows/tgserver-zero-devlog-relay.yml'):
+        invalid('OWNER_ZERO_RELAY_RUN_UNVERIFIED')
+    # Exact approved producer version from the supervisor. Do not silently
+    # substitute the encrypted Host-output relay or a moving main revision.
+    for path,blob in (('.github/workflows/tgserver-zero-devlog-relay.yml','d7a7797ef92d3e40f9625455166c1f440960443f'),
+                      ('scripts/tgserver-zero-devlog-relay.js','27089ac1fd2fecf308390412fdc3ed1360f7d1e3')):
+        meta=api(f'repos/{tg}/contents/{path}?ref={rev}')
+        if meta.get('path')!=path or meta.get('type')!='file' or meta.get('sha')!=blob:invalid('OWNER_ZERO_RELAY_SOURCE_UNVERIFIED')
+    artifact_name=f'tgserver-chat-devlog-{rid}'
+    rows=paginated_list(f'repos/{tg}/actions/runs/{rid}/artifacts?per_page=100','artifacts',api)
+    matches=[a for a in rows if a.get('id')==locator['relay_artifact_id'] and a.get('name')==artifact_name and a.get('expired') is False]
+    if len(matches)!=1:invalid('OWNER_ZERO_RELAY_ARTIFACT_UNAVAILABLE')
+    art=matches[0]
+    if (art.get('digest')!='sha256:'+locator['relay_archive_sha256'] or art.get('workflow_run',{}).get('id')!=rid
+            or art.get('workflow_run',{}).get('head_sha')!=rev or not positive(art.get('size_in_bytes')) or art['size_in_bytes']>1048576):
+        invalid('OWNER_ZERO_RELAY_ARTIFACT_UNVERIFIED')
+    with TemporaryDirectory(prefix='cu445-devlog-original-') as tmp:
+        path=Path(tmp)/'relay.zip';_download_artifact(tg,art['id'],path,1048576,run)
+        if path.stat().st_size!=art['size_in_bytes'] or hashlib.sha256(path.read_bytes()).hexdigest()!=locator['relay_archive_sha256']:
+            invalid('OWNER_ZERO_RELAY_ARCHIVE_MISMATCH')
+        with zipfile.ZipFile(path) as z:
+            name='chat-development-event-meta.json'
+            if z.namelist()!=[name] or not 0<z.getinfo(name).file_size<=65536 or stat.S_ISLNK(z.getinfo(name).external_attr>>16):
+                invalid('OWNER_ZERO_RELAY_ARCHIVE_INVALID')
+            relay=parse(z.read(name))
+    gr=relay.get('gateway_receipt',{}) if isinstance(relay,dict) else {}
+    if (relay.get('event_id')!=event['event_id'] or gr.get('event_id')!=event['event_id']
+            or not isinstance(gr.get('gateway_event_id'),str) or not gr['gateway_event_id']):
+        invalid('OWNER_ZERO_RELAY_EVENT_MISMATCH')
+    run_url=f'https://github.com/{tg}/actions/runs/{rid}'
+    comments=api(f'repos/{tg}/issues/{iid}/comments?per_page=100')
+    exact={f'- event_id: {event["event_id"]}',f'- gateway_event_id: {gr["gateway_event_id"]}',
+           f'- artifact: {artifact_name}',f'- workflow run: {run_url}'}
+    if not isinstance(comments,list) or len(comments)>=100 or len([c for c in comments
+            if c.get('user',{}).get('login')=='github-actions[bot]' and exact<=set(c.get('body','').splitlines())])!=1:
+        invalid('OWNER_ZERO_RELAY_RECEIPT_UNVERIFIED')
+    # Gateway readback is the separately retained actual Host original.
+    # Reuse the deployed common receipt/private output path; no Host send.
+    host=restore(REPO,gateway['source_run_id'],gateway['request_id'],run=run)
+    streams=host.get('stream_metadata') or {}
+    if (host.get('repository')!=REPO or host.get('run_id')!=gateway['source_run_id'] or host.get('request_id')!=gateway['request_id']
+            or host.get('source_sha')!=gateway['source_commit'] or host.get('result_verified') is not True
+            or host.get('exit_code')!=0 or host.get('command_id')!='host.command'
+            or streams.get('stdout',{}).get('sha256')!=gateway['stdout_sha256']
+            or not positive(streams['stdout'].get('bytes')) or streams['stdout']['bytes']>1048576):
+        invalid('OWNER_ZERO_GATEWAY_HOST_ORIGINAL_UNVERIFIED')
+    with private_host_output(gateway['private_run_id'],gateway['request_id'],streams,run=run) as (path,proof):
+        if (proof.get('artifact_id')!=gateway['artifact_id'] or proof.get('run_id')!=gateway['private_run_id']
+                or proof.get('repository')!=tg or proof.get('request_id')!=gateway['request_id']
+                or proof.get('output_complete') is not True or proof.get('streams')!=streams):
+            invalid('OWNER_ZERO_GATEWAY_PRIVATE_ORIGINAL_UNVERIFIED')
+        with zipfile.ZipFile(path) as z:
+            if z.getinfo('stdout.txt').file_size!=streams['stdout']['bytes']:invalid('OWNER_ZERO_GATEWAY_SIZE_MISMATCH')
+            gateway_raw=z.read('stdout.txt')
+    if hashlib.sha256(gateway_raw).hexdigest()!=gateway['stdout_sha256']:invalid('OWNER_ZERO_GATEWAY_DIGEST_MISMATCH')
+    gw=parse(gateway_raw)
+    if (not isinstance(gw,dict) or gw.get('event_id')!=event['event_id']
+            or gw.get('expected_gateway_event_id')!=gr['gateway_event_id'] or gw.get('mutation_performed') is not False):
+        invalid('OWNER_ZERO_GATEWAY_EVENT_MISMATCH')
+    return {k:locator[k] for k in ('operation_id','goal_identity','payload_digest','source_action','source_operation_id','source_action_digest')}|dict(
+        source_ref=source_ref,event=event,relay=relay,gateway=gw,zero=zero)
+
+
 def zero_delivery_original_observation(snapshot,action,intent,candidate,*,installed_revision,
                                        original_reader,zero_route,source_api):
     """Read the exact T22 delivery originals; never emit/replay an event.
