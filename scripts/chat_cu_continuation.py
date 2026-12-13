@@ -641,14 +641,88 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
     return {"submitted": True, "native_result": result}
 
 
-def cu445_native_exchange(context):
-    """Reuse the exact existing isolated native CLI for CHAT's actual next Tool.
+def _cu445_native_return(returned, goal_identity):
+    status = returned.get("status", returned) if isinstance(returned, dict) else {}
+    native = status.get("native_work")
+    if (status.get("goal_identity") != goal_identity
+            or not isinstance(native, dict) or native.get("goal_identity") != goal_identity
+            or type(status.get("snapshot_revision")) is not int
+            or native.get("snapshot_revision") != status["snapshot_revision"]):
+        raise ValueError("CU445_NATIVE_RETURN_SCOPE_INVALID")
+    return returned
 
-    The runtime, not this caller, interprets the envelope and owns all CAS,
-    identity, mapping and acceptance checks. No production writer or sender.
+
+def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=None):
+    """Reuse the existing isolated CLI or the authenticated owner maintenance.
+
+    Owner authority comes only from the in-process existing maintenance
+    caller, never from the context JSON, envelope, CLI flag or candidate.
+    Both paths preserve the original Runtime and its independent checks.
     """
     import os
     import sys
+    if owner_context is not None:
+        goal = getattr(owner_context, "goal_identity", None)
+        if (not isinstance(goal, str) or not re.fullmatch(r"[a-f0-9]{64}", goal)
+                or context != {"goal_identity": goal}
+                or not isinstance(owner_expected_head, str)
+                or not re.fullmatch(r"[a-f0-9]{40}", owner_expected_head)):
+            raise ValueError("CU445_OWNER_NATIVE_CONTEXT_INVALID")
+        # The existing trusted owner maintenance is already loaded by its
+        # actual caller. Never import an envelope-selected module or start
+        # the owner from an ordinary CHAT subprocess.
+        maintenance = sys.modules.get("servercore_dev_job_host_bootstrap")
+        provider = Path(__file__).resolve().parent.parent
+        source = provider / "scripts/servercore_dev_job_host_bootstrap.py"
+        caller = provider / "scripts/chat_cu_continuation.py"
+        if (maintenance is None or getattr(maintenance, "ROOT", None) != provider
+                or not getattr(maintenance, "__file__", None)
+                or Path(maintenance.__file__).resolve() != source
+                or source.resolve(strict=True) != source or caller.resolve(strict=True) != caller):
+            raise ValueError("CU445_OWNER_MAINTENANCE_UNAVAILABLE")
+        maintenance.preflight(owner_expected_head)
+        for path in (source, caller):
+            if maintenance.git("show", "HEAD:" + str(path.relative_to(provider)), raw=True) != path.read_text(encoding="utf-8"):
+                raise ValueError("CU445_OWNER_NATIVE_SOURCE_UNVERIFIED")
+
+        def owner_exchange(envelope, operation):
+            if (not isinstance(envelope, dict) or envelope.get("goal_identity") != goal
+                    or set(envelope) - {"goal_identity", "cursor", "candidates", "work_command"}
+                    or operation not in ("status", "resume-existing")
+                    or (operation == "status" and set(envelope) & {"candidates", "work_command"})):
+                raise ValueError("CU445_NATIVE_ENVELOPE_INVALID")
+            if operation == "status":
+                composed = maintenance.compose_registered_owner(owner_expected_head, owner_context)
+                args = ["status"]
+                if envelope.get("cursor") is not None:
+                    args = ["--progress-cursor", json.dumps(envelope["cursor"], allow_nan=False), *args]
+                delivery = maintenance.launch_registered_owner(owner_expected_head, **composed, argv=args)
+            else:
+                # The existing owner-run main rechecks the actual admission,
+                # supplies the original capabilities and invokes run_owner_operation.
+                # Only the one native work envelope is substituted; no authority
+                # is copied out to the JSON caller or constructed here.
+                class ExistingSession:
+                    def __getattr__(self, name):
+                        return getattr(owner_context, name)
+                    goal_identity = goal
+                    cursor = envelope.get("cursor")
+                    candidates = envelope.get("candidates")
+                    work_command = envelope.get("work_command")
+                    owner_control = None
+                    consume_work = None
+                results = []
+                code = maintenance.main(["--expected-head", owner_expected_head, "--owner-run"],
+                                        owner_context=ExistingSession(), result_sink=results.append)
+                if code != 0 or len(results) != 1:
+                    raise ValueError("CU445_OWNER_NATIVE_EXCHANGE_UNRESOLVED")
+                delivery = results[0]
+            if not isinstance(delivery, dict) or delivery.get("exit_code") != 0:
+                raise ValueError("CU445_OWNER_NATIVE_EXCHANGE_UNRESOLVED")
+            return _cu445_native_return(delivery.get("result"), goal)
+        return owner_exchange
+    if owner_expected_head is not None:
+        raise ValueError("CU445_OWNER_NATIVE_CONTEXT_INVALID")
     if (not isinstance(context, dict)
             or set(context) != {"candidate_root", "candidate_sha", "isolated_dir", "goal_identity"}
             or not all(isinstance(v, str) and v for v in context.values())
@@ -693,22 +767,17 @@ def cu445_native_exchange(context):
                                 input=json.dumps(envelope, allow_nan=False), text=True, capture_output=True,
                                 check=True, timeout=90, cwd=root)
         returned = json.loads(result.stdout)
-        status = returned.get("status", returned) if isinstance(returned, dict) else {}
-        native = status.get("native_work")
-        if (status.get("goal_identity") != context["goal_identity"]
-                or not isinstance(native, dict) or native.get("goal_identity") != context["goal_identity"]
-                or type(status.get("snapshot_revision")) is not int
-                or native.get("snapshot_revision") != status["snapshot_revision"]):
-            raise ValueError("CU445_NATIVE_RETURN_SCOPE_INVALID")
-        return returned
+        return _cu445_native_return(returned, context["goal_identity"])
     return exchange
 
 
-def run_cu445_native_original(context, continuation):
-    return deliver_cu445_native_original(continuation, context["goal_identity"], cu445_native_exchange(context))
+def run_cu445_native_original(context, continuation, *, owner_context=None, owner_expected_head=None):
+    exchange = cu445_native_exchange(context, owner_context=owner_context, owner_expected_head=owner_expected_head)
+    return deliver_cu445_native_original(continuation, context["goal_identity"], exchange)
 
 
-def execute_cu445_native_caller(context, envelope, operation, connect=cu445_native_exchange):
+def execute_cu445_native_caller(context, envelope, operation, connect=cu445_native_exchange, *,
+                                owner_context=None, owner_expected_head=None):
     """The actual GPT caller supplies one returned packet or real Tool result.
 
     No automatic submission of a guessed result; the same Runtime returns
@@ -722,6 +791,11 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
             or operation not in ("status", "resume-existing")
             or (operation == "status" and set(envelope) & {"candidates", "work_command"})):
         raise ValueError("CU445_NATIVE_ENVELOPE_INVALID")
+    if owner_context is not None or owner_expected_head is not None:
+        if connect is not cu445_native_exchange:
+            raise ValueError("CU445_OWNER_NATIVE_CONNECT_OVERRIDE_DENIED")
+        return cu445_native_exchange(context, owner_context=owner_context,
+                                     owner_expected_head=owner_expected_head)(envelope, operation)
     return connect(context)(envelope, operation)
 
 
@@ -796,11 +870,18 @@ def cu445_host_delivery_original(result, api=api_read):
             "run_attempt": attempt, "job_id": job["id"]}}
 
 
-def return_cu445_native(args, result):
-    if args.cu445_native_context is None:
+def return_cu445_native(args, result, *, owner_context=None, owner_expected_head=None):
+    if args.cu445_native_context is None and owner_context is None:
         return
-    context = json.loads(args.cu445_native_context.read_text(encoding="utf-8"))
-    delivery = run_cu445_native_original(context, result["continuation"])
+    if owner_context is not None:
+        if args.cu445_native_context is not None:
+            raise ValueError("CU445_OWNER_NATIVE_CONTEXT_INVALID")
+        context = {"goal_identity": getattr(owner_context, "goal_identity", None)}
+        delivery = run_cu445_native_original(context, result["continuation"], owner_context=owner_context,
+                                              owner_expected_head=owner_expected_head)
+    else:
+        context = json.loads(args.cu445_native_context.read_text(encoding="utf-8"))
+        delivery = run_cu445_native_original(context, result["continuation"])
     native = delivery["native_result"]
     try:
         original = cu445_host_delivery_original(result)
@@ -816,7 +897,7 @@ def return_cu445_native(args, result):
     result["cu445_native_delivery"]["native_result"] = native
 
 
-def main():
+def main(argv=None, *, owner_context=None, owner_expected_head=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint-json", type=Path, default=None)
     parser.add_argument("--repository")
@@ -844,21 +925,29 @@ def main():
                         help="Existing CHAT turn state with correlated pending_actions")
     parser.add_argument("--goal-plan-json", type=Path,
                         help="Optional projection of owning Current for goal advice")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if ((owner_context is None) != (owner_expected_head is None)
+            or (owner_context is not None and args.cu445_native_context is not None)):
+        parser.error("owner maintenance context is in-process only, never native context JSON")
     if args.cu445_native_envelope is not None or args.cu445_native_operation is not None:
-        if (not args.cu445_native_context or not args.cu445_native_envelope or not args.cu445_native_operation
+        if ((not args.cu445_native_context and owner_context is None) or not args.cu445_native_envelope or not args.cu445_native_operation
                 or any((args.repository, args.run_id, args.request_id, args.cu_issue_url,
                         args.discover_head_sha, args.checkpoint_json, args.receipt_json,
                         args.host_output_zip, args.private_output_run_id, args.recover_private_output,
                         args.diagnostic_context_json, args.notion_context_json, args.notion_page_url,
                         args.development_evidence_json, args.turn_state_json, args.goal_plan_json))):
-            parser.error("native exchange requires only exact isolated context, envelope and operation")
-        context = json.loads(args.cu445_native_context.read_text(encoding="utf-8"))
+            parser.error("native exchange requires only exact context, envelope and operation")
+        context = ({"goal_identity": getattr(owner_context, "goal_identity", None)} if owner_context is not None
+                   else json.loads(args.cu445_native_context.read_text(encoding="utf-8")))
         envelope = json.loads(args.cu445_native_envelope.read_text(encoding="utf-8"))
-        result = execute_cu445_native_caller(context, envelope, args.cu445_native_operation)
+        if owner_context is None:
+            result = execute_cu445_native_caller(context, envelope, args.cu445_native_operation)
+        else:
+            result = execute_cu445_native_caller(context, envelope, args.cu445_native_operation,
+                owner_context=owner_context, owner_expected_head=owner_expected_head)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         return
-    if args.cu445_native_context and (not args.receipt_json or (args.discover_head_sha and not args.request_id)):
+    if (args.cu445_native_context or owner_context is not None) and (not args.receipt_json or (args.discover_head_sha and not args.request_id)):
         parser.error("native original delivery requires correlated recovery and receipt")
     turn_state = (json.loads(args.turn_state_json.read_text(encoding="utf-8"))
                   if args.turn_state_json is not None else None)
@@ -897,7 +986,7 @@ def main():
             persist_receipt(args.receipt_json, result)
         elif args.receipt_json:
             parser.error("receipt requires correlated recovery")
-        return_cu445_native(args, result)
+        return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         return
     if args.checkpoint_json:
@@ -971,7 +1060,7 @@ def main():
         result["development_evidence"]["acceptance"] = "SOURCE_ONLY_NOT_LIVE"
     if args.receipt_json:
         persist_receipt(args.receipt_json, result)
-    return_cu445_native(args, result)
+    return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head)
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
 
 

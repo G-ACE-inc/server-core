@@ -1562,6 +1562,62 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
                 "resume-existing", connect=lambda _: exchange)
         self.assertEqual(len(calls), 1)
 
+    def test_existing_native_caller_routes_owner_envelope_through_maintenance_main(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        goal="a"*64; head="b"*40
+        root=Path(continuation.__file__).resolve().parent.parent
+        source=root/"scripts/servercore_dev_job_host_bootstrap.py"
+        owner=SimpleNamespace(goal_identity=goal, session="req_"+"1"*24, owner_admission=Mock())
+        status={"goal_identity":goal,"snapshot_revision":7,
+                "native_work":{"goal_identity":goal,"snapshot_revision":7,"work":[]}}
+        delivery={"exit_code":0,"result":status}
+        def main(argv, *, owner_context, result_sink):
+            self.assertEqual(argv,["--expected-head",head,"--owner-run"])
+            self.assertIs(owner_context.owner_admission,owner.owner_admission)
+            self.assertEqual(owner_context.session,owner.session)
+            self.assertEqual(owner_context.goal_identity,goal)
+            self.assertEqual(owner_context.cursor,{"rev":7})
+            self.assertEqual(owner_context.candidates,{"actual":{"result":{}}})
+            self.assertIsNone(owner_context.work_command)
+            self.assertIsNone(owner_context.owner_control)
+            self.assertIsNone(owner_context.consume_work)
+            result_sink(delivery)
+            return 0
+        maintenance=SimpleNamespace(ROOT=root,__file__=str(source),preflight=Mock(),
+            git=lambda *a,**k:(root/a[1].split(":",1)[1]).read_text(encoding="utf-8"),
+            compose_registered_owner=Mock(return_value={"session":owner.session}),
+            launch_registered_owner=Mock(return_value=delivery), main=Mock(side_effect=main))
+        ctx={"goal_identity":goal}
+        with patch.dict(sys.modules,{"servercore_dev_job_host_bootstrap":maintenance}):
+            result=continuation.execute_cu445_native_caller(ctx,ctx,"status",
+                owner_context=owner,owner_expected_head=head)
+            self.assertEqual(result,status)
+            maintenance.launch_registered_owner.assert_called_once_with(head,session=owner.session,argv=["status"])
+            maintenance.main.assert_not_called()
+            env={**ctx,"cursor":{"rev":7},"candidates":{"actual":{"result":{}}}}
+            result=continuation.execute_cu445_native_caller(ctx,env,"resume-existing",
+                owner_context=owner,owner_expected_head=head)
+            self.assertEqual(result,status)
+            maintenance.main.assert_called_once()
+            with self.assertRaisesRegex(ValueError,"CONNECT_OVERRIDE"):
+                continuation.execute_cu445_native_caller(ctx,ctx,"status",connect=Mock(),
+                    owner_context=owner,owner_expected_head=head)
+            with self.assertRaisesRegex(ValueError,"CONTEXT_INVALID"):
+                continuation.execute_cu445_native_caller({**ctx,"candidate_root":"/tmp"},
+                    ctx,"status",owner_context=owner,owner_expected_head=head)
+            with self.assertRaisesRegex(ValueError,"ENVELOPE_INVALID"):
+                continuation.execute_cu445_native_caller(ctx,env,"status",
+                    owner_context=owner,owner_expected_head=head)
+            maintenance.main.side_effect=lambda *a,**k:1
+            with self.assertRaisesRegex(ValueError,"EXCHANGE_UNRESOLVED"):
+                continuation.execute_cu445_native_caller(ctx,env,"resume-existing",
+                    owner_context=owner,owner_expected_head=head)
+        # Ordinary caller JSON cannot activate the owner path.
+        with self.assertRaisesRegex(ValueError,"NATIVE_CONTEXT_INVALID"):
+            continuation.cu445_native_exchange(ctx)
+
 
 if __name__ == "__main__":
     unittest.main()
