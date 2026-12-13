@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\numask 077\nref=98f8cc2d85394d4522c63cb7c214a24ea3af266a\nrepo=seigo-gace/create-videobot\nimage=gace-createvdobot-owner-free-integration-debug-20261213\ntest \"$(docker image inspect -f '{{.Id}}' \"$image\")\" = sha256:1e43fbba0991d5de0258a6c1f3d2ee67a179961b09dfebc336d832f159272c1f\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\ngh api \"repos/$repo/git/trees/$ref?recursive=1\" > \"$stage/tree.json\"\ndocker run --rm --network none --entrypoint node -w /opt/videobot \"$image\" --input-type=module -e '\nimport fs from \"node:fs\";import path from \"node:path\";import crypto from \"node:crypto\";\nconst root=process.cwd();function walk(d){for(const n of fs.readdirSync(d,{withFileTypes:true})){if([\"node_modules\",\".git\",\"mtproto-runtime\"].includes(n.name))continue;const f=path.join(d,n.name);if(n.isDirectory())walk(f);else if(n.isFile()&&/\\.(mjs|js|sql|json)$/.test(n.name)){const b=fs.readFileSync(f);const sha=crypto.createHash(\"sha1\").update(\"blob \"+b.length+\"\\0\").update(b).digest(\"hex\");console.log(JSON.stringify({path:path.relative(root,f),sha}));}}}for(const d of [\"src\",\"sql\",\"test\",\"owner\"]){if(fs.existsSync(d))walk(d);}\n' > \"$stage/candidate.jsonl\"\npython3 - \"$stage\" <<'PY'\nimport json,pathlib,sys\np=pathlib.Path(sys.argv[1]); tree=json.loads((p/'tree.json').read_text()); assert not tree.get('truncated')\ndef allowed(n): return n.startswith(('src/','sql/','test/','owner/')) and '/node_modules/' not in n and '/mtproto-runtime/' not in n and n.endswith(('.mjs','.js','.sql','.json'))\nc={v['path']:v['sha'] for v in tree['tree'] if v['type']=='blob' and allowed(v['path'])}\nl={v['path']:v['sha'] for v in map(json.loads,(p/'candidate.jsonl').read_text().splitlines()) if allowed(v['path'])}\ncounts={}\nfor k in sorted(c.keys()|l.keys()):\n kind='match' if c.get(k)==l.get(k) else ('different' if k in c and k in l else ('canonical_only' if k in c else 'candidate_only'))\n prefix=k.split('/')[0]; counts[prefix+'/'+kind]=counts.get(prefix+'/'+kind,0)+1\n if kind!='match':print(json.dumps({'path':k,'kind':kind,'canonical':c.get(k),'candidate':l.get(k)},ensure_ascii=True))\nprint('FIRST_PARTY_SOURCE_DRIFT='+json.dumps(counts,sort_keys=True))\nPY\necho CANDIDATE_AND_CANONICAL_IDENTITY_MAP=PASS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
