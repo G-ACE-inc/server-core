@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -eu\ncid=gace-createvdobot-videobot-poll-1\ndocker inspect -f 'LIVE_IMAGE={{.Image}} CONFIG_IMAGE={{.Config.Image}} RUNNING={{.State.Running}} RESTARTS={{.RestartCount}}' \"$cid\"\ndocker image inspect -f 'BASE_IMAGE={{.Id}}' gace-createvdobot-exact-recovery-bfac048-20261213\ndocker exec \"$cid\" cat /opt/videobot/src/telegram/creatorWizard.mjs | git hash-object --stdin\ndocker exec \"$cid\" node -e 'console.log(\"OWNER_JOBS_RUNTIME=\"+process.env.VIDEOBOT_OWNER_JOBS)'\nfor run in 49082243464 49082240104 49082240093; do\n echo \"CI_RUN=$run\"\n gh run view \"$run\" -R seigo-gace/create-videobot --json headSha,status,conclusion --jq '[.headSha,.status,.conclusion]|join(\" \")'\ndone"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
