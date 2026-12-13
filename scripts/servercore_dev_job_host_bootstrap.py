@@ -793,6 +793,27 @@ def main(argv=None, *, owner_context=None, result_sink=None):
                         # canonical TGserver/Gateway original reader. Only the
                         # independently supplied locator crosses this boundary.
                         selected_bindings = {"original_locator_reader": "zero_original_locator_reader"}
+                if kind in ("restore-fenced", "restore-delivery-checkpoint"):
+                    locator = getattr(owner_context, "transfer_checkpoint_locator_reader", None)
+                    if locator is not None:
+                        if (not callable(locator) or getattr(owner_context, "transfer_checkpoint_reader", None) is not None
+                                or "checkpoint_reader" in operation
+                                or (kind == "restore-delivery-checkpoint" and operation.get("delivery_kind") != "cutover")):
+                            raise AdmissionError("OWNER_PRODUCER_CAPABILITY_BINDING_MISMATCH")
+                        module = sys.modules.get("cu40_next_protected_store")
+                        candidate = context["candidate_module"]
+                        source = Path(candidate.__file__).resolve().parent / "cu40_next_protected_store.py"
+                        if (module is None or Path(module.__file__).resolve() != source
+                                or not callable(getattr(module.ProtectedStore, "read_frozen_original", None))):
+                            raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+                        def read_checkpoint(owner, revision, transfer_kind):
+                            pin = locator(owner, revision, transfer_kind)
+                            if (not isinstance(pin, dict) or set(pin) != {"binding", "snapshot_sha256", "snapshot_revision", "goal_identity"}
+                                    or not isinstance(pin["binding"], dict) or pin["binding"].get("owner_current") != owner):
+                                raise AdmissionError("OWNER_TRANSFER_ORIGINAL_LOCATOR_INVALID")
+                            return module.ProtectedStore.read_frozen_original(**pin)
+                        operation["checkpoint_reader"] = read_checkpoint
+                        selected_bindings = {}
                 for field, attribute in selected_bindings.items():
                     existing = operation.get(field)
                     supplied = getattr(owner_context, attribute, None)

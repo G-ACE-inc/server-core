@@ -455,10 +455,6 @@ import contextlib, copy, hashlib, importlib.util, io, json, pathlib, sys, time
 root, candidate, legacy, state = map(pathlib.Path, sys.argv[1:5])
 pin, session, item, owner_head = sys.argv[5:]
 sys.path[:0] = [str(candidate / "scripts"), str(candidate)]
-import cu40_next_installed as installed
-from cu40_next_adapters import isolated_verifiers, OWNER_PRODUCT_PAIRS
-from cu40_next_protected_store import ProtectedStore, local_host_identity
-from cu40_next_runtime import Observation, digest
 def load(name, filename):
     spec = importlib.util.spec_from_file_location(name, root / "scripts" / filename)
     mod = importlib.util.module_from_spec(spec)
@@ -468,7 +464,18 @@ def load(name, filename):
 job = load("servercore_dev_job_socket", "servercore_dev_job_socket.py")
 boot = load("owner_boot_fixture", "servercore_dev_job_host_bootstrap.py")
 pc = load("github_project_control", "github_project_control.py")
-job.ROOT = boot.ROOT = installed.CONTABO_OWNER_ROOT = root
+job.ROOT = boot.ROOT = root
+# Fresh process: no candidate module or stale bytecode has been imported.
+assert not any(name in sys.modules for name in boot.OWNER_CANDIDATE_MODULES)
+policy=job.load_policy(root)
+entry=job.select_registered_checkout("G-ACE-inc/server-core",
+    policy["registered_repositories"]["G-ACE-inc/server-core"],
+    {"session":session,"expected_sha":pin},policy)
+installed=boot._load_fixed_owner_candidate(candidate,entry,pin,job)
+from cu40_next_adapters import isolated_verifiers, OWNER_PRODUCT_PAIRS
+from cu40_next_protected_store import ProtectedStore, local_host_identity
+from cu40_next_runtime import Observation, digest
+installed.CONTABO_OWNER_ROOT = root
 boot.RUN_DIR = state.parent
 boot.UNIT = state.parent / "not-installed.service"
 owner = "https://github.com/G-ACE-inc/server-core/issues/445"

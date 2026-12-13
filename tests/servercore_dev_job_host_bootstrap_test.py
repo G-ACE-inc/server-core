@@ -540,6 +540,30 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(m.main(args,owner_context=context,result_sink=Mock()),1)
             producer.assert_called_once()
 
+    def test_transfer_locator_dispatch_uses_exact_frozen_reader(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        args=["--expected-head",HEAD,"--owner-run"]
+        owner="https://github.com/G-ACE-inc/server-core/issues/445"
+        pin={"binding":{"owner_current":owner},"snapshot_sha256":"a"*64,"snapshot_revision":5,"goal_identity":"b"*64}
+        locator=Mock(return_value=pin)
+        reader=Mock(return_value={"binding":pin["binding"],"snapshot":{"phase":"MASTER_PAUSED"}})
+        root=m.ROOT/"scripts"
+        candidate=SimpleNamespace(__file__=str(root/"cu40_next_installed.py"))
+        module=SimpleNamespace(__file__=str(root/"cu40_next_protected_store.py"),ProtectedStore=SimpleNamespace(read_frozen_original=reader))
+        context=SimpleNamespace(goal_identity="original",transfer_checkpoint_locator_reader=locator,
+            owner_control={"operation":"restore-fenced"})
+        bound={"session":"req_"+"a"*24,"expected_sha":"b"*40,"candidate_module":candidate,
+               "owner_admission":Mock(),"capabilities":{}}
+        with patch.dict(sys.modules,{"cu40_next_protected_store":module}),patch.object(m,"compose_registered_owner",return_value=bound),patch.object(m,"launch_registered_owner",return_value={"exit_code":0}) as launch:
+            self.assertEqual(m.main(args,owner_context=context,result_sink=Mock()),0)
+            callback=launch.call_args.kwargs["owner_control"]["checkpoint_reader"]
+            self.assertEqual(callback(owner,"b"*40,"fenced"),reader.return_value)
+            reader.assert_called_once_with(**pin)
+            locator.return_value={**pin,"binding":{"owner_current":"wrong"}}
+            with self.assertRaisesRegex(m.AdmissionError,"LOCATOR_INVALID"):
+                callback(owner,"b"*40,"fenced")
+
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):
             m.preflight(HEAD)
