@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\necho \"BUNDLE=$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs|cut -d' ' -f1)\"\necho \"ROOM_TEST_BLOB=$(git hash-object scripts/userbot_room_smoke.py)\"\necho \"RESIDENT_ACTIVE=$(systemctl --user is-active gace-userbot-verify.service || true)\"\necho \"RESIDENT_ENABLED=$(systemctl --user is-enabled gace-userbot-verify.service || true)\"\necho \"RESIDENT_PID=$(systemctl --user show gace-userbot-verify.service -p MainPID --value)\"\necho \"LINGER=$(loginctl show-user \"$(id -un)\" -p Linger --value)\"\ntest -S deploy/secrets/userbot_verify.sock && echo SOCKET_PRESENT=YES || echo SOCKET_PRESENT=NO\ntest -f deploy/secrets/userbot_verify.session && echo SESSION_PRESENT=YES || echo SESSION_PRESENT=NO\ndeploy/.userbot-venv/bin/python -B scripts/userbot_test_client.py health"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
