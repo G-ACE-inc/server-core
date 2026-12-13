@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nunit=gace-userbot-verify.service\npy=\"$PWD/deploy/.userbot-venv/bin/python\"\nsess=\"$PWD/deploy/secrets/userbot_verify.session\"\nsock=\"$PWD/deploy/secrets/userbot_verify.sock\"\ntarget=scripts/userbot_creator_navigation_smoke.py\ntest \"$(git hash-object \"$target\")\" = c69ac5840536e69011e9058a007a637d824234f4\nsystemctl --user is-active --quiet \"$unit\"\nsystemctl --user is-enabled --quiet \"$unit\"\ntest \"$(loginctl show-user \"$(id -un)\" -p Linger --value)\" = yes\ntest -f \"$sess\" && test ! -L \"$sess\" && test \"$(stat -c %a \"$sess\")\" = 600\ntest -S \"$sock\" && test \"$(stat -c %a \"$sock\")\" = 600\ninode=\"$(stat -c '%d:%i' \"$sess\")\"\nhealth(){ \"$py\" -B scripts/userbot_test_client.py health | grep -Fq 'USERBOT_TEST_RESULT=PASS'; }\nhealth\nhead=7e1a9126ac8f0ef5edc102fd03860cfb4f53b40a\ntest \"$(gh run view 49081115980 -R seigo-gace/GateApp-Bot --json headSha,status,conclusion --jq '[.headSha,.status,.conclusion]|join(\" \")')\" = \"$head completed success\"\nstage=\"$(mktemp -d)\"\ncp -p \"$target\" \"$stage/original.py\"\ngh api \"repos/seigo-gace/GateApp-Bot/contents/$target?ref=$head\" --jq .content|base64 -d > \"$stage/fixed.py\"\ntest \"$(git hash-object \"$stage/fixed.py\")\" = 7a5f6e52d265d847ed2e062c3c54f13c27207b30\n\"$py\" -B - \"$stage/fixed.py\" <<'PY'\nimport ast,pathlib,sys\nast.parse(pathlib.Path(sys.argv[1]).read_text())\nPY\nchanged=0\nrestore(){ rc=$?;trap - EXIT;if [ \"$changed\" = 1 ];then cp -p \"$stage/original.py\" \"$target\";systemctl --user restart \"$unit\";echo CREATOR_TEST_CODE_ROLLBACK;fi;rm -rf \"$stage\";exit \"$rc\"; }\ntrap restore EXIT\nchanged=1\ncp \"$stage/fixed.py\" \"$target\"\nsystemctl --user restart \"$unit\"\nready=0\nfor i in $(seq 1 15);do if test -S \"$sock\" && health;then ready=1;break;fi;sleep 2;done\ntest \"$ready\" = 1\ntest \"$(stat -c '%d:%i' \"$sess\")\" = \"$inode\"\ntest \"$(stat -c %a \"$sess\")\" = 600\nsystemctl --user is-active --quiet \"$unit\"\nsystemctl --user is-enabled --quiet \"$unit\"\ntest \"$(git hash-object \"$target\")\" = 7a5f6e52d265d847ed2e062c3c54f13c27207b30\nchanged=0\ntrap - EXIT\nrm -rf \"$stage\"\necho CREATOR_PACK_RESUME_TEST_ACTIVATION=PASS\necho EXISTING_SESSION_AUTH=PASS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
