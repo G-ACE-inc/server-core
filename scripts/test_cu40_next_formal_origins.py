@@ -453,5 +453,30 @@ class AdoptedInventoryTests(unittest.TestCase):
             self.assertFalse(report['formal_accepted'])
             with self.assertRaisesRegex(Conflict,'FORMAL_CANONICAL_COUNT_MISMATCH:prior_acceptance'):audit.audit(snap)
             with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_GOAL_CHANGED'):bound['inventory_reader']({**snap,'goal_identity':'f'*64})
+            # The expected source is independently supplied, not reconstructed
+            # from the available inventory. Only adopted fixed groups are joined.
+            expected_calls=[]
+            expected=[None]
+            def independent(current):
+                expected_calls.append(current['goal_identity'])
+                return deepcopy(expected[0])
+            approved['expected_inventory_reader']=independent
+            bound=adopted_formal_binding(snap,approved,lambda p:None)
+            self.assertIsNone(bound['expected_inventory_reader'](snap))
+            expected[0]=legacy(snap)
+            for group,count in [('prior_acceptance',12),('residual_requirements',8),('cumulative_requirements',2)]:
+                expected[0]['groups'][group]=[{'id':str(i),'source':f'https://example.test/{group}/{i}',
+                    'approved_text_sha256':'a'*64} for i in range(count)]
+            joined=bound['expected_inventory_reader'](snap)
+            self.assertEqual(joined['groups']['additional_acceptance'],bound['inventory_reader'](snap)['groups']['additional_acceptance'])
+            self.assertEqual(joined['groups']['cumulative_requirements'],expected[0]['groups']['cumulative_requirements'])
+            audit=bind_formal_semantic_verifiers(bound['inventory_reader'],bound['inventory_authorizer'],bound['criterion_bindings'],{},binding_authorizer=bound['binding_authorizer'],expected_inventory_reader=bound['expected_inventory_reader'])
+            report=audit.audit_progress(snap)
+            self.assertEqual(report['missing_inventory_counts']['cumulative_requirements'],2)
+            self.assertFalse(report['formal_accepted'])
+            self.assertEqual(len(expected_calls),3)
+            with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_GOAL_CHANGED'):bound['expected_inventory_reader']({**snap,'goal_identity':'f'*64})
+            expected[0]['groups']['prior_rules']=[{'id':'fake'}]
+            with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_ORIGINAL_CONFLICT:prior_rules'):bound['expected_inventory_reader'](snap)
             approved['criterion_bindings']={'additional_acceptance:A01':{}}
             with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_CRITERION_BINDING_CONFLICT'):adopted_formal_binding(snap,approved,lambda p:None)

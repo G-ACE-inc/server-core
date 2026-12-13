@@ -432,10 +432,11 @@ def adopted_formal_binding(snapshot,approved,api_read):
             bindings[key]=expected
     original_reader=approved['inventory_reader']
     goal=snapshot.get('goal_identity')
-    def inventory_reader(current):
+    def merge_inventory(reader,current,*,allow_unavailable=False):
         if current.get('goal_identity')!=goal or current.get('owner_current')!=snapshot['owner_current']:
             raise Conflict('FORMAL_ADOPTED_GOAL_CHANGED')
-        prior=original_reader(deepcopy(current))
+        prior=reader(deepcopy(current))
+        if prior is None and allow_unavailable:return None
         if (not isinstance(prior,dict) or set(prior)!={'owner_current','groups'}
                 or prior['owner_current']!=snapshot['owner_current'] or not isinstance(prior['groups'],dict)
                 or set(prior['groups'])-set(GROUP_COUNTS)):
@@ -448,9 +449,16 @@ def adopted_formal_binding(snapshot,approved,api_read):
                 rows=fixed[group]
             groups[group]=deepcopy(rows)
         return {'owner_current':snapshot['owner_current'],'groups':groups}
-    return {'inventory_reader':inventory_reader,'inventory_authorizer':approved['inventory_authorizer'],
-            'criterion_bindings':bindings,'binding_authorizer':approved['binding_authorizer'],
-            **({'expected_inventory_reader':approved['expected_inventory_reader']} if 'expected_inventory_reader' in approved else {})}
+    def inventory_reader(current):
+        return merge_inventory(original_reader,current)
+    result={'inventory_reader':inventory_reader,'inventory_authorizer':approved['inventory_authorizer'],
+            'criterion_bindings':bindings,'binding_authorizer':approved['binding_authorizer']}
+    if 'expected_inventory_reader' in approved:
+        expected_reader=approved['expected_inventory_reader']
+        def expected_inventory_reader(current):
+            return merge_inventory(expected_reader,current,allow_unavailable=True)
+        result['expected_inventory_reader']=expected_inventory_reader
+    return result
 
 
 def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criterion_bindings,acceptance_verifiers,*,binding_authorizer,expected_inventory_reader=None):
