@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\noldtag=gace-createvdobot-reconcile-lock-7046ff4-20261213\ntag=gace-createvdobot-editor-debug-c107d60-20261213\nold=sha256:eea0cb44c0397557e150cc7af6e53845ce43e5bbdaace9c09fa34636c48165de\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$old\"\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\nfor variant in old candidate;do\n if [ \"$variant\" = old ];then img=\"$oldtag\";else img=\"$tag\";fi\n set +e\n docker run --rm --network none --entrypoint node -w /opt/videobot \"$img\" --test >\"$stage/$variant.tap\" 2>&1\n rc=$?\n set -e\n echo \"FULL_TEST_VARIANT=$variant EXIT=$rc\"\n grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' \"$stage/$variant.tap\" | tail -8\n grep -E '^not ok ' \"$stage/$variant.tap\" || true\ndone\npython3 - \"$stage\" <<'PY'\nfrom pathlib import Path\nimport sys,re\np=Path(sys.argv[1])\nfor v in ('old','candidate'):\n s=(p/(v+'.tap')).read_text()\n print('FULL_TAP_FAILURE_DETAILS',v)\n for m in re.finditer(r'(?m)^not ok .*(?:\\n(?!(?:# Subtest:|ok |not ok |1\\.\\.)).*)*',s):\n  print(m.group(0)[:3500])\nPY\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$old\"\necho FULL_ISOLATED_REGRESSION_MEASURED=YES"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
