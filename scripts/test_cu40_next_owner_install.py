@@ -85,6 +85,34 @@ class Tests(unittest.TestCase):
         snap['intents'][parent]={'state':'OBSERVED'}
         self.assertIsNone(_ready_both_hosts_parent(None,snap,status))
 
+        # Real persisted owner reservation shape: native general advance
+        # deliberately excludes this intent, even after both children settle.
+        from types import SimpleNamespace
+        rev='f'*40;op='next-'+'e'*32;binding={'goal_identity':goal}
+        snap['intents'][parent]={'id':op,'state':'AWAIT_ACCEPTANCE','binding':binding,
+            'payload_digest':digest(action),'owner_delivery_readback_only':True,
+            'owner_delivery_kind':'both-hosts','owner_delivery_source_revision':rev}
+        snap['turn']['pending_actions']={parent:op};snap['turn']['pending_bindings']={parent:binding}
+        snap['candidates']={parent:{'operation_id':op,'goal_identity':goal,'action_digest':digest(action),'result':{}}}
+        runtime=SimpleNamespace(installed_revision=rev,_packet_allowed=lambda s,n:True)
+        pending_status={**status,'ready_actions':[],'pending_actions':{parent:op}}
+        self.assertEqual(_ready_both_hosts_parent(runtime,snap,pending_status),parent)
+        snap['observations'][parent]={'id':op,'kind':'UNKNOWN','observed_at':'2026-12-13T01:00:00+00:00'}
+        for target in ('contabo','gserver'):
+            snap['observations'][parent+'-actual-'+target]['observed_at']='2026-12-13T00:00:00+00:00'
+        self.assertIsNone(_ready_both_hosts_parent(runtime,snap,pending_status))
+        snap['observations'][parent+'-actual-gserver']['observed_at']='2026-12-13T02:00:00+00:00'
+        self.assertEqual(_ready_both_hosts_parent(runtime,snap,pending_status),parent)
+        for field,value in [('id','another'),('owner_delivery_kind','consumer'),('owner_delivery_source_revision','0'*40),('payload_digest','wrong')]:
+            changed=deepcopy(snap);changed['intents'][parent][field]=value
+            self.assertIsNone(_ready_both_hosts_parent(runtime,changed,pending_status))
+        changed=deepcopy(snap);changed['candidates'][parent]['result']={'invented':True}
+        self.assertIsNone(_ready_both_hosts_parent(runtime,changed,pending_status))
+        changed=deepcopy(snap);changed['observations'][parent+'-actual-gserver']['observed_at']='invalid'
+        self.assertIsNone(_ready_both_hosts_parent(runtime,changed,pending_status))
+        runtime._packet_allowed=lambda s,n:False
+        self.assertIsNone(_ready_both_hosts_parent(runtime,snap,pending_status))
+
     def test_native_exchange_reconciles_ready_parent_with_owner_capabilities(self):
         from unittest.mock import Mock
         from cu40_next_runtime import digest

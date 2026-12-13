@@ -782,20 +782,53 @@ def _registered_owner_delivery(installed, owner_control):
 
 
 def _ready_both_hosts_parent(runtime, snapshot, status):
-    """Select a genuine ready parent, never a child or an already settled intent."""
+    """Resume the existing parent readback as well as a newly ready parent.
+
+    An UNKNOWN readback is retained as AWAIT_ACCEPTANCE. Only an exact, newly
+    settled child original can trigger an automatic retry; a missing original
+    after both children settled still requires an explicit owner reconciliation.
+    Never manufacture a new parent operation or replay a child effect.
+    """
+    from datetime import datetime
     from cu40_next_adapters import delivery_children, owner_product_pair_role
     from cu40_next_runtime import digest
     if (snapshot.get('phase')!='ACTIVE' or status.get('phase')!='ACTIVE'
             or status.get('goal_identity')!=snapshot.get('goal_identity')
             or status.get('snapshot_revision')!=snapshot.get('revision')):
         return None
-    for name in status.get('ready_actions', []):
+    pending=snapshot['turn'].get('pending_actions',{})
+    ready=status.get('ready_actions', [])
+    # Existing readback intents are deliberately excluded from ordinary
+    # mechanical advance. Recover only the exact persisted parent ID here.
+    for name in dict.fromkeys([*pending,*ready]):
         role=owner_product_pair_role(snapshot,name)
-        if role is None or role[0]!='both-hosts' or role[2]!='execution' or name in snapshot['intents']:
+        if role is None or role[0]!='both-hosts' or role[2]!='execution':
+            continue
+        parent=snapshot['intents'].get(name)
+        prior=snapshot['observations'].get(name)
+        if parent is not None:
+            mapping=snapshot['goal']['actions'][name]
+            binding=parent.get('binding',{})
+            candidate=snapshot.get('candidates',{}).get(name)
+            if (runtime is None or parent.get('state')!='AWAIT_ACCEPTANCE'
+                    or parent.get('owner_delivery_readback_only') is not True
+                    or parent.get('owner_delivery_kind')!='both-hosts'
+                    or parent.get('owner_delivery_source_revision')!=runtime.installed_revision
+                    or not parent.get('id') or pending.get(name)!=parent['id']
+                    or snapshot['turn'].get('pending_bindings',{}).get(name)!=binding
+                    or parent.get('payload_digest')!=digest(mapping)
+                    or binding.get('goal_identity')!=snapshot['goal_identity']
+                    or candidate!={'operation_id':parent['id'],'goal_identity':snapshot['goal_identity'],
+                                   'action_digest':parent['payload_digest'],'result':{}}
+                    or (prior is not None and (prior.get('kind')!='UNKNOWN' or prior.get('id')!=parent['id']))
+                    or not runtime._packet_allowed(snapshot,name)):
+                continue
+        elif name not in ready or name in pending:
             continue
         children=delivery_children(snapshot,name)
         if len(children)!=2 or {a['owner_delivery_parent'].get('target') for a in children.values()}!={'contabo','gserver'}:
             continue
+        originals=[]
         for child,mapped in children.items():
             i=snapshot['intents'].get(child,{})
             o=snapshot['observations'].get(child,{})
@@ -806,7 +839,20 @@ def _ready_both_hosts_parent(runtime, snapshot, status):
                     or i.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
                     or packet.get('operation_id')!=i['id'] or packet.get('action_digest')!=i['payload_digest']):
                 break
+            originals.append(o)
         else:
+            if parent is not None and prior is not None:
+                # The Runtime records immutable observed_at timestamps for
+                # each settlement. Fail closed if older state cannot prove a
+                # changed condition; explicit owner readback stays available.
+                try:
+                    previous=datetime.fromisoformat(prior['observed_at'])
+                    settled=[datetime.fromisoformat(o['observed_at']) for o in originals]
+                    if (previous.utcoffset() is None or any(t.utcoffset() is None for t in settled)
+                            or not any(t>previous for t in settled)):
+                        continue
+                except (KeyError,TypeError,ValueError):
+                    continue
             return name
     return None
 
