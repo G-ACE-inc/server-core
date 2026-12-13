@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = sha256:eea0cb44c0397557e150cc7af6e53845ce43e5bbdaace9c09fa34636c48165de\ndocker exec -i -w /opt/videobot \"$cid\" node --input-type=module - <<'JS'\nimport fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';\nconst root='/opt/videobot',seen=new Set(),queue=['src/telegram/creatorWizard.mjs','test/creatorWizard.test.mjs'];\nwhile(queue.length){\n const rel=queue.shift();if(seen.has(rel))continue;\n if(!/^(src|test)\\/[a-zA-Z0-9_./-]+\\.(mjs|js|json)$/.test(rel)||rel.includes('..')||rel.includes('mtproto-runtime/'))throw Error('STATIC_DEPENDENCY_SCOPE');\n seen.add(rel);\n const f=path.join(root,rel),b=fs.readFileSync(f),s=b.toString('utf8');\n if(b.length>300000||seen.size>80)throw Error('STATIC_DEPENDENCY_SIZE');\n const sha=createHash('sha1').update('blob '+b.length+'\\0').update(b).digest('hex');\n console.log('STATIC_DEPENDENCY '+JSON.stringify({path:rel,sha,bytes:b.length,base64:b.toString('base64')}));\n for(const m of s.matchAll(/(?:from\\s*|import\\s*\\(\\s*|import\\s*)['\"](\\.[^'\"]+\\.(?:mjs|js|json))['\"]/g)){\n  const child=path.posix.normalize(path.posix.join(path.posix.dirname(rel),m[1]));\n  if(!seen.has(child))queue.push(child);\n }\n}\nconsole.log('STATIC_DEPENDENCY_COUNT='+seen.size)\nJS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
