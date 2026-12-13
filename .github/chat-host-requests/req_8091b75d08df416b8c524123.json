@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\nold=sha256:63b5c8f78ac82b589e3163783852ba9c7b60e4a08efa54bdacf9ce74f8c66345\nnew=sha256:0a0164e92a9a14665ca6c817cecf96bda660e720d97772bbe739abd8e10465ba\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$old\"\ntest \"$(docker image inspect -f '{{.Id}}' gace-createvdobot-receipt-debug-f0d3912-20261213)\" = \"$new\"\nstage=\"$(mktemp -d)\"\ntrap 'rm -rf \"$stage\"' EXIT\nfor variant in old candidate;do\n if [ \"$variant\" = old ];then img=\"$old\";else img=\"$new\";fi\n set +e\n docker run --rm --network none --entrypoint node -w /opt/videobot \"$img\" --test >\"$stage/$variant.tap\" 2>&1\n rc=$?\n set -e\n echo \"FULL_TEST_VARIANT=$variant EXIT=$rc\"\n grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' \"$stage/$variant.tap\" | tail -8\ndone\npython3 - \"$stage\" <<'PY'\nfrom pathlib import Path\nimport sys,re\np=Path(sys.argv[1])\ndef read(v):\n s=(p/(v+'.tap')).read_text()\n counts={k:int(n) for k,n in re.findall(r'^# (tests|pass|fail|cancelled|skipped|todo) (\\d+)$',s,re.M)}\n failed=set(re.findall(r'^not ok \\d+ - (.*)$',s,re.M))\n assert counts['tests']>400 and counts['fail']==len(failed) and counts['cancelled']==counts['skipped']==counts['todo']==0\n return counts,failed\na,af=read('old');b,bf=read('candidate')\nprint('BASELINE',a,'CANDIDATE',b)\nprint('NEW_FAILURES',sorted(bf-af))\nprint('RESOLVED_FAILURES',sorted(af-bf))\nprint('REMAINING_FAILURES',sorted(bf))\nassert b['tests']==a['tests']+3 and not bf-af and b['fail']<a['fail']\nprint('FULL_RECEIPT_CANDIDATE_GATE=PASS')\nPY\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = \"$old\"\necho LIVE_UNCHANGED=YES"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
