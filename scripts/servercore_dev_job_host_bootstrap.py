@@ -525,6 +525,36 @@ def _load_fixed_owner_candidate(root, entry, revision, owner_job):
             loaded = sys.modules.get(name)
             if loaded is not None and Path(getattr(loaded, "__file__", "")).resolve() != path:
                 raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+        # Resolve the fixed inventory through a source-only loader. The normal
+        # Python cache may otherwise run stale bytecode from a prior checkout.
+        from importlib.machinery import SourceFileLoader
+        from importlib.util import spec_from_file_location
+        import hashlib
+        class VerifiedCandidateLoader(SourceFileLoader):
+            def get_code(self, fullname):
+                path = scripts / (fullname + ".py")
+                raw = path.read_bytes()
+                if (path.resolve(strict=True) != path or owner_job.committed_text(
+                        root, "scripts/" + path.name).encode("utf-8") != raw):
+                    raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+                self.cu445_verified_source_sha256 = hashlib.sha256(raw).hexdigest()
+                return self.source_to_code(raw, str(path))
+        class VerifiedCandidateFinder:
+            def find_spec(self, fullname, path=None, target=None):
+                if fullname not in OWNER_CANDIDATE_MODULES:
+                    return None
+                source = scripts / (fullname + ".py")
+                return spec_from_file_location(fullname, source,
+                    loader=VerifiedCandidateLoader(fullname, str(source)))
+        for name in OWNER_CANDIDATE_MODULES:
+            loaded = sys.modules.get(name)
+            if loaded is not None:
+                source = scripts / (name + ".py")
+                loader = getattr(getattr(loaded, "__spec__", None), "loader", None)
+                if getattr(loader, "cu445_verified_source_sha256", None) != hashlib.sha256(source.read_bytes()).hexdigest():
+                    raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+        finder = VerifiedCandidateFinder()
+        sys.meta_path.insert(0, finder)
         sys.path.insert(0, str(scripts))
         candidate = importlib.import_module("cu40_next_installed")
         # Later native operations import these same fixed modules on demand.
@@ -548,6 +578,8 @@ def _load_fixed_owner_candidate(root, entry, revision, owner_job):
                 sys.modules.pop(name, None)
         raise
     finally:
+        if "finder" in locals() and finder in sys.meta_path:
+            sys.meta_path.remove(finder)
         sys.path[:] = original_path
         _imp.release_lock()
 
@@ -750,7 +782,18 @@ def main(argv=None, *, owner_context=None, result_sink=None):
                 if not isinstance(kind, str):
                     raise AdmissionError("OWNER_PRODUCER_CONTROL_INVALID")
                 operation = dict(operation)
-                for field, attribute in bindings.get(kind, {}).items():
+                selected_bindings = bindings.get(kind, {})
+                if kind == "reconcile-owner-zero":
+                    locator = getattr(owner_context, "zero_original_locator_reader", None)
+                    if locator is not None:
+                        if (not callable(locator) or getattr(owner_context, "zero_original_reader", None) is not None
+                                or "original_reader" in operation or "original_locator_reader" in operation):
+                            raise AdmissionError("OWNER_PRODUCER_CAPABILITY_BINDING_MISMATCH")
+                        # The installed producer dispatch resolves the fixed
+                        # canonical TGserver/Gateway original reader. Only the
+                        # independently supplied locator crosses this boundary.
+                        selected_bindings = {"original_locator_reader": "zero_original_locator_reader"}
+                for field, attribute in selected_bindings.items():
                     existing = operation.get(field)
                     supplied = getattr(owner_context, attribute, None)
                     if (supplied is None and existing is None and field == "original_reader"

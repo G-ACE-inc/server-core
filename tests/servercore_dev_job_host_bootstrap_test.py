@@ -521,6 +521,25 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(m.main(args,owner_context=context,result_sink=sink),1)
             producer.assert_called_once()
 
+    def test_zero_locator_owner_dispatch_uses_fixed_candidate(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        args=["--expected-head",HEAD,"--owner-run"]
+        locator=Mock()
+        context=SimpleNamespace(goal_identity="original",zero_original_locator_reader=locator,
+            owner_control={"operation":"reconcile-owner-zero","expected_revision":7,"action_name":"zero"})
+        bound={"session":"req_"+"a"*24,"expected_sha":"b"*40,"candidate_module":object(),
+               "owner_admission":Mock(),"capabilities":{}}
+        with patch.object(m,"compose_registered_owner",return_value=bound), \
+                patch.object(m,"continue_registered_owner_producer",return_value={"owner_result":{}}) as producer:
+            self.assertEqual(m.main(args,owner_context=context,result_sink=Mock()),0)
+            ctl=producer.call_args.kwargs["owner_control"]
+            self.assertIs(ctl["original_locator_reader"],locator)
+            self.assertNotIn("original_reader",ctl)
+            context.zero_original_reader=Mock()
+            self.assertEqual(m.main(args,owner_context=context,result_sink=Mock()),1)
+            producer.assert_called_once()
+
     def test_clean_preflight_passes(self):
         with patch.object(m, "git", side_effect=fake_git()):
             m.preflight(HEAD)
