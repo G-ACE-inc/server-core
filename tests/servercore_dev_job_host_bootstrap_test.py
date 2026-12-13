@@ -352,9 +352,9 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual(read(action, intent, 10), spec["source"])
                 for bad in ({**action, "source_revision": "c"*40}, {**action, "owner_host_source_ref": "c"*64},
                             {**action, "host_request": {**action["host_request"], "source_sha256": "c"*64}}):
-                    with self.assertRaisesRegex(m.AdmissionError, "SOURCE_MISMATCH"):
+                    with self.assertRaisesRegex(ValueError, "SOURCE_MISMATCH"):
                         read(bad, intent, 10)
-                with self.assertRaisesRegex(m.AdmissionError, "SOURCE_MISMATCH"):
+                with self.assertRaisesRegex(ValueError, "SOURCE_MISMATCH"):
                     read(action, {**intent, "action": "other"}, 10)
             self.assertEqual(read({}, {}, 10), "previous original")
             return result
@@ -367,6 +367,48 @@ class BootstrapTests(unittest.TestCase):
             with self.assertRaisesRegex(m.AdmissionError, "CAPABILITIES_REQUIRED"):
                 m.continue_registered_owner_producer(HEAD, **{**options, "capabilities": {}})
             run.assert_called_once()
+
+    def test_single_host_producer_supplies_original_only_to_exact_replacement(self):
+        from copy import deepcopy
+        from hashlib import sha256
+        from unittest.mock import Mock
+        import json
+        parent = "runner"
+        source_reader = Mock(return_value="older original")
+        control = {"operation": "bind-owner-host-effect", "expected_revision": 7,
+                   "action_name": parent, "verification_name": "verify", "source_revision": "b"*40,
+                   "draft": {"chat_decision_checkpoint": {"remaining_actions": [parent]}},
+                   "language": "bash", "source": "printf existing", "source_ref": "d"*64}
+        options = dict(session="req_"+"a"*24, expected_sha="b"*40, candidate_module=object(),
+                       owner_admission=Mock(), capabilities={"owner_host_source_reader": source_reader},
+                       goal_identity="original", owner_control=control)
+        before = {"exit_code": 0, "result": {"goal_identity": "original", "snapshot_revision": 7, "phase": "ACTIVE"}}
+        native = {"goal_identity": "original", "snapshot_revision": 8, "progress_cursor": {"rev": 8}, "work": []}
+        result = {"status": {"goal_identity": "original", "snapshot_revision": 8, "phase": "ACTIVE", "native_work": native},
+                  "projection": {"actual": True}}
+        action = {"source_revision": options["expected_sha"], "owner_host_source_ref": control["source_ref"],
+                  "host_request": {"draft": deepcopy(control["draft"]), "language": control["language"],
+                                   "source_sha256": sha256(control["source"].encode()).hexdigest()}}
+        suffix = sha256(json.dumps(action, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()[:12]
+        name = parent + "-host-" + suffix
+        action["host_request"]["draft"]["chat_decision_checkpoint"]["remaining_actions"] = [name]
+        intent = {"action": name, "id": "next-original", "binding": {"id": "next-original", "goal_identity": "original"}}
+        def launch(*args, **kw):
+            read = kw["capabilities"]["owner_host_source_reader"]
+            if kw.get("argv") == ["status"]:
+                self.assertIs(read, source_reader)
+                return before
+            self.assertEqual(read(action, intent, 10), control["source"])
+            with self.assertRaisesRegex(ValueError, "SOURCE_MISMATCH"):
+                read(action, {**intent, "action": parent+"-host-"+"0"*12}, 10)
+            with self.assertRaisesRegex(ValueError, "SOURCE_MISMATCH"):
+                read({**action, "owner_host_source_ref": "f"*64}, intent, 10)
+            self.assertEqual(read({}, {"action": "other-host-original"}, 10), "older original")
+            return result
+        with patch.object(m, "launch_registered_owner", side_effect=launch) as run:
+            self.assertEqual(m.continue_registered_owner_producer(HEAD, **options)["owner_result"], result)
+            self.assertEqual(run.call_count, 2)
+        source_reader.assert_called_once_with({}, {"action": "other-host-original"}, 10)
 
     def test_interactive_producer_returns_exact_next_packet_without_tool_callback(self):
         from unittest.mock import Mock

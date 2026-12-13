@@ -467,50 +467,65 @@ def continue_registered_owner_producer(expected_head, *, session, expected_sha, 
             or status.get("snapshot_revision") != owner_control["expected_revision"]
             or status.get("phase") != "ACTIVE"):
         raise AdmissionError("OWNER_PRODUCER_CURRENT_MISMATCH")
-    if owner_control["operation"] == "bind-owner-delivery-hosts":
-        # The existing producer already owns the exact source originals. Its
-        # registered operation validates and authorizes the child mapping,
-        # then advances immediately. Make those originals available during
-        # that advance, not only to a subsequent interactive preparation.
-        # No new authority, persistence or effect route is introduced.
+    if owner_control["operation"] in ("bind-owner-delivery-hosts", "bind-owner-host-effect"):
+        # The existing producers own the exact source originals. Their
+        # registered operation validates/authorizes the mapping, then advances
+        # immediately. Supply the original during that advance. No new
+        # authority, persistence or effect route is introduced.
         from hashlib import sha256
         source_reader = capabilities.get("owner_host_source_reader")
-        specs = deepcopy(owner_control.get("host_specs"))
         parent = owner_control.get("action_name")
+        both = owner_control["operation"] == "bind-owner-delivery-hosts"
+        specs = (deepcopy(owner_control.get("host_specs")) if both else
+                 {"single": {k: deepcopy(owner_control.get(k)) for k in ("draft", "language", "source", "source_ref")}})
         if (not callable(source_reader) or not isinstance(parent, str) or not parent
-                or not isinstance(specs, dict) or set(specs) != {"gserver", "contabo"}):
-            raise AdmissionError("OWNER_BOTH_HOSTS_CAPABILITIES_REQUIRED")
+                or not isinstance(specs, dict) or set(specs) != ({"gserver", "contabo"} if both else {"single"})):
+            raise AdmissionError("OWNER_BOTH_HOSTS_CAPABILITIES_REQUIRED" if both else "OWNER_HOST_SOURCE_READER_UNCONNECTED")
         for spec in specs.values():
             if (not isinstance(spec, dict) or set(spec) != {"draft", "language", "source", "source_ref"}
                     or not isinstance(spec["source"], str)):
-                raise AdmissionError("OWNER_BOTH_HOSTS_PACKET_INVALID")
+                raise AdmissionError("OWNER_HOST_SOURCE_INVALID")
         def read_mapped_source(action, intent, deadline):
-            # Only the actual current parent's two child operations can use
-            # this invocation's source. Older/reconnected operations retain
-            # the independent existing reader and its original authority.
-            relation = action.get("owner_delivery_parent", {})
-            if relation.get("action") != parent:
-                return source_reader(action, intent, deadline)
-            target = relation.get("target")
-            if target not in specs or relation.get("kind") != "both-hosts":
-                raise AdmissionError("OWNER_BOTH_HOSTS_PACKET_INVALID")
+            # Only this invocation's exact mapped children may use the source.
+            # Older/reconnected operations retain the independent reader.
+            name = intent.get("action", "")
+            if both:
+                relation = action.get("owner_delivery_parent", {})
+                if relation.get("action") != parent:
+                    return source_reader(action, intent, deadline)
+                target = relation.get("target")
+                if target not in specs or relation.get("kind") != "both-hosts":
+                    raise ValueError("OWNER_BOTH_HOSTS_PACKET_INVALID")
+                expected_name = parent + "-actual-" + target
+            else:
+                if not isinstance(name, str) or not name.startswith(parent + "-host-"):
+                    return source_reader(action, intent, deadline)
+                target = "single"
+                # Reconstruct the exact existing bind_owner_host_effect
+                # replacement identity before its checkpoint name is rebound.
+                mapped = deepcopy(action)
+                mapped["host_request"]["draft"]["chat_decision_checkpoint"]["remaining_actions"] = [parent]
+                suffix = sha256(json.dumps(mapped, ensure_ascii=False, sort_keys=True,
+                    separators=(",", ":"), allow_nan=False).encode()).hexdigest()[:12]
+                expected_name = parent + "-host-" + suffix
             spec = specs[target]
             request = action.get("host_request", {})
             binding = intent.get("binding", {})
             draft = deepcopy(spec["draft"])
-            draft["chat_decision_checkpoint"]["remaining_actions"] = [parent + "-actual-" + target]
-            if (intent.get("action") != parent + "-actual-" + target
-                    or not intent.get("id") or binding.get("id") != intent["id"]
+            draft["chat_decision_checkpoint"]["remaining_actions"] = [expected_name]
+            if (name != expected_name or not intent.get("id") or binding.get("id") != intent["id"]
                     or binding.get("goal_identity") != goal_identity
                     or action.get("source_revision") != expected_sha
                     or action.get("owner_host_source_ref") != spec["source_ref"]
                     or request.get("language") != spec["language"]
                     or request.get("draft") != draft
                     or request.get("source_sha256") != sha256(spec["source"].encode()).hexdigest()):
-                raise AdmissionError("OWNER_BOTH_HOSTS_SOURCE_MISMATCH")
+                # Runtime catches this source validation error and preserves
+                # the existing operation for independent recovery.
+                raise ValueError("OWNER_HOST_SOURCE_MISMATCH")
             return spec["source"]
-        # The runtime's existing mapping, route, admission, CAS, preflight
-        # and receipt gates remain mandatory. Only its source supplier changes.
+        # Mapping, route, admission, CAS, preflight and receipt gates remain
+        # mandatory. Only the original source supplier changes.
         context["capabilities"] = {**capabilities, "owner_host_source_reader": read_mapped_source}
     original = launch_registered_owner(expected_head, **context, argv=[], owner_control=owner_control)
     returned = {"owner_result": original, "native_delivery": None}
