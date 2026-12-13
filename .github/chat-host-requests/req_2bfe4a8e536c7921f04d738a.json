@@ -1,0 +1,47 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 T19/T20 actual same-git native caller: existing exact pair and original Rev1100 private checkpoint only"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7671800247",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19",
+      "T20",
+      "T02"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport os,json,hashlib,pathlib,subprocess,sys,tempfile,shutil\nroot=pathlib.Path('/home/admin1/server-core/.worktrees/cu445-provider-review-3e4b9295')\nbody='933182de18128451c6ed15351cfd100d4a5cdabd'\nprovider='1f13a6046cf80704804e3926275d9e604fa32f7b'\ngoal='da472be4abae6a2e91f3e3446b2c161b6a7b412b38e08354b4d79c250f9cb927'\ndigest='aae1ea120e5fbfce2f4937c2c01189982e79a0a9e7c695ce3986f9e63a73a3da'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','PYTHONDONTWRITEBYTECODE':'1'}\ndef git(p,*args):\n return subprocess.check_output(['git','-C',str(p),*args],env=env,stderr=subprocess.PIPE,text=True,timeout=40).strip()\nassert root.resolve()==root and git(root,'rev-parse','HEAD')==provider\nassert git(root,'config','--get','remote.origin.url')=='https://github.com/G-ACE-inc/server-core.git'\nassert not git(root,'status','--porcelain','--untracked-files=no')\nwork=root/'.isolated-candidate-rev1100'\nif not work.exists():\n git(root,'fetch','--no-tags','--depth=1','origin',body)\n assert git(root,'rev-parse','FETCH_HEAD')==body\n git(root,'worktree','add','--detach',str(work),body)\nassert work.resolve()==work and git(work,'rev-parse','HEAD')==body\nassert git(work,'rev-parse','--path-format=absolute','--git-common-dir')==git(root,'rev-parse','--path-format=absolute','--git-common-dir')\nassert not git(work,'status','--porcelain','--untracked-files=all')\nmanifest=json.loads((work/'operations/cu40-next-adopted-source-manifest.json').read_text())\nassert all(git(work,'rev-parse',body+':'+p)==h for p,h in manifest['blobs'].items())\nprint(json.dumps({'native_layout':'VERIFIED','body':body,'provider':provider,'manifest_count':len(manifest['blobs'])}),flush=True)\nbase=pathlib.Path.home()/'.local/state'\nmatches=[]\nfor d in base.glob('cu445*'):\n p=d/'snapshot.json'\n marker=d/'.cu40-next-test-only'\n if d.is_symlink() or not d.is_dir() or d.stat().st_uid!=os.getuid() or d.stat().st_mode&0o077 or not marker.is_file() or marker.is_symlink() or not p.is_file() or p.is_symlink():continue\n raw=p.read_bytes()\n if hashlib.sha256(raw).hexdigest()==digest:\n  s=json.loads(raw)\n  assert s['goal_identity']==goal and s['revision']==1100\n  matches.append(d)\nif not matches:\n print(json.dumps({'native_original':'EXACT_REV1100_PRIVATE_STATE_NOT_FOUND','matching_snapshots':0}))\n raise SystemExit(2)\nsource=matches[0]\nwith tempfile.TemporaryDirectory(prefix='cu445-rev1100-native-',dir=base) as tmp:\n state=pathlib.Path(tmp)/'state'\n shutil.copytree(source,state,symlinks=True)\n assert hashlib.sha256((state/'snapshot.json').read_bytes()).hexdigest()==digest\n ctx=pathlib.Path(tmp)/'context.json';ep=pathlib.Path(tmp)/'envelope.json'\n ctx.write_text(json.dumps({'candidate_root':str(work),'candidate_sha':body,'isolated_dir':str(state),'goal_identity':goal}))\n ep.write_text(json.dumps({'goal_identity':goal}))\n cmd=[sys.executable,'-B',str(root/'scripts/chat_cu_continuation.py'),'--cu445-native-context',str(ctx),'--cu445-native-envelope',str(ep),'--cu445-native-operation','status']\n proc=subprocess.run(cmd,env=env,cwd=root,text=True,capture_output=True,timeout=80)\n if proc.returncode:\n  print(json.dumps({'native_original':'CALLER_FAILED','exit':proc.returncode}))\n  raise SystemExit(proc.returncode)\n result=json.loads(proc.stdout)\n assert result['goal_identity']==goal and result['snapshot_revision']==1100\n print(json.dumps({'native_original':'ACTUAL_NATIVE_STATUS','goal':goal,'revision':result['snapshot_revision'],'work_count':len(result['native_work']['work'])}))\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
