@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/create-videobot"
+    },
+    "command": "set -euo pipefail\ncid=gace-createvdobot-videobot-poll-1\ntest \"$(docker inspect -f '{{.Image}}' \"$cid\")\" = sha256:4fb1387877c697649d9f7ce0c13c082ad13d3349ae9992aae9b5a89a82d876c4\ndocker exec -i -w /opt/videobot \"$cid\" node --input-type=module - <<'JS'\nimport fs from 'node:fs';import {createHash} from 'node:crypto';import pg from 'pg';\nconst e=process.env;\nconsole.log('OWNER_ID_CONFIGURED='+(/^[1-9][0-9]*$/.test(e.VIDEOBOT_STARS_PRICE_OWNER_ID??'')&&Number.isSafeInteger(Number(e.VIDEOBOT_STARS_PRICE_OWNER_ID))));\nfor(const k of Object.keys(e).filter(k=>/GATE.*(MODULE|PROVIDER)|OWNER.*(MODULE|PROVIDER)/i.test(k))){\n const v=e[k];if(typeof v==='string'&&v.startsWith('/')&&fs.existsSync(v)&&fs.statSync(v).isFile()){\n const b=fs.readFileSync(v);console.log('OWNER_PROVIDER '+JSON.stringify({key:k,blob:createHash('sha1').update('blob '+b.length+'\\0').update(b).digest('hex'),hasPriceVerifier:b.includes('verifyStarsPriceOwner')}));\n }else console.log('OWNER_PROVIDER '+JSON.stringify({key:k,configured:Boolean(v)}))\n}\nfor(const p of ['owner/gateOwner.mjs','src/telegram/creatorBot.mjs','src/telegram/creatorWizard.mjs','src/sales/publishedVideoMetadata.mjs','src/sales/pgListings.mjs','sql/022_video_invoice_fallback.sql','sql/028_free_creator_publication.sql']){\n if(!fs.existsSync(p)){console.log('PATH_ABSENT='+p);continue;}\n const b=fs.readFileSync(p);console.log('SOURCE '+JSON.stringify({path:p,blob:createHash('sha1').update('blob '+b.length+'\\0').update(b).digest('hex')}));\n}\nconst db=new pg.Client({host:e.VIDEOBOT_DB_HOST,user:e.VIDEOBOT_DB_USER,database:e.VIDEOBOT_DB_NAME,password:fs.readFileSync('/run/secrets/videobot_db_password','utf8').trim(),connectionTimeoutMillis:5000,statement_timeout:10000});\nawait db.connect();try{await db.query('BEGIN READ ONLY');\nconst q=await db.query(\"SELECT table_name,is_nullable FROM information_schema.columns WHERE table_name IN ('videobot_listings','videobot_sticker_products') AND column_name='price_stars' ORDER BY table_name\");\nconsole.log('PRICE_NULLABILITY='+JSON.stringify(q.rows));\nconst c=await db.query(\"SELECT conname,pg_get_constraintdef(oid) AS rule FROM pg_constraint WHERE conrelid IN ('videobot_listings'::regclass,'videobot_sticker_products'::regclass,'videobot_post_receipts'::regclass) AND contype='c'\");\nconsole.log('PRICE_CONSTRAINTS='+JSON.stringify(c.rows.filter(x=>/price_stars|sale_mode|publication_required_assets/.test(x.rule))));\nawait db.query('ROLLBACK')}finally{await db.end()}\nJS\necho PRICE_BOUNDARY_PREFLIGHT=PASS"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
