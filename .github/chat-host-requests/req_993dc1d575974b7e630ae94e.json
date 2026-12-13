@@ -1,0 +1,44 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/seigo-gace/GateApp-Bot/issues/7",
+      "intent": "Read-only post-improvement runtime error census for existing GayBBS and CreateVdobot, linked Current GateApp-Bot #6. No user data, credentials, payments, public posts or service mutations."
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_full_read": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "mutation_scope": "read_only",
+    "source_evidence": "https://github.com/seigo-gace/GateApp-Bot/issues/7#issuecomment-7477348872",
+    "remaining_actions": [
+      "gaybbs-error-census",
+      "createvdobot-error-census",
+      "reproduce-and-fix-confirmed-regressions"
+    ]
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set -eu\nprintf 'UTC='; date -u +%FT%TZ\nfor dir in /home/gace/Project/Gserver/projects/TGtumbler/GateApp-Bot /home/gace/Project/Gserver/projects/TGtumbler/create-videobot; do\n  if [ -d \"$dir\" ]; then printf 'CHECKOUT=%s\\n' \"$dir\"; git -C \"$dir\" rev-parse HEAD || true; fi\ndone\ndocker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' | grep -Ei 'gaybbs|create.?v(i|)do|create.?video|videobot' || true\nfor name in $(docker ps -a --format '{{.Names}}' | grep -Ei 'gaybbs|create.?v(i|)do|create.?video|videobot' || true); do\n  printf '\\nCONTAINER=%s\\n' \"$name\"\n  docker inspect --format 'started={{.State.StartedAt}} status={{.State.Status}} restarts={{.RestartCount}} exit={{.State.ExitCode}}' \"$name\"\n  docker logs --since 168h --tail 50000 \"$name\" 2>&1 | python3 -c 'import sys,re,collections; patterns={\"error\":r\"\\berror\\b\", \"exception\":r\"exception|traceback|TypeError|ReferenceError|SyntaxError\", \"telegram_400\":r\"bad request|\\b400\\b\", \"telegram_403\":r\"forbidden|\\b403\\b\", \"telegram_409\":r\"conflict|\\b409\\b\", \"telegram_429\":r\"too many requests|\\b429\\b\", \"timeout\":r\"timeout|timed out|ETIMEDOUT\", \"db\":r\"SQLSTATE|violates|relation .*does not exist|column .*does not exist|duplicate key\", \"network\":r\"ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND\", \"screen\":r\"message is not modified|message to edit not found|message can.t be edited|message to delete not found\", \"uncertain\":r\"uncertain|needs_reconcile|UNKNOWN_RESULT\", \"poll\":r\"polling.*(fail|error)|getUpdates.*(fail|error)\"}; c=collections.Counter(); codes=collections.Counter(); n=0; earliest=None; latest=None\nfor l in sys.stdin:\n n+=1\n for k,p in patterns.items():\n  if re.search(p,l,re.I): c[k]+=1\n if any(re.search(p,l,re.I) for k,p in patterns.items() if k!=\"uncertain\"):\n  for x in re.findall(r\"\\b(?:[A-Z][A-Z0-9]+_){1,7}(?:FAILED|FAIL|ERROR|INVALID|DENIED|TIMEOUT|MISMATCH|UNAVAILABLE|REJECTED|UNKNOWN|CONFLICT)\\b|\\b(?:TypeError|ReferenceError|SyntaxError|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|ETIMEDOUT)\\b\",l): codes[x]+=1\nprint(\"lines_scanned\",n,\"counts\",dict(c),\"codes\",codes.most_common(25))'\ndone\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
