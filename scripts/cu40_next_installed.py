@@ -457,6 +457,11 @@ class InstalledRuntime:
                     trial_verifier=trial_verifier,release_verifier=release_verifier,
                     installed_revision=revision,evidence_refreshers=refreshers,continuation_planner=continuation_planner,source_hashes_reader=source_hashes_reader,work_receipt_reader=work_receipt_reader,workers=workers,budget_seconds=budget_seconds)
 
+    @staticmethod
+    def supports_registered_patch_work_receipts():
+        """Built-in read-only registered ledger route; not an authority grant."""
+        return True
+
     @classmethod
     def from_registered_dev_job(cls,*,owner_job,session,owner_admission,deploy_owner=None,checkpoint_original_reader=None,**capabilities):
         """Owner-process entry; never invoke this from the untrusted sandbox.
@@ -491,10 +496,11 @@ class InstalledRuntime:
             kind=spec['kind']; key={'dev_job':'base_sha','service_deploy':'source_sha','dev_job_admission':'expected_sha'}.get(kind)
             return {'record':record,'source_revision':record.get(key) if key is not None else revision}
         existing_work_reader=capabilities.get('work_receipt_reader')
-        if callable(existing_work_reader) and capabilities.get('owner_current')==PRODUCT_CURRENT:
+        if capabilities.get('owner_current')==PRODUCT_CURRENT:
+            if existing_work_reader is not None and not callable(existing_work_reader):raise Conflict('OWNER_WORK_RECEIPT_READER_INVALID')
             def read_work(action,intent,result):
                 if not (action.get('request_id') and action.get('required_ci') and action.get('work_kind') in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')):
-                    return existing_work_reader(action,intent,result)
+                    return existing_work_reader(action,intent,result) if callable(existing_work_reader) else None
                 # The exact request was mapped before the claim. Only the
                 # registered owner can resolve its protected original ledger.
                 from cu40_next_adapters import bounded_gh_runner
