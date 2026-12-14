@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7686667058",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-T20-devjob-request-exclusive-original-effect"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport subprocess,json,base64,zlib,hashlib,concurrent.futures,time\nr='repos/G-ACE-inc/server-core/';rev='68118c6aa702e3e06631d060f0595cf566fea936'\npaths=[r+'commits/'+rev+'?per_page=100']\nfor f,b in [('scripts/servercore_dev_job_socket.py','82cc6fce22c2731cca81c0c2b2b4ea7ba2e2e633'),('tests/servercore_dev_job_test.py','23c0957eef0d1e6305bf6737480c1547f2ae1407')]:\n paths += [r+'contents/'+f+'?ref='+rev,r+'git/blobs/'+b]\nfor n in (49220145401,49220145438,49220145443):\n paths += [r+'actions/runs/'+str(n),r+'actions/runs/'+str(n)+'/attempts/1/jobs?per_page=100']\ndef read(p):\n raw=subprocess.check_output(['gh','api',p],timeout=12)\n data=json.loads(raw)\n if 'jobs' in data and data.get('total_count')!=len(data['jobs']):raise ValueError('CI_PAGINATION_REQUIRED')\n return p,base64.b64encode(raw).decode()\nstart=time.time_ns()\nwith concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool: records=dict(pool.map(read,paths))\nraw=json.dumps({'kind':'AUTHENTICATED_GITHUB_RAW_READS_FOR_RECONCILE','operation_id':'next-deb492bacd8f4f5e8162a41823171894','read_start_unix_ns':start,'read_end_unix_ns':time.time_ns(),'responses':records},sort_keys=True,separators=(',',':')).encode()\nprint(json.dumps({'sha256':hashlib.sha256(raw).hexdigest(),'bytes':len(raw),'zlib_base64':base64.b64encode(zlib.compress(raw,9)).decode()},separators=(',',':')))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
