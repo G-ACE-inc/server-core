@@ -1609,7 +1609,38 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
             continuation.execute_cu445_native_caller({"goal_identity": "g"},
                 {"goal_identity": "g", "candidates": {"real": {"result": {}}}},
                 "resume-existing", connect=lambda _: exchange)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls, [({"goal_identity": "g", "candidates": {"real": {"result": {}}}},
+                                  "resume-existing"), ({"goal_identity": "g"}, "status")])
+
+    def test_native_caller_recovers_lost_mutation_response_from_same_goal_status(self):
+        import subprocess
+        goal = "a" * 64
+        cursor = {"revision": 4}
+        context = {"goal_identity": goal}
+        submission = {**context, "cursor": cursor, "candidates": {"actual": {"result": {}}}}
+        for error in (TimeoutError("reply lost"), subprocess.TimeoutExpired(["python3"], 90)):
+            for observed in (True, False):
+                calls = []
+                status = {"goal_identity": goal, "snapshot_revision": 5 if observed else 4,
+                          "native_work": {"work": [{"action": "next" if observed else "actual"}]},
+                          "pending_actions": {} if observed else {"actual": "op"}}
+                def exchange(envelope, operation):
+                    calls.append((envelope, operation))
+                    if operation == "resume-existing":
+                        raise error
+                    return status
+                result = continuation.execute_cu445_native_caller(context, submission,
+                    "resume-existing", connect=lambda _: exchange)
+                self.assertIs(result, status)
+                self.assertEqual(calls, [(submission, "resume-existing"),
+                                         ({**context, "cursor": cursor}, "status")])
+        calls = []
+        def read_timeout(envelope, operation):
+            calls.append(operation)
+            raise TimeoutError("read lost")
+        with self.assertRaises(TimeoutError):
+            continuation.execute_cu445_native_caller(context, context, "status", connect=lambda _: read_timeout)
+        self.assertEqual(calls, ["status"])
 
     def test_existing_native_caller_routes_owner_envelope_through_maintenance_main(self):
         import sys

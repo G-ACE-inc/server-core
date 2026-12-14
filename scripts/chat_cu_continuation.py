@@ -830,9 +830,23 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
     if owner_context is not None or owner_expected_head is not None:
         if connect is not cu445_native_exchange:
             raise ValueError("CU445_OWNER_NATIVE_CONNECT_OVERRIDE_DENIED")
-        return cu445_native_exchange(context, owner_context=owner_context,
-                                     owner_expected_head=owner_expected_head)(envelope, operation)
-    return connect(context)(envelope, operation)
+        exchange = cu445_native_exchange(context, owner_context=owner_context,
+                                         owner_expected_head=owner_expected_head)
+    else:
+        exchange = connect(context)
+    try:
+        return exchange(envelope, operation)
+    except (TimeoutError, subprocess.TimeoutExpired):
+        if operation == "status":
+            raise
+        # The write may have committed before the reply was lost. Read the
+        # existing Goal with the original display cursor; the returned state
+        # (including pending work and independent observations) is the only
+        # result. Do not replay the candidate, claim, replan or advance.
+        reconnect = {"goal_identity": context["goal_identity"]}
+        if envelope.get("cursor") is not None:
+            reconnect["cursor"] = envelope["cursor"]
+        return exchange(reconnect, "status")
 
 
 
