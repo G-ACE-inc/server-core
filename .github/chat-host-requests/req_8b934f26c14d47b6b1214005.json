@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\nA=deploy-gaybbs-1\ndocker logs --since 24h \"$A\" 2>&1 | awk '\n/GAYBBS_POLLING_FAILURE|GAYBBS_POLLING_RECOVERED/{next}\n{\n for(i=1;i<=NF;i++){\n  if($i ~ /^(GAYBBS|TUMBLR)_[A-Z0-9_]+$/ && $i ~ /(FAIL|ERROR|RECONCILE|UNKNOWN|DRIFT|STALLED|TIMEOUT|REJECTED|BLOCKED|DEFERRED)/)counts[$i]++;\n  else if($i==\"[GAYBBS_ERROR]\")counts[\"GAYBBS_ERROR\"]++;\n }\n}\nEND{for(k in counts)print k,counts[k];print \"OTHER_ERROR_MARKER_SCAN=COMPLETE\"}'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
