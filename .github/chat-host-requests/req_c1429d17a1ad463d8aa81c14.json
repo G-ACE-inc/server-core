@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,sys,subprocess\nfrom pathlib import Path\nbase=Path('/home/gace/server-core')\nbody=base/'.worktrees/cu445-direct-body-7692948648'\nprovider=base/'.worktrees/cu445-direct-follow-7692948648'\nstate=Path.home()/'.local/state/cu445-direct-7692948648'\nctx={'candidate_root':str(body),'candidate_sha':'6ab40e351a3253e9f87e1f87a5b4a6384d18a663','isolated_dir':str(state),'goal_identity':'c7ecc3da0d86ed35b1552057959d550879934fe49cd93dd12eabde27993e3a02'}\ndef git(p,*args):return subprocess.check_output(['git','-C',str(p),*args],text=True,timeout=15).strip()\nif git(provider,'rev-parse','HEAD')!='bd644ecff9e8cc055f0234f5995b68d24f807d79' or git(provider,'status','--porcelain','--untracked-files=all'):raise SystemExit('PROVIDER_NOT_EXACT')\nsys.path.insert(0,str(provider))\nfrom scripts.chat_cu_continuation import execute_cu445_native_caller\ns=execute_cu445_native_caller(ctx,{'goal_identity':ctx['goal_identity']},'status')\nn=s['native_work'];name='connect-saved-reconcile-terminal-event-readback'\nif s['snapshot_revision']==9:\n    args=[sys.executable,'-B',str(body/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(body),'--manifest',str(body/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','status']\n    full=json.loads(subprocess.check_output(args,text=True,timeout=30,cwd=body))\n    expected={'next-dbbdbca976124e9aad097b4877137c4c','next-01868e82395247c6b317b7f34c98445c'}\n    if {o['operation_id'] for o in full['evidence_refs'] if o['kind']=='OBSERVED'}!=expected or full['pending_actions']:raise SystemExit('ORIGINAL_EFFECTS_NOT_SETTLED')\n    review=(n.get('continuation_review') or {}).get('gpt_review_packet')\n    if not review:raise SystemExit('NO_EXISTING_REVIEW_PACKET')\n    prior=json.loads((state/'goal-input.json').read_text())['goal']['actions']['connect-native-mutation-response-recovery']\n    action={**prior,'source_revision':'bd644ecff9e8cc055f0234f5995b68d24f807d79','depends_on':['connect-initial-original-submit-response-recovery'],'description':'Use exact terminal returned_events in saved-candidate reconcile when active-only output omits completed history; independently verify operation ID and pending clearance. Observed actual Rev4 empty evidence_refs with COMPLETE event.'}\n    proposal={'add_actions':{name:action},'retire_actions':[],'reason':'Actual active-only response omits completed original evidence; the saved reconcile caller checks only evidence_refs while first-submission recovery already consumes returned_events. Preserve both observed effects and fix this specific caller gap.','evidence':'https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7693248234'}\n    s=execute_cu445_native_caller(ctx,{'goal_identity':ctx['goal_identity'],'cursor':n['progress_cursor'],'work_command':{'operation':'replan','expected_revision':review['expected_revision'],'goal_identity':review['goal_identity'],'proposal':proposal}},'resume-existing')\n    n=s['native_work']\nclaim=next((w for w in n['work'] if w['action']==name and w['stage']=='CLAIM_BEFORE_WORK'),None)\nif claim:\n    s=execute_cu445_native_caller(ctx,{'goal_identity':ctx['goal_identity'],'cursor':n['progress_cursor'],'work_command':{'action':name,'stage':claim['stage'],'snapshot_revision':s['snapshot_revision']}},'resume-existing')\n    n=s['native_work']\nprint(json.dumps({'actual_subprocess':True,'goal':ctx['goal_identity'],'revision':s['snapshot_revision'],'work':n['work'],'cursor':n['progress_cursor']},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
