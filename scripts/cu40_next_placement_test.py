@@ -296,6 +296,62 @@ class CandidateNativeContractTests(unittest.TestCase):
         originals.pop('3-baseline');originals.pop('3-next');report=compare_original_trials({'owner_current':ref},**args);self.assertEqual(report['complete_equal_pairs'],3);self.assertEqual(report['total_pairs'],4);self.assertEqual(len(report['missing_originals']),2);self.assertFalse(report['minimum_candidate']);self.assertEqual(report['pairs'][-1]['classification'],'ORIGINALS_UNAVAILABLE')
         with self.assertRaisesRegex(Conflict,'INVENTORY_UNAUTHORIZED'):compare_original_trials({'owner_current':ref},**{**args,'inventory_authorizer':lambda *a:False})
 
+    def test_committed_multi_effect_requires_all_pinned_work_and_test_originals(self):
+        from cu40_next_adapters import committed_criterion_effects,committed_criterion_evidence
+        from cu40_next_runtime import Observation,digest,PRODUCT_CURRENT
+        from copy import deepcopy
+        from types import SimpleNamespace
+        owner=PRODUCT_CURRENT;scope={'current':owner,'intent':'multi'};key='r'
+        req={'status':'MISSING','description':'two genuine work effects'}
+        ci=[dict(workflow_path='.github/workflows/server-core-guard.yml',event='push',required_jobs=['guard','second'])]
+        def check(job,name):return dict(workflow_path=ci[0]['workflow_path'],event='push',job=job,
+            step='test',test_path='scripts/test.py',test_blob='c'*40,workflow_blob='d'*40,test_name=name)
+        def effect(name,**base):return dict(action=name,**base,work_paths=['scripts/'+name+'.py'],
+            required_ci=deepcopy(ci),tests=[check('guard','test_'+name),check('second','test_'+name+'_second')])
+        effects=[effect('first',base_revision='a'*40),effect('second',base_from='first')]
+        c=dict(owner_current=owner,intent='multi',requirement_id=key,effects=effects)
+        s=dict(owner_current=owner,goal_identity='f'*64,goal={'scope':scope,'requirements':{key:req},'actions':{}},
+            mapping_history=[],intents={},candidates={},observations={},turn={'completed_actions':['first','second']})
+        for n,e in enumerate(effects):
+            name=e['action'];rev=('b' if n==0 else 'e')*40
+            action=dict(requirements=[key],effect='mutate',source_revision=('a' if n==0 else 'b')*40,
+                verification_route='native_effect_readback',work_paths=e['work_paths'],required_ci=ci,depends_on=[] if n==0 else ['first'])
+            s['goal']['actions'][name]=action;s['intents'][name]={'id':'next-'+name}
+            s['candidates'][name]=dict(operation_id='next-'+name,action_digest=digest(action),goal_identity=s['goal_identity'],
+                result={'source_revision':rev,'required_ci':[{**ci[0],'run_id':100+n,'run_attempt':1}]})
+            s['observations'][name]={'kind':'OBSERVED','revision':rev}
+        self.assertEqual(committed_criterion_effects(c,s),effects)
+        calls=[];bad=set()
+        def verify(action,intent,result):
+            calls.append(intent['id']);return Observation('OBSERVED','https://github.com/example/repo',result['source_revision'])
+        def read(path,run):
+            run_id=int(path.split('/runs/')[1].split('/')[0]);n=run_id-100;rev=('b' if n==0 else 'e')*40
+            return {'total_count':2,'jobs':[dict(name=job,id=run_id*10+i,head_sha=rev,run_id=run_id,run_attempt=1,
+                status='completed',conclusion='success',steps=[dict(name='test',conclusion='success')]) for i,job in enumerate(('guard','second'))]}
+        def runner(deadline):
+            def run(argv,**kw):
+                jid=int(argv[2].split('/jobs/')[1].split('/')[0]);name='first' if jid//10==100 else 'second'
+                name='test_'+name+('_second' if jid%10 else '')
+                return SimpleNamespace(stdout=name+' (scripts.test.Tests.'+name+') ... '+('FAIL' if jid in bad else 'ok'))
+            return run
+        routes={'source_blob_read':SimpleNamespace(run=lambda a,i:Observation('OBSERVED','url',a['source_revision']))}
+        # A missing test must never turn a failure into acceptance; the
+        # independent source reader returns no usable pinned fallback.
+        def api(path,run):
+            return {} if '/git/blobs/' in path else read(path,run)
+        got=committed_criterion_evidence(c,s,verify,routes,api,runner)
+        self.assertEqual(got.kind,'OBSERVED');self.assertEqual(calls,['next-first','next-second'])
+        bad.add(1011)
+        self.assertEqual(committed_criterion_evidence(c,s,verify,routes,api,runner).kind,'UNKNOWN')
+        for changed in ('missing','duplicate','dependency','pin','extra'):
+            cc=deepcopy(c);ss=deepcopy(s)
+            if changed=='missing':cc['effects'].pop()
+            elif changed=='duplicate':cc['effects'][1]['tests'].append(cc['effects'][1]['tests'][0])
+            elif changed=='dependency':ss['goal']['actions']['second']['depends_on']=[]
+            elif changed=='pin':ss['goal']['actions']['second']['source_revision']='9'*40
+            else:ss['goal']['actions']['extra']={**ss['goal']['actions']['first']}
+            self.assertIsNone(committed_criterion_effects(cc,ss),changed)
+
     def test_equal_unknown_comparison_conditions_never_count_as_measured(self):
         from cu40_next_comparison import compare, COUNTS, TIMES
         from copy import deepcopy

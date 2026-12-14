@@ -349,18 +349,152 @@ def committed_unittest_passed(log, test_name, pinned_source=None):
     return bool(description and rows[i+1]==description+' ... ok')
 
 
-def committed_isolated_semantic_resolver(store, routes):
-    """Use independently authored, committed task criteria; never candidate claims.
+def committed_criterion_effects(c,s):
+    """Match all current mutation work to independently committed criteria.
 
-    The fixed runtime checkout, not Goal/candidate inputs, selects the criteria.
-    This is isolated task acceptance only, not formal product authorization.
-    A work result must match its pre-work source/CI mapping and the independently
-    pinned acceptance test must really have executed in the required CI job.
+    Legacy single-work entries remain byte-compatible. New entries name every
+    effect and every independent test condition; no candidate selects criteria.
     """
-    import json, subprocess, time
+    from cu40_next_runtime import Runtime, PRODUCT_CURRENT
+    if (not isinstance(c,dict) or s.get('owner_current')!=PRODUCT_CURRENT
+            or c.get('owner_current')!=PRODUCT_CURRENT
+            or s['goal']['scope']!={'current':PRODUCT_CURRENT,'intent':c.get('intent')}):
+        return None
+    key=c.get('requirement_id')
+    if key not in s['goal']['requirements']:return None
+    linked,_=Runtime._requirement_applicability(s,key,s['goal']['requirements'][key])
+    names={n for n in linked if s['goal']['actions'][n].get('effect')=='mutate'}
+    common={'owner_current','intent','requirement_id'}
+    legacy={'base_revision','work_paths','required_ci','test_path','test_blob','workflow_blob','step','test_name'}
+    if set(c)==common|legacy:
+        if len(names)!=1 or not isinstance(c['required_ci'],list) or len(c['required_ci'])!=1:return None
+        required=c['required_ci'][0]
+        if not isinstance(required,dict) or len(required.get('required_jobs',[]))!=1:return None
+        effects=[dict(action=next(iter(names)),base_revision=c['base_revision'],work_paths=c['work_paths'],
+            required_ci=c['required_ci'],tests=[dict(workflow_path=required.get('workflow_path'),
+                event=required.get('event'),job=required['required_jobs'][0],
+                **{k:c[k] for k in ('test_path','test_blob','workflow_blob','step','test_name')})])]
+    elif set(c)==common|{'effects'}:
+        effects=c['effects']
+    else:return None
+    if not isinstance(effects,list) or not 1<=len(effects)<=16:return None
+    seen=set()
+    for effect in effects:
+        if (not isinstance(effect,dict) or set(effect) not in (
+                {'action','base_revision','work_paths','required_ci','tests'},
+                {'action','base_from','work_paths','required_ci','tests'})):return None
+        name=effect['action']
+        if not isinstance(name,str) or name in seen or name not in names:return None
+        action=s['goal']['actions'][name]
+        if 'base_from' in effect:
+            parent=effect['base_from']
+            if (not isinstance(parent,str) or parent not in seen or parent not in action.get('depends_on',[])
+                    or s.get('observations',{}).get(parent,{}).get('kind')!='OBSERVED'):return None
+            base=s['observations'][parent].get('revision')
+        else:base=effect['base_revision']
+        if (not isinstance(base,str) or not SHA.fullmatch(base)
+                or action.get('verification_route')!='native_effect_readback'
+                or action.get('source_revision')!=base or action.get('work_paths')!=effect['work_paths']
+                or action.get('required_ci')!=effect['required_ci']):return None
+        required=effect['required_ci'];checks=effect['tests']
+        if not isinstance(required,list) or not required or not isinstance(checks,list) or not 1<=len(checks)<=32:return None
+        jobs=set()
+        for row in required:
+            if (not isinstance(row,dict) or set(row)!={'workflow_path','event','required_jobs'}
+                    or not isinstance(row['workflow_path'],str) or row['event'] not in ('push','pull_request')
+                    or not isinstance(row['required_jobs'],list) or not row['required_jobs']
+                    or any(not isinstance(j,str) or not j for j in row['required_jobs'])):return None
+            for job in row['required_jobs']:
+                item=(row['workflow_path'],row['event'],job)
+                if item in jobs:return None
+                jobs.add(item)
+        mapped=set();test_ids=set()
+        for check in checks:
+            if (not isinstance(check,dict) or set(check)!={'workflow_path','event','job','step','test_path','test_blob','workflow_blob','test_name'}
+                    or any(not isinstance(v,str) or not v for v in check.values())
+                    or not SHA.fullmatch(check['test_blob']) or not SHA.fullmatch(check['workflow_blob'])
+                    or not re.fullmatch(r'test_[A-Za-z0-9_]+',check['test_name'])):return None
+            job=(check['workflow_path'],check['event'],check['job'])
+            test_id=(*job,check['step'],check['test_name'])
+            if job not in jobs or test_id in test_ids:return None
+            mapped.add(job);test_ids.add(test_id)
+        # Every independently required job must have its pinned test condition.
+        if mapped!=jobs:return None
+        seen.add(name)
+    return effects if seen==names else None
+
+
+def committed_criterion_evidence(c,s,verify,routes,api_read,runner_factory):
+    """Use the existing native effect and pinned unittest readback for all work."""
+    import time,base64,hashlib
+    effects=committed_criterion_effects(c,s)
+    if not effects:return Observation('UNKNOWN',detail='COMMITTED_CRITERION_WORK_MISMATCH')
+    deadline=time.monotonic()+20
+    proofs=[]
+    for effect in effects:
+        name=effect['action']; action=s['goal']['actions'][name]; intent=s['intents'].get(name,{}); candidate=s['candidates'].get(name,{})
+        if (candidate.get('operation_id')!=intent.get('id') or candidate.get('action_digest')!=digest(action)
+                or candidate.get('goal_identity')!=s['goal_identity'] or s['observations'].get(name,{}).get('kind')!='OBSERVED'):
+            return Observation('UNKNOWN',detail='COMMITTED_CRITERION_ORIGINAL_MISSING')
+        read_intent={**intent,'io_deadline_monotonic':deadline}
+        result=candidate.get('result',{})
+        original=verify(action,read_intent,result)
+        if original.kind!='OBSERVED' or original.revision!=s['observations'][name].get('revision'):
+            return Observation('UNKNOWN',detail='COMMITTED_CRITERION_SOURCE_CI_UNVERIFIED')
+        rev=original.revision
+        runner=runner_factory(deadline)
+        jobs_cache={};logs={};blobs=set()
+        for condition in effect['tests']:
+            for path,blob in ((condition['test_path'],condition['test_blob']),(condition['workflow_path'],condition['workflow_blob'])):
+                if (path,blob) in blobs:continue
+                observed=routes['source_blob_read'].run({'source_revision':rev,'source_path':path,'source_blob':blob},read_intent)
+                if observed.kind!='OBSERVED' or observed.revision!=rev:
+                    return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_SOURCE_CHANGED')
+                blobs.add((path,blob))
+            found=[row for row in result['required_ci'] if row['workflow_path']==condition['workflow_path']
+                   and row['event']==condition['event'] and condition['job'] in row['required_jobs']]
+            if len(found)!=1:return Observation('UNKNOWN',detail='COMMITTED_CRITERION_CI_UNVERIFIED')
+            run_id=found[0]['run_id'];attempt=found[0]['run_attempt']
+            cache_key=(run_id,attempt)
+            if cache_key not in jobs_cache:
+                jobs_cache[cache_key]=api_read(f'repos/{REPO}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100',run=runner)
+            jobs=jobs_cache[cache_key]
+            if jobs.get('total_count',0)>100:return Observation('UNKNOWN',detail='COMMITTED_CRITERION_JOB_PAGE_UNVERIFIED')
+            matches=[j for j in jobs.get('jobs',[]) if j.get('name')==condition['job']]
+            if len(matches)!=1:return Observation('UNKNOWN',detail='COMMITTED_CRITERION_JOB_UNVERIFIED')
+            j=matches[0]
+            if (j.get('head_sha')!=rev or j.get('run_id')!=run_id or j.get('run_attempt')!=attempt
+                    or j.get('status')!='completed' or j.get('conclusion')!='success'
+                    or len([step for step in j.get('steps',[]) if step.get('name')==condition['step'] and step.get('conclusion')=='success'])!=1):
+                return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_STEP_UNVERIFIED')
+            if j['id'] not in logs:
+                logs[j['id']]=runner(['gh','api',f'repos/{REPO}/actions/jobs/{j["id"]}/logs'],check=True,capture_output=True,text=True).stdout
+            log=logs[j['id']]
+            if not committed_unittest_passed(log,condition['test_name']):
+                raw=api_read(f'repos/{REPO}/git/blobs/{condition["test_blob"]}',run=runner)
+                if raw.get('sha')!=condition['test_blob'] or raw.get('encoding')!='base64':
+                    return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_EXECUTION_UNVERIFIED')
+                try:
+                    data=base64.b64decode(''.join(raw['content'].split()),validate=True)
+                    actual=hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+                except (ValueError,TypeError,KeyError):
+                    return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_EXECUTION_UNVERIFIED')
+                if actual!=condition['test_blob'] or not committed_unittest_passed(log,condition['test_name'],data):
+                    return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_EXECUTION_UNVERIFIED')
+            proofs.append({'action':name,'revision':rev,'job':j['id'],'run':run_id,'attempt':attempt,'test':condition['test_name']})
+    final=proofs[-1]
+    # Preserve prior single-effect acceptance detail; multi-effect evidence
+    # binds all independently observed original test runs, not only the last.
+    binding=digest(c) if 'effects' not in c else digest({'criterion':c,'proofs':proofs})
+    return Observation('OBSERVED',f'https://github.com/{REPO}/actions/runs/{final["run"]}/job/{final["job"]}',
+                       final['revision'],'INDEPENDENT_COMMITTED_TEST_AND_EFFECT:'+binding)
+
+
+def committed_isolated_semantic_resolver(store, routes):
+    """Use independently committed criteria, never candidate claims or grants."""
+    import json, subprocess
     from pathlib import Path
     from cu40_next_installed import candidate_revision
-    from cu40_next_runtime import Runtime, PRODUCT_CURRENT
     from scripts.chat_cu_continuation import api_read
     path_name='operations/cu40-next-isolated-criteria.json'
     root=Path(__file__).resolve().parent.parent
@@ -383,73 +517,15 @@ def committed_isolated_semantic_resolver(store, routes):
         return out
     def authorized(key,entry,s):
         c=entry['condition']
-        if (set(c)!={'owner_current','intent','base_revision','work_paths','required_ci','test_path','test_blob','workflow_blob','step','test_name','requirement_id'}
-                or s.get('owner_current')!=PRODUCT_CURRENT or c['owner_current']!=PRODUCT_CURRENT
-                or s['goal']['scope']!={'current':PRODUCT_CURRENT,'intent':c['intent']}
-                or key!=c['requirement_id']):return False
-        linked,_=Runtime._requirement_applicability(s,key,s['goal']['requirements'][key])
-        mutations=[s['goal']['actions'][n] for n in linked if s['goal']['actions'][n].get('effect')=='mutate']
-        return (len(mutations)==1 and mutations[0].get('verification_route')=='native_effect_readback'
-                and mutations[0].get('source_revision')==c['base_revision']
-                and mutations[0].get('work_paths')==c['work_paths']
-                and mutations[0].get('required_ci')==c['required_ci'])
+        return key==c.get('requirement_id') and committed_criterion_effects(c,s) is not None
     def semantic(c,s):
-        key=c['requirement_id']; linked,_=Runtime._requirement_applicability(s,key,s['goal']['requirements'][key])
-        names=[n for n in linked if s['goal']['actions'][n].get('effect')=='mutate']
-        if len(names)!=1:return Observation('UNKNOWN',detail='COMMITTED_CRITERION_WORK_MISMATCH')
-        name=names[0]; action=s['goal']['actions'][name]; intent=s['intents'].get(name,{}); candidate=s['candidates'].get(name,{})
-        if (candidate.get('operation_id')!=intent.get('id') or candidate.get('action_digest')!=digest(action)
-                or candidate.get('goal_identity')!=s['goal_identity'] or s['observations'].get(name,{}).get('kind')!='OBSERVED'):
-            return Observation('UNKNOWN',detail='COMMITTED_CRITERION_ORIGINAL_MISSING')
-        deadline=time.monotonic()+20
-        read_intent={**intent,'io_deadline_monotonic':deadline}
-        result=candidate.get('result',{})
-        original=verify(action,read_intent,result)
-        if original.kind!='OBSERVED' or original.revision!=s['observations'][name].get('revision'):
-            return Observation('UNKNOWN',detail='COMMITTED_CRITERION_SOURCE_CI_UNVERIFIED')
-        rev=original.revision
-        if len(c['required_ci'])!=1:return Observation('UNKNOWN',detail='COMMITTED_CRITERION_CI_UNSUPPORTED')
-        required=c['required_ci'][0]
-        for path,blob in ((c['test_path'],c['test_blob']),(required['workflow_path'],c['workflow_blob'])):
-            observed=routes['source_blob_read'].run({'source_revision':rev,'source_path':path,'source_blob':blob},read_intent)
-            if observed.kind!='OBSERVED' or observed.revision!=rev:
-                return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_SOURCE_CHANGED')
-        check=result['required_ci'][0]
-        runner=bounded_gh_runner(deadline)
-        run_id=check['run_id']; attempt=check['run_attempt']
-        jobs=api_read(f'repos/{REPO}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100',run=runner)
-        if jobs.get('total_count',0)>100:return Observation('UNKNOWN',detail='COMMITTED_CRITERION_JOB_PAGE_UNVERIFIED')
-        matches=[j for j in jobs.get('jobs',[]) if j.get('name') in required['required_jobs']]
-        if len(matches)!=1 or len(required['required_jobs'])!=1:return Observation('UNKNOWN',detail='COMMITTED_CRITERION_JOB_UNVERIFIED')
-        j=matches[0]
-        if (j.get('head_sha')!=rev or j.get('run_id')!=run_id or j.get('run_attempt')!=attempt
-                or j.get('status')!='completed' or j.get('conclusion')!='success'
-                or len([step for step in j.get('steps',[]) if step.get('name')==c['step'] and step.get('conclusion')=='success'])!=1):
-            return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_STEP_UNVERIFIED')
-        log=runner(['gh','api',f'repos/{REPO}/actions/jobs/{j["id"]}/logs'],check=True,capture_output=True,text=True).stdout
-        # Compare the exact unittest row without trusting a summary or an
-        # arbitrary string in candidate output.
-        if not committed_unittest_passed(log,c['test_name']):
-            # unittest -v uses a second line for a method docstring. Read only
-            # the already independently pinned test blob, never candidate text.
-            import base64,hashlib
-            raw=api_read(f'repos/{REPO}/git/blobs/{c["test_blob"]}',run=runner)
-            if raw.get('sha')!=c['test_blob'] or raw.get('encoding')!='base64':
-                return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_EXECUTION_UNVERIFIED')
-            try:
-                data=base64.b64decode(''.join(raw['content'].split()),validate=True)
-                actual=hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
-            except (ValueError,TypeError,KeyError):
-                return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_EXECUTION_UNVERIFIED')
-            if actual!=c['test_blob'] or not committed_unittest_passed(log,c['test_name'],data):
-                return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_EXECUTION_UNVERIFIED')
-        return Observation('OBSERVED',f'https://github.com/{REPO}/actions/runs/{run_id}/job/{j["id"]}',rev,
-                           'INDEPENDENT_COMMITTED_TEST_AND_EFFECT:'+digest(c))
+        return committed_criterion_evidence(c,s,verify,routes,api_read,bounded_gh_runner)
     general=bound_isolated_semantic_resolver(inventory,authorized,{'committed-source-ci-test':semantic})
     def resolve(snapshot):
         historical=live_isolated_acceptance_verifiers(store,routes,snapshot=snapshot)
         return historical if historical else general(snapshot)
     return resolve
+
 
 def bounded_gh_runner(deadline):
     """Reuse gh-backed adopted readback; bound each child by the same deadline."""
