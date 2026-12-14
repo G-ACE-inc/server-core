@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 actual semantic audit and saved-original native reconcile on isolated state, preserve formal Rev1121"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7694580265",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "audit-direct-goal-semantic-acceptance"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,subprocess,sys\nfrom pathlib import Path\nbody=Path('/home/gace/server-core/.worktrees/cu445-semantic-body-7694580265')\nstate=Path.home()/'.local/state/cu445-direct-7692948648'\npin='e41525b092581bbb3f771262c456e38f590427e1'\ndef git(*args):return subprocess.check_output(['git','-C',str(body),*args],text=True,timeout=15).strip()\nif body.resolve(strict=True)!=body or git('rev-parse','HEAD')!=pin or git('status','--porcelain','--untracked-files=all'):raise SystemExit('SEMANTIC_SOURCE_NOT_EXACT')\nargs=[sys.executable,'-B',str(body/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(body),'--manifest',str(body/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only']\nsaved=json.loads((state/'snapshot.json').read_text())\nif saved['goal_identity']!='c7ecc3da0d86ed35b1552057959d550879934fe49cd93dd12eabde27993e3a02' or saved['revision']!=14 or saved['turn'].get('pending_actions'):raise SystemExit('DIRECT_ORIGINAL_CHANGED_NO_REPLAY')\np=subprocess.run(args+['--expected-revision','14','audit-acceptance'],capture_output=True,text=True,timeout=85,cwd=body)\nif p.returncode:print(p.stdout);raise SystemExit(p.returncode)\ns=json.loads(p.stdout)\nprint(json.dumps({k:s[k] for k in ('goal_identity','snapshot_revision','phase','acceptance_status','acceptance_evidence','missing_requirements','pending_actions','product_acceptance_verified','verified_complete')},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
