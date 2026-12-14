@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nprintf 'APP_RUNTIME\\n'\ndocker inspect -f 'image={{.Image}} user={{.Config.User}} running={{.State.Running}}' deploy-gaybbs-1\nprintf 'APP_STORAGE\\n'\nstat -c 'uid=%u gid=%g mode=%a type=%F' \"$HOME/.local/share/tgtumbler\"\ndf -Pk \"$HOME/.local/share/tgtumbler\" | awk 'NR==2{print \"available_kib=\" $4}'\nprintf 'BRIDGE_HEALTH\\n'\nif curl -fsS --max-time 4 http://127.0.0.1:18765/health >/dev/null; then echo bridge_health=PASS; else echo bridge_health=UNAVAILABLE; fi\nprintf 'BRIDGE_CLI\\n'\nif command -v gserverctl >/dev/null; then gserverctl bot-status; else echo cli_not_on_path; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
