@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nimport pathlib,subprocess,os,json,stat\nroot=pathlib.Path.cwd()\nunit=\"gace-userbot-verify.service\"\ndef out(a):return subprocess.check_output(a,text=True,timeout=10).strip()\nsess=root/\"deploy/secrets/userbot_verify.session\"\nsocket=root/\"deploy/secrets/userbot_verify.sock\"\nchecks={\n\"active\":out([\"systemctl\",\"--user\",\"is-active\",unit])==\"active\",\n\"enabled\":out([\"systemctl\",\"--user\",\"is-enabled\",unit])==\"enabled\",\n\"linger\":out([\"loginctl\",\"show-user\",out([\"id\",\"-un\"]),\"-p\",\"Linger\",\"--value\"])==\"yes\",\n\"session_protected\":sess.is_file() and not sess.is_symlink() and stat.S_IMODE(sess.stat().st_mode)==0o600,\n\"socket_protected\":socket.is_socket() and not socket.is_symlink() and stat.S_IMODE(socket.stat().st_mode)==0o600,\n\"source_regular\":(root/\"scripts/userbot_resident_ipc.py\").is_file() and not (root/\"scripts/userbot_resident_ipc.py\").is_symlink(),\n\"working_directory\":pathlib.Path(out([\"systemctl\",\"--user\",\"show\",unit,\"-p\",\"WorkingDirectory\",\"--value\"])).resolve()==root.resolve(),\n}\nassert all(checks.values()),\"RESIDENT_RUNTIME_PREFLIGHT_NOT_MET\"\npy=root/\"deploy/.userbot-venv/bin/python\"\nr=subprocess.run([str(py),\"-B\",\"scripts/userbot_test_client.py\",\"health\"],capture_output=True,text=True,timeout=25)\nassert r.returncode==0 and \"USERBOT_TEST_RESULT=PASS\" in r.stdout,\"RESIDENT_EXISTING_HEALTH_FAILED\"\nprint(\"GAYBBS_RESIDENT_CURRENT_RUNTIME_PREFLIGHT=PASS\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
