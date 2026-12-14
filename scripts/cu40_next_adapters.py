@@ -130,6 +130,7 @@ _NATIVE_RECOVERY_ACTIONS = {
 _NATIVE_RECOVERY_ORIGINALS = {
     'lost_reply': (49255228531,'req_768a4b5147bb4b4b8fc64d20','45166cd1f4b957d116d0f068ca93d02e430e6655','2430756bdae451dacc25b22fb685131d7aa20b6ea9c5e3e5c6a7c0ddce602953'),
     'stale_reply': (49256573199,'req_f3e58d8c96144808bdfa9239','cd89f2238b88abe5784e023b4bf089abff7839f2','5818ddd064effcf4927f0116cdafc0fdefb05e8c111a6a2e565bd89eccfd4ff1'),
+    'saved_reconcile': (49265107067,'req_dcec1f6013ae33bfb03d43e9','f99db4cd8707190ddccd184da7eec65b6136a466','3d8efbb8ef1b03a22256cd84118d6aac6b5f38aae742057daaacddf28e1009fe'),
 }
 
 
@@ -241,7 +242,13 @@ def _native_recovery_facts(snapshot, verify, read_original):
             or saved.get('request_identity_matched') is not True or saved.get('reconciled') is not True
             or saved.get('submitted') is not False or saved.get('calls')!=['status','resume-existing']
             or saved.get('pending_cleared') is not True or saved.get('wrong_request_no_mutation') is not True
-            or saved.get('operation_id_unchanged') is not True or saved.get('formal_acceptance') is not False):return facts
+            or saved.get('operation_id_unchanged') is not True or saved.get('formal_acceptance') is not False
+            or saved.get('operation_id')!='next-11a099b240d14e568212e761bfd83bbd'
+            or saved.get('canary_goal')!='322c982fb61fd09e50f1077f449c720fe0e9f13e5b36a6c296b242736edb11c8'
+            or saved.get('prior_negative_run')!=49264518377 or saved.get('original_private_artifact')!=16740161713
+            or (saved.get('terminal') or {}).get('operation_id')!=saved['operation_id']
+            or (saved.get('terminal') or {}).get('kind')!='OBSERVED'
+            or (saved.get('audit') or {}).get('goal_identity')!=_NATIVE_RECOVERY_GOAL):return facts
     facts.update(D08='saved-original-terminal-event-and-pending-clearance',A06='exact-original-id-no-replay-stale-and-pause-rejection',V06='scoped-live-negative-and-response-loss-behavior')
     return facts
 
