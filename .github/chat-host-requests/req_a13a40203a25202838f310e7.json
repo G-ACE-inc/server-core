@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nA=deploy-gaybbs-1\nstart=2026-12-07T05:31:00Z\nprintf 'CURRENT_CONTAINER\\n'\ndocker inspect -f 'created={{.Created}} started={{.State.StartedAt}} restarts={{.RestartCount}} driver={{.HostConfig.LogConfig.Type}} options={{json .HostConfig.LogConfig.Config}}' \"$A\"\nprintf 'MATCHING_CONTAINERS\\n'\ndocker ps -a --filter label=com.docker.compose.service=gaybbs --format '{{.ID}} {{.Names}} {{.CreatedAt}} {{.Status}}'\nfor id in $(docker ps -aq --filter label=com.docker.compose.service=gaybbs); do\n printf 'LOG_COVERAGE %s\\n' \"$id\"\n docker logs --since \"$start\" --timestamps \"$id\" 2>&1 | awk 'NR==1{print \"first=\" $1}{last=$1; day=substr($1,1,10); lines[day]++; if(/GAYBBS_UPDATE_FAILED/)f[day]++; if(/GAYBBS_UPDATE_COMPLETED/)c[day]++; if(/GAYBBS_POLLING_FAILURE/)p[day]++; if(/GAYBBS_POLLING_RECOVERED/)r[day]++; if(/GAYBBS_.*ERROR|callback.*[Ee]rror/)e[day]++}END{print \"last=\" last;for(d in lines)printf \"%s lines=%d completed=%d failed=%d poll=%d recovery=%d other_error=%d\\n\",d,lines[d],c[d],f[d],p[d],r[d],e[d]}'\ndone\nprintf 'LOCAL_ARCHIVE_CANDIDATES\\n'\nfor dir in deploy/state \"$HOME/.local/share/tgtumbler\"; do\n if [ -d \"$dir\" ]; then find \"$dir\" -maxdepth 3 -type f \\( -iname '*log*' -o -iname '*diagnostic*' -o -iname '*error*' \\) -not -path '*/profile-pr/*' -printf '%TY-%Tm-%Td %s %f\\n' | head -80; fi\ndone\nprintf 'JOURNAL_GAYBBS_COUNTS\\n'\nif command -v journalctl >/dev/null; then\n journalctl --since '2026-12-07 05:31:00 UTC' CONTAINER_NAME=deploy-gaybbs-1 --no-pager -o short-iso 2>/dev/null | awk '/^[0-9]/{d=substr($1,1,10);n[d]++;if(/GAYBBS_UPDATE_FAILED/)f[d]++;if(/GAYBBS_POLLING_FAILURE/)p[d]++}END{for(d in n)printf \"%s lines=%d failed=%d poll=%d\\n\",d,n[d],f[d],p[d]}' || true\nfi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
