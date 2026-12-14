@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,os,sys,subprocess\nfrom pathlib import Path\nbase=Path('/home/gace/server-core');pin='bd644ecff9e8cc055f0234f5995b68d24f807d79'\nbody=base/'.worktrees/cu445-direct-body-7692948648';provider=base/'.worktrees/cu445-direct-follow-7692948648';state=Path.home()/'.local/state/cu445-direct-7692948648'\ndef git(root,*args,timeout=25):return subprocess.check_output(['git','-C',str(root),*args],text=True,stderr=subprocess.PIPE,timeout=timeout).strip()\nif git(base,'remote','get-url','origin') not in ('https://github.com/G-ACE-inc/server-core.git','https://github.com/G-ACE-inc/server-core','git@github.com:G-ACE-inc/server-core.git'):raise SystemExit('ISOLATED_REPO_ORIGIN_MISMATCH')\nif not provider.exists():\n    try:git(base,'cat-file','-e',pin+'^{commit}')\n    except subprocess.CalledProcessError:git(base,'fetch','--no-tags','origin',pin,timeout=30)\n    git(base,'worktree','add','--detach',str(provider),pin,timeout=30)\nif provider.resolve()!=provider or git(provider,'rev-parse','HEAD')!=pin or git(provider,'status','--porcelain','--untracked-files=all'):raise SystemExit('PROVIDER_NOT_EXACT')\nctx={'candidate_root':str(body),'candidate_sha':'6ab40e351a3253e9f87e1f87a5b4a6384d18a663','isolated_dir':str(state),'goal_identity':'c7ecc3da0d86ed35b1552057959d550879934fe49cd93dd12eabde27993e3a02'}\nsys.path.insert(0,str(provider));from scripts.chat_cu_continuation import execute_cu445_native_caller\ns=execute_cu445_native_caller(ctx,{'goal_identity':ctx['goal_identity']},'status');n=s['native_work']\nname='connect-initial-original-submit-response-recovery';identity={'operation_id':'next-01868e82395247c6b317b7f34c98445c','goal_identity':ctx['goal_identity'],'action_digest':'d6ae1449f64388157ea79df26c6a0e00e8f248412527719c25d83f6d93ab46d4'}\nw=next((p for p in n['work'] if p['action']==name and p['stage']=='EXECUTE_MAPPED_WORK' and p.get('candidate_identity')==identity),None)\nif w:\n    checks=[dict(c,run_id=rid,run_attempt=1) for c,rid in zip(w['required_ci'],[49251886755,49251886627,49251886724])]\n    files={'scripts/chat_cu_continuation.py':'5360184dfa18d0e07232dd362b1d116fb34078b1','scripts/chat_cu_continuation_test.py':'adc9d6eeef7f16431937e292643baade02148ef1'}\n    if set(files)!=set(w['work_paths']) or git(provider,'rev-parse','HEAD^')!=w['source_revision'] or any(git(provider,'rev-parse','HEAD:'+p)!=h for p,h in files.items()):raise SystemExit('CANDIDATE_SOURCE_MISMATCH')\n    result={'source_revision':pin,'source_files':files,'required_ci':checks}\n    s=execute_cu445_native_caller(ctx,{'goal_identity':ctx['goal_identity'],'cursor':n['progress_cursor'],'candidates':{name:{**identity,'result':result}}},'resume-existing');n=s['native_work']\nargs=[sys.executable,'-B',str(body/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(body),'--manifest',str(body/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only']\np=subprocess.run(args+['status'],capture_output=True,text=True,check=True,timeout=30,cwd=body);full=json.loads(p.stdout)\nexpected={'connect-native-mutation-response-recovery':'next-dbbdbca976124e9aad097b4877137c4c',name:identity['operation_id']}\nobs=[e for e in full.get('evidence_refs',[]) if e.get('kind')=='OBSERVED' and expected.get(e['action'])==e['operation_id']]\nfinish=None\nif len(obs)==2 and not full.get('pending_actions'):\n    p=subprocess.run(args+['--expected-revision',str(full['snapshot_revision']),'finish'],capture_output=True,text=True,timeout=30,cwd=body)\n    finish={'exit':p.returncode,'result':json.loads(p.stdout)}\nprint(json.dumps({'direct_cli':True,'goal':ctx['goal_identity'],'revision':full['snapshot_revision'],'observations':obs,'pending':full.get('pending_actions'),'remaining_requirements':full.get('missing_requirements'),'finish':finish,'phase':full.get('phase'),'formal_verified_complete':full.get('verified_complete')},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
