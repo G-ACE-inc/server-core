@@ -124,3 +124,20 @@ class ScopedNativeAcceptanceTests(unittest.TestCase):
             self.assertEqual(set(self.facts()),{'T19','T20'})
     def test_source_readback_failure_does_not_accept(self):
         self.assertEqual(self.a._native_recovery_facts(self.state,lambda *_:Observation('UNKNOWN'),self.original),{})
+
+
+class BoundSemanticResolutionTests(unittest.TestCase):
+    def test_dynamic_bindings_reject_changed_or_unauthorized_requirements(self):
+        from cu40_next_adapters import bound_isolated_semantic_resolver
+        req={'status':'MISSING','description':'original behavior'}
+        state={'goal':{'requirements':{'arbitrary-id':req},'actions':{'actual':{'requirements':['arbitrary-id']}}},'turn':{'completed_actions':['actual']},'mapping_history':[],'observations':{}}
+        entry={'requirement_sha256':digest(req),'condition':'actual original','verifier':'trusted'}
+        inventory={'arbitrary-id':entry};allow=[True];calls=[]
+        def semantic(condition,s):
+            calls.append(condition);return Observation('OBSERVED','https://github.com/example/example/issues/1','a'*40,'semantic fixture')
+        resolve=bound_isolated_semantic_resolver(lambda s:inventory,lambda *a:allow[0],{'trusted':semantic})
+        v=resolve(state)['arbitrary-id'];self.assertEqual(v(req,state).kind,'OBSERVED')
+        changed=deepcopy(state);changed['goal']['requirements']['arbitrary-id']['description']='different'
+        self.assertEqual(resolve(changed),{});self.assertEqual(v(changed['goal']['requirements']['arbitrary-id'],changed).kind,'UNKNOWN')
+        allow[0]=False;self.assertEqual(v(req,state).kind,'UNKNOWN');self.assertEqual(len(calls),1)
+        allow[0]=True;state['mapping_history']=[{'retired':['actual']}];self.assertEqual(v(req,state).kind,'UNKNOWN')

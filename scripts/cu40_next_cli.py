@@ -621,12 +621,14 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                     from cu40_next_adapters import live_isolated_acceptance_verifiers
                     # A live requirement cannot be satisfied by a fixture
                     # mapping or by a callback selected by the manifest.
-                    acceptance=live_isolated_acceptance_verifiers(store,routes)
+                    acceptance={}
+                    acceptance_resolver=lambda snapshot:live_isolated_acceptance_verifiers(store,routes,snapshot=snapshot)
                 else:
+                    acceptance_resolver=None
                     acceptance=isolated_acceptance_verifiers(args.source_root,manifest['blobs'],manifest['source_revision'],manifest.get('isolated_acceptance',{}))
                 runtime=Runtime(store,manifest['owner_current'],plan_goal_actions,routes,gate=evaluate,
                                 verifiers=verifiers, host_recoverers=recoverers,
-                                acceptance_verifiers=acceptance)
+                                acceptance_verifiers=acceptance, acceptance_resolver=acceptance_resolver)
             else:
                 # A trusted local Python composition can use the same normal CLI
                 # with its existing evaluator and original state. No user flag,

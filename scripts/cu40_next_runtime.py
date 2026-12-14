@@ -137,7 +137,7 @@ def prepared_host_action(action):
 
 class Runtime:
     def __init__(self, store: Store, owner_current: str, planner, routes: dict[str, Route],
-                 *, gate, verifiers=None, acceptance_verifiers=None, host_recoverers=None, resume_authorizer=None, route_authorizer=None, host_sender=None, host_source_reader=None, current_host_contract_reader=None, production_admission=None, formal_audit=None, release_verifier=None, trial_verifier=None, installed_revision=None, evidence_refreshers=None, continuation_planner=None, source_hashes_reader=None, work_receipt_reader=None, workers=4, budget_seconds=20):
+                 *, gate, verifiers=None, acceptance_verifiers=None, acceptance_resolver=None, host_recoverers=None, resume_authorizer=None, route_authorizer=None, host_sender=None, host_source_reader=None, current_host_contract_reader=None, production_admission=None, formal_audit=None, release_verifier=None, trial_verifier=None, installed_revision=None, evidence_refreshers=None, continuation_planner=None, source_hashes_reader=None, work_receipt_reader=None, workers=4, budget_seconds=20):
         if not isinstance(owner_current, str) or not re.fullmatch(r'https://github\.com/[^/\s]+/[^/\s]+/issues/[1-9][0-9]*', owner_current):
             raise ValueError('OWNER_REQUIRED')
         if type(workers) is not int or not 1 <= workers <= 4 or isinstance(budget_seconds,bool) or not 0 < budget_seconds <= 40:
@@ -178,6 +178,10 @@ class Runtime:
         self._owner_zero_verifier = None
         self._owner_delivery_verifier = None
         self.acceptance_verifiers = dict(acceptance_verifiers or {})
+        # Trusted isolated composition only; formal owner bindings are unchanged.
+        if acceptance_resolver is not None and (not self.isolated or not callable(acceptance_resolver)):
+            raise Conflict('DYNAMIC_ACCEPTANCE_COMPOSITION_INVALID')
+        self._acceptance_resolver = acceptance_resolver
         self.host_recoverers = dict(host_recoverers or {})
         self.evidence_refreshers = dict(evidence_refreshers or {})
         self.continuation_planner = continuation_planner
@@ -513,6 +517,15 @@ class Runtime:
         retired={name for event in s['mapping_history'] for name in event['retired']}
         linked={name for name,a in s['goal']['actions'].items() if key in a['requirements'] and name not in retired}
         return linked,digest([requirement,{name:s['goal']['actions'][name] for name in sorted(linked)}, {name:s['observations'].get(name) for name in sorted(linked)}])
+
+    def _acceptance_for(self,s):
+        if self._acceptance_resolver is None:return self.acceptance_verifiers
+        try: resolved=self._acceptance_resolver(deepcopy(s))
+        except Exception: return self.acceptance_verifiers
+        if (not isinstance(resolved,dict) or set(resolved)-set(s['goal']['requirements'])
+                or set(resolved)&set(self.acceptance_verifiers) or any(not callable(v) for v in resolved.values())):
+            return self.acceptance_verifiers
+        return {**self.acceptance_verifiers,**resolved}
 
     def _mission_complete(self,s):
         proof=s.get('mission_completion')
@@ -1250,7 +1263,7 @@ class Runtime:
         retired={name for event in latest['mapping_history'] for name in event['retired']}
         if (auto_finish and not paused_only and not active and time.monotonic()<deadline and latest['phase']=='ACTIVE'
                 and not latest['turn'].get('pending_actions') and set(latest['goal']['actions'])<=set(latest['turn'].get('completed_actions',[]))|retired
-                and set(self.acceptance_verifiers)==set(latest['goal']['requirements'])):
+                and set(self._acceptance_for(latest))==set(latest['goal']['requirements'])):
             try: return self.finish(latest['revision'],deadline=deadline)
             except Conflict: pass  # status retains the specific unmet conditions
         result=self.status()
@@ -1924,6 +1937,7 @@ class Runtime:
         history=s.setdefault('acceptance_history',[])
         retired={name for event in s['mapping_history'] for name in event['retired']}
         completed=set(s['turn'].get('completed_actions',[]))
+        verifiers=self._acceptance_for(s)
         for key, requirement in s['goal']['requirements'].items():
             if deadline is not None and time.monotonic()>=deadline: break
             linked,applicability=self._requirement_applicability(s,key,requirement)
@@ -1932,8 +1946,11 @@ class Runtime:
                 history.append({'requirement':key,'proof':proofs.pop(key),'reason':'APPLICABILITY_CHANGED','revision':s['revision']});old=None
                 statuses[key]='REVALIDATION_REQUIRED'
             if not linked or linked-completed: continue
-            verifier=self.acceptance_verifiers.get(key)
-            if not verifier: continue
+            verifier=verifiers.get(key)
+            if not verifier:
+                if self._acceptance_resolver is not None:
+                    statuses[key]='UNAVAILABLE_PREVIOUS_RETAINED' if old else 'UNAVAILABLE'
+                continue
             try: result=verifier(deepcopy(requirement),deepcopy(s))
             except Exception: result=Observation('UNKNOWN',detail='VERIFIER_UNAVAILABLE')
             if isinstance(result,Observation) and result.kind=='OBSERVED' and result.evidence and result.revision:
@@ -1954,7 +1971,7 @@ class Runtime:
         if s['revision']!=expected_revision: raise Conflict('STALE_REVISION')
         if s['phase'] not in ('ACTIVE','ISOLATED_COMPLETE','VERIFIED_COMPLETE'): raise Conflict('FINISH_PHASE_INVALID')
         if s['phase'] in ('ISOLATED_COMPLETE','VERIFIED_COMPLETE'): return self.status()
-        if set(self.acceptance_verifiers)!=set(s['goal']['requirements']):
+        if set(self._acceptance_for(s))!=set(s['goal']['requirements']):
             raise Conflict('FINISH_REQUIRES_INDEPENDENT_ACCEPTANCE_AUDIT')
         # Verify all *test mission* requirements afresh, not cached claims.
         audited=self.audit_acceptance(expected_revision,deadline=deadline); s=self._load(); p=self._plan(s)

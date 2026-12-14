@@ -253,7 +253,7 @@ def _native_recovery_facts(snapshot, verify, read_original):
     return facts
 
 
-def live_isolated_acceptance_verifiers(store, routes):
+def live_isolated_acceptance_verifiers(store, routes, *, snapshot=None):
     """Source-owned isolated semantic evaluation, never a production grant.
 
     Other missions remain unaccepted until their own trusted criterion
@@ -262,7 +262,7 @@ def live_isolated_acceptance_verifiers(store, routes):
     from cu40_next_isolated_store import IsolatedStore
     from cu40_next_installed import candidate_revision
     if type(store) is not IsolatedStore:return {}
-    state=store.load()
+    state=store.load() if snapshot is None else snapshot
     if not _scoped_native_recovery_profile(state):return {}
     revision=candidate_revision()  # verify the actual committed evaluator/CLI tree
     cache={}
@@ -281,6 +281,48 @@ def live_isolated_acceptance_verifiers(store, routes):
                 'SCOPED_ISOLATED_CONTRIBUTION_ONLY:'+key+':'+fact+':'+binding)
         return evaluate
     return {key:evaluator(key) for key in _NATIVE_RECOVERY_REQUIREMENTS}
+
+
+def bound_isolated_semantic_resolver(criterion_reader, binding_authorizer, semantic_verifiers):
+    """Independent requirement inventory and semantics from trusted composition.
+
+    Goal/candidate data never selects authority. A completed action alone is
+    not a semantic pass; independently supplied evaluators check originals.
+    """
+    from copy import deepcopy
+    from cu40_next_runtime import Runtime
+    if (not callable(criterion_reader) or not callable(binding_authorizer)
+            or not isinstance(semantic_verifiers,dict) or any(not callable(v) for v in semantic_verifiers.values())):
+        raise ValueError('SEMANTIC_COMPOSITION_INVALID')
+    evaluators=dict(semantic_verifiers)
+    def resolve(snapshot):
+        inventory=criterion_reader(deepcopy(snapshot))
+        if not isinstance(inventory,dict):return {}
+        result={}
+        for key,definition in snapshot['goal']['requirements'].items():
+            entry=inventory.get(key)
+            if (not isinstance(entry,dict) or set(entry)!={'requirement_sha256','condition','verifier'}
+                    or entry['requirement_sha256']!=digest(definition) or not isinstance(entry['verifier'],str)
+                    or entry['verifier'] not in evaluators):continue
+            entry=deepcopy(entry)
+            def evaluate(requirement,state,key=key,entry=entry):
+                linked,_=Runtime._requirement_applicability(state,key,requirement)
+                if (requirement!=state['goal']['requirements'].get(key) or digest(requirement)!=entry['requirement_sha256']
+                        or not linked or not linked<=set(state['turn'].get('completed_actions',[]))):
+                    return Observation('UNKNOWN',detail='SEMANTIC_REQUIREMENT_OR_WORK_MISMATCH')
+                if binding_authorizer(key,deepcopy(entry),deepcopy(state)) is not True:
+                    return Observation('UNKNOWN',detail='SEMANTIC_BINDING_UNAUTHORIZED')
+                observation=evaluators[entry['verifier']](deepcopy(entry['condition']),deepcopy(state))
+                fresh=criterion_reader(deepcopy(state))
+                if (not isinstance(fresh,dict) or fresh.get(key)!=entry
+                        or binding_authorizer(key,deepcopy(entry),deepcopy(state)) is not True):
+                    return Observation('UNKNOWN',detail='SEMANTIC_BINDING_CHANGED')
+                if not isinstance(observation,Observation):return Observation('UNKNOWN',detail='SEMANTIC_RESULT_INVALID')
+                return observation
+            result[key]=evaluate
+        return result
+    return resolve
+
 
 def bounded_gh_runner(deadline):
     """Reuse gh-backed adopted readback; bound each child by the same deadline."""
