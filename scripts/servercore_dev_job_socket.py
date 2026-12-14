@@ -104,6 +104,151 @@ def load_policy(root=ROOT):
     return policy
 
 
+def select_registered_checkout(repository, entry, request, policy):
+    """An optional owner-committed exact pin and session, never caller-supplied paths.
+
+    Existing single-root registrations retain their behavior. An independent
+    checkout may only be selected by the exact SHA AND already admitted session.
+    No grant is inferred from a Branch name, GitHub push permission or a request.
+    """
+    candidates = entry.get("isolated_checkouts", [])
+    if not isinstance(candidates, list) or len(candidates) > MAX_SESSIONS:
+        raise JobError("ISOLATED_CHECKOUT_REGISTRY_INVALID")
+    if not candidates:
+        return entry
+    seen_shas, seen_sessions, roots = set(), set(), []
+    primary = Path(entry["root"])
+    other_primary_roots = [Path(x["root"]) for repo, x in policy["registered_repositories"].items()
+                           if repo != repository and isinstance(x, dict) and isinstance(x.get("root"), str)]
+    selected = None
+    required = {"owner", "root", "branch", "expected_sha", "project_item",
+                "owner_current", "change_unit", "mutation_owner", "sessions"}
+    for item in candidates:
+        if not isinstance(item, dict) or set(item) != required:
+            raise JobError("ISOLATED_CHECKOUT_REGISTRY_INVALID")
+        if not all(isinstance(item[k], str) and item[k] for k in required - {"sessions"}):
+            raise JobError("ISOLATED_CHECKOUT_REGISTRY_INVALID")
+        root = Path(item["root"])
+        branch = item["branch"]
+        sha = item["expected_sha"]
+        current = re.fullmatch(r"https://github\.com/" + re.escape(repository) + r"/issues/([1-9][0-9]*)", item["owner_current"])
+        sessions = item["sessions"]
+        if (item["owner"] != entry["owner"] or not SHA.fullmatch(sha)
+                or sha in seen_shas or not root.is_absolute() or ".." in root.parts
+                or str(root) != item["root"] or not primary.is_absolute()
+                or root != primary / ".worktrees" / item["change_unit"].lower()
+                or any(root == r or root.is_relative_to(r) or r.is_relative_to(root)
+                       for r in other_primary_roots + roots)
+                or branch in entry.get("allowed_branches", [entry["branch"]])
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]{0,159}", branch)
+                or ".." in branch or branch.endswith(("/", "."))
+                or not re.fullmatch(r"PVTI_[A-Za-z0-9_-]+", item["project_item"])
+                or current is None or item["change_unit"] != "CU" + current.group(1)
+                or item["mutation_owner"] != "GPT_CHAT"
+                or not isinstance(sessions, list) or not 1 <= len(sessions) <= MAX_SESSIONS
+                or any(not isinstance(x, str) or not REQ_ID.fullmatch(x) for x in sessions)
+                or len(set(sessions)) != len(sessions) or seen_sessions.intersection(sessions)):
+            raise JobError("ISOLATED_CHECKOUT_REGISTRY_INVALID")
+        seen_shas.add(sha)
+        seen_sessions.update(sessions)
+        roots.append(root)
+        pin_match = sha == request["expected_sha"]
+        session_match = request["session"] in sessions
+        if pin_match != session_match:
+            raise JobError("ISOLATED_CHECKOUT_SESSION_OR_SHA_DENIED")
+        if pin_match:
+            binding = hashlib.sha256(json.dumps(item, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            selected = {**item, "allowed_branches": [branch], "candidate_binding_sha256": binding,
+                        "candidate_primary_root": str(primary)}
+    return selected or entry
+
+
+def propose_cu445_checkout(*, expected_sha, sessions, project_control, root=ROOT):
+    """Prepare an exact registry entry for owner review, without granting it.
+
+    Use the existing committed policy and actual Project item/owner readback.
+    No session is invented, no registry is written, and no runtime is started.
+    The returned proposal is not admission.
+    """
+    from copy import deepcopy
+    root = Path(root)
+    repository = "G-ACE-inc/server-core"
+    owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+    if (root != Path(ROOT) or not SHA.fullmatch(str(expected_sha))
+            or not isinstance(sessions, list) or not sessions
+            or any(not isinstance(x, str) or not REQ_ID.fullmatch(x) for x in sessions)):
+        raise JobError("OWNER_REGISTRATION_PROPOSAL_INVALID")
+    path = root / "scripts/github_project_control.py"
+    if (not getattr(project_control, "__file__", None) or path.resolve(strict=True) != path
+            or Path(project_control.__file__).resolve(strict=True) != path
+            or committed_text(root, "scripts/github_project_control.py") != path.read_text(encoding="utf-8")):
+        raise JobError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+    policy = load_policy(root)
+    primary = policy["registered_repositories"][repository]
+    contract = json.loads(committed_text(root, "operations/github-project-control.json"))
+    project_control.validate_contract(contract)
+    project_control.verify_project_identity(contract)
+    item = project_control.find_item_id(owner, contract)
+    if any(x.get("change_unit") == "CU445" for x in primary.get("isolated_checkouts", [])):
+        raise JobError("OWNER_REGISTRATION_ALREADY_EXISTS_REVIEW_REQUIRED")
+    # Read the actual exact candidate checkout, rather than assuming that
+    # the historical development branch is the current reviewed branch.
+    # The canonical root, SHA, Project and session checks remain unchanged.
+    # This proposal grants nothing and never moves or updates a checkout.
+    candidate_root = Path(primary["root"]) / ".worktrees/cu445"
+    if (not candidate_root.is_absolute() or candidate_root != Path(os.path.realpath(candidate_root))
+            or candidate_root.is_symlink() or not (candidate_root / ".git").is_dir()
+            or (candidate_root / ".git").is_symlink()):
+        raise JobError("REGISTERED_ROOT_DENIED")
+    branch = git(candidate_root, "symbolic-ref", "--short", "-q", "HEAD")
+    if branch.returncode or branch.stdout.strip() not in (
+            "feat/cu445-next-agent-loop", "feat/cu445-native-exchange-rev989-review"):
+        raise JobError("OWNER_REGISTRATION_REVIEW_BRANCH_REQUIRED")
+    dirty = git(candidate_root, "status", "--porcelain", "--untracked-files=all")
+    if dirty.returncode or dirty.stdout.strip():
+        raise JobError("OWNER_REGISTRATION_CANDIDATE_DIRTY")
+    entry = {"owner": primary["owner"], "root": str(candidate_root),
+             "branch": branch.stdout.strip(), "expected_sha": expected_sha,
+             "project_item": item, "owner_current": owner, "change_unit": "CU445",
+             "mutation_owner": "GPT_CHAT", "sessions": list(sessions)}
+    # Validate the proposal with the actual existing registry selector, but
+    # only against a private copy. The committed contract remains unchanged.
+    proposed = deepcopy(policy)
+    target = proposed["registered_repositories"][repository]
+    target.setdefault("isolated_checkouts", []).append(entry)
+    for session in sessions:
+        selected = select_registered_checkout(repository, target,
+            {"session": session, "expected_sha": expected_sha}, proposed)
+        candidate = check_registered_root(selected, root)
+        check_head(candidate, selected, expected_sha)
+        verify_candidate_origin(candidate, repository, selected)
+    if project_control.read_registered_owner_project(entry, contract)["item_id"] != item:
+        raise JobError("OWNER_RUNTIME_PROJECT_ITEM_MISMATCH")
+    return {"registry_entry": entry, "candidate_binding_sha256": selected["candidate_binding_sha256"],
+            "proposal_only": True, "registry_written": False, "dispatch_authorized": False}
+
+
+def verify_candidate_origin(root, repository, entry):
+    if "candidate_binding_sha256" not in entry:
+        return
+    # Use a nested independent clone, like the existing dev-job checkout.
+    # Do not accept a linked worktree or shared Git metadata as a new root.
+    common = git(root, "rev-parse", "--git-common-dir")
+    top = git(root, "rev-parse", "--show-toplevel")
+    common_path = Path(common.stdout.strip())
+    if not common_path.is_absolute():
+        common_path = root / common_path
+    if (common.returncode or top.returncode or not common.stdout.strip()
+            or Path(top.stdout.strip()) != root or common_path.resolve() != root / ".git"):
+        raise JobError("ISOLATED_CHECKOUT_GIT_IDENTITY_DENIED")
+    remote = git(root, "config", "--get", "remote.origin.url")
+    allowed = {f"https://github.com/{repository}", f"https://github.com/{repository}.git",
+               f"git@github.com:{repository}", f"git@github.com:{repository}.git",
+               f"ssh://git@github.com/{repository}.git"}
+    if remote.returncode or remote.stdout.strip() not in allowed:
+        raise JobError("ISOLATED_CHECKOUT_ORIGIN_DENIED")
+
+
 def validate(value, policy):
     if not isinstance(value, dict) or set(value) != KEYS or value.get("schema") != SCHEMA:
         raise JobError("REQUEST_SHAPE_INVALID")
@@ -129,14 +274,22 @@ def validate(value, policy):
         raise JobError("TIMEOUT_INVALID")
     if type(value["fresh"]) is not bool:
         raise JobError("FRESH_INVALID")
-    return value, entry
+    return value, select_registered_checkout(repository, entry, value, policy)
 
 
 def check_registered_root(entry, root=ROOT):
     path = Path(str(entry.get("root", "")))
     if not path.is_absolute() or path != Path(os.path.realpath(path)) or path.is_symlink() or not (path / ".git").is_dir():
         raise JobError("REGISTERED_ROOT_DENIED")
-    if path != Path(root) and not str(path).startswith("/home/admin1/projects/"):
+    if "candidate_binding_sha256" in entry:
+        primary = Path(str(entry.get("candidate_primary_root", "")))
+        if (not primary.is_absolute() or primary != Path(os.path.realpath(primary))
+                or not (primary / ".git").is_dir() or (primary / ".git").is_symlink()
+                or not re.fullmatch(r"CU[1-9][0-9]*", str(entry.get("change_unit", "")))
+                or path != primary / ".worktrees" / entry["change_unit"].lower()
+                or (path / ".git").is_symlink()):
+            raise JobError("REGISTERED_ROOT_DENIED")
+    elif path != Path(root) and not str(path).startswith("/home/admin1/projects/"):
         raise JobError("REGISTERED_ROOT_DENIED")
     return path
 
@@ -350,18 +503,135 @@ def _write_private(path, data):
     os.replace(tmp, path)
 
 
+# The real DevJob worker retains the original work interval and bytes-based
+# hashes in its existing private ledger. Public results and admission stay
+# unchanged. Only exact simple git apply operations qualify; unsupported or
+# incomplete observations are not measurements.
+_PATCH_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,511}\Z")
+_PATCH_HASH_PROGRAM = """import hashlib,json,os,stat,sys
+from pathlib import Path
+result={}
+total=0
+for name in sys.argv[1:]:
+    p=Path(name)
+    try:
+        st=p.lstat()
+    except FileNotFoundError:
+        continue
+    if p.resolve()!=Path.cwd()/p or not stat.S_ISREG(st.st_mode) or st.st_nlink!=1:
+        raise ValueError("unsafe original")
+    total+=st.st_size
+    if total>200*1024*1024:
+        raise ValueError("original too large")
+    h=hashlib.sha256()
+    with p.open('rb') as stream:
+        for block in iter(lambda:stream.read(65536),b''):
+            h.update(block)
+    after=p.lstat()
+    if (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns)!=(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns):
+        raise ValueError("original changed")
+    result[name]=h.hexdigest()
+print(json.dumps(result,sort_keys=True,separators=(',',':')))
+"""
+
+
+def _patch_path(value):
+    return (isinstance(value,str) and _PATCH_PATH.fullmatch(value) is not None
+            and all(part not in ('.','..','.git','') for part in value.split('/')))
+
+
+def _patch_hashes(sandbox, paths, name):
+    try:
+        rc,out,err,timed,exceeded=sandbox(["python3","-I","-S","-c",_PATCH_HASH_PROGRAM,*paths],name,10)
+        if rc or timed or exceeded:return None
+        result=json.loads(out)
+        if (not isinstance(result,dict) or set(result)-set(paths)
+                or any(not isinstance(v,str) or not re.fullmatch(r"[0-9a-f]{64}",v) for v in result.values())):
+            return None
+        return result
+    except (ValueError,TypeError,OSError,subprocess.SubprocessError):
+        return None
+
+
+def _patch_original_before(sandbox,argv,tag):
+    if len(argv)!=3 or argv[:2]!=["git","apply"] or not _patch_path(argv[2]):
+        return None
+    try:
+        patch=argv[2]
+        rc,out,err,timed,exceeded=sandbox(["git","apply","--numstat","-z","--",patch],tag+"-num",10)
+        if rc or timed or exceeded or not out.endswith(b"\0"):return None
+        paths=[]
+        for row in out[:-1].split(b"\0"):
+            added,deleted,path=row.decode("utf-8").split("\t",2)
+            if (not added.isdigit() or not deleted.isdigit() or not _patch_path(path)
+                    or path==patch or path in paths):return None
+            paths.append(path)
+        if not 1<=len(paths)<=32:return None
+        before=_patch_hashes(sandbox,[patch,*paths],tag+"-before")
+        if before is None or patch not in before:return None
+        # The clock identifier is independent of the caller and remains
+        # stable only within the same real Linux boot.
+        boot=Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"[0-9a-f-]{36}",boot):return None
+        return {"paths":paths,"patch":patch,"patch_sha256":before.pop(patch),
+                "before":before,"clock_id":"linux-boot-"+hashlib.sha256(boot.encode()).hexdigest()}
+    except (ValueError,TypeError,OSError,subprocess.SubprocessError):
+        return None
+
+
+def _patch_original_after(sandbox,before,tag,started_ns,ended_ns):
+    if before is None or not 0<=started_ns<ended_ns:return None
+    paths=before["paths"];patch=before["patch"]
+    after=_patch_hashes(sandbox,[patch,*paths],tag+"-after")
+    if (after is None or set(after)!=set(paths)|{patch}
+            or after.pop(patch)!=before["patch_sha256"] or after==before["before"]):
+        return None
+    return {**before,"after":after,"started_ns":started_ns,"ended_ns":ended_ns,
+            "exit_code":0,"kind":"GIT_APPLY","scope":"DEV_JOB_SANDBOX"}
+
+
 def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, binary=None, runner=run_bounded,
             clone=create_workspace):
     state_dir = Path(state_dir)
     state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(state_dir, 0o700)
     record_path, meta_path, lock_path = state_paths(state_dir, request["id"], request["session"])
-    if record_path.is_file() and not record_path.is_symlink():  # replay: never re-execute
-        return {**json.loads(record_path.read_text(encoding="utf-8")), "replayed": True}
-    if not _SLOTS.acquire(blocking=False):
-        raise JobError("DEV_JOB_BUSY")
-    lock = None
+    candidate_binding = entry.get("candidate_binding_sha256")
+    request_digest = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":"),
+                                               ensure_ascii=False).encode("utf-8")).hexdigest()
+    # Request IDs identify the durable original across all sessions. The
+    # existing session flock alone cannot exclude a concurrent duplicate in
+    # another session, or a check-before-lock race. Hold the same request
+    # lock through the existing private ledger write; replay uses no slot.
+    request_lock = lock = None
+    slot = False
     try:
+        request_lock = os.open(record_path.with_suffix(".request.lock"),
+                               os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            fcntl.flock(request_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise JobError("DEV_JOB_BUSY") from None
+        if record_path.is_symlink() or (record_path.exists() and not record_path.is_file()):
+            raise JobError("DEV_JOB_REPLAY_RECORD_INVALID")
+        if record_path.is_file():  # replay: never re-execute
+            prior = json.loads(record_path.read_text(encoding="utf-8"))
+            if (prior.get("candidate_binding_sha256") != candidate_binding
+                    or prior.get("repository") != request["repository"]
+                    or prior.get("session") != request["session"]
+                    or prior.get("base_sha") != request["expected_sha"]
+                    or prior.get("project_item") != entry.get("project_item", "")):
+                raise JobError("ISOLATED_CHECKOUT_REPLAY_BINDING_DENIED" if
+                               candidate_binding is not None or prior.get("candidate_binding_sha256") is not None
+                               else "DEV_JOB_REPLAY_BINDING_DENIED")
+            if (prior.get("request_payload_sha256") is not None
+                    and prior["request_payload_sha256"] != request_digest):
+                raise JobError("DEV_JOB_REPLAY_PAYLOAD_MISMATCH")
+            return {**{k:v for k,v in prior.items()
+                       if k not in ("work_original", "request_payload_sha256")}, "replayed": True}
+        if not _SLOTS.acquire(blocking=False):
+            raise JobError("DEV_JOB_BUSY")
+        slot = True
         lock = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -372,13 +642,17 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
         workspace = workspace_path(base, request["session"])
         meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() and workspace.exists() else None
         if meta is not None:
+            if (meta.get("candidate_binding_sha256") != candidate_binding
+                    and (meta.get("candidate_binding_sha256") is not None or candidate_binding is not None)):
+                raise JobError("ISOLATED_CHECKOUT_SESSION_BINDING_DENIED")
             os.utime(workspace)  # mark the session as recently used (idle clock for TTL and reclamation)
         if request["fresh"] or meta is None:
             if workspace.exists():
                 shutil.rmtree(workspace)
             prune_sessions(base, request["session"], state_dir=state_dir)
             clone(registered_root, workspace, request["expected_sha"])
-            _write_private(meta_path, {"base_sha": request["expected_sha"], "repository": request["repository"]})
+            binding = {"candidate_binding_sha256": candidate_binding} if candidate_binding is not None else {}
+            _write_private(meta_path, {"base_sha": request["expected_sha"], "repository": request["repository"], **binding})
         elif meta.get("base_sha") != request["expected_sha"] or meta.get("repository") != request["repository"]:
             raise JobError("SESSION_BASE_MISMATCH")
         docker = binary or docker_binary()
@@ -388,7 +662,20 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
             cmd = sandbox_argv(docker, name, str(workspace), image, argv)
             return runner(cmd, timeout, [docker, "kill", name])
 
+        tag="gace-devjob-work-"+request["id"][4:16]
+        patch_before=_patch_original_before(sandbox,request["argv"],tag)
+        work_started_wall=time.time_ns()
+        work_started=time.monotonic_ns()
         rc, out, err, timed_out, exceeded = sandbox(request["argv"], "gace-devjob-" + request["id"][4:], request["timeout_s"])
+        work_ended=time.monotonic_ns()
+        work_ended_wall=time.time_ns()
+        patch_original=(_patch_original_after(sandbox,patch_before,tag,work_started,work_ended)
+                        if rc==0 and not timed_out and not exceeded else None)
+        if patch_original is not None:
+            if work_started_wall <= work_ended_wall:
+                patch_original.update(started_unix_ns=work_started_wall,ended_unix_ns=work_ended_wall)
+            else:
+                patch_original=None
         info = {}
         for key, argv in (("head", ["git", "rev-parse", "HEAD"]),
                           ("status", ["git", "status", "--porcelain=v1"]),
@@ -410,12 +697,23 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
             "stdout": _text(out), "stderr": _text(err), "changed": changed, "diff_stat": info["diff"][:200],
             "duration_ms": int((time.monotonic() - started) * 1000), "replayed": False,
         }
-        _write_private(record_path, result)
+        if candidate_binding is not None:
+            result["candidate_binding_sha256"] = candidate_binding
+        # The source original belongs to the existing protected result file,
+        # not the public socket response or an extra ledger. No original
+        # binding is inferred from a caller-selected request ID.
+        persisted={**result, "request_payload_sha256":request_digest}
+        if patch_original is not None and not removed and not result["stdout_truncated"] and not result["stderr_truncated"]:
+            persisted["work_original"]=patch_original
+        _write_private(record_path, persisted)
         return result
     finally:
         if lock is not None:
             os.close(lock)
-        _SLOTS.release()
+        if slot:
+            _SLOTS.release()
+        if request_lock is not None:
+            os.close(request_lock)
 
 
 def handle_request(value, *, root=ROOT, **kwargs):
@@ -423,7 +721,141 @@ def handle_request(value, *, root=ROOT, **kwargs):
     request, entry = validate(value, policy)
     registered_root = check_registered_root(entry, root)
     check_head(registered_root, entry, request["expected_sha"])
+    verify_candidate_origin(registered_root, request["repository"], entry)
     return execute(request, entry, policy, registered_root, **kwargs)
+
+
+def read_owner_development_entry(root):
+    """Consume the current committed provider entry, not a legacy pinned module.
+
+    No grant is inferred from this contract. The exact owner admission below
+    remains mandatory. The historical Planner/Gate stays separately pinned.
+    """
+    from types import ModuleType
+    path = root / "scripts/work_routine_design_entry_gate.py"
+    try:
+        source = committed_text(root, "scripts/work_routine_design_entry_gate.py")
+        if path.resolve(strict=True) != path or path.read_text(encoding="utf-8") != source:
+            raise JobError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+        gate = ModuleType("cu445_owner_current_entry_gate")
+        gate.__file__ = str(path)
+        exec(compile(source, str(path), "exec"), gate.__dict__)
+        doc = json.loads(committed_text(root, "operations/github-project-rule-plane.json"))
+        entry = gate.manifest_development_entry(doc, "GPT_CHAT")
+        if entry is None:
+            raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_REQUIRED")
+        return entry
+    except JobError:
+        raise
+    except (ValueError, OSError, KeyError, TypeError, AttributeError, SyntaxError):
+        raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID") from None
+
+
+def run_owner_operation(*, session, expected_sha, owner_runtime, owner_job, project_control, root=ROOT):
+    """Trusted owner-process entry; deliberately not connected to Handler or CLI.
+
+    No candidate import, registry mutation, permission creation or Docker
+    dispatch occurs here. The existing owner supplies a reviewed, preloaded
+    entry and genuine capabilities from its own process. InstalledRuntime
+    independently checks its admission, Writer and effect boundaries.
+    """
+    import sys
+    from copy import deepcopy
+    root = Path(root)
+    if (root != Path(owner_job.ROOT) or not REQ_ID.fullmatch(str(session))
+            or not SHA.fullmatch(str(expected_sha))):
+        raise JobError("OWNER_RUNTIME_EXACT_SESSION_REQUIRED")
+    if (not isinstance(owner_runtime, dict) or set(owner_runtime) != {
+            "entry", "argv", "owner_admission", "capabilities", "owner_control", "current_reader"}):
+        raise JobError("OWNER_RUNTIME_CAPABILITIES_REQUIRED")
+    policy = load_policy(root)
+    repository = "G-ACE-inc/server-core"
+    owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+    entry = select_registered_checkout(repository, policy["registered_repositories"][repository],
+                                      {"session": session, "expected_sha": expected_sha}, policy)
+    if (not entry.get("candidate_binding_sha256") or entry.get("owner_current") != owner
+            or entry.get("change_unit") != "CU445" or entry.get("mutation_owner") != "GPT_CHAT"
+            or entry.get("expected_sha") != expected_sha or session not in entry.get("sessions", [])):
+        raise JobError("OWNER_RUNTIME_EXACT_SESSION_REQUIRED")
+    candidate = check_registered_root(entry, root)
+    check_head(candidate, entry, expected_sha)
+    verify_candidate_origin(candidate, repository, entry)
+    run = owner_runtime["entry"]
+    module = sys.modules.get(getattr(run, "__module__", ""))
+    source = candidate / "scripts/cu40_next_installed.py"
+    if (not callable(run) or module is None
+            or getattr(module, "run_registered_owner_operation", None) is not run
+            or not getattr(module, "__file__", None)
+            or source.resolve(strict=True) != source
+            or Path(module.__file__).resolve(strict=True) != source
+            or committed_text(candidate, "scripts/cu40_next_installed.py") != source.read_text(encoding="utf-8")):
+        raise JobError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+    # Reject tracked and untracked candidate script changes before entry.
+    dirty = git(candidate, "status", "--porcelain", "--untracked-files=all", "--", "scripts")
+    if dirty.returncode or dirty.stdout.strip():
+        raise JobError("OWNER_RUNTIME_SOURCE_DIRTY")
+    for trusted, filename in ((owner_job, "servercore_dev_job_socket.py"),
+                              (project_control, "github_project_control.py")):
+        path = root / "scripts" / filename
+        if (not getattr(trusted, "__file__", None) or path.resolve(strict=True) != path
+                or Path(trusted.__file__).resolve(strict=True) != path
+                or committed_text(root, "scripts/" + filename) != path.read_text(encoding="utf-8")):
+            raise JobError("OWNER_RUNTIME_PROVIDER_SOURCE_UNVERIFIED")
+    development = read_owner_development_entry(root)
+    if development["controller"]["primary_current"] != entry["owner_current"]:
+        raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID")
+    contract = json.loads(committed_text(root, "operations/github-project-control.json"))
+    capabilities = project_control.bind_registered_owner_capabilities(entry, owner_runtime["capabilities"])
+    # Supply the existing real Project/placement read capability directly
+    # from the admitted provider. A changed-condition decision still belongs
+    # to the effect owner, and the legacy recovery verifier requires both.
+    if (callable(capabilities.get("project_changed_condition_reader"))
+            and capabilities.get("project_placement_reader") is None):
+        def read_placement(current, item_id, mutation_owner, change_unit):
+            if (current != entry["owner_current"] or item_id != entry["project_item"]
+                    or mutation_owner != entry["mutation_owner"] or change_unit != entry["change_unit"]):
+                raise JobError("OWNER_RUNTIME_PROJECT_PLACEMENT_SCOPE_MISMATCH")
+            latest = load_policy(root)
+            selected = select_registered_checkout(repository, latest["registered_repositories"][repository],
+                {"session": session, "expected_sha": expected_sha}, latest)
+            if selected != entry:
+                raise JobError("OWNER_RUNTIME_PROJECT_PLACEMENT_CHANGED")
+            target = check_registered_root(selected, root)
+            check_head(target, selected, expected_sha)
+            verify_candidate_origin(target, repository, selected)
+            actual = project_control.read_registered_owner_project(selected, contract)
+            if actual["item_id"] != item_id:
+                raise JobError("OWNER_RUNTIME_PROJECT_ITEM_MISMATCH")
+            return {"owner_current": current, "project_item_id": item_id,
+                "mutation_owner": mutation_owner, "change_unit": change_unit,
+                "canonical_parent_realpath": str(root.resolve()), "placement_realpath": str(target.resolve()),
+                "head": expected_sha, "branch": selected["branch"], "authority_evidence": current}
+        capabilities["project_placement_reader"] = read_placement
+    current_reader = owner_runtime["current_reader"]
+    authorize = owner_runtime["owner_admission"]
+    argv = owner_runtime["argv"]
+    if (not callable(current_reader) or not callable(authorize)
+            or not isinstance(argv, (tuple, list)) or any(not isinstance(x, str) for x in argv)):
+        raise JobError("OWNER_RUNTIME_CAPABILITIES_REQUIRED")
+    # Retain actual independent owner admission; the Project read is a
+    # necessary identity check, not permission to operate.
+    def admission(current, revision):
+        if revision != expected_sha or not isinstance(current, dict):
+            return False
+        if not project_control.registered_owner_current_matches(entry, current):
+            return False
+        latest = load_policy(root)
+        selected = select_registered_checkout(repository, latest["registered_repositories"][repository],
+                                             {"session": session, "expected_sha": revision}, latest)
+        if selected != entry:
+            return False
+        check_head(candidate, entry, revision)
+        project_control.read_registered_owner_project(entry, contract)
+        return authorize(deepcopy(current), revision) is True
+    if not admission(current_reader(owner), expected_sha):
+        raise JobError("OWNER_RUNTIME_ADMISSION_DENIED")
+    return run(list(argv), owner_job=owner_job, session=session, owner_admission=admission,
+               owner_control=owner_runtime["owner_control"], **capabilities)
 
 
 class Handler(socketserver.StreamRequestHandler):
