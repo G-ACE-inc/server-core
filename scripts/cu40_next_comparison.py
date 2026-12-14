@@ -80,6 +80,7 @@ def compare(trials):
             'unknown_metrics':{engine:[k for k in (*COUNTS,*TIMES,'cost') if trial[k] is None] for engine,trial in p.items()}}
         if old is None or new is None: row['classification']='PAIR_MISSING'
         elif old['condition']!=new['condition'] or old['required_requirements']!=new['required_requirements']:row['classification']='CONDITIONS_DIFFER'
+        elif any(old['condition'][k].strip().upper() in {'UNKNOWN','NOT_MEASURED','UNVERIFIED','MISSING','N/A','NONE','UNAVAILABLE','TBD',''} for k in ('model','load_band')):row['classification']='CONDITIONS_UNVERIFIED'
         elif old['result']!='COMPLETE' or new['result']!='COMPLETE':row['classification']='CENSORED_OR_FAILED'
         else:
             row['classification']='COMPLETE_PAIR';complete.append((old,new));row['reductions']={}

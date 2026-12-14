@@ -296,6 +296,32 @@ class CandidateNativeContractTests(unittest.TestCase):
         originals.pop('3-baseline');originals.pop('3-next');report=compare_original_trials({'owner_current':ref},**args);self.assertEqual(report['complete_equal_pairs'],3);self.assertEqual(report['total_pairs'],4);self.assertEqual(len(report['missing_originals']),2);self.assertFalse(report['minimum_candidate']);self.assertEqual(report['pairs'][-1]['classification'],'ORIGINALS_UNAVAILABLE')
         with self.assertRaisesRegex(Conflict,'INVENTORY_UNAUTHORIZED'):compare_original_trials({'owner_current':ref},**{**args,'inventory_authorizer':lambda *a:False})
 
+    def test_equal_unknown_comparison_conditions_never_count_as_measured(self):
+        from cu40_next_comparison import compare, COUNTS, TIMES
+        from copy import deepcopy
+        ref='https://github.com/G-ACE-inc/server-core/issues/445'
+        condition=dict(start_sha='a'*40,requirements_digest='b'*64,model='model-fixed',tools_digest='c'*64,
+                       authority_digest='d'*64,load_band='load-fixed',cost_policy_digest='e'*64)
+        trials=[]
+        for n in range(3):
+            for engine in ('baseline','next'):
+                trials.append(dict(pair_id=str(n),engine=engine,run_identity=str(n)+engine,
+                    condition=deepcopy(condition),result='COMPLETE',evidence_refs=[ref],
+                    accepted_requirements=['r'],required_requirements=['r'],cost=0,
+                    **{k:0 for k in COUNTS},**{k:10 if engine=='baseline' else 5 for k in TIMES}))
+        self.assertEqual(compare(trials)['complete_equal_pairs'],3)
+        for field in ('model','load_band'):
+            for unknown in ('UNKNOWN',' unknown ','NOT_MEASURED','UNVERIFIED','MISSING','N/A','NONE','UNAVAILABLE','TBD',' '):
+                rows=deepcopy(trials)
+                for row in rows:row['condition'][field]=unknown
+                result=compare(rows)
+                self.assertEqual(result['complete_equal_pairs'],0)
+                self.assertEqual(result['total_pairs'],3)
+                self.assertFalse(result['minimum_candidate'])
+                self.assertFalse(result['quality_and_cost_candidate'])
+                self.assertFalse(any(result['targets'].values()))
+                self.assertEqual({r['classification'] for r in result['pairs']},{'CONDITIONS_UNVERIFIED'})
+
     def test_mixed_tool_intervals_are_scope_clock_and_resource_bound(self):
         from cu40_next_parallel import measured_work
         from cu40_next_runtime import digest
