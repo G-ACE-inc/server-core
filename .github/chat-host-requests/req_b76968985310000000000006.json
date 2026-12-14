@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,sys,subprocess,time,hashlib\nfrom pathlib import Path\nbase=Path('/home/gace/server-core');body=base/'.worktrees/cu445-runtime-7696898531';adopted=base/'.worktrees/cu445-adopted-7696898531';state=Path.home()/'.local/state/cu445-t19-compare-next-7696898531';pin='c2ba40aa318164f0189003175cc6a97d3b26cb54';old='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60';goal='57b1c157bb434c7a3e694f51e9e62fa460571d5e6afa8d91e91c0877a7854a3c';name='repair-native-caller';rev='cd4919b5f03874e3dcc88a55e2e798c4a59f495e';blob='709a8ad5a2402623373f8c64e600c4b91b7e3b33'\ndef git(p,*a):return subprocess.check_output(['git','-C',str(p),*a],text=True,timeout=15).strip()\nfor p,sha in ((body,pin),(adopted,old)):\n    if p.resolve(strict=True)!=p or git(p,'rev-parse','HEAD')!=sha or git(p,'status','--porcelain','--untracked-files=all'):raise SystemExit('EXACT_CLEAN_WORKTREE_REQUIRED')\nsys.path.insert(0,str(body));from scripts.chat_cu_continuation import execute_cu445_native_caller\nfrom scripts.servercore_host_output_export import load_record\nraw=load_record('req_b76968985310000000000005',Path.home()/'.local/state/gserver-terminal/results')['stdout']\nif hashlib.sha256(raw.encode()).hexdigest()!='44dedef2e24e0c5acb3c31e4857c916f007fa173ab1bb32cd763535e2b4d0ffb':raise SystemExit('WORK_ORIGINAL_DIGEST_MISMATCH')\noriginal=json.loads(raw.strip().splitlines()[-1]);identity=original['candidate_identity']\nif original['goal_identity']!=goal or original['action']!=name or original['source_revision']!=rev or original['source_files']!={'scripts/chat_cu_continuation.py':blob}:raise SystemExit('WORK_ORIGINAL_SCOPE_MISMATCH')\nctx=dict(candidate_root=str(body),candidate_sha=pin,adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=goal)\nt=time.monotonic();before=execute_cu445_native_caller(ctx,{'goal_identity':goal},'status');packet=next(w for w in before['native_work']['work'] if w['action']==name)\nif packet['candidate_identity']!=identity or packet['stage']!='EXECUTE_MAPPED_WORK':raise SystemExit('SAVED_CLAIM_MISMATCH')\nchecks=[{'workflow_path':'.github/workflows/server-core-guard.yml','event':'push','required_jobs':['guard'],'run_id':49278803053,'run_attempt':1}]\nresult={'source_revision':rev,'source_files':original['source_files'],'required_ci':checks}\nsubmitted=execute_cu445_native_caller(ctx,{'goal_identity':goal,'candidates':{name:{**identity,'result':result}}},'resume-existing')\nfinal=submitted;finish_attempted=False\nif final['phase']=='ACTIVE' and not final.get('pending_actions'):\n    args=[sys.executable,'-B',str(body/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(adopted),'--manifest',str(body/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','--expected-revision',str(final['snapshot_revision']),'finish']\n    run=subprocess.run(args,cwd=body,text=True,capture_output=True,timeout=90);finish_attempted=True\n    if run.returncode==0:final=json.loads(run.stdout.strip().splitlines()[-1])\n    else:print(json.dumps({'finish_error':run.stdout[-2000:],'stderr_tail':run.stderr[-500:]}),flush=True)\nstatus=execute_cu445_native_caller(ctx,{'goal_identity':goal},'status')\n# Return only evidence metadata and independent acceptance, not the private snapshot.\nsaved=json.loads((state/'snapshot.json').read_text());snap=saved.get('snapshot',saved)\nprint(json.dumps({'goal_identity':goal,'operation_id':identity['operation_id'],'source_revision':rev,'before_revision':before['snapshot_revision'],'submit_revision':submitted['snapshot_revision'],'after_revision':status['snapshot_revision'],'phase':status['phase'],'pending':status.get('pending_actions'),'missing':status.get('missing_requirements'),'acceptance_status':snap.get('acceptance_status'),'acceptance_evidence':snap.get('acceptance_evidence'),'observed':status.get('evidence_refs'),'work_elapsed_seconds':original.get('elapsed_seconds'),'submit_to_readback_seconds':time.monotonic()-t,'finish_attempted':finish_attempted,'formal_acceptance':status.get('verified_complete',False)},ensure_ascii=False),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
