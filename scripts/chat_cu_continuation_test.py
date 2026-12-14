@@ -1532,6 +1532,41 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
         self.assertTrue(out["submitted"])
         self.assertEqual(calls,["status","resume-existing","status"])
 
+    def test_original_recovery_never_submits_without_request_identity(self):
+        goal="g"
+        identity={"goal_identity":goal,"operation_id":"op","action_digest":"d"}
+        packet={"action":"actual","operation_id":"op","candidate_identity":identity,
+                "stage":"RECOVER_ORIGINAL_HOST_RESULT"}
+        original={"cu_issue_url":continuation.CU445_CURRENT,"source_sha":"commit","run_id":12,
+                  "verified_host_output":{"output_complete":True}}
+        for bad_id in (None,"",123):
+            record={**original,"request_id":bad_id}
+            calls=[]
+            def exchange(envelope,operation):
+                calls.append(operation)
+                if operation!="status":self.fail("unbound original was submitted")
+                return {"goal_identity":goal,"native_work":{"work":[packet],"progress_cursor":{}}}
+            with self.assertRaisesRegex(ValueError,"CU445_ORIGINAL_IDENTITY_MISMATCH"):
+                continuation.deliver_cu445_native_original(record,goal,exchange)
+            self.assertNotIn("resume-existing",calls)
+
+    def test_original_recovery_ignores_unrelated_initial_progress_rows(self):
+        goal="g"
+        identity={"goal_identity":goal,"operation_id":"op","action_digest":"d"}
+        packet={"action":"actual","operation_id":"op","candidate_identity":identity,
+                "stage":"RECOVER_ORIGINAL_HOST_RESULT","host_request_id":"req"}
+        original={"cu_issue_url":continuation.CU445_CURRENT,"request_id":"req",
+                  "source_sha":"commit","run_id":12,
+                  "verified_host_output":{"request_id":"req","output_complete":True}}
+        calls=[]
+        def exchange(envelope,operation):
+            calls.append(operation)
+            if operation=="status":
+                return {"goal_identity":goal,"native_work":{"work":[None,packet],"reconcile_candidates":[None],"progress_cursor":{}}}
+            return {"goal_identity":goal,"evidence_refs":[{"action":"actual","operation_id":"op","kind":"OBSERVED"}]}
+        self.assertTrue(continuation.deliver_cu445_native_original(original,goal,exchange)["submitted"])
+        self.assertEqual(calls,["status","resume-existing"])
+
     def test_initial_original_submission_timeout_reads_exact_candidate_without_replay(self):
         import subprocess
         goal = "g"
