@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,sys,subprocess\nfrom pathlib import Path\nbase=Path('/home/gace/server-core');body=base/'.worktrees/cu445-direct-body-7692948648';provider=base/'.worktrees/cu445-direct-fixed-7692948648';state=Path.home()/'.local/state/cu445-direct-7692948648'\nctx={'candidate_root':str(body),'candidate_sha':'6ab40e351a3253e9f87e1f87a5b4a6384d18a663','isolated_dir':str(state),'goal_identity':'c7ecc3da0d86ed35b1552057959d550879934fe49cd93dd12eabde27993e3a02'}\nif subprocess.check_output(['git','-C',str(provider),'rev-parse','HEAD'],text=True).strip()!='53d47d44161b377fe4366fac2c3a59c1edd66841' or subprocess.check_output(['git','-C',str(provider),'status','--porcelain','--untracked-files=all'],text=True).strip():raise SystemExit('PROVIDER_NOT_EXACT')\nsys.path.insert(0,str(provider));from scripts.chat_cu_continuation import execute_cu445_native_caller\ns=execute_cu445_native_caller(ctx,{'goal_identity':ctx['goal_identity']},'status');n=s['native_work']\nfirst='connect-native-mutation-response-recovery';second='connect-initial-original-submit-response-recovery'\n# Read full state through actual fixed CLI, not private state mutation.\np=subprocess.run([sys.executable,'-B',str(body/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(body),'--manifest',str(body/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','status'],capture_output=True,text=True,check=True,timeout=30,cwd=body)\nfull=json.loads(p.stdout)\nobs=next((e for e in full.get('evidence_refs',[]) if e['action']==first and e['operation_id']=='next-dbbdbca976124e9aad097b4877137c4c' and e['kind']=='OBSERVED'),None)\nif obs is None:raise SystemExit('FIRST_EFFECT_NOT_OBSERVED')\nreview=(n.get('continuation_review') or {}).get('gpt_review_packet')\nif review and not n['work'] and not s.get('pending_actions'):\n    payload=json.loads((state/'goal-input.json').read_text());action=payload['goal']['actions'][first]\n    follow={**action,'depends_on':[first],'source_revision':'53d47d44161b377fe4366fac2c3a59c1edd66841','description':'Connect the separate first-time original Host result submission path to read-only recovery after lost response, with exact identity evidence and no false submission claim. Persist unresolved-response outcome to existing receipt.','expected_tests':['CU445NativeOriginalCallerTests']}\n    proposal={'add_actions':{second:follow},'retire_actions':[],'reason':'Initial original delivery directly calls exchange; the first submission timeout still has no recovery or receipt distinction. Separate real product caller path remains.','evidence':'https://github.com/G-ACE-inc/server-core/blob/53d47d44161b377fe4366fac2c3a59c1edd66841/scripts/chat_cu_continuation.py#L668-L679'}\n    cmd={'operation':'replan','expected_revision':review['expected_revision'],'goal_identity':review['goal_identity'],'proposal':proposal}\n    s=execute_cu445_native_caller(ctx,{'goal_identity':ctx['goal_identity'],'cursor':n['progress_cursor'],'work_command':cmd},'resume-existing');n=s['native_work']\nclaim=next((w for w in n['work'] if w['action']==second and w['stage']=='CLAIM_BEFORE_WORK'),None)\nif claim:\n    s=execute_cu445_native_caller(ctx,{'goal_identity':ctx['goal_identity'],'cursor':n['progress_cursor'],'work_command':{'action':second,'stage':claim['stage'],'snapshot_revision':s['snapshot_revision']}},'resume-existing');n=s['native_work']\nprint(json.dumps({'first_observation':obs,'goal':ctx['goal_identity'],'revision':s['snapshot_revision'],'work':n['work'],'cursor':n['progress_cursor']},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
