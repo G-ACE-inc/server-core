@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\nA=deploy-gaybbs-1\ndocker inspect -f 'running={{.State.Running}} restarts={{.RestartCount}} started={{.State.StartedAt}}' \"$A\"\ndocker logs --since 2026-12-14T08:16:08Z --timestamps \"$A\" 2>&1 | awk '/GAYBBS_UPDATE_FAILED/{a++}/GAYBBS_UPDATE_COMPLETED/{b++}/GAYBBS_POLLING_FAILURE/{c++;if(/ECONNRESET/)r++;if(/ETIMEDOUT/)t++;if(/502/)h++;last=$1}/GAYBBS_POLLING_RECOVERED/{d++;if(last!=\"\") print \"recovery_pair=\" last \",\" $1;last=\"\"}END{printf \"failed=%d completed=%d poll=%d recovered=%d reset=%d timeout=%d http502=%d\\n\",a,b,c,d,r,t,h}'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
