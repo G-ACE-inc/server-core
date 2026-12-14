@@ -520,7 +520,7 @@ class IndependentCheckoutAdmission(Base):
         run_git(self.root, "commit", "-qm", "isolated provider integration")
         runner = self.tmp / "owner-integration.py"
         runner.write_text(r'''
-import contextlib, copy, hashlib, importlib.util, io, json, pathlib, sys, time
+import contextlib, copy, hashlib, importlib.util, io, json, pathlib, subprocess, sys, time
 root, candidate, legacy, state = map(pathlib.Path, sys.argv[1:5])
 pin, session, item, owner_head = sys.argv[5:]
 sys.path[:0] = [str(candidate / "scripts"), str(candidate)]
