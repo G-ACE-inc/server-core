@@ -1560,6 +1560,35 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
                 "cursor": {"rev": 7}, "work_command": packet}))
             self.assertEqual(len(calls), 3 if lose_response else 2)
             if lose_response: self.assertEqual(calls[2], ("status", {"goal_identity": goal, "cursor": {"rev": 7}}))
+        # Actual active-only replies can omit completed evidence_refs.
+        # The same cursor's returned_events retains the terminal observation.
+        terminal = result["evidence_refs"][0]
+        for row, still_pending, reconciled in (
+            (terminal, False, True),
+            ({**terminal, "kind": "FAILED"}, False, True),
+            ({**terminal, "operation_id": "other-op"}, False, False),
+            ({**terminal, "kind": "UNKNOWN"}, False, False),
+            (None, False, False),
+            (terminal, True, False),
+        ):
+            projected = deepcopy(result)
+            projected["evidence_refs"] = []
+            projected["native_work"]["returned_events"] = [{"result": row}]
+            if still_pending:
+                projected["pending_actions"]["actual"] = "op"
+            for lose_response in (False, True):
+                calls = []
+                def exchange(envelope, operation):
+                    calls.append(operation)
+                    if len(calls) == 1: return initial
+                    if len(calls) == 2 and lose_response: raise TimeoutError("response lost")
+                    return projected
+                out = continuation.deliver_cu445_native_original(original, goal, exchange)
+                self.assertFalse(out["submitted"])
+                self.assertEqual(out["reconciled"], reconciled)
+                self.assertEqual(out["native_result"]["native_work"]["work"], [next_work])
+                self.assertEqual(calls, ["status", "resume-existing", "status"] if lose_response
+                                 else ["status", "resume-existing"])
         bad = deepcopy(initial)
         bad["pending_actions"]["actual"] = "different-op"
         with self.assertRaisesRegex(ValueError, "CU445_ORIGINAL_IDENTITY_MISMATCH"):

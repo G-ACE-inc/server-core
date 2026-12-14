@@ -659,9 +659,15 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
             result = exchange({"goal_identity": goal_identity, "cursor": cursor}, "status")
         if result.get("goal_identity") != goal_identity:
             raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
-        terminal = any(row.get("action") == action and row.get("operation_id") == identity["operation_id"]
-                       and row.get("kind") in ("OBSERVED", "FAILED")
-                       for row in result.get("evidence_refs", []))
+        # The active-only CLI may omit a just-completed operation from
+        # evidence_refs while returning its exact terminal event for this
+        # cursor. Both projections use the same durable Runtime observation.
+        originals = [*result.get("evidence_refs", []),
+                     *(row.get("result") for row in result.get("native_work", {}).get("returned_events", [])
+                       if isinstance(row, dict))]
+        terminal = any(isinstance(row, dict) and row.get("action") == action
+                       and row.get("operation_id") == identity["operation_id"]
+                       and row.get("kind") in ("OBSERVED", "FAILED") for row in originals)
         return {"submitted": False, "reconciled": terminal and
                 result.get("pending_actions", {}).get(action) != identity["operation_id"], "native_result": result}
     packet = matches[0]
