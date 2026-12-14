@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7686667058",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-T20-real-native-caller-reconnect-original-delivery-replan-native-reconcile"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport subprocess,json,base64,zlib,hashlib,concurrent.futures,time\nr='repos/G-ACE-inc/server-core/';rev='6ab40e351a3253e9f87e1f87a5b4a6384d18a663'\npaths=[r+'commits/'+rev+'?per_page=100']\nfor f,b in [('scripts/cu40_next_runtime.py','82dc7f75f917809add408654b593f8c868e30409'),('scripts/cu40_next_cli.py','a36701723a72c422c0169ee2b918b915a6705877'),('scripts/test_cu40_next_delivery_cli.py','695250a4bdf6d99e48dcd15abd44a1f4a1ca892f')]:\n paths += [r+'contents/'+f+'?ref='+rev,r+'git/blobs/'+b]\nfor n in (49229768362,49229768426,49229768470):\n paths += [r+'actions/runs/'+str(n),r+'actions/runs/'+str(n)+'/attempts/1/jobs?per_page=100']\ndef read(p):\n raw=subprocess.check_output(['gh','api',p],timeout=12)\n data=json.loads(raw)\n if 'jobs' in data and data.get('total_count')!=len(data['jobs']):raise ValueError('CI_PAGINATION_REQUIRED')\n # Keep complete blob originals, omit unrelated large duplicate response fields.\n if '/contents/' in p:data={k:data[k] for k in ('type','path','sha')}\n elif '/commits/' in p:data={'sha':data['sha'],'parents':data['parents'],'files':[{k:x[k] for k in ('filename','sha','status','previous_filename') if k in x} for x in data['files']]}\n elif '/jobs?' in p:data={'total_count':data['total_count'],'jobs':[{k:x[k] for k in ('name','head_sha','run_id','run_attempt','status','conclusion')} for x in data['jobs']]}\n elif '/actions/runs/' in p:data={k:data[k] for k in ('id','head_sha','event','run_attempt','path','status','conclusion')}\n else: return p,base64.b64encode(raw).decode()\n return p,base64.b64encode(json.dumps(data,separators=(',',':')).encode()).decode()\nstart=time.time_ns()\nwith concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool: records=dict(pool.map(read,paths))\nraw=json.dumps({'kind':'AUTHENTICATED_GITHUB_SCOPED_READS_FOR_RECONCILE','operation_id':'next-15b7ad522b61413fb99c9f0cf1e099ba','read_start_unix_ns':start,'read_end_unix_ns':time.time_ns(),'responses':records},sort_keys=True,separators=(',',':')).encode()\nprint(json.dumps({'sha256':hashlib.sha256(raw).hexdigest(),'bytes':len(raw),'zlib_base64':base64.b64encode(zlib.compress(raw,9)).decode()},separators=(',',':')))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
