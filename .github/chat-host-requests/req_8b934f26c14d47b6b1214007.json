@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\nA=deploy-gaybbs-1\ntest \"$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' \"$A\")\" = \"true 0\"\ntest \"$(docker exec \"$A\" sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = ae5da2fb2de11065bbb94570af6826ef09e8c0d4fbcbd78727b6ea93d79649dc\ntest \"$(docker inspect -f '{{.Image}}' \"$A\")\" = \"$(docker image inspect -f '{{.Id}}' gace-tgtumbler-gaybbs:debug-0159638)\"\ndocker logs \"$A\" 2>&1 | grep -F GAYBBS_POLLING_READY >/dev/null\ndocker inspect -f 'image={{.Image}} running={{.State.Running}} restarts={{.RestartCount}} started={{.State.StartedAt}}' \"$A\"\ndocker logs \"$A\" 2>&1 | awk '/GAYBBS_UPDATE_FAILED/{a++}/GAYBBS_UPDATE_COMPLETED/{b++}/GAYBBS_POLLING_FAILURE/{c++}/GAYBBS_POLLING_RECOVERED/{d++}END{printf \"failed=%d completed=%d poll=%d recovered=%d\\n\",a,b,c,d}'\necho GAYBBS_DEPLOYED_BUNDLE_READBACK=PASS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
