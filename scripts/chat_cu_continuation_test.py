@@ -1487,6 +1487,43 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
         self.assertFalse(continuation.deliver_cu445_native_original(original, goal, exchange)["submitted"])
         self.assertEqual(len(calls), 3)
 
+    def test_initial_original_submission_timeout_reads_exact_candidate_without_replay(self):
+        import subprocess
+        goal = "g"
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "d"}
+        packet = {"action": "actual", "operation_id": "op", "candidate_identity": identity,
+                  "stage": "RECOVER_ORIGINAL_HOST_RESULT", "host_request_id": "req"}
+        original = {"cu_issue_url": continuation.CU445_CURRENT, "request_id": "req",
+                    "source_sha": "commit", "run_id": 12,
+                    "verified_host_output": {"request_id": "req", "output_complete": True}}
+        cursor = {"snapshot_revision": 3}
+        initial = {"goal_identity": goal, "native_work": {"work": [packet], "progress_cursor": cursor}}
+        terminal = {"action": "actual", "operation_id": "op", "kind": "OBSERVED"}
+        saved = {"action": "actual", "stage": "RECONCILE_EXISTING_CANDIDATE", "candidate_identity": identity}
+        next_work = [{"action": "next"}]
+        for native, refs, submitted in (
+            ({"work": next_work, "returned_events": [{"result": terminal}]}, [], True),
+            ({"work": next_work}, [terminal], True),
+            ({"work": [], "reconcile_candidates": [saved]}, [], True),
+            ({"work": [packet], "returned_events": [{"result": None}]}, [], False),
+            ({"work": [], "reconcile_candidates": [{**saved, "candidate_identity": {**identity, "operation_id": "different"}}]}, [], False),
+        ):
+            calls = []
+            result = {"goal_identity": goal, "native_work": native, "evidence_refs": refs}
+            def exchange(envelope, operation):
+                calls.append((envelope, operation))
+                if len(calls) == 1:
+                    return initial
+                if len(calls) == 2:
+                    raise subprocess.TimeoutExpired(["cli"], 90)
+                return result
+            out = continuation.deliver_cu445_native_original(original, goal, exchange)
+            self.assertEqual(out["submitted"], submitted)
+            self.assertTrue(out["submission_response_lost"])
+            self.assertIs(out["native_result"], result)
+            self.assertEqual(calls[-1], ({"goal_identity": goal, "cursor": cursor}, "status"))
+            self.assertEqual([op for _, op in calls], ["status", "resume-existing", "status"])
+
     def test_saved_original_reconnect_reconciles_exact_request_and_returns_next(self):
         from scripts import chat_cu_continuation as continuation
         from copy import deepcopy

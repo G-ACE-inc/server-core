@@ -670,11 +670,35 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
         raise ValueError("CU445_ORIGINAL_IDENTITY_MISMATCH")
     candidate = {**identity, "result": {"commit_sha": continuation["source_sha"],
                                        "run_id": continuation["run_id"]}}
-    result = exchange({"goal_identity": goal_identity, "cursor": native["progress_cursor"],
-                       "candidates": {packet["action"]: candidate}}, "resume-existing")
+    cursor = native["progress_cursor"]
+    lost = False
+    try:
+        result = exchange({"goal_identity": goal_identity, "cursor": cursor,
+                           "candidates": {packet["action"]: candidate}}, "resume-existing")
+    except (TimeoutError, subprocess.TimeoutExpired):
+        lost = True
+        result = exchange({"goal_identity": goal_identity, "cursor": cursor}, "status")
     if result.get("goal_identity") != goal_identity:
         raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
-    return {"submitted": True, "native_result": result}
+    if not lost:
+        return {"submitted": True, "native_result": result}
+    # A successful status read is not evidence of submission. The active-only
+    # projection may omit completed history, but returned_events retains the
+    # exact new independent result for this cursor. A persisted reconcile
+    # candidate also proves submission without repeating the original effect.
+    action = packet["action"]
+    native = result.get("native_work", {})
+    originals = [*result.get("evidence_refs", []),
+                 *(row.get("result") for row in native.get("returned_events", []))]
+    terminal = any(isinstance(row, dict) and row.get("action") == action
+                   and row.get("operation_id") == identity["operation_id"]
+                   and row.get("kind") in ("OBSERVED", "FAILED") for row in originals)
+    persisted = any(row.get("action") == action
+                    and row.get("stage") == "RECONCILE_EXISTING_CANDIDATE"
+                    and row.get("candidate_identity") == identity
+                    for row in native.get("reconcile_candidates", []))
+    return {"submitted": terminal or persisted, "submission_response_lost": True,
+            "native_result": result}
 
 
 def _cu445_native_return(returned, goal_identity):
@@ -945,6 +969,8 @@ def return_cu445_native(args, result, *, owner_context=None, owner_expected_head
         "snapshot_revision": native["snapshot_revision"]}
     if "reconciled" in delivery:
         result["cu445_native_delivery"]["reconciled"] = delivery["reconciled"]
+    if "submission_response_lost" in delivery:
+        result["cu445_native_delivery"]["submission_response_lost"] = delivery["submission_response_lost"]
     persist_receipt(args.receipt_json, result)
     result["cu445_native_delivery"]["native_result"] = native
 
