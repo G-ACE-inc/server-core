@@ -787,6 +787,24 @@ def compose_registered_owner(expected_head, context):
         if not all(callable(value) for value in delivery.values()):
             raise AdmissionError("OWNER_DELIVERY_ORIGINAL_CAPABILITY_REQUIRED")
         capabilities.update(delivery)
+    # The same actual owner comparison inventory/original/authority used by
+    # explicit reconciliation now travels with ordinary native consumption.
+    # An absent comparison supply holds that operation only, not other work.
+    comparison = {name: getattr(context, name, None) for name in
+                  ("comparison_inventory_reader", "comparison_original_reader",
+                   "comparison_inventory_authorizer")}
+    if (callable(comparison["comparison_inventory_reader"])
+            and callable(comparison["comparison_inventory_authorizer"])):
+        if comparison["comparison_original_reader"] is None:
+            module = sys.modules.get("cu40_next_comparison")
+            source = root / "scripts/cu40_next_comparison.py"
+            if (module is not None and getattr(module, "__file__", None)
+                    and Path(module.__file__).resolve() == source
+                    and source.resolve(strict=True) == source
+                    and owner_job.committed_text(root, "scripts/cu40_next_comparison.py") == source.read_text(encoding="utf-8")):
+                comparison["comparison_original_reader"] = getattr(module, "read_comparison_host_original", None)
+        if all(callable(value) for value in comparison.values()):
+            capabilities.update(comparison)
     for name in ("projection_writer", "resume_authorizer", "trial_verifier", "release_verifier",
                  "continuation_catalog_reader", "source_hashes_reader", "project_changed_condition_reader",
                  "verifiers", "formal_binding"):

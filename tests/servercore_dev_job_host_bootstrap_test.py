@@ -592,10 +592,19 @@ class BootstrapTests(unittest.TestCase):
             delivery=m.compose_registered_owner(HEAD,context)["capabilities"]
             self.assertIs(delivery["delivery_original_reader"],context.delivery_original_reader)
             self.assertIs(delivery["delivery_original_authorizer"],context.delivery_original_authorizer)
+            context.comparison_inventory_reader=Mock()
+            partial=m.compose_registered_owner(HEAD,context)["capabilities"]
+            self.assertNotIn("comparison_inventory_reader",partial)
+            self.assertIs(partial["delivery_original_reader"],context.delivery_original_reader)
+            context.comparison_inventory_authorizer=Mock()
+            context.comparison_original_reader=Mock()
+            comparison=m.compose_registered_owner(HEAD,context)["capabilities"]
+            for name in ("comparison_inventory_reader","comparison_original_reader","comparison_inventory_authorizer"):
+                self.assertIs(comparison[name],getattr(context,name))
             context.owner_admission.return_value = False
             with self.assertRaisesRegex(m.AdmissionError,"OWNER_RUNTIME_ADMISSION_DENIED"):
                 m.compose_registered_owner(HEAD,context)
-            self.assertEqual(control.bind_registered_owner_capabilities.call_count,2)
+            self.assertEqual(control.bind_registered_owner_capabilities.call_count,4)
 
     def test_fixed_candidate_loader_uses_only_committed_modules(self):
         from types import SimpleNamespace
