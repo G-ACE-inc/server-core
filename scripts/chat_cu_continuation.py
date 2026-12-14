@@ -686,25 +686,20 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
         result = exchange({"goal_identity": goal_identity, "cursor": cursor}, "status")
     if result.get("goal_identity") != goal_identity:
         raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
-    if not lost:
-        return {"submitted": True, "native_result": result}
-    # A successful status read is not evidence of submission. The active-only
-    # projection may omit completed history, but returned_events retains the
-    # exact new independent result for this cursor. A persisted reconcile
-    # candidate also proves submission without repeating the original effect.
-    action = packet["action"]
     native = result.get("native_work", {})
-    originals = [*result.get("evidence_refs", []),
-                 *(row.get("result") for row in native.get("returned_events", []))]
-    terminal = any(isinstance(row, dict) and row.get("action") == action
-                   and row.get("operation_id") == identity["operation_id"]
-                   and row.get("kind") in ("OBSERVED", "FAILED") for row in originals)
-    persisted = any(row.get("action") == action
-                    and row.get("stage") == "RECONCILE_EXISTING_CANDIDATE"
-                    and row.get("candidate_identity") == identity
-                    for row in native.get("reconcile_candidates", []))
-    return {"submitted": terminal or persisted, "submission_response_lost": True,
-            "native_result": result}
+    action = packet["action"]
+    records = [r for r in result.get("evidence_refs", []) if isinstance(r, dict)]
+    records.extend(event.get("result") for event in native.get("returned_events", [])
+                   if isinstance(event, dict))
+    verified = any(isinstance(r, dict) and (r.get("action"), r.get("operation_id")) ==
+                   (action, identity["operation_id"]) and r.get("kind") in ("OBSERVED", "FAILED")
+                   for r in records)
+    pending = any(isinstance(r, dict) and r.get("action") == action and
+                  r.get("stage") == "RECONCILE_EXISTING_CANDIDATE" and r.get("candidate_identity") == identity
+                  for r in native.get("reconcile_candidates", []))
+    answer = {"submitted": bool(verified or pending), "native_result": result}
+    return dict(answer, submission_response_lost=True) if lost else answer
+
 
 
 def _cu445_native_return(returned, goal_identity):
