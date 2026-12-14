@@ -418,6 +418,27 @@ class ProducerConnectionTests(unittest.TestCase):
 
 
 class AdoptedInventoryTests(unittest.TestCase):
+    def test_adopted_residual_original_exact_identity_and_text(self):
+        from unittest.mock import patch
+        from cu40_next_formal import adopted_residual_originals,ADOPTED_RESIDUAL_IDS,ADOPTED_RESIDUAL_SOURCE
+        body='### Full residuals and next admissible conditions\n'+''.join(
+            f'{i} {key}: original condition {i}\n' for i,key in enumerate(ADOPTED_RESIDUAL_IDS,1))
+        raw=body.encode('utf-8')
+        record={'id':7570937324,'issue_url':'https://api.github.com/repos/G-ACE-inc/server-core/issues/40',
+                'html_url':ADOPTED_RESIDUAL_SOURCE,'body':body}
+        with patch('cu40_next_formal.ADOPTED_RESIDUAL_SHA256',hashlib.sha256(raw).hexdigest()):
+            rows=adopted_residual_originals(lambda path:record)
+            self.assertEqual(tuple(row['id'] for row in rows),ADOPTED_RESIDUAL_IDS)
+            self.assertTrue(all(row['source']==ADOPTED_RESIDUAL_SOURCE for row in rows))
+            with self.assertRaisesRegex(Conflict,'FORMAL_RESIDUAL_ORIGINAL_CHANGED'):
+                adopted_residual_originals(lambda path:{**record,'body':body+'changed'})
+            with self.assertRaisesRegex(Conflict,'FORMAL_ORIGINAL_COMMENT_UNVERIFIED'):
+                adopted_residual_originals(lambda path:{**record,'id':1})
+        wrong=body.replace('8 canonical-downstream:', '8 substitute:')
+        with patch('cu40_next_formal.ADOPTED_RESIDUAL_SHA256',hashlib.sha256(wrong.encode()).hexdigest()):
+            with self.assertRaisesRegex(Conflict,'FORMAL_RESIDUAL_ORIGINAL_INVENTORY_INVALID'):
+                adopted_residual_originals(lambda path:{**record,'body':wrong})
+
     def test_adopted_av_rules_and_legacy_missing_are_independently_bound(self):
         from unittest.mock import patch
         from cu40_next_formal import adopted_formal_binding,bind_formal_semantic_verifiers,ADOPTED_FORMAL_FILES
@@ -478,5 +499,23 @@ class AdoptedInventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_GOAL_CHANGED'):bound['expected_inventory_reader']({**snap,'goal_identity':'f'*64})
             expected[0]['groups']['prior_rules']=[{'id':'fake'}]
             with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_ORIGINAL_CONFLICT:prior_rules'):bound['expected_inventory_reader'](snap)
+            # Recovered old-eight text does not infer individual semantics,
+            # old twelve, or cumulative inventory from the aggregate Goal.
+            from cu40_next_formal import ADOPTED_RESIDUAL_IDS
+            snap['goal']['requirements']['OLD-8-RESIDUAL']={'status':'MISSING','description':'all eight'}
+            residual=[{'id':key,'source':'https://example.test/original',
+                       'approved_text_sha256':'b'*64} for key in ADOPTED_RESIDUAL_IDS]
+            approved.pop('expected_inventory_reader')
+            with patch('cu40_next_formal.adopted_residual_originals',return_value=residual):
+                recovered=adopted_formal_binding(snap,approved,lambda p:None)
+                self.assertEqual(recovered['inventory_reader'](snap)['groups']['residual_requirements'],residual)
+                self.assertEqual(len(recovered['criterion_bindings']),39)
+                self.assertEqual(recovered['inventory_reader'](snap)['groups']['prior_acceptance'],[])
+                self.assertEqual(recovered['inventory_reader'](snap)['groups']['cumulative_requirements'],[])
+            with patch('cu40_next_formal.adopted_residual_originals',side_effect=Conflict('MISSING')):
+                unavailable=adopted_formal_binding(snap,approved,lambda p:None)
+                self.assertEqual(unavailable['inventory_reader'](snap)['groups']['residual_requirements'],[])
+                self.assertEqual(len(unavailable['criterion_bindings']),39)
+            snap['goal']['requirements'].pop('OLD-8-RESIDUAL')
             approved['criterion_bindings']={'additional_acceptance:A01':{}}
             with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_CRITERION_BINDING_CONFLICT'):adopted_formal_binding(snap,approved,lambda p:None)
