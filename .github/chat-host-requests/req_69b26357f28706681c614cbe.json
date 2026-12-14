@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport json, os, subprocess\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core')\ndef run(args,timeout=12):\n    p=subprocess.run(args,capture_output=True,text=True,timeout=timeout)\n    return p.returncode,p.stdout.strip()\ndef git(path,*args):\n    return run(['git','-C',str(path),*args])\nif not root.is_dir() or root.stat().st_uid!=os.geteuid():\n    raise SystemExit('OWNER_ROOT_NOT_MATCHED')\nresult={'owner_root_match':True,'owner_identity':run(['id','-un'])[1]=='admin1'}\nfor label,path in [('provider',root),('candidate',root/'.worktrees/cu445')]:\n    if not path.is_dir():\n        result[label]={'present':False};continue\n    result[label]={'present':True,'head':git(path,'rev-parse','HEAD')[1], 'branch':git(path,'branch','--show-current')[1], 'dirty':bool(git(path,'status','--porcelain','--untracked-files=all')[1])}\nrc,out=git(root,'grep','-l','-E','compose_registered_owner|consume_registered_owner_session|store_authority_reader|owner_host_source_reader|admission_original_reader','HEAD','--','scripts','operations')\nresult['existing_supply_source_paths']=out.splitlines() if rc==0 else []\nrc,out=run(['gh','project','view','1','--owner','seigo-gace','--format','json','--jq','.number'],15)\nresult['project_read']={'exit':rc,'project_number_matches':out=='1'}\nprint(json.dumps(result,ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
