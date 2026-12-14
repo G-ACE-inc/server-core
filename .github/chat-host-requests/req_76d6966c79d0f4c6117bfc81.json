@@ -1,0 +1,42 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 exact read-only diagnosis of recovered original failure; no authentication or deployment mutation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7684668469",
+    "mutation_scope": "read_only",
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-gserver-update-and-native-readonly"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 -B - <<'PY'\nimport json, subprocess, os, re, shutil\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_OPTIONAL_LOCKS':'0'}\ndef run(args):\n try:\n  p=subprocess.run(args,capture_output=True,text=True,timeout=15,env=env)\n except (OSError,subprocess.TimeoutExpired) as e:\n  return {'exception':type(e).__name__}\n v=(p.stdout+'\\n'+p.stderr).lower()\n patterns={'not_authenticated':r'not logged|gh auth login|authentication required|bad credentials|http 401','scope_denied':r'required scope|insufficient scope|read:project|requires.*scope','permission_denied':r'forbidden|resource not accessible|http 403|could not resolve to a node|not found','transport_failure':r'could not resolve host|connection refused|connection reset|timeout|tls|proxy|network is unreachable','graphql_error':r'graphql|errors'}\n return {'exit':p.returncode,'categories':[k for k,q in patterns.items() if re.search(q,v)],'stdout_bytes':len(p.stdout.encode()),'stderr_bytes':len(p.stderr.encode())}\nquery='query($id:ID!){node(id:$id){... on ProjectV2{id}}}'\nprint(json.dumps({'gh_present':bool(shutil.which('gh')),'api_identity':run(['gh','api','user','--jq','.id']),'project_read':run(['gh','api','graphql','-f','query='+query,'-f','id=PVT_kwHODOQFoM4BEJII']),'read_only':True},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
