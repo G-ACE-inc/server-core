@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nimport datetime as dt, json, pathlib, subprocess, re\nd=pathlib.Path.home()/\".local/share/tgtumbler/runtime-errors\"\nrows=[json.loads(l) for l in (d/\"2026-12-14.jsonl\").read_text().splitlines()]\nerrors=[r for r in rows if r[\"level\"]==\"error\"]\nprint(\"ARCHIVE_ERROR_COUNT=\"+str(len(errors)))\nfor r in errors[:20]:\n print(\"ARCHIVE_ERROR=\"+json.dumps({k:r.get(k) for k in (\"time\",\"marker\",\"name\",\"code\",\"kind\")}))\n if r[\"marker\"]!=\"UNCLASSIFIED_ERROR\":continue\n at=dt.datetime.fromisoformat(r[\"time\"])\n start=(at-dt.timedelta(seconds=1)).isoformat()\n end=(at+dt.timedelta(seconds=1)).isoformat()\n p=subprocess.run([\"docker\",\"logs\",\"--timestamps\",\"--since\",start,\"--until\",end,\"deploy-gaybbs-1\"],capture_output=True,text=True)\n if p.returncode!=0:print(\"SOURCE_LOG_UNAVAILABLE\");continue\n for l in p.stderr.splitlines():\n  if not re.match(r\"^\\d{4}-\\d\\d-\\d\\dT\",l):continue\n  ts,msg=l.split(\" \",1)\n  known=re.match(r\"^\\[?([A-Z][A-Z_]{2,63})\\]?(?=\\s|=|$)\",msg)\n  marker=known.group(1) if known and re.search(r\"_(?:ERROR|FAILED|FAIL|WARN|TIMEOUT|REJECTED|UNAVAILABLE)$\",known.group(1)) else \"UNSTRUCTURED\"\n  names=[k for k in (\"TypeError\",\"RangeError\",\"TimeoutError\",\"AbortError\",\"FetchError\",\"TelegramError\",\"DatabaseError\",\"Error\") if re.search(r\"\\b\"+k+r\"\\b\",msg)]\n  codes=[k for k in (\"ECONNRESET\",\"ECONNREFUSED\",\"ETIMEDOUT\",\"EAI_AGAIN\",\"ENOTFOUND\",\"23505\",\"23503\",\"23514\",\"23502\",\"40001\",\"40P01\",\"57014\",\"55P03\",\"42P01\",\"42703\",\"08006\") if re.search(r\"\\b\"+k+r\"\\b\",msg)]\n  kinds=[k for k,patt in [(\"callback_expired\",r\"query is too old|query ID is invalid\"),(\"message_unchanged\",r\"message is not modified\"),(\"edit_target_unavailable\",r\"message to edit not found|message can.t be edited\"),(\"delete_target_missing\",r\"message to delete not found\"),(\"timeout\",r\"handler timeout|timed out|timeout\"),(\"startup_optional_feature\",r\"not configured|not enabled|disabled\"),(\"db_connection\",r\"database connection|connect.*postgres\"),(\"node_warning\",r\"ExperimentalWarning|DeprecationWarning\")] if re.search(patt,msg,re.I)]\n  print(\"SOURCE_ERROR_CLASS=\"+json.dumps({\"time\":ts,\"marker\":marker,\"names\":names,\"codes\":codes,\"kinds\":kinds}))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
