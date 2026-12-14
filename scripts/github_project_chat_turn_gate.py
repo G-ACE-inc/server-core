@@ -1034,6 +1034,9 @@ def main():
         except (OSError, ValueError, TypeError) as exc:
             print("CHAT_GOAL_PLAN_UNAVAILABLE=" + type(exc).__name__)
             print("CHAT_NEXT_ACTION=REPLAN_GOAL_ACTIONS")
+            # A valid turn receipt does not establish a usable resumed plan.
+            # Preserve the recovery advice, but fail this explicit plan request.
+            return 2
     return 0 if outcome == "PASS" else 2
 
 if __name__ == "__main__":

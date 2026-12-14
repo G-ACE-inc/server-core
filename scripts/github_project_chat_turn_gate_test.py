@@ -1322,6 +1322,39 @@ class GoalPlanningTests(unittest.TestCase):
                 self.assertEqual(gate.main(), 0)
             self.assertIn("CHAT_NEXT_ACTION=REPLAN_GOAL_ACTIONS", out.getvalue())
 
+    def test_cli_rejects_unusable_resumed_goal_projection_even_when_turn_passes(self):
+        import io
+        import json
+        import tempfile
+        from pathlib import Path
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+        state, goal = self.state(), self.goal()
+        self.assertEqual(gate.evaluate(state), "PASS")
+        with tempfile.TemporaryDirectory() as tmp:
+            sp, gp = Path(tmp) / "state.json", Path(tmp) / "goal.json"
+            sp.write_text(json.dumps(state), encoding="utf-8")
+            cases = (None, "{", json.dumps({}), json.dumps({**goal, "actions": {"unmapped": {}}}))
+            for payload in cases:
+                with self.subTest(payload=payload):
+                    if payload is None:
+                        if gp.exists():
+                            gp.unlink()
+                    else:
+                        gp.write_text(payload, encoding="utf-8")
+                    out = io.StringIO()
+                    with patch("sys.argv", ["gate", "--state", str(sp), "--goal-plan", str(gp)]), redirect_stdout(out):
+                        self.assertEqual(gate.main(), 2)
+                    self.assertIn("CHAT_WORKFLOW_DECISION_GATE=PASS", out.getvalue())
+                    self.assertIn("CHAT_GOAL_PLAN_UNAVAILABLE=", out.getvalue())
+                    self.assertIn("CHAT_NEXT_ACTION=REPLAN_GOAL_ACTIONS", out.getvalue())
+                    self.assertNotIn("CHAT_GOAL_PLAN=", out.getvalue())
+            gp.write_text(json.dumps(goal), encoding="utf-8")
+            out = io.StringIO()
+            with patch("sys.argv", ["gate", "--state", str(sp), "--goal-plan", str(gp)]), redirect_stdout(out):
+                self.assertEqual(gate.main(), 0)
+            self.assertIn("CHAT_GOAL_PLAN=", out.getvalue())
+
     def test_failed_methods_a_b_a_same_conditions(self):
         state, goal = self.state(), self.goal()
         action = "reuse fixture"
