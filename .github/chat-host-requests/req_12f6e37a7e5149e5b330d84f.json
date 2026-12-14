@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ncid=deploy-gaybbs-1\nstage=\"$(pwd -P)/deploy/state/gaybbs-error-archive-0013c5e\"\narchive=\"$HOME/.local/share/tgtumbler/runtime-errors\"\nprintf 'LIVE_STATE\\n'\ndocker inspect -f 'image={{.Image}} running={{.State.Running}} restarts={{.RestartCount}} started={{.State.StartedAt}}' \"$cid\"\nbundle=\"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs|cut -d' ' -f1)\"\nprintf 'bundle=%s\\n' \"$bundle\"\nif [ \"$bundle\" = 5c47d92448d52feb4a3e0173226540cc9a5672d911c6c7b01774a7aa9225e7f6 ]; then\n test \"$(docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/app/runtime-errors\"}}{{.Source}} {{.RW}}{{end}}{{end}}' \"$cid\")\" = \"$archive true\"\n test \"$(git hash-object \"$stage/gaybbs_error_archive_query.py\")\" = d4688a0834dcd6f46758024a1e0bb6609f756cb4\n if [ ! -e scripts/gaybbs_error_archive_query.py ]; then install -m 600 \"$stage/gaybbs_error_archive_query.py\" scripts/gaybbs_error_archive_query.py; fi\n test \"$(git hash-object scripts/gaybbs_error_archive_query.py)\" = d4688a0834dcd6f46758024a1e0bb6609f756cb4\n python3 -B scripts/gaybbs_error_archive_query.py --from 2026-12-14T18:00:00+09:00 --summary\n python3 -B scripts/gaybbs_error_archive_query.py --from 2026-12-14T18:00:00+09:00 --severity error --summary\n echo GAYBBS_ARCHIVE_INDEPENDENT_READBACK=PASS\nelse\n echo GAYBBS_ARCHIVE_NEW_BUNDLE_NOT_LIVE\nfi\nprintf 'BRIDGE_CONFIGURATION_ONLY\\n'\ndocker exec gace-gserver-gserver-1 python3 -B -c 'import os; print(\"gateway_configured=\"+str(os.path.isfile(\"/var/lib/gserver/gateway-url\") and os.path.isfile(\"/var/lib/gserver/gateway-token\")).lower()); print(\"spool_present=\"+str(os.path.isdir(\"/var/lib/gserver/bot-spool\")).lower())'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
