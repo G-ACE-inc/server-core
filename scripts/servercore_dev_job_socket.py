@@ -597,20 +597,41 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
     os.chmod(state_dir, 0o700)
     record_path, meta_path, lock_path = state_paths(state_dir, request["id"], request["session"])
     candidate_binding = entry.get("candidate_binding_sha256")
-    if record_path.is_file() and not record_path.is_symlink():  # replay: never re-execute
-        prior = json.loads(record_path.read_text(encoding="utf-8"))
-        if (candidate_binding is not None or prior.get("candidate_binding_sha256") is not None) and (
-                prior.get("candidate_binding_sha256") != candidate_binding
-                or prior.get("repository") != request["repository"]
-                or prior.get("session") != request["session"]
-                or prior.get("base_sha") != request["expected_sha"]
-                or prior.get("project_item") != entry.get("project_item")):
-            raise JobError("ISOLATED_CHECKOUT_REPLAY_BINDING_DENIED")
-        return {**{k:v for k,v in prior.items() if k!="work_original"}, "replayed": True}
-    if not _SLOTS.acquire(blocking=False):
-        raise JobError("DEV_JOB_BUSY")
-    lock = None
+    request_digest = hashlib.sha256(json.dumps(request, sort_keys=True, separators=(",", ":"),
+                                               ensure_ascii=False).encode("utf-8")).hexdigest()
+    # Request IDs identify the durable original across all sessions. The
+    # existing session flock alone cannot exclude a concurrent duplicate in
+    # another session, or a check-before-lock race. Hold the same request
+    # lock through the existing private ledger write; replay uses no slot.
+    request_lock = lock = None
+    slot = False
     try:
+        request_lock = os.open(record_path.with_suffix(".request.lock"),
+                               os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            fcntl.flock(request_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise JobError("DEV_JOB_BUSY") from None
+        if record_path.is_symlink() or (record_path.exists() and not record_path.is_file()):
+            raise JobError("DEV_JOB_REPLAY_RECORD_INVALID")
+        if record_path.is_file():  # replay: never re-execute
+            prior = json.loads(record_path.read_text(encoding="utf-8"))
+            if (prior.get("candidate_binding_sha256") != candidate_binding
+                    or prior.get("repository") != request["repository"]
+                    or prior.get("session") != request["session"]
+                    or prior.get("base_sha") != request["expected_sha"]
+                    or prior.get("project_item") != entry.get("project_item", "")):
+                raise JobError("ISOLATED_CHECKOUT_REPLAY_BINDING_DENIED" if
+                               candidate_binding is not None or prior.get("candidate_binding_sha256") is not None
+                               else "DEV_JOB_REPLAY_BINDING_DENIED")
+            if (prior.get("request_payload_sha256") is not None
+                    and prior["request_payload_sha256"] != request_digest):
+                raise JobError("DEV_JOB_REPLAY_PAYLOAD_MISMATCH")
+            return {**{k:v for k,v in prior.items()
+                       if k not in ("work_original", "request_payload_sha256")}, "replayed": True}
+        if not _SLOTS.acquire(blocking=False):
+            raise JobError("DEV_JOB_BUSY")
+        slot = True
         lock = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -681,15 +702,18 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
         # The source original belongs to the existing protected result file,
         # not the public socket response or an extra ledger. No original
         # binding is inferred from a caller-selected request ID.
-        persisted=result
+        persisted={**result, "request_payload_sha256":request_digest}
         if patch_original is not None and not removed and not result["stdout_truncated"] and not result["stderr_truncated"]:
-            persisted={**result,"work_original":patch_original}
+            persisted["work_original"]=patch_original
         _write_private(record_path, persisted)
         return result
     finally:
         if lock is not None:
             os.close(lock)
-        _SLOTS.release()
+        if slot:
+            _SLOTS.release()
+        if request_lock is not None:
+            os.close(request_lock)
 
 
 def handle_request(value, *, root=ROOT, **kwargs):

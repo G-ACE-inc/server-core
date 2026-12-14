@@ -987,6 +987,56 @@ class ProvisionerNegative(Base):
         self.assertTrue(again["replayed"])
         self.assertEqual(again["stdout"], first["stdout"])
 
+    def test_same_request_id_excludes_concurrent_different_session_and_preserves_original(self):
+        value = self.request()
+        entered, release = threading.Event(), threading.Event()
+        completed, errors = [], []
+        def blocking_runner(cmd, timeout, kill):
+            if not entered.is_set():
+                entered.set()
+                if not release.wait(10):
+                    raise RuntimeError("test release missing")
+            return self.fake(cmd, timeout, kill)
+        def first():
+            try:
+                completed.append(self.go(value, runner=blocking_runner))
+            except Exception as exc:
+                errors.append(exc)
+        worker = threading.Thread(target=first)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(10), "first request did not reach the actual worker")
+            with self.assertRaisesRegex(job.JobError, "^DEV_JOB_BUSY$"):
+                self.go({**value, "session":"req_" + "d" * 24})
+        finally:
+            release.set()
+            worker.join(10)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(errors, [])
+        self.assertEqual(len(completed), 1)
+        path = self.state / (value["id"] + ".json")
+        original = path.read_bytes()
+        count = len(self.fake.calls)
+        replay = self.go(value)
+        self.assertTrue(replay["replayed"])
+        self.assertNotIn("request_payload_sha256", replay)
+        self.denied("DEV_JOB_REPLAY_BINDING_DENIED", {**value, "session":"req_" + "d" * 24})
+        self.denied("DEV_JOB_REPLAY_PAYLOAD_MISMATCH", {**value, "argv":["git", "diff"]})
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(len(self.fake.calls), count)
+
+    def test_legacy_replay_without_request_digest_retains_exact_binding(self):
+        value = self.request()
+        self.go(value)
+        path = self.state / (value["id"] + ".json")
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record.pop("request_payload_sha256")
+        path.write_text(json.dumps(record), encoding="utf-8")
+        calls = len(self.fake.calls)
+        self.assertTrue(self.go(value)["replayed"])
+        self.denied("DEV_JOB_REPLAY_BINDING_DENIED", {**value, "session":"req_" + "e" * 24})
+        self.assertEqual(len(self.fake.calls), calls)
+
     def test_conflicting_writer_in_same_session_is_busy(self):
         self.go()
         _, _, lock_path = job.state_paths(self.state, "req_" + "c" * 24, self.sid)
