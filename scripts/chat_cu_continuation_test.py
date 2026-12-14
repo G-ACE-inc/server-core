@@ -1479,13 +1479,58 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
         def exchange(envelope, operation):
             calls.append((operation, envelope))
             return {"goal_identity": goal, "snapshot_revision": len(calls),
-                    "native_work": {"work": [packet] if len(calls)==1 else [], "progress_cursor": {}}}
+                    "native_work": {"work": [packet] if len(calls)==1 else [], "progress_cursor": {},
+                                    "returned_events": [] if len(calls)==1 else [{"result":{"action":"actual","operation_id":"op","kind":"OBSERVED"}}]}}
         out = continuation.deliver_cu445_native_original(original, goal, exchange)
         self.assertTrue(out["submitted"])
         self.assertEqual(calls[1], ("resume-existing", {"goal_identity": goal, "cursor": {},
             "candidates": {"actual": {**identity, "result": {"commit_sha": "commit", "run_id": 12}}}}))
         self.assertFalse(continuation.deliver_cu445_native_original(original, goal, exchange)["submitted"])
         self.assertEqual(len(calls), 3)
+
+    def test_normal_original_reply_requires_exact_submission_evidence(self):
+        goal="g"
+        identity={"goal_identity":goal,"operation_id":"op","action_digest":"d"}
+        packet={"action":"actual","operation_id":"op","candidate_identity":identity,
+                "stage":"RECOVER_ORIGINAL_HOST_RESULT","host_request_id":"req"}
+        original={"cu_issue_url":continuation.CU445_CURRENT,"request_id":"req",
+                  "source_sha":"commit","run_id":12,
+                  "verified_host_output":{"request_id":"req","output_complete":True}}
+        initial={"goal_identity":goal,"native_work":{"work":[packet],"progress_cursor":{}}}
+        terminal={"action":"actual","operation_id":"op","kind":"OBSERVED"}
+        saved={"action":"actual","stage":"RECONCILE_EXISTING_CANDIDATE","candidate_identity":identity}
+        for result,expected in (
+            ({"native_work":{"work":[packet]}},False),
+            ({"native_work":{"returned_events":[None,{"result":terminal}]}},True),
+            ({"native_work":{"reconcile_candidates":[saved]}},True),
+            ({"evidence_refs":[{**terminal,"operation_id":"other"}]},False),
+        ):
+            calls=[]
+            def exchange(envelope,operation):
+                calls.append(operation)
+                return initial if len(calls)==1 else {"goal_identity":goal,**result}
+            out=continuation.deliver_cu445_native_original(original,goal,exchange)
+            self.assertEqual(out["submitted"],expected)
+            self.assertEqual(calls,["status","resume-existing"])
+
+    def test_original_timeout_ignores_unrelated_nonrecord_progress_rows(self):
+        goal="g"
+        identity={"goal_identity":goal,"operation_id":"op","action_digest":"d"}
+        packet={"action":"actual","operation_id":"op","candidate_identity":identity,
+                "stage":"RECOVER_ORIGINAL_HOST_RESULT","host_request_id":"req"}
+        original={"cu_issue_url":continuation.CU445_CURRENT,"request_id":"req",
+                  "source_sha":"commit","run_id":12,
+                  "verified_host_output":{"request_id":"req","output_complete":True}}
+        calls=[]
+        def exchange(envelope,operation):
+            calls.append(operation)
+            if len(calls)==1:return {"goal_identity":goal,"native_work":{"work":[packet],"progress_cursor":{}}}
+            if len(calls)==2:raise TimeoutError("lost")
+            return {"goal_identity":goal,"native_work":{"returned_events":[None,{"result":{"action":"other","operation_id":"other","kind":"OBSERVED"}}],
+                    "reconcile_candidates":[None,{"action":"actual","stage":"RECONCILE_EXISTING_CANDIDATE","candidate_identity":identity}]}}
+        out=continuation.deliver_cu445_native_original(original,goal,exchange)
+        self.assertTrue(out["submitted"])
+        self.assertEqual(calls,["status","resume-existing","status"])
 
     def test_initial_original_submission_timeout_reads_exact_candidate_without_replay(self):
         import subprocess
