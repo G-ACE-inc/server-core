@@ -118,7 +118,56 @@ def compare(trials):
             'raw_medians':{k:{'baseline':median([o[k] for o,n in complete]),'next':median([n[k] for o,n in complete])} for k in ratios} if complete else {},
             'status':'CANDIDATE_NUMERIC_RESULT' if sufficient else 'NOT_MEASURED_OR_INCOMPLETE'}
 
-def compare_original_trials(snapshot, *, inventory_reader, original_reader, inventory_authorizer):
+def _host_original_locator(row):
+    """Optional exact locator into the already deployed private Host-output route."""
+    locator=row.get('host_original')
+    if (not isinstance(locator,dict) or set(locator)!={'request_id','source_run_id','private_run_id','artifact_id'}
+            or not re.fullmatch(r'req_[a-f0-9]{24}',str(locator['request_id']))
+            or any(type(locator[k]) is not int or locator[k]<=0 for k in ('source_run_id','private_run_id','artifact_id'))):
+        raise Conflict('COMPARISON_HOST_ORIGINAL_LOCATOR_INVALID')
+    return locator
+
+
+def read_comparison_host_original(row,snapshot):
+    """Read original trial bytes from the existing authenticated Host receipt.
+
+    The independently approved comparison inventory selects the original. The
+    existing Host observation and private artifact reader verify both streams;
+    neither candidate text, an archive's own manifest, nor a new trial is proof.
+    No Host send, new artifact store, or permission is created.
+    """
+    import hashlib,time,zipfile
+    from scripts.chat_host_observation_gh_restore import restore,private_host_output
+    from cu40_next_adapters import bounded_gh_runner
+    if snapshot.get('owner_current')!='https://github.com/G-ACE-inc/server-core/issues/445':
+        raise Conflict('COMPARISON_HOST_ORIGINAL_SCOPE_INVALID')
+    loc=_host_original_locator(row)
+    # The original producer is the existing server-core common Host workflow,
+    # and its private original is the existing TGserver publisher's artifact.
+    run=bounded_gh_runner(time.monotonic()+20)
+    observed=restore('G-ACE-inc/server-core',loc['source_run_id'],loc['request_id'],run=run)
+    if (observed.get('request_id')!=loc['request_id'] or observed.get('run_id')!=loc['source_run_id']
+            or observed.get('repository')!='G-ACE-inc/server-core' or observed.get('result_verified') is not True):
+        raise Conflict('COMPARISON_HOST_RECEIPT_UNVERIFIED')
+    streams=observed.get('stream_metadata')
+    if (not isinstance(streams,dict) or streams.get('stdout',{}).get('sha256')!=row['sha256']
+            or type(streams['stdout'].get('bytes')) is not int or not 0<streams['stdout']['bytes']<=1048576):
+        raise Conflict('COMPARISON_HOST_TRIAL_DIGEST_UNVERIFIED')
+    with private_host_output(loc['private_run_id'],loc['request_id'],streams,run=run) as (path,proof):
+        if (proof.get('repository')!='seigo-gace/TGserver' or proof.get('run_id')!=loc['private_run_id']
+                or proof.get('artifact_id')!=loc['artifact_id'] or proof.get('request_id')!=loc['request_id']
+                or proof.get('output_complete') is not True or proof.get('streams')!=streams):
+            raise Conflict('COMPARISON_HOST_ARTIFACT_UNVERIFIED')
+        with zipfile.ZipFile(path) as z:
+            if z.getinfo('stdout.txt').file_size!=streams['stdout']['bytes']:
+                raise Conflict('COMPARISON_HOST_TRIAL_SIZE_MISMATCH')
+            raw=z.read('stdout.txt')
+    if hashlib.sha256(raw).hexdigest()!=row['sha256']:
+        raise Conflict('COMPARISON_HOST_TRIAL_DIGEST_UNVERIFIED')
+    return raw
+
+
+def compare_original_trials(snapshot, *, inventory_reader, original_reader, inventory_authorizer, trial_validator=None):
     """Use the owner's exact approved inventory and immutable trial originals.
 
     The reader returns original JSON bytes, not caller measurements. Missing or
@@ -128,17 +177,20 @@ def compare_original_trials(snapshot, *, inventory_reader, original_reader, inve
     import json,hashlib
     from copy import deepcopy
     from cu40_next_runtime import digest
-    if not all(callable(x) for x in (inventory_reader,original_reader,inventory_authorizer)):
+    if (not all(callable(x) for x in (inventory_reader,original_reader,inventory_authorizer))
+            or (trial_validator is not None and not callable(trial_validator))):
         raise Conflict('COMPARISON_ORIGINAL_CAPABILITIES_REQUIRED')
     inventory=inventory_reader(deepcopy(snapshot))
     if not isinstance(inventory,list) or not inventory or len(inventory)>200:raise Conflict('COMPARISON_ORIGINAL_INVENTORY_INVALID')
     pairs=set();keys=set();ids=set()
     for row in inventory:
-        if (not isinstance(row,dict) or set(row)!={'pair_id','engine','run_identity','ref','sha256'}
+        required={'pair_id','engine','run_identity','ref','sha256'}
+        if (not isinstance(row,dict) or set(row) not in (required,required|{'host_original'})
                 or row['engine'] not in ('baseline','next') or not all(isinstance(row[k],str) and row[k] for k in ('pair_id','run_identity'))
                 or not isinstance(row['ref'],str) or not row['ref'].startswith('https://github.com/')
                 or not isinstance(row['sha256'],str) or not re.fullmatch(r'[a-f0-9]{64}',row['sha256'])):
             raise Conflict('COMPARISON_ORIGINAL_INVENTORY_INVALID')
+        if 'host_original' in row:_host_original_locator(row)
         key=(row['pair_id'],row['engine'])
         if key in keys or row['run_identity'] in ids:raise Conflict('COMPARISON_ORIGINAL_RUN_REUSED')
         keys.add(key);pairs.add(row['pair_id']);ids.add(row['run_identity'])
@@ -153,10 +205,18 @@ def compare_original_trials(snapshot, *, inventory_reader, original_reader, inve
     verified=[];missing=[]
     for row in inventory:
         try:
-            raw=original_reader(deepcopy(row),deepcopy(snapshot))
+            # Exact Host-backed rows use the real original producer's reader,
+            # not a supplied alternate callback. Legacy owner originals retain
+            # their existing callback and exact approved digest contract.
+            reader=read_comparison_host_original if 'host_original' in row else original_reader
+            raw=reader(deepcopy(row),deepcopy(snapshot))
             if not isinstance(raw,bytes) or len(raw)>1048576 or hashlib.sha256(raw).hexdigest()!=row['sha256']:raise ValueError('original')
             value=trial(json.loads(raw,object_pairs_hook=unique,parse_constant=invalid))
             if any(value[k]!=row[k] for k in ('pair_id','engine','run_identity')) or row['ref'] not in value['evidence_refs']:raise ValueError('identity')
+            # Apply the same mapped-work verification after either actual
+            # original reader. Host artifact authenticity alone is not proof
+            # that the original belongs to the mapped trial or accepted work.
+            if trial_validator is not None:trial_validator(deepcopy(value))
             verified.append(value)
         except (ValueError,TypeError,KeyError,RuntimeError,OSError):missing.append({'pair_id':row['pair_id'],'engine':row['engine'],'run_identity':row['run_identity']})
     if inventory_authorizer(deepcopy(inventory),deepcopy(snapshot)) is not True:raise Conflict('COMPARISON_ORIGINAL_AUTHORITY_CHANGED')
@@ -212,6 +272,7 @@ def comparison_original_observation(snapshot, action, intent, candidate, *, inst
         from cu40_next_adapters import delivery_children,_delivery_work
         producer=action['depends_on'][0] if role=='independent-confirmation' else name
         children=delivery_children(snapshot,producer)
+        trial_validator=None
         if children:
             # The approved inventory is the actual set of mapped trial runs,
             # not a new measurement supplied after the mission finished.
@@ -221,21 +282,20 @@ def comparison_original_observation(snapshot, action, intent, candidate, *, inst
                 if not spec or not ci.get('id') or ci.get('payload_digest')!=digest(mapped) or ci.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']:
                     return Observation('UNKNOWN',detail='OWNER_MATCHED_TRIAL_CHILD_NOT_EXECUTED')
                 expected[ci['id']]=(child,spec)
-            actual_reader,actual_inventory=original_reader,inventory_reader
+            actual_inventory=inventory_reader
             def inventory_reader(state):
                 rows=actual_inventory(state)
                 if not isinstance(rows,list) or len(rows)!=len(expected) or {r.get('run_identity') for r in rows}!=set(expected):
                     raise Conflict('OWNER_MATCHED_TRIAL_INVENTORY_MISMATCH')
                 return rows
-            def original_reader(row,state):
-                raw=actual_reader(row,state);value=trial(__import__('json').loads(raw));child,spec=expected[row['run_identity']]
+            def trial_validator(value):
+                child,spec=expected[value['run_identity']]
                 if any(value[k]!=spec[k] for k in ('pair_id','engine','condition','required_requirements')):
                     raise Conflict('OWNER_MATCHED_TRIAL_CONDITIONS_CHANGED')
                 if value['result']=='COMPLETE' and _delivery_work(snapshot,child) is None:
                     raise Conflict('OWNER_MATCHED_TRIAL_EFFECT_UNVERIFIED')
-                return raw
         result=compare_original_trials(snapshot,inventory_reader=inventory_reader,original_reader=original_reader,
-                                       inventory_authorizer=inventory_authorizer)
+                                       inventory_authorizer=inventory_authorizer,trial_validator=trial_validator)
     except (Conflict,ValueError,TypeError,KeyError,OSError):
         return Observation('UNKNOWN',detail='OWNER_COMPARISON_ORIGINAL_UNAVAILABLE')
     rows=result['pairs']

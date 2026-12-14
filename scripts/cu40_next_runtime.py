@@ -443,6 +443,20 @@ class Runtime:
     def _status(self,s,*,fresh_verified_digest=None):
         p = self._plan(s)
         packets=self._packets(s,p)
+        # An already submitted candidate is not another GPT work reservation.
+        # Project only the exact operation for explicit independent readback;
+        # neither candidate bytes nor an effect/authorization crosses this view.
+        reconcile_candidates=[]
+        if s['phase']=='ACTIVE':
+            for name,identifier in s['turn'].get('pending_actions',{}).items():
+                i=s['intents'][name];a=s['goal']['actions'][name];c=s['candidates'].get(name)
+                if (i['state']!='AWAIT_ACCEPTANCE' or c is None
+                        or not callable(self.verifiers.get(a.get('verification_route')))
+                        or any(i.get(k) is True for k in ('owner_comparison_readback_only','owner_checkpoint_readback_only','owner_formal_readback_only','owner_zero_readback_only','owner_delivery_readback_only'))):continue
+                identity={'operation_id':identifier,'goal_identity':s['goal_identity'],'action_digest':i['payload_digest']}
+                if any(c.get(k)!=v for k,v in identity.items()):continue
+                reconcile_candidates.append({'action':name,'stage':'RECONCILE_EXISTING_CANDIDATE',
+                    'snapshot_revision':s['revision'],'candidate_identity':identity})
         mechanical=[name for name in p['ready_actions'] if name not in s['intents']
             and (self._mechanical_allowed(s,name,self.routes.get(s['goal']['actions'][name].get('runtime_route')),'claim')
                  or (self._owner_host_auto(s['goal']['actions'][name]) and self._packet_allowed(s,name) and not self._machine_gap(s,name)))]
@@ -471,7 +485,7 @@ class Runtime:
                     disposition=disposition, ready_actions=p['ready_actions'], pending_actions=p['pending_actions'],
                     missing_requirements=p['missing_requirements'], blocked=p['blocked_actions'],
                     mechanical_blocked=machine_blocked,
-                    next_packet=packets, parallel_plan=plan_view(s,p,packets,mechanical,self.workers,mechanical_blocked=machine_blocked,live_dispatches=frozenset(self._live_dispatches),isolated=self.isolated), replan_required=bool(review or p['actual_mapping_gaps'] or p['active_dependency_issues'] or p['evidence_review_required'] or p['stalled_actions'] or p['unmapped_actions'] or p['out_of_scope_actions']),
+                    next_packet=packets, reconcile_candidates=reconcile_candidates, parallel_plan=plan_view(s,p,packets,mechanical,self.workers,mechanical_blocked=machine_blocked,live_dispatches=frozenset(self._live_dispatches),isolated=self.isolated), replan_required=bool(review or p['actual_mapping_gaps'] or p['active_dependency_issues'] or p['evidence_review_required'] or p['stalled_actions'] or p['unmapped_actions'] or p['out_of_scope_actions']),
                     continuation_review=review, raw_planner_replan_required=p['replan_needed'],
                     planner_diagnostics={k:deepcopy(p[k]) for k in ('unmapped_requirements','unmapped_actions','dependency_issues','out_of_scope_actions','stalled_actions','reopen_completed_actions','stale_completed_actions','evidence_review_required','deferred_method_alternatives','unknown_pending_resources','next_action','acceptance_pending_requirements','actual_mapping_gaps','active_dependency_issues')},
                     acceptance_evidence=deepcopy(s.get('acceptance_evidence',{})), acceptance_status=deepcopy(s.get('acceptance_status',{})), isolated_complete=s['phase']=='ISOLATED_COMPLETE',
@@ -1412,6 +1426,43 @@ class Runtime:
         if s['revision']!=expected_revision:raise Conflict('STALE_REVISION')
         mapping=s['goal']['actions'].get(action,{})
         spec=owner_readback_spec(mapping)
+        # The historical T02 predates the typed owner_readback mapping. Its
+        # original candidate is already durably reserved; do not create a
+        # second intent or rewrite its digest to add the new schema.
+        if action=='T02-contabo-formal-devjob-admission' and mapping.get('owner_readback') is None:
+            intent=s['intents'].get(action,{})
+            candidate=s['candidates'].get(action,{})
+            result=candidate.get('result',{})
+            if (not self.product_scope or s['phase']!='ACTIVE'
+                    or mapping.get('owner_current')!=self.owner or mapping.get('effect')!='mutate'
+                    or mapping.get('verification_route')!='owner_placement_readback'
+                    or mapping.get('runtime_route') is not None or mapping.get('host_request') is not None
+                    or not callable(self.route_authorizer) or not callable(self.verifiers.get('owner_placement_readback'))
+                    or not isinstance(result,dict) or not intent.get('id')
+                    or intent.get('payload_digest')!=digest(mapping)
+                    or candidate.get('operation_id')!=intent['id']
+                    or candidate.get('goal_identity')!=s['goal_identity']
+                    or candidate.get('action_digest')!=intent['payload_digest']
+                    or result.get('candidate_sha')!=mapping.get('source_revision')
+                    or result.get('registration_present') is not False
+                    or result.get('authority_granted') is not False or result.get('dispatch_performed') is not False
+                    or intent.get('prepared_host') or intent.get('host_stage')):
+                raise Conflict('OWNER_ADMISSION_READBACK_MAPPING_INVALID')
+            if intent.get('state')=='FAILED':
+                observed=s['observations'].get(action,{})
+                proof=Observation('FAILED',observed.get('evidence',''),observed.get('revision',''),
+                                  observed.get('detail',''),failure_binding=observed.get('failure_binding'))
+                if (observed.get('id')!=intent['id'] or observed.get('kind')!='FAILED'
+                        or proof.detail!='OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH'
+                        or checked_observation(mapping,intent,proof).kind!='FAILED'):
+                    raise Conflict('OWNER_ADMISSION_READBACK_MAPPING_INVALID')
+                return self.status()
+            if (intent.get('state')!='AWAIT_ACCEPTANCE'
+                    or s['turn']['pending_actions'].get(action)!=intent['id']
+                    or not self._packet_allowed(s,action)
+                    or self.route_authorizer('owner-readback',deepcopy(mapping),deepcopy(intent),deepcopy(s['turn'])) is not True):
+                raise Conflict('OWNER_ADMISSION_READBACK_UNAUTHORIZED')
+            return self.status()
         if (not self.product_scope or s['phase']!='ACTIVE' or not spec or spec['kind']!='dev_job_admission'
                 or mapping.get('effect')!='mutate' or mapping.get('runtime_route') is not None
                 or mapping.get('host_request') is not None or mapping.get('verification_route')!='owner_placement_readback'
@@ -1824,6 +1875,34 @@ class Runtime:
         if replaced_action not in s['goal']['actions'] or replacement_name in s['goal']['actions']:
             raise Conflict('DEPENDENCY_REPLACEMENT_INVALID')
         replacement=deepcopy(replacement)
+        if replaced_action=='T02-contabo-formal-devjob-admission' and self.product_scope:
+            # T02's original duty is formal admission, not a generic source
+            # or placement result. Only a genuine terminal original may be
+            # replaced, and the new route must retain the typed owner check.
+            from cu40_next_adapters import owner_readback_spec
+            prior=s['goal']['actions'][replaced_action]
+            intent=s['intents'].get(replaced_action,{})
+            observed=s['observations'].get(replaced_action,{})
+            proof=Observation('FAILED',observed.get('evidence',''),observed.get('revision',''),
+                              observed.get('detail',''),failure_binding=observed.get('failure_binding'))
+            if (intent.get('state')!='FAILED' or observed.get('kind')!='FAILED'
+                    or not intent.get('id') or observed.get('id')!=intent['id']
+                    or replaced_action in s['turn'].get('pending_actions',{})
+                    or proof.detail!='OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH'
+                    or checked_observation(prior,intent,proof).kind!='FAILED'):
+                raise Conflict('OWNER_ADMISSION_PREDECESSOR_NOT_TERMINAL')
+            spec=owner_readback_spec(replacement)
+            original=s['candidates'].get(replaced_action,{}).get('result',{})
+            if (not spec or spec['kind']!='dev_job_admission'
+                    or replacement.get('runtime_route') is not None or replacement.get('host_request') is not None
+                    or any(replacement.get(k)!=prior.get(k) for k in ('owner_current','intent','effect','requirements','depends_on','current_evidence_dependencies','resources'))
+                    or spec['facts']['expected_sha']!=replacement.get('source_revision')
+                    or spec['facts']['expected_sha']==prior.get('source_revision')
+                    or spec['facts']['project_item']!=original.get('project_item')
+                    or spec['facts']['session']==original.get('proposed_session')):
+                raise Conflict('OWNER_ADMISSION_SUCCESSOR_MAPPING_INVALID')
+            # This is only a mapping. The actual owner independently grants
+            # and verifies the new registration/session via existing readback.
         if replaced_action in replacement.get('depends_on',[]):raise Conflict('REPLACEMENT_DEPENDS_ON_RETIRED')
         # The replaced action really gets a new identity; an unstarted
         # descendant's identity does not change just because a prerequisite did.

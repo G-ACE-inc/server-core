@@ -6,6 +6,228 @@ from cu40_next_installed import InstalledRuntime,registered_dev_job_admission,re
 from cu40_next_runtime import Conflict
 
 class Tests(unittest.TestCase):
+
+    def test_t17_producer_uses_settled_child_host_originals(self):
+        from copy import deepcopy
+        from cu40_next_installed import produce_registered_both_hosts_original
+        from cu40_next_runtime import digest
+        goal='a'*64;parent='T17-parent';action={'requirements':['T17']}
+        intent={'action':parent,'id':'next-'+'a'*32,'payload_digest':digest(action)}
+        snap={'goal_identity':goal,'goal':{'actions':{parent:action}},'intents':{parent:intent},
+              'observations':{},'candidates':{},'turn':{'completed_actions':[]},'mapping_history':[]}
+        runs={};jobs={}
+        for index,target in enumerate(('contabo','gserver'),1):
+            name=parent+'-'+target;op='next-'+str(index)*32
+            mapped={'owner_delivery_parent':{'action':parent,'digest':digest(action),'kind':'both-hosts','target':target}}
+            rid='req_'+str(index)*24;rev=str(index)*40;run_id=100+index
+            bounded={'repository':'G-ACE-inc/server-core' if target=='contabo' else 'seigo-gace/G-ACEserver',
+                     'repo_sha':'b'*40}
+            if target=='gserver':bounded['host_target']='gserver'
+            packet={'operation_id':op,'action_digest':digest(mapped),'request_id':rid,'request_blob':'c'*40,
+                'request_sha256':'d'*64,'selected_command_sha256':'e'*64,
+                'request_text':json.dumps({'bounded_host_request':bounded})}
+            i={'id':op,'state':'OBSERVED','host_stage':'EVALUATED','payload_digest':digest(mapped),
+                'binding':{'goal_identity':goal},'prepared_host':packet}
+            if index==1:i['host_progress']={'request_id':rid,'commit_sha':rev,'run_id':run_id}
+            else:snap['candidates'][name]={'result':{'commit_sha':rev,'run_id':run_id}}
+            snap['goal']['actions'][name]=mapped;snap['intents'][name]=i
+            snap['observations'][name]={'id':op,'kind':'OBSERVED','revision':rev}
+            snap['turn']['completed_actions'].append(name)
+            runs[run_id]={'id':run_id,'head_sha':rev,'status':'completed','conclusion':'success',
+                'event':'push','path':'.github/workflows/chatgpt-live-api-verify.yml','run_attempt':1}
+            jobs[run_id]={'id':200+index,'name':'live-dogfood','run_id':run_id,'head_sha':rev,
+                'run_attempt':1,'status':'completed','conclusion':'success'}
+        def api(path):
+            rid=int(path.split('/runs/')[1].split('/')[0])
+            if '/jobs?' in path:return {'total_count':1,'jobs':[jobs[rid]]}
+            return runs[rid]
+        record={'kind':'both-hosts','operation_id':intent['id'],'action_digest':intent['payload_digest'],
+                'goal_identity':goal,'original':{'legacy_before':'f'*64,'legacy_after':'f'*64,'required_ci':[]}}
+        def produce(state):return produce_registered_both_hosts_original(action,intent,state,
+            original_reader=lambda *a:deepcopy(record),source_api=api)
+        result=produce(snap)
+        self.assertEqual(result['original']['hosts']['contabo']['run_id'],101)
+        self.assertEqual(result['original']['hosts']['gserver']['job_id'],202)
+        self.assertNotIn('hosts',record['original'])
+        stale=deepcopy(snap);stale['intents'][parent+'-gserver']['state']='UNKNOWN'
+        self.assertIsNone(produce(stale))
+        stale=deepcopy(snap);stale['candidates'][parent+'-gserver']['result']['commit_sha']='0'*40
+        self.assertIsNone(produce(stale))
+        jobs[102]['run_attempt']=2
+        self.assertIsNone(produce(snap))
+
+    def test_native_both_hosts_parent_requires_two_exact_settled_children(self):
+        from copy import deepcopy
+        from cu40_next_installed import _ready_both_hosts_parent
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS
+        from cu40_next_runtime import digest
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';goal='a'*64
+        _,parent,_,effect,resource,req=next(p for p in OWNER_PRODUCT_PAIRS if p[0]=='both-hosts')
+        action={'owner_current':owner,'intent':'original','effect':effect,'resources':[resource],
+                'requirements':req.split(),'verification_route':'owner_execution_readback'}
+        snap={'owner_current':owner,'goal_identity':goal,'revision':9,'phase':'ACTIVE',
+              'goal':{'scope':{'current':owner,'intent':'original'},'actions':{parent:action}},
+              'turn':{'completed_actions':[]},'mapping_history':[],'intents':{},'observations':{}}
+        status={'phase':'ACTIVE','goal_identity':goal,'snapshot_revision':9,'ready_actions':[parent]}
+        for target in ('contabo','gserver'):
+            name=parent+'-actual-'+target
+            mapped={'owner_delivery_parent':{'action':parent,'digest':digest(action),'target':target,'kind':'both-hosts'}}
+            snap['goal']['actions'][name]=mapped;op='next-'+target
+            snap['intents'][name]={'id':op,'state':'OBSERVED','host_stage':'EVALUATED','payload_digest':digest(mapped),
+                'binding':{'goal_identity':goal},'prepared_host':{'operation_id':op,'action_digest':digest(mapped)}}
+            snap['observations'][name]={'id':op,'kind':'OBSERVED'};snap['turn']['completed_actions'].append(name)
+        self.assertEqual(_ready_both_hosts_parent(None,snap,status),parent)
+        for field,value in [('state','UNKNOWN'),('host_stage','PREPARED_ONLY'),('payload_digest','wrong')]:
+            changed=deepcopy(snap);changed['intents'][parent+'-actual-gserver'][field]=value
+            self.assertIsNone(_ready_both_hosts_parent(None,changed,status))
+        self.assertIsNone(_ready_both_hosts_parent(None,snap,{**status,'snapshot_revision':8}))
+        self.assertIsNone(_ready_both_hosts_parent(None,snap,{**status,'ready_actions':[]}))
+        snap['intents'][parent]={'state':'OBSERVED'}
+        self.assertIsNone(_ready_both_hosts_parent(None,snap,status))
+
+        # Real persisted owner reservation shape: native general advance
+        # deliberately excludes this intent, even after both children settle.
+        from types import SimpleNamespace
+        rev='f'*40;op='next-'+'e'*32;binding={'goal_identity':goal}
+        snap['intents'][parent]={'id':op,'state':'AWAIT_ACCEPTANCE','binding':binding,
+            'payload_digest':digest(action),'owner_delivery_readback_only':True,
+            'owner_delivery_kind':'both-hosts','owner_delivery_source_revision':rev}
+        snap['turn']['pending_actions']={parent:op};snap['turn']['pending_bindings']={parent:binding}
+        snap['candidates']={parent:{'operation_id':op,'goal_identity':goal,'action_digest':digest(action),'result':{}}}
+        runtime=SimpleNamespace(installed_revision=rev,_packet_allowed=lambda s,n:True)
+        pending_status={**status,'ready_actions':[],'pending_actions':{parent:op}}
+        self.assertEqual(_ready_both_hosts_parent(runtime,snap,pending_status),parent)
+        snap['observations'][parent]={'id':op,'kind':'UNKNOWN','observed_at':'2026-12-13T01:00:00+00:00'}
+        for target in ('contabo','gserver'):
+            snap['observations'][parent+'-actual-'+target]['observed_at']='2026-12-13T00:00:00+00:00'
+        self.assertIsNone(_ready_both_hosts_parent(runtime,snap,pending_status))
+        snap['observations'][parent+'-actual-gserver']['observed_at']='2026-12-13T02:00:00+00:00'
+        self.assertEqual(_ready_both_hosts_parent(runtime,snap,pending_status),parent)
+        for field,value in [('id','another'),('owner_delivery_kind','consumer'),('owner_delivery_source_revision','0'*40),('payload_digest','wrong')]:
+            changed=deepcopy(snap);changed['intents'][parent][field]=value
+            self.assertIsNone(_ready_both_hosts_parent(runtime,changed,pending_status))
+        changed=deepcopy(snap);changed['candidates'][parent]['result']={'invented':True}
+        self.assertIsNone(_ready_both_hosts_parent(runtime,changed,pending_status))
+        changed=deepcopy(snap);changed['observations'][parent+'-actual-gserver']['observed_at']='invalid'
+        self.assertIsNone(_ready_both_hosts_parent(runtime,changed,pending_status))
+        runtime._packet_allowed=lambda s,n:False
+        self.assertIsNone(_ready_both_hosts_parent(runtime,snap,pending_status))
+
+    def test_native_exchange_reconciles_ready_parent_with_owner_capabilities(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import digest
+        obj=object.__new__(InstalledRuntime)
+        obj.runtime=Mock();saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE'}
+        obj.runtime._load.return_value=saved
+        obj._project=Mock(return_value={'revision':7})
+        obj._read_current_snapshot=Mock(return_value={'snapshot_sha256':digest(saved)})
+        status={'schema_version':'cu40-next.status.v1','goal_identity':'goal','snapshot_revision':7,'phase':'ACTIVE',
+                'current_projection':{'revision':7,'readback_verified':True,'refresh_required':False}}
+        original={'exit_code':0,'result':status};obj.native_result=Mock(return_value=original)
+        reader=Mock();authorizer=Mock()
+        next_status={**status,'snapshot_revision':9,'native_work':{'work':['next']}}
+        projection={'projection':{'revision':9,'snapshot_sha256':'a'*64},'readback_verified':True}
+        with patch('cu40_next_installed._ready_both_hosts_parent',return_value='parent') as choose, \
+                patch('cu40_next_installed._registered_owner_delivery',return_value={'status':next_status,'projection':projection}) as reconcile:
+            self.assertEqual(obj.native_consumer_exchange(goal_identity='goal'),original)
+            choose.assert_not_called();reconcile.assert_not_called()
+            with self.assertRaisesRegex(Conflict,'CAPABILITY_REQUIRED'):
+                obj.native_consumer_exchange(goal_identity='goal',delivery_original_reader=reader)
+            result=obj.native_consumer_exchange(goal_identity='goal',delivery_original_reader=reader,delivery_original_authorizer=authorizer)
+            self.assertEqual(result['result']['snapshot_revision'],9)
+            self.assertEqual(result['result']['native_work']['work'],['next'])
+            reconcile.assert_called_once_with(obj,{'operation':'reconcile-owner-delivery','expected_revision':7,
+                'action_name':'parent','delivery_kind':'both-hosts','original_reader':reader,'original_authorizer':authorizer})
+            reconcile.reset_mock()
+            for projection in ({'readback_verified':False},{'readback_verified':True,'revision':6,'refresh_required':False}):
+                obj.native_result.return_value={'exit_code':0,'result':{**status,'current_projection':projection}}
+                self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',delivery_original_reader=reader,
+                    delivery_original_authorizer=authorizer),obj.native_result.return_value)
+            reconcile.assert_not_called()
+
+    def test_native_comparison_parent_uses_actual_owner_inventory_and_next_result(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import digest
+        obj=object.__new__(InstalledRuntime);obj.runtime=Mock()
+        saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE'}
+        obj.runtime._load.return_value=saved
+        obj._project=Mock(return_value={'revision':7})
+        obj._read_current_snapshot=Mock(return_value={'snapshot_sha256':digest(saved)})
+        status={'schema_version':'cu40-next.status.v1','goal_identity':'goal','snapshot_revision':7,'phase':'ACTIVE',
+            'current_projection':{'revision':7,'readback_verified':True,'refresh_required':False}}
+        original={'exit_code':0,'result':status};obj.native_result=Mock(return_value=original)
+        caps={k:Mock() for k in ('inventory_reader','original_reader','inventory_authorizer')}
+        next_status={**status,'snapshot_revision':9,'native_work':{'work':['next']}}
+        projection={'projection':{'revision':9,'snapshot_sha256':'a'*64},'readback_verified':True}
+        with patch('cu40_next_installed._ready_native_product_parent',return_value=('T21','comparison')) as choose, \
+                patch('cu40_next_installed._registered_owner_comparison',return_value={'status':next_status,'projection':projection}) as reconcile:
+            self.assertEqual(obj.native_consumer_exchange(goal_identity='goal'),original)
+            choose.assert_not_called()
+            with self.assertRaisesRegex(Conflict,'COMPARISON_ORIGINAL_CAPABILITY_REQUIRED'):
+                obj.native_consumer_exchange(goal_identity='goal',comparison_capabilities={'inventory_reader':Mock()})
+            result=obj.native_consumer_exchange(goal_identity='goal',comparison_capabilities=caps)
+            self.assertEqual(result['result']['native_work']['work'],['next'])
+            reconcile.assert_called_once_with(obj,{'operation':'reconcile-owner-comparison',
+                'expected_revision':7,'action_name':'T21',**caps})
+            reconcile.reset_mock()
+            choose.return_value=None
+            self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',comparison_capabilities=caps),original)
+            reconcile.assert_not_called()
+
+    def test_native_product_parent_requires_actual_settled_child_receipt(self):
+        from copy import deepcopy
+        from cu40_next_installed import _ready_native_product_parent
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS
+        from cu40_next_runtime import digest
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';goal='a'*64
+        _,parent,successor,effect,resource,req=next(p for p in OWNER_PRODUCT_PAIRS if p[0]=='comparison')
+        action={'owner_current':owner,'intent':'original','effect':effect,'resources':[resource],
+                'requirements':req.split(),'verification_route':'owner_execution_readback'}
+        child=parent+'-actual-work-1';mapped={'owner_delivery_parent':{'action':parent,'digest':digest(action),'kind':'comparison'},
+            'resources':['trial'],'work_kind':'IMPLEMENTATION_TOOL','work_paths':['x.py']}
+        op='next-'+'1'*32
+        receipt={'operation_id':op,'action_digest':digest(mapped),'kind':'IMPLEMENTATION_TOOL','clock_id':'fixture',
+            'started_ns':1,'ended_ns':2,'receipt_id':'b'*64,'resources':['trial'],'before':{'x.py':'c'*64},
+            'after':{'x.py':'d'*64},'scope':'ADMITTED_TOOL','exit_code':0}
+        snap={'owner_current':owner,'goal_identity':goal,'revision':9,'phase':'ACTIVE',
+              'goal':{'scope':{'current':owner,'intent':'original'},'actions':{parent:action,child:mapped}},
+              'turn':{'completed_actions':[child]},'mapping_history':[],
+              'intents':{child:{'id':op,'state':'OBSERVED','payload_digest':digest(mapped),'binding':{'goal_identity':goal}}},
+              'observations':{child:{'kind':'OBSERVED','id':op,'work_execution':receipt}}}
+        status={'phase':'ACTIVE','goal_identity':goal,'snapshot_revision':9,'ready_actions':[parent]}
+        self.assertEqual(_ready_native_product_parent(snap,status,{'comparison'}),(parent,'comparison'))
+        changed=deepcopy(snap);changed['observations'][child].pop('work_execution')
+        self.assertIsNone(_ready_native_product_parent(changed,status,{'comparison'}))
+        changed=deepcopy(snap);changed['intents'][parent]={'state':'AWAIT_ACCEPTANCE'}
+        self.assertIsNone(_ready_native_product_parent(changed,status,{'comparison'}))
+        self.assertIsNone(_ready_native_product_parent(snap,{**status,'snapshot_revision':8},{'comparison'}))
+
+    def test_registered_zero_locator_uses_fixed_canonical_reader(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import digest,Observation
+        owner='https://github.com/G-ACE-inc/server-core/issues/445'
+        snapshot={'owner_current':owner,'turn':{},'goal_identity':'a'*64}
+        action={'requirements':['T22']};intent={'action':'zero'}
+        obj=Mock();runtime=obj.runtime;runtime._load.return_value=snapshot
+        runtime.store.assert_authority=Mock()
+        runtime.route_authorizer.return_value=True;runtime.budget_seconds=20
+        runtime.installed_revision='b'*40
+        obj._read_current_snapshot.return_value={'snapshot_sha256':digest(snapshot)}
+        locator=lambda *args:None
+        canonical=lambda *args:None
+        def reconcile(installed,rev,name,reserve,**kw):
+            self.assertEqual(kw['verify'](action,intent,{}).kind,'UNKNOWN')
+            self.assertEqual(kw['slot'],'_owner_zero_verifier')
+            return {'status':'test'}
+        control={'operation':'reconcile-owner-zero','expected_revision':1,'action_name':'zero','original_locator_reader':locator}
+        with patch.object(InstalledRuntime,'from_registered_dev_job',return_value=obj),patch('cu40_next_adapters.canonical_devlog_original_reader',return_value=canonical) as bind,patch('cu40_next_installed._reconcile_registered_original',side_effect=reconcile),patch('cu40_next_adapters.zero_delivery_original_observation',return_value=Observation('UNKNOWN')) as observe:
+            result=run_registered_owner_operation([],owner_job=object(),session='test',owner_admission=lambda *a:False,owner_control=control)
+            bind.assert_called_once_with(locator)
+            self.assertIs(observe.call_args.kwargs['original_reader'],canonical)
+            self.assertEqual(result,{'status':'test'})
+            with self.assertRaisesRegex(Conflict,'OWNER_ZERO_ORIGINAL_CAPABILITY_REQUIRED'):
+                run_registered_owner_operation([],owner_job=object(),session='test',owner_admission=lambda *a:False,owner_control={**control,'original_reader':canonical})
+
     def test_zero_original_pair_rejects_unrelated_historical_event(self):
         from copy import deepcopy
         from cu40_next_adapters import OWNER_PRODUCT_PAIRS,zero_delivery_original_observation
@@ -141,6 +363,93 @@ class Tests(unittest.TestCase):
             s=r.reconcile(s['snapshot_revision'],'admission');self.assertEqual(store.load()['intents']['admission']['state'],'AWAIT_ACCEPTANCE');self.assertEqual(reads,[i['id']])
             allowed[0]=True;s=r.reconcile(s['snapshot_revision'],'admission');self.assertEqual(store.load()['intents']['admission']['state'],'OBSERVED');self.assertIn('follow',s['ready_actions']);self.assertEqual(reads,[i['id'],i['id']]);self.assertFalse(store.load()['observations']['admission']['progress']['formal_acceptance'])
             s=r.advance(s['snapshot_revision']);self.assertEqual(len(follow_calls),1);self.assertEqual(store.load()['intents']['admission']['id'],i['id']);self.assertFalse(s['verified_complete'])
+
+    def test_legacy_admission_reuses_original_intent_before_dependency_replan(self):
+        from copy import deepcopy
+        from cu40_next_runtime import Runtime,digest,Observation,Route
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_installed import registered_admission_terminal_verifier
+        from cu40_next_adapters import adopted_components
+        PLANNER,GATE,*_=adopted_components()
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40
+        name='T02-contabo-formal-devjob-admission'
+        scope={'current':owner,'intent':'legacy admission recovery test'}
+        action=dict(requirements=['r'],depends_on=[],resources=['admission'],owner_current=owner,
+            intent=scope['intent'],effect='mutate',source_revision=rev,runtime_route=None,
+            verification_route='owner_placement_readback')
+        follow=dict(requirements=['r'],depends_on=[name],resources=['follow'],owner_current=owner,
+            intent=scope['intent'],effect='observe',source_revision=rev,runtime_route='read',verification_route='fixture')
+        goal=dict(scope=scope,objective='preserve pending legacy original',requirements={'r':{'status':'MISSING','description':'fixture only'}},
+                  actions={name:action,'follow':follow})
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,
+            current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,
+            source_evidence=owner,mutation_scope='routine_fix',design_status='DESIGN_NOT_APPLICABLE',
+            remaining_actions=list(goal['actions']),independent_actions=[],completed_actions=[])
+        allowed=[True];original=[None];executed=[]
+        def authorize(stage,a,i,t):
+            return stage=='owner-readback' and allowed[0] and t['pending_actions'].get(i['action'])==i['id']
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(root)
+            verify=registered_admission_terminal_verifier(lambda *args:deepcopy(original[0]),
+                lambda a,i:authorize('owner-readback',a,i,store.load()['turn']))
+            runtime=Runtime(store,owner,PLANNER,{'read':Route(lambda a,i:(executed.append(i['id']),Observation('OBSERVED',owner,rev))[1])},
+                gate=GATE,verifiers={'owner_placement_readback':verify},route_authorizer=authorize)
+            status=runtime.start(goal,turn);status=runtime.claim_gpt(status['snapshot_revision'],name)
+            intent=store.load()['intents'][name]
+            candidate={'candidate_sha':rev,'project_item':'PVTI_fixture','proposed_session':'req_'+'3'*24,
+                       'registration_present':False,'authority_granted':False,'dispatch_performed':False}
+            status=runtime.submit_current({name:{'operation_id':intent['id'],'goal_identity':status['goal_identity'],
+                'action_digest':intent['payload_digest'],'result':candidate}})
+            before=store.load()
+            self.assertEqual(before['intents'][name]['state'],'AWAIT_ACCEPTANCE')
+            allowed[0]=False
+            with self.assertRaisesRegex(Conflict,'READBACK_UNAUTHORIZED'):
+                runtime.reserve_owner_admission_readback(before['revision'],name)
+            self.assertEqual(store.load(),before)
+            allowed[0]=True
+            status=runtime.reserve_owner_admission_readback(before['revision'],name)
+            self.assertEqual(store.load(),before)
+            original[0]={'source_revision':rev,'record':{'owner_current':owner,'expected_sha':rev,
+                'project_item':candidate['project_item'],'session':candidate['proposed_session'],'operation_id':intent['id'],
+                'goal_identity':status['goal_identity'],'payload_digest':intent['payload_digest'],'candidate_digest':digest(candidate),
+                'decision_evidence':owner,'dispatch_authorized':False,'protected_writer_admitted':False,'dispatch_performed':False,
+                'state':'OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH','terminal_decision':True,'registration_present':False}}
+            status=runtime.reconcile(status['snapshot_revision'],name)
+            settled=store.load()
+            self.assertEqual(settled['intents'][name]['state'],'FAILED')
+            self.assertEqual(settled['intents'][name]['id'],intent['id'])
+            self.assertNotIn(name,settled['turn']['pending_actions'])
+            self.assertEqual(runtime.reserve_owner_admission_readback(settled['revision'],name)['snapshot_revision'],settled['revision'])
+            self.assertFalse(executed)
+            self.assertEqual(settled['goal']['actions']['follow']['depends_on'],[name])
+            self.assertNotIn('follow',status['ready_actions'])
+            # Exercise the real native translation and existing DAG replacement,
+            # not merely a mocked CLI invocation. This remains isolated fixture
+            # evidence: the new owner original is not yet supplied.
+            from cu40_next_cli import native_operation_args
+            facts={'owner_current':owner,'project_item':candidate['project_item'],'mutation_owner':'GPT_CHAT',
+                   'change_unit':'CU445','repository':'G-ACE-inc/server-core',
+                   'root':'/home/admin1/server-core/.worktrees/cu445','branch':'feat/cu445-next-agent-loop',
+                   'expected_sha':'b'*40,'session':'req_'+'4'*24,'candidate_binding_sha256':'5'*64,
+                   'owner_revision':'6'*40,'policy_sha256':'7'*64}
+            replacement={**action,'source_revision':'b'*40,'owner_readback':{'kind':'dev_job_admission','facts':facts}}
+            proposal={'replaced_action':name,'replacement_name':name+'-successor','replacement':replacement,
+                      'reason':'terminal fixture supersession','evidence':owner}
+            with self.assertRaisesRegex(Conflict,'SUCCESSOR_MAPPING_INVALID'):
+                runtime.replan_dependency(settled['revision'],**{**proposal,'replacement':{**action,'source_revision':'b'*40}})
+            self.assertEqual(store.load(),settled)
+            command={'operation':'replan','expected_revision':settled['revision'],'goal_identity':settled['goal_identity'],'proposal':proposal}
+            with native_operation_args(runtime,settled,goal_identity=settled['goal_identity'],work_command=command) as argv:
+                self.assertEqual(argv[-1],'replan-dependency')
+                status=runtime.replan_dependency(settled['revision'],**json.loads(Path(argv[-2]).read_text()))
+            saved=store.load()
+            self.assertEqual(saved['intents'][name]['id'],intent['id'])
+            self.assertEqual(saved['observations'][name],settled['observations'][name])
+            self.assertEqual(saved['goal']['actions']['follow']['depends_on'],[proposal['replacement_name']])
+            self.assertEqual(saved['goal']['actions'][proposal['replacement_name']]['requirements'],action['requirements'])
+            self.assertNotIn('follow',status['ready_actions'])
+            self.assertFalse(executed)
+            self.assertFalse(status['verified_complete'])
 
     def test_pinned_dependency_namespace_denies_provider_shadow(self):
         from cu40_next_adapters import load_pinned_adopted_components
@@ -328,6 +637,42 @@ with tempfile.TemporaryDirectory() as tmp:
             obj.native_consumer_exchange(goal_identity='goal',work_command=cmd)
         obj.native_result.assert_not_called()
 
+    def test_native_failed_dependency_replan_preserves_original_obligation(self):
+        from unittest.mock import Mock
+        from cu40_next_cli import native_operation_args
+        from cu40_next_runtime import digest, verified_failure
+        owner='https://github.com/G-ACE-inc/server-core/issues/445'
+        name='T02-contabo-formal-devjob-admission'
+        action={'effect':'mutate','owner_current':owner,'intent':'existing goal',
+                'requirements':['r1','r2'],'depends_on':['prior'],'source_revision':'a'*40}
+        intent={'id':'next-'+'1'*32,'state':'FAILED','payload_digest':digest(action)}
+        failure=verified_failure(action,intent,owner,'a'*40,'OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH',
+                                 category='VERIFIED_OBSERVATION_FAILED')
+        observation={'id':intent['id'],'kind':'FAILED','evidence':failure.evidence,
+                     'revision':failure.revision,'detail':failure.detail,'failure_binding':failure.failure_binding}
+        saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE','goal':{'actions':{name:action}},
+               'intents':{name:intent},'observations':{name:observation},'turn':{'pending_actions':{}}}
+        runtime=Mock()
+        runtime.status.return_value={'goal_identity':'goal','snapshot_revision':7,'phase':'ACTIVE',
+            'continuation_review':{'gpt_review_packet':{'operation':'replan','expected_revision':7,'goal_identity':'goal'}}}
+        proposal={'replaced_action':name,'replacement_name':'T02-successor',
+                  'replacement':{**action,'source_revision':'b'*40},'reason':'owner terminal','evidence':owner}
+        command={'operation':'replan','expected_revision':7,'goal_identity':'goal','proposal':proposal}
+        with native_operation_args(runtime,saved,goal_identity='goal',work_command=command) as argv:
+            self.assertEqual(argv[-1],'replan-dependency')
+            self.assertEqual(json.loads(Path(argv[-2]).read_text()),proposal)
+        for changed in ({**action,'requirements':['r1']},{**action,'depends_on':[]},{**action,'effect':'observe'}):
+            with self.assertRaisesRegex(Conflict,'OBLIGATION_CHANGED'):
+                with native_operation_args(runtime,saved,goal_identity='goal',
+                    work_command={**command,'proposal':{**proposal,'replacement':changed}}): pass
+        for state in ('AWAIT_ACCEPTANCE','UNKNOWN'):
+            with self.assertRaisesRegex(Conflict,'NOT_TERMINAL'):
+                with native_operation_args(runtime,{**saved,'intents':{name:{**intent,'state':state}}},
+                    goal_identity='goal',work_command=command): pass
+        with self.assertRaisesRegex(Conflict,'FAILURE_UNVERIFIED'):
+            with native_operation_args(runtime,{**saved,'observations':{name:{**observation,'failure_binding':None}}},
+                goal_identity='goal',work_command=command): pass
+
     def test_registered_entry_supplies_exact_owner_local_reader(self):
         from cu40_next_runtime import digest
         owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='a'*40;session='req_'+'2'*24
@@ -346,6 +691,54 @@ with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(Conflict,'AUTHORITY_UNVERIFIED'):fn(action,intent,lambda *a:False)
             self.assertEqual(read.call_count,1)
             with self.assertRaisesRegex(Conflict,'READER_OVERRIDE_DENIED'):Capture.from_registered_dev_job(owner_job=job,session=session,owner_admission=admit,owner_original_reader=object())
+
+    def test_registered_entry_joins_independent_decision_with_actual_registration(self):
+        from copy import deepcopy
+        from cu40_next_runtime import digest
+        from cu40_next_installed import registered_admission_terminal_verifier
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='b'*40;session='req_'+'3'*24
+        current={'issue_url':owner,'item_id':'PVTI_fixture'};job=object()
+        facts={'owner_current':owner,'project_item':'PVTI_fixture','mutation_owner':'GPT_CHAT','change_unit':'CU445',
+            'repository':'G-ACE-inc/server-core','root':'/home/admin1/server-core/.worktrees/cu445',
+            'branch':'feat/cu445-next-agent-loop','expected_sha':rev,'session':session,
+            'candidate_binding_sha256':'4'*64,'owner_revision':'5'*40,'policy_sha256':'6'*64}
+        action={'owner_current':owner,'effect':'mutate','source_revision':rev,'verification_route':'owner_placement_readback',
+                'runtime_route':None,'owner_readback':{'kind':'dev_job_admission','facts':facts}}
+        intent={'action':'T02-successor','id':'next-'+'7'*32,'payload_digest':digest(action),'binding':{'goal_identity':'2'*64}}
+        registration={**facts,'state':'REGISTERED_DEV_JOB_READBACK','dispatch_authorized':False,'protected_writer_admitted':False}
+        decision={k:facts[k] for k in ('owner_current','project_item','session','expected_sha')}
+        decision.update(state='REGISTERED_DEV_JOB_READBACK',operation_id=intent['id'],payload_digest=intent['payload_digest'],
+            goal_identity=intent['binding']['goal_identity'],candidate_digest=digest({}),decision_evidence=owner,
+            dispatch_authorized=False,protected_writer_admitted=False,dispatch_performed=False,registration_present=True)
+        proof={'record':decision,'source_revision':rev}
+        supplied=[proof];live=[registration];allowed=[True];got={}
+        class Capture(InstalledRuntime):
+            def __init__(self,**kwargs):got.update(kwargs);self.runtime=types.SimpleNamespace(installed_revision=rev)
+        def read(*args):return deepcopy(supplied[0])
+        def register(*args):return lambda c,r:deepcopy(live[0]) if (c,r)==(current,rev) else None
+        with patch('cu40_next_installed.candidate_revision',return_value=rev),patch('cu40_next_installed.recover_current',return_value={'current':current}),patch('cu40_next_installed.registered_dev_job_readback',side_effect=register):
+            Capture.from_registered_dev_job(owner_job=job,session=session,owner_admission=lambda *a:allowed[0],
+                owner_current=owner,mutation_owner='GPT_CHAT',change_unit='CU445',admission_original_reader=read)
+            supplier=got['admission_original_reader'];verify=registered_admission_terminal_verifier(supplier,lambda *a:True)
+            self.assertEqual(verify(action,intent,{}).kind,'OBSERVED')
+            for invalid in (None,{**registration,'session':'req_'+'8'*24},{**registration,'policy_sha256':'0'*64}):
+                live[0]=invalid;self.assertEqual(verify(action,intent,{}).kind,'UNKNOWN')
+            live[0]=registration;allowed[0]=False
+            self.assertEqual(verify(action,intent,{}).kind,'UNKNOWN')
+            allowed[0]=True
+            for field,value in (('operation_id','other'),('candidate_digest','0'*64),('dispatch_performed',True),('registration_present',False),('expected_sha','0'*40)):
+                supplied[0]={**proof,'record':{**decision,field:value}}
+                self.assertEqual(verify(action,intent,{}).kind,'UNKNOWN',field)
+            supplied[0]=None;self.assertEqual(verify(action,intent,{}).kind,'UNKNOWN')
+            old={**action,'source_revision':'a'*40};old.pop('owner_readback')
+            old_intent={**intent,'action':'T02-contabo-formal-devjob-admission','payload_digest':digest(old)}
+            candidate={'candidate_sha':'a'*40,'project_item':facts['project_item'],'proposed_session':'req_'+'1'*24,
+                'registration_present':False,'authority_granted':False,'dispatch_performed':False}
+            historic={**decision,'expected_sha':'a'*40,'session':candidate['proposed_session'],
+                'payload_digest':old_intent['payload_digest'],'candidate_digest':digest(candidate),
+                'state':'OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH','terminal_decision':True,'registration_present':False}
+            supplied[0]={'record':historic,'source_revision':'a'*40};live[0]=None
+            self.assertEqual(verify(old,old_intent,candidate).kind,'FAILED')
 
     def test_registered_transfer_invokes_existing_store_and_never_cli_resume(self):
         from cu40_next_installed import run_registered_owner_transfer
@@ -773,3 +1166,39 @@ with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(run_registered_owner_operation([],**args),{'formal_accepted':False});compare.assert_called_once_with(snap,**{k:control[k] for k in ('inventory_reader','original_reader','inventory_authorizer')});obj._project.assert_not_called();obj.main.assert_not_called()
             control['expected_revision']=6
             with self.assertRaisesRegex(Conflict,'STALE_REVISION'):run_registered_owner_operation([],**args)
+
+
+class RegisteredPatchReceiptTests(unittest.TestCase):
+    def test_real_source_binding_and_original_interval(self):
+        from hashlib import sha256,sha1
+        import base64
+        from copy import deepcopy
+        from cu40_next_runtime import digest,Observation
+        from cu40_next_installed import registered_patch_work_receipt
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';base='a'*40;rev='b'*40
+        before=b'old\n';after=b'new\n';blob=lambda v:sha1(b'blob '+str(len(v)).encode()+b'\0'+v).hexdigest()
+        request='req_'+'1'*24;session='req_'+'2'*24;path='src.py'
+        action={'owner_current':owner,'request_id':request,'source_revision':base,'effect':'mutate','verification_route':'native_effect_readback','required_ci':[{}],'work_kind':'IMPLEMENTATION_TOOL','work_paths':[path],'resources':['source:src.py']}
+        intent={'id':'next-'+'3'*32,'payload_digest':digest(action),'created_at':'2026-12-14T00:00:00+00:00'}
+        binding={'owner_current':owner,'expected_sha':base,'session':session,'repository':'G-ACE-inc/server-core','project_item':'item','candidate_binding_sha256':'c'*64}
+        original={'paths':[path],'patch':'work.patch','patch_sha256':'d'*64,'before':{path:sha256(before).hexdigest()},'after':{path:sha256(after).hexdigest()},
+                  'clock_id':'linux-boot-'+'e'*64,'started_ns':10,'ended_ns':20,'started_unix_ns':1797206401000000000,'ended_unix_ns':1797206402000000000,
+                  'exit_code':0,'kind':'GIT_APPLY','scope':'DEV_JOB_SANDBOX'}
+        record={**{k:binding[k] for k in ('session','repository','project_item','candidate_binding_sha256')},'request_id':request,'base_sha':base,'workspace_head':base,'job_exit':0,'work_original':original}
+        for k in ('timed_out','output_limit_exceeded','workspace_budget_exceeded','stdout_truncated','stderr_truncated'):record[k]=False
+        result=Observation('OBSERVED','https://github.com/G-ACE-inc/server-core/commit/'+rev,rev,'NATIVE_PREMAPPED_MUTATION_AND_CI_READBACK',progress={'base_revision':base,'source_files':{path:blob(after)}})
+        def api(p):
+            if '/commits/' in p:return {'sha':rev,'parents':[{'sha':base}],'files':[{'filename':path,'status':'modified','sha':blob(after)}]}
+            if '/contents/' in p:return {'type':'file','path':path,'sha':blob(before if p.endswith(base) else after)}
+            raw=before if p.endswith(blob(before)) else after
+            return {'sha':blob(raw),'encoding':'base64','content':base64.b64encode(raw).decode()}
+        receipt=registered_patch_work_receipt(action,intent,result,record,binding,api)
+        self.assertIsNotNone(receipt);self.assertEqual(receipt['operation_id'],intent['id'])
+        self.assertEqual(receipt['receipt_id'],digest(record));self.assertEqual(receipt['after'],original['after'])
+        for key,value in [('request_id','req_'+'9'*24),('workspace_head',rev),('session','req_'+'8'*24)]:
+            bad={**record,key:value};self.assertIsNone(registered_patch_work_receipt(action,intent,result,bad,binding,api))
+        for key,value in [('started_unix_ns',1),('after',{path:'0'*64}),('paths',['different.py'])]:
+            bad={**record,'work_original':{**original,key:value}}
+            self.assertIsNone(registered_patch_work_receipt(action,intent,result,bad,binding,api))
+        self.assertIsNone(registered_patch_work_receipt(action,intent,result,{k:v for k,v in record.items() if k!='work_original'},binding,api))
+

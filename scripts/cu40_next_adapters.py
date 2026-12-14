@@ -426,6 +426,36 @@ def canonical_read_routes(api_read):
         if sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=blob:return Observation('FAILED',detail='SOURCE_BLOB_BYTES_MISMATCH')
         return Observation('OBSERVED',f'https://github.com/{REPO}/blob/{rev}/{path}',rev,'BLOB:'+blob)
 
+    def source_commit(action,intent):
+        # Read the actual single commit produced by a mapped implementation.
+        # The parent and exact work paths were fixed before the caller acted.
+        base=action.get('base_revision');rev=action.get('source_revision');files=action.get('source_files')
+        if (not isinstance(base,str) or not SHA.fullmatch(base)
+                or not isinstance(rev,str) or not SHA.fullmatch(rev) or rev==base
+                or not isinstance(files,dict) or not 1<=len(files)<=32):
+            return Observation('UNKNOWN',detail='NATIVE_MUTATION_COMMIT_MAPPING_INVALID')
+        record=api_read(f'repos/{REPO}/commits/{rev}?per_page=100',intent)
+        changed=record.get('files')
+        parents=record.get('parents')
+        if (record.get('sha')!=rev or not isinstance(parents,list) or len(parents)!=1
+                or parents[0].get('sha')!=base or not isinstance(changed,list)
+                or len(changed)!=len(files)):
+            return Observation('UNKNOWN',detail='NATIVE_MUTATION_COMMIT_OR_PARENT_UNVERIFIED')
+        actual={}
+        for row in changed:
+            path=row.get('filename')
+            if (path not in files or path in actual or row.get('status') not in ('added','modified')
+                    or row.get('previous_filename') is not None or row.get('sha')!=files[path]):
+                return Observation('UNKNOWN',detail='NATIVE_MUTATION_CHANGED_PATHS_UNVERIFIED')
+            actual[path]=row['sha']
+        if actual!=files:return Observation('UNKNOWN',detail='NATIVE_MUTATION_CHANGED_PATHS_UNVERIFIED')
+        for path,blob in sorted(files.items()):
+            original=source_blob({'source_revision':rev,'source_path':path,'source_blob':blob},intent)
+            if original.kind!='OBSERVED' or original.revision!=rev:
+                return Observation('UNKNOWN',original.evidence,original.revision,'NATIVE_MUTATION_SOURCE_BYTES_UNVERIFIED')
+        return Observation('OBSERVED',f'https://github.com/{REPO}/commit/{rev}',rev,
+                           'MAPPED_COMMIT_PARENT_AND_FILES',progress={'base_revision':base,'files':actual})
+
     def ci(action,intent):
         rev=action.get('source_revision');checks=action.get('required_ci')
         if not isinstance(rev,str) or not SHA.fullmatch(rev) or not isinstance(checks,list) or not checks:return Observation('FAILED',detail='CI_INVENTORY_INVALID')
@@ -459,7 +489,8 @@ def canonical_read_routes(api_read):
         if nonpass:return verified_failure(action,intent,nonpass[0][0],rev,'CI_NONPASS:'+','.join(detail for _,detail in nonpass),category='VERIFIED_OBSERVATION_FAILED')
         if pending:return Observation('UNKNOWN',urls[0],rev,'CI_PENDING')
         return Observation('OBSERVED',urls[0],rev,'MAPPED_CI_ALL_PASS:'+','.join(str(x['run_id']) for x in checks))
-    return {'source_blob_read':Route(source_blob,recover=source_blob),'ci_read':Route(ci,recover=ci)}
+    return {'source_blob_read':Route(source_blob,recover=source_blob),'ci_read':Route(ci,recover=ci),
+            'source_commit_read':Route(source_commit,recover=source_commit)}
 
 
 def prepared_host_recovery(api_read, receipt_route):
@@ -1304,10 +1335,64 @@ def native_source_effect_verifier(routes, owner_verifier=None):
     independently installed owner verifier; no positive generic fallback.
     """
     source=routes.get('source_blob_read'); ci=routes.get('ci_read'); zero=routes.get('zero_search_read')
-    if any(route is not None and route.effect!='observe' for route in (source,ci,zero)):
+    commit=routes.get('source_commit_read')
+    if any(route is not None and route.effect!='observe' for route in (source,ci,zero,commit)):
         raise ValueError('NATIVE_SOURCE_READ_ONLY_REQUIRED')
     fields=('source_revision','source_path','source_blob','required_ci')
+    def mutation(action,intent,candidate):
+        # A mapped new source operation has a known parent and exact work
+        # inventory, not a future commit SHA guessed at planning time.
+        # This evaluator reads effects; it cannot authorize or execute a write.
+        paths=action.get('work_paths'); expected=action.get('required_ci');base=action.get('source_revision')
+        if (intent.get('payload_digest')!=digest(action) or not isinstance(base,str) or not SHA.fullmatch(base)
+                or not isinstance(paths,list) or not 1<=len(paths)<=32
+                or any(not isinstance(p,str) or not re.fullmatch(r'[A-Za-z0-9_./-]+',p)
+                       or any(x in ('','.','..') for x in p.split('/')) for p in paths)
+                or len(set(paths))!=len(paths) or not isinstance(expected,list) or not expected
+                or not isinstance(candidate,dict) or set(candidate)!={'source_revision','source_files','required_ci'}):
+            return Observation('UNKNOWN',detail='NATIVE_MUTATION_CANDIDATE_BINDING_MISMATCH')
+        rev=candidate['source_revision'];files=candidate['source_files'];checks=candidate['required_ci']
+        if (not isinstance(rev,str) or not SHA.fullmatch(rev) or rev==base
+                or not isinstance(files,dict) or set(files)!=set(paths)
+                or any(not isinstance(v,str) or not SHA.fullmatch(v) for v in files.values())
+                or not isinstance(checks,list) or len(checks)!=len(expected)):
+            return Observation('UNKNOWN',detail='NATIVE_MUTATION_CANDIDATE_BINDING_MISMATCH')
+        # Run IDs and attempts are only available AFTER execution; the
+        # workflow/event/job inventory is immutable in the reserved action.
+        def ci_key(row,actual=False):
+            required={'workflow_path','event','required_jobs'}
+            if (not isinstance(row,dict) or set(row)!=(required|{'run_id','run_attempt'} if actual else required)
+                    or not isinstance(row['workflow_path'],str) or not re.fullmatch(r'\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml',row['workflow_path'])
+                    or row['event'] not in ('push','pull_request')
+                    or not isinstance(row['required_jobs'],list) or not row['required_jobs']
+                    or any(not isinstance(x,str) or not x for x in row['required_jobs'])
+                    or len(set(row['required_jobs']))!=len(row['required_jobs'])):
+                raise ValueError('CI inventory')
+            return (row['workflow_path'],row['event'],tuple(sorted(row['required_jobs'])))
+        try:
+            a=[ci_key(row) for row in expected];b=[ci_key(row,True) for row in checks]
+            if len(set(a))!=len(a) or sorted(a)!=sorted(b):raise ValueError('CI inventory')
+        except (TypeError,ValueError,KeyError):
+            return Observation('UNKNOWN',detail='NATIVE_MUTATION_CI_INVENTORY_MISMATCH')
+        if commit is None or ci is None:return Observation('UNKNOWN',detail='NATIVE_MUTATION_READBACK_UNAVAILABLE')
+        original=commit.run({'base_revision':base,'source_revision':rev,'source_files':files},intent)
+        if original.kind!='OBSERVED' or original.revision!=rev:return original
+        result=ci.run({'source_revision':rev,'required_ci':checks},intent)
+        if result.kind=='FAILED':
+            if result.revision==rev and result.evidence and result.detail.startswith('CI_NONPASS:'):
+                return verified_failure(action,intent,result.evidence,rev,result.detail,category='VERIFIED_OBSERVATION_FAILED')
+            return Observation('UNKNOWN',result.evidence,result.revision,'NATIVE_MUTATION_CI_ORIGINAL_UNVERIFIED')
+        if result.kind!='OBSERVED' or result.revision!=rev:return Observation('UNKNOWN',result.evidence,result.revision,result.detail)
+        return Observation('OBSERVED',original.evidence,rev,'NATIVE_PREMAPPED_MUTATION_AND_CI_READBACK',
+            progress={'base_revision':base,'source_files':files,'ci_evidence':result.evidence,'ci_detail':result.detail})
+
     def verify(action,intent,candidate):
+        if (action.get('effect')=='mutate' and action.get('verification_route')=='native_effect_readback'
+                and action.get('runtime_route') is None and action.get('host_request') is None
+                and action.get('owner_readback') is None
+                and action.get('work_kind') in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')
+                and isinstance(action.get('required_ci'),list) and action.get('work_paths')):
+            return mutation(action,intent,candidate)
         mapped=action.get('effect')=='observe' and all(action.get(k) for k in fields)
         if not mapped:
             # Compatibility for the already submitted T22 ZERO candidate:
@@ -1659,6 +1744,194 @@ def owner_delivery_original_observation(snapshot,action,intent,candidate,*,insta
         return Observation('OBSERVED',record['evidence'],installed_revision,'OWNER_DELIVERY_ORIGINAL_READBACK_NOT_FORMAL_ACCEPTANCE',progress={'owner_delivery':measured,'evaluated_snapshot_sha256':digest(snapshot),'operation_id':intent['id']})
     except (Conflict,ValueError,TypeError,KeyError,AttributeError,OSError,RuntimeError,StopIteration):
         return unknown('OWNER_DELIVERY_ORIGINAL_UNAVAILABLE')
+
+
+def canonical_devlog_original_reader(locator_reader):
+    """Bind the existing TGserver CHAT producer and exact retained originals.
+
+    The admitted owner supplies only the locator of the original operation,
+    not an event, Gateway verdict or acceptance flag. This reader performs
+    no POST, new event, search, Host execution, credential or registry change.
+    The existing T22 evaluator independently correlates the ZERO archive.
+    """
+    if not callable(locator_reader):raise ValueError('OWNER_ZERO_LOCATOR_READER_REQUIRED')
+    def read(action,intent,snapshot):
+        from copy import deepcopy
+        from cu40_next_runtime import Conflict
+        if (snapshot.get('owner_current')!='https://github.com/G-ACE-inc/server-core/issues/445'
+                or intent.get('payload_digest')!=digest(action)
+                or intent.get('binding',{}).get('goal_identity')!=snapshot.get('goal_identity')):
+            raise Conflict('OWNER_ZERO_ORIGINAL_SCOPE_INVALID')
+        locator=locator_reader(deepcopy(action),deepcopy(intent),deepcopy(snapshot))
+        return read_canonical_devlog_original(locator,action,intent,snapshot)
+    return read
+
+
+def read_canonical_devlog_original(locator,action,intent,snapshot):
+    """Resolve the exact existing [DEVLOG] comment, relay and Gateway readback.
+
+    The comment projection follows the fixed producer's immutable event shape;
+    the original event bytes must independently agree with ZERO in the existing
+    zero_delivery_original_observation. No external code is executed on read.
+    """
+    import hashlib,json,zipfile,stat,time
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from cu40_next_runtime import Conflict
+    from cu40_next_current import _unique_pairs
+    from scripts.chat_cu_continuation import api_read
+    from scripts.chat_host_observation_gh_restore import paginated_list,_download_artifact,restore,private_host_output
+    tg='seigo-gace/TGserver';owner='https://github.com/G-ACE-inc/server-core/issues/445'
+    required={'operation_id','goal_identity','payload_digest','source_action','source_operation_id',
+        'source_action_digest','relay_issue','comment_id','relay_run_id','relay_artifact_id',
+        'relay_archive_sha256','gateway_host','zero'}
+    def invalid(code):raise Conflict(code)
+    def positive(v):return type(v) is int and v>0
+    def hex64(v):return isinstance(v,str) and re.fullmatch(r'[0-9a-f]{64}',v) is not None
+    def parse(raw):
+        def reject(_):raise ValueError('NONFINITE_DEVLOG_ORIGINAL')
+        return json.loads(raw,object_pairs_hook=_unique_pairs,parse_constant=reject)
+    if (not isinstance(locator,dict) or set(locator)!=required or snapshot.get('owner_current')!=owner
+            or locator['operation_id']!=intent.get('id') or locator['goal_identity']!=snapshot.get('goal_identity')
+            or locator['payload_digest']!=digest(action) or intent.get('payload_digest')!=digest(action)
+            or any(not positive(locator[k]) for k in ('relay_issue','comment_id','relay_run_id','relay_artifact_id'))
+            or not hex64(locator['relay_archive_sha256'])):
+        invalid('OWNER_ZERO_LOCATOR_BINDING_INVALID')
+    source=locator['source_action'];actions=snapshot['goal']['actions'];intents=snapshot['intents'];obs=snapshot['observations']
+    if not isinstance(source,str):invalid('OWNER_ZERO_SOURCE_BINDING_INVALID')
+    closure=set();todo=list(action.get('depends_on',[]))
+    while todo:
+        name=todo.pop()
+        if name not in actions or name==intent.get('action'):invalid('OWNER_ZERO_SOURCE_BINDING_INVALID')
+        if name in closure:continue
+        closure.add(name);todo.extend(actions[name].get('depends_on',[]))
+    si=intents.get(source,{});so=obs.get(source,{})
+    if (source not in closure or source not in snapshot['turn'].get('completed_actions',[])
+            or source in {n for e in snapshot.get('mapping_history',[]) for n in e.get('retired',[])}
+            or si.get('id')!=locator['source_operation_id'] or si.get('state')!='OBSERVED'
+            or si.get('payload_digest')!=locator['source_action_digest'] or digest(actions[source])!=si.get('payload_digest')
+            or si.get('binding',{}).get('goal_identity')!=snapshot['goal_identity'] or so.get('id')!=si.get('id')
+            or so.get('kind')!='OBSERVED' or not SHA.fullmatch(str(so.get('revision')))):
+        invalid('OWNER_ZERO_SOURCE_BINDING_INVALID')
+    gateway=locator['gateway_host'];zero=locator['zero']
+    if (not isinstance(gateway,dict) or set(gateway)!={'request_id','source_run_id','source_commit','private_run_id','artifact_id','stdout_sha256'}
+            or not re.fullmatch(r'req_[a-f0-9]{24}',str(gateway['request_id']))
+            or not SHA.fullmatch(str(gateway['source_commit'])) or not hex64(gateway['stdout_sha256'])
+            or any(not positive(gateway[k]) for k in ('source_run_id','private_run_id','artifact_id'))
+            or not isinstance(zero,dict) or set(zero)!={'zero_issue','zero_run_id','zero_artifact_id','zero_archive_sha256','source_revision','telegram_message_id'}
+            or any(not positive(zero[k]) for k in ('zero_issue','zero_run_id','zero_artifact_id','telegram_message_id'))
+            or not hex64(zero['zero_archive_sha256']) or not SHA.fullmatch(str(zero['source_revision']))):
+        invalid('OWNER_ZERO_ORIGINAL_LOCATOR_INVALID')
+    run=bounded_gh_runner(time.monotonic()+20)
+    def api(path):return api_read(path,run=run)
+    iid=locator['relay_issue'];cid=locator['comment_id'];rid=locator['relay_run_id']
+    source_ref=f'https://github.com/{tg}/issues/{iid}#issuecomment-{cid}'
+    comment=api(f'repos/{tg}/issues/comments/{cid}')
+    issue=api(f'repos/{tg}/issues/{iid}')
+    if (comment.get('id')!=cid or comment.get('html_url')!=source_ref or comment.get('issue_url')!=f'https://api.github.com/repos/{tg}/issues/{iid}'
+            or comment.get('user',{}).get('login') not in ('seigo-gace','chatgpt-codex-connector[bot]')
+            or issue.get('number')!=iid or 'pull_request' in issue or not isinstance(comment.get('body'),str)
+            or not comment['body'].startswith('[DEVLOG]') or len(comment['body'].encode())>65536):
+        invalid('OWNER_ZERO_DEVLOG_COMMENT_UNVERIFIED')
+    raw=parse(comment['body'][len('[DEVLOG]'):].strip())
+    common=('occurred_at','session_id','sequence','event_type','severity','summary','outcome')
+    optional=('source_instance','task_issue','branch','commit_sha','pr_number','workflow_run_id','artifact_id','environment','policy')
+    if (not isinstance(raw,dict) or set(raw)-set(common+optional+('kind','repo','stream','privacy','evidence'))
+            or any(k not in raw for k in common) or raw.get('kind')!='gace-chat-devlog'
+            or raw.get('repo')!=REPO or raw.get('stream')!='default' or raw.get('task_issue')!=owner
+            or raw.get('privacy')!={'redacted':True,'contains_internal_reasoning':False}
+            or raw.get('commit_sha')!=so['revision'] or not positive(raw.get('workflow_run_id'))
+            or not isinstance(raw.get('evidence'),list) or so.get('evidence') not in raw['evidence']
+            or not isinstance(raw['session_id'],str) or not raw['session_id'] or '\n' in raw['session_id']
+            or not positive(raw['sequence'])):
+        invalid('OWNER_ZERO_DEVLOG_SOURCE_MISMATCH')
+    # This is an immutable readback of the existing producer input, not a
+    # second producer. The exact canonical downstream event is checked again
+    # by the existing ZERO route against digest(event).
+    event={**{k:raw[k] for k in common},'schema':'gace.development.event.v1','source_surface':'chat',
+        'project':{'repository':REPO,'stream':'default'},'log_domain':'development','privacy':{'redacted':True}}
+    event.update({k:raw[k] for k in optional if k in raw})
+    if raw['evidence']:event['evidence']=raw['evidence']
+    event['event_id']=hashlib.sha256('\n'.join((event['schema'],'chat',REPO,'default',event['session_id'],str(event['sequence']))).encode()).hexdigest()
+    relay_run=api(f'repos/{tg}/actions/runs/{rid}')
+    rev=relay_run.get('head_sha')
+    if (relay_run.get('id')!=rid or relay_run.get('repository',{}).get('full_name')!=tg
+            or relay_run.get('event')!='issue_comment' or relay_run.get('status')!='completed' or relay_run.get('conclusion')!='success'
+            or relay_run.get('actor',{}).get('login')!=comment['user']['login'] or not SHA.fullmatch(str(rev))
+            or str(relay_run.get('path','')).split('@',1)[0]!='.github/workflows/tgserver-zero-devlog-relay.yml'):
+        invalid('OWNER_ZERO_RELAY_RUN_UNVERIFIED')
+    # Exact approved producer version from the supervisor. Do not silently
+    # substitute the encrypted Host-output relay or a moving main revision.
+    for path,blob in (('.github/workflows/tgserver-zero-devlog-relay.yml','d7a7797ef92d3e40f9625455166c1f440960443f'),
+                      ('scripts/tgserver-zero-devlog-relay.js','27089ac1fd2fecf308390412fdc3ed1360f7d1e3')):
+        meta=api(f'repos/{tg}/contents/{path}?ref={rev}')
+        if meta.get('path')!=path or meta.get('type')!='file' or meta.get('sha')!=blob:invalid('OWNER_ZERO_RELAY_SOURCE_UNVERIFIED')
+    artifact_name=f'tgserver-chat-devlog-{rid}'
+    rows=paginated_list(f'repos/{tg}/actions/runs/{rid}/artifacts?per_page=100','artifacts',api)
+    matches=[a for a in rows if a.get('id')==locator['relay_artifact_id'] and a.get('name')==artifact_name and a.get('expired') is False]
+    if len(matches)!=1:invalid('OWNER_ZERO_RELAY_ARTIFACT_UNAVAILABLE')
+    art=matches[0]
+    if (art.get('digest')!='sha256:'+locator['relay_archive_sha256'] or art.get('workflow_run',{}).get('id')!=rid
+            or art.get('workflow_run',{}).get('head_sha')!=rev or not positive(art.get('size_in_bytes')) or art['size_in_bytes']>1048576):
+        invalid('OWNER_ZERO_RELAY_ARTIFACT_UNVERIFIED')
+    with TemporaryDirectory(prefix='cu445-devlog-original-') as tmp:
+        path=Path(tmp)/'relay.zip';_download_artifact(tg,art['id'],path,1048576,run)
+        if path.stat().st_size!=art['size_in_bytes'] or hashlib.sha256(path.read_bytes()).hexdigest()!=locator['relay_archive_sha256']:
+            invalid('OWNER_ZERO_RELAY_ARCHIVE_MISMATCH')
+        with zipfile.ZipFile(path) as z:
+            name='chat-development-event-meta.json'
+            if z.namelist()!=[name] or not 0<z.getinfo(name).file_size<=65536 or stat.S_ISLNK(z.getinfo(name).external_attr>>16):
+                invalid('OWNER_ZERO_RELAY_ARCHIVE_INVALID')
+            relay=parse(z.read(name))
+    gr=relay.get('gateway_receipt',{}) if isinstance(relay,dict) else {}
+    if (relay.get('event_id')!=event['event_id'] or gr.get('event_id')!=event['event_id']
+            or not isinstance(gr.get('gateway_event_id'),str) or not gr['gateway_event_id']):
+        invalid('OWNER_ZERO_RELAY_EVENT_MISMATCH')
+    run_url=f'https://github.com/{tg}/actions/runs/{rid}'
+    # GitHub issue comments use an array response, unlike Actions lists.
+    # Adapt the issue's own count to the existing complete-list verifier;
+    # re-read the issue after pagination to reject a changing collection.
+    count=issue.get('comments')
+    def comment_page(path):
+        return {'total_count':count,'comments':api(path)}
+    try:
+        comments=paginated_list(f'repos/{tg}/issues/{iid}/comments?per_page=100','comments',comment_page)
+    except ValueError:
+        invalid('OWNER_ZERO_RELAY_RECEIPT_UNVERIFIED')
+    latest=api(f'repos/{tg}/issues/{iid}')
+    if (latest.get('number')!=iid or latest.get('comments')!=count
+            or latest.get('updated_at')!=issue.get('updated_at') or 'pull_request' in latest):
+        invalid('OWNER_ZERO_RELAY_RECEIPT_UNVERIFIED')
+    exact={f'- event_id: {event["event_id"]}',f'- gateway_event_id: {gr["gateway_event_id"]}',
+           f'- artifact: {artifact_name}',f'- workflow run: {run_url}'}
+    if len([c for c in comments
+            if c.get('user',{}).get('login')=='github-actions[bot]' and exact<=set(c.get('body','').splitlines())])!=1:
+        invalid('OWNER_ZERO_RELAY_RECEIPT_UNVERIFIED')
+    # Gateway readback is the separately retained actual Host original.
+    # Reuse the deployed common receipt/private output path; no Host send.
+    host=restore(REPO,gateway['source_run_id'],gateway['request_id'],run=run)
+    streams=host.get('stream_metadata') or {}
+    if (host.get('repository')!=REPO or host.get('run_id')!=gateway['source_run_id'] or host.get('request_id')!=gateway['request_id']
+            or host.get('source_sha')!=gateway['source_commit'] or host.get('result_verified') is not True
+            or host.get('exit_code')!=0 or host.get('command_id')!='host.command'
+            or streams.get('stdout',{}).get('sha256')!=gateway['stdout_sha256']
+            or not positive(streams['stdout'].get('bytes')) or streams['stdout']['bytes']>1048576):
+        invalid('OWNER_ZERO_GATEWAY_HOST_ORIGINAL_UNVERIFIED')
+    with private_host_output(gateway['private_run_id'],gateway['request_id'],streams,run=run) as (path,proof):
+        if (proof.get('artifact_id')!=gateway['artifact_id'] or proof.get('run_id')!=gateway['private_run_id']
+                or proof.get('repository')!=tg or proof.get('request_id')!=gateway['request_id']
+                or proof.get('output_complete') is not True or proof.get('streams')!=streams):
+            invalid('OWNER_ZERO_GATEWAY_PRIVATE_ORIGINAL_UNVERIFIED')
+        with zipfile.ZipFile(path) as z:
+            if z.getinfo('stdout.txt').file_size!=streams['stdout']['bytes']:invalid('OWNER_ZERO_GATEWAY_SIZE_MISMATCH')
+            gateway_raw=z.read('stdout.txt')
+    if hashlib.sha256(gateway_raw).hexdigest()!=gateway['stdout_sha256']:invalid('OWNER_ZERO_GATEWAY_DIGEST_MISMATCH')
+    gw=parse(gateway_raw)
+    if (not isinstance(gw,dict) or gw.get('event_id')!=event['event_id']
+            or gw.get('expected_gateway_event_id')!=gr['gateway_event_id'] or gw.get('mutation_performed') is not False):
+        invalid('OWNER_ZERO_GATEWAY_EVENT_MISMATCH')
+    return {k:locator[k] for k in ('operation_id','goal_identity','payload_digest','source_action','source_operation_id','source_action_digest')}|dict(
+        source_ref=source_ref,event=event,relay=relay,gateway=gw,zero=zero)
 
 
 def zero_delivery_original_observation(snapshot,action,intent,candidate,*,installed_revision,
@@ -2157,10 +2430,11 @@ def bind_owner_native_work(runtime,expected_revision,*,action_name,work,authorit
     if (not isinstance(work,list) or not 1<=len(work)<=24 or not callable(runtime.work_receipt_reader)
             or 'native_effect_readback' not in runtime.verifiers):raise Conflict('OWNER_NATIVE_WORK_CAPABILITIES_REQUIRED')
     children={};pairs={};seen_resources=set();kind=role[0]
+    request_ids={a.get('request_id') for a in snapshot['goal']['actions'].values() if isinstance(a.get('request_id'),str)}
     for idx,spec in enumerate(work):
         name=action_name+'-actual-work-'+str(idx+1);extra={'trial'} if kind=='comparison' else set()
         required={'description','resources','work_paths','expected_tests','after'}|extra
-        if not isinstance(spec,dict) or set(spec)!=required:raise Conflict('OWNER_NATIVE_WORK_SPEC_INVALID')
+        if not isinstance(spec,dict) or set(spec) not in (required,required|{'request_id','required_ci'}):raise Conflict('OWNER_NATIVE_WORK_SPEC_INVALID')
         if (not isinstance(spec['description'],str) or not spec['description'].strip()
                 or any(not isinstance(spec[k],list) or not spec[k] or len(set(spec[k]))!=len(spec[k]) or not all(isinstance(x,str) and x for x in spec[k]) for k in ('resources','work_paths','expected_tests'))
                 or not isinstance(spec['after'],list) or len(set(spec['after']))!=len(spec['after'])
@@ -2171,6 +2445,23 @@ def bind_owner_native_work(runtime,expected_revision,*,action_name,work,authorit
             runtime_route=None,verification_route='native_effect_readback',
             depends_on=list(dict.fromkeys(parent['depends_on']+[action_name+'-actual-work-'+str(i) for i in spec['after']])),
             owner_delivery_parent={'action':action_name,'digest':digest(parent),'kind':kind})
+        if 'request_id' in spec:
+            request_id=spec['request_id'];checks=spec['required_ci']
+            if (not isinstance(request_id,str) or not re.fullmatch(r'req_[a-f0-9]{24}',request_id)
+                    or request_id in request_ids or not isinstance(checks,list) or not checks
+                    or len(checks)>16):raise Conflict('OWNER_NATIVE_DEV_JOB_BINDING_INVALID')
+            inventory=set()
+            for row in checks:
+                if (not isinstance(row,dict) or set(row)!={'workflow_path','event','required_jobs'}
+                        or not isinstance(row['workflow_path'],str) or not re.fullmatch(r'\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml',row['workflow_path'])
+                        or row['event'] not in ('push','pull_request') or not isinstance(row['required_jobs'],list)
+                        or not row['required_jobs'] or any(not isinstance(j,str) or not j for j in row['required_jobs'])
+                        or len(set(row['required_jobs']))!=len(row['required_jobs'])):raise Conflict('OWNER_NATIVE_DEV_JOB_BINDING_INVALID')
+                key=(row['workflow_path'],row['event'],tuple(sorted(row['required_jobs'])))
+                if key in inventory:raise Conflict('OWNER_NATIVE_DEV_JOB_BINDING_INVALID')
+                inventory.add(key)
+            request_ids.add(request_id)
+            a.update(request_id=request_id,required_ci=deepcopy(checks))
         if kind=='comparison':
             t=spec['trial'];condition=t.get('condition',{}) if isinstance(t,dict) else {}
             if (not isinstance(t,dict) or set(t)!={'pair_id','engine','condition','required_requirements'} or t['engine'] not in ('baseline','next')

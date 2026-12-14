@@ -61,19 +61,23 @@ def pre_adoption_requirement_scope(snapshot,action_name,requirement_id):
 
 
 class FormalAudit:
-    def __init__(self,inventory_reader,inventory_authorizer,verifiers,*,pre_adoption_verifiers=None):
+    def __init__(self,inventory_reader,inventory_authorizer,verifiers,*,pre_adoption_verifiers=None,expected_inventory_reader=None,canonical_api_read=None):
         self.inventory_reader=inventory_reader
         self.inventory_authorizer=inventory_authorizer
         self.verifiers=dict(verifiers)
         self._pre_adoption_verifiers=dict(pre_adoption_verifiers or {})
+        self.expected_inventory_reader=expected_inventory_reader
+        self._canonical_api_read=canonical_api_read
 
-    def inventory(self,snapshot,*,partial=False):
-        raw=self.inventory_reader(deepcopy(snapshot))
+    def _read_inventory(self,raw,snapshot,*,partial=False,original_cache=None):
         if not isinstance(raw,dict) or set(raw)!={'owner_current','groups'} or raw['owner_current']!=snapshot['owner_current'] or not isinstance(raw['groups'],dict) or set(raw['groups'])!=set(GROUP_COUNTS):raise Conflict('FORMAL_CANONICAL_INVENTORY_MISSING')
         result={}
         for group,n in GROUP_COUNTS.items():
             rows=raw['groups'][group]
-            if not isinstance(rows,list) or (partial and group=='prior_acceptance' and len(rows)>n) or (not (partial and group=='prior_acceptance') and (not rows or (n is not None and len(rows)!=n))):raise Conflict('FORMAL_CANONICAL_COUNT_MISMATCH:'+group)
+            partial_legacy=partial and group in ('prior_acceptance','residual_requirements','cumulative_requirements')
+            if (not isinstance(rows,list) or (partial_legacy and n is not None and len(rows)>n)
+                    or (not partial_legacy and (not rows or (n is not None and len(rows)!=n)))):
+                raise Conflict('FORMAL_CANONICAL_COUNT_MISMATCH:'+group)
             identifiers=set()
             for r in rows:
                 if (not isinstance(r,dict) or set(r)!={'id','source','approved_text_sha256'} or not isinstance(r['id'],str) or not r['id'] or ':' in r['id']
@@ -82,7 +86,44 @@ class FormalAudit:
             if group=='additional_acceptance' and identifiers!={f'A{i:02}' for i in range(1,16)}:raise Conflict('FORMAL_ACCEPTANCE_IDS_INVALID')
             if group=='formal_verification' and identifiers!={f'V{i:02}' for i in range(1,16)}:raise Conflict('FORMAL_VERIFICATION_IDS_INVALID')
         if self.inventory_authorizer(deepcopy(raw),deepcopy(snapshot)) is not True:raise Conflict('FORMAL_CANONICAL_AUTHORITY_UNVERIFIED')
+        if self._canonical_api_read is not None:
+            import hashlib
+            try:
+                for row in result.values():
+                    actual=canonical_condition_text(row['source'],self._canonical_api_read,original_cache)
+                    if hashlib.sha256(actual).hexdigest()!=row['approved_text_sha256']:
+                        raise Conflict('FORMAL_CANONICAL_AUTHORITY_UNVERIFIED')
+            except (OSError,RuntimeError,ValueError,KeyError,TypeError):
+                raise Conflict('FORMAL_CANONICAL_AUTHORITY_UNVERIFIED') from None
         return result
+
+    def inventory(self,snapshot,*,partial=False,with_missing=False):
+        original_cache={}
+        inventory=self._read_inventory(self.inventory_reader(deepcopy(snapshot)),snapshot,partial=partial,original_cache=original_cache)
+        expected=None
+        # The available rows cannot prove their own completeness. The owner
+        # supplies a separately sourced complete inventory under the existing
+        # authority and original-text checks.
+        if self.expected_inventory_reader is not None:
+            expected_raw=self.expected_inventory_reader(deepcopy(snapshot))
+            if expected_raw is not None:
+                expected=self._read_inventory(expected_raw,snapshot,original_cache=original_cache)
+                if any(expected.get(key)!=row for key,row in inventory.items()):
+                    raise Conflict('FORMAL_CANONICAL_EXPECTED_INVENTORY_MISMATCH')
+        missing=self.missing_inventory(inventory,expected)
+        if not partial:
+            if expected is None:
+                raise Conflict('FORMAL_CANONICAL_EXPECTED_INVENTORY_UNAVAILABLE')
+            if set(inventory)!=set(expected):
+                raise Conflict('FORMAL_CANONICAL_EXPECTED_INVENTORY_INCOMPLETE')
+        return (inventory,missing) if with_missing else inventory
+
+    @staticmethod
+    def missing_inventory(inventory,expected=None):
+        if expected is not None:
+            return {g:sum(k.startswith(g+':') for k in set(expected)-set(inventory)) for g in GROUP_COUNTS}
+        counts={g:sum(k.startswith(g+':') for k in inventory) for g in GROUP_COUNTS}
+        return {g:(n-counts[g] if n is not None else None) for g,n in GROUP_COUNTS.items()}
 
     @staticmethod
     def binding(snapshot):
@@ -105,11 +146,11 @@ class FormalAudit:
     def audit_progress(self,snapshot,deadline=None):
         """Evaluate approved available originals without granting adoption.
 
-        Only the missing prior-acceptance inventory can be incomplete here.
+        Missing legacy originals remain explicit; full audit still requires all.
         Every available condition still needs canonical approval and independent
         semantic evidence. The strict full audit and final proof are unchanged.
         """
-        inventory=self.inventory(snapshot,partial=True);proofs={};unverified={}
+        inventory,missing_inventory=self.inventory(snapshot,partial=True,with_missing=True);proofs={};unverified={}
         for key,condition in inventory.items():
             if deadline is not None and time.monotonic()>=deadline:
                 unverified[key]='BUDGET_EXHAUSTED';continue
@@ -125,6 +166,7 @@ class FormalAudit:
         return {'kind':'FORMAL_INDEPENDENT_PROGRESS_ONLY','inventory_sha256':digest(inventory),
             'binding_sha256':self.binding(snapshot),'evaluated_revision':snapshot['revision'],
             'verified_conditions':proofs,'unverified_conditions':unverified,'missing_prior_acceptance_count':missing,
+            'missing_inventory_counts':missing_inventory,
             'formal_accepted':False,'adoption_authorized':False}
 
     def audit_pre_adoption(self,snapshot,action_name,deadline=None):
@@ -132,7 +174,7 @@ class FormalAudit:
         role=_active_phase_role(snapshot,action_name)
         if role is None or role[0] not in ('AUDIT_OBSERVATION','MASTER_ADOPTION') or snapshot.get('phase')!='ACTIVE':
             raise Conflict('PRE_ADOPTION_AUDIT_SCOPE_INVALID')
-        inventory=self.inventory(snapshot,partial=True);proofs={};unverified={};scopes={}
+        inventory,missing_inventory=self.inventory(snapshot,partial=True,with_missing=True);proofs={};unverified={};scopes={}
         for key,condition in inventory.items():
             if deadline is not None and time.monotonic()>=deadline:
                 unverified[key]='BUDGET_EXHAUSTED';continue
@@ -149,6 +191,7 @@ class FormalAudit:
             'binding_sha256':self.binding(snapshot),'evaluated_revision':snapshot['revision'],'verified_conditions':proofs,
             'unverified_conditions':unverified,'criterion_scopes':scopes,
             'missing_prior_acceptance_count':GROUP_COUNTS['prior_acceptance']-sum(k.startswith('prior_acceptance:') for k in inventory),
+            'missing_inventory_counts':missing_inventory,
             'formal_accepted':False,'adoption_authorized':False}
 
     def adoption_readiness(self,snapshot,action_name,deadline=None):
@@ -317,21 +360,142 @@ def with_canonical_origins(audit,api_read):
     the existing authority check, does not add conditions, infer prior approval,
     or accept a source/CI hash as proof of product behavior.
     """
-    import hashlib
     if type(audit) is not FormalAudit or not callable(api_read):raise Conflict('FORMAL_ORIGINAL_READER_REQUIRED')
-    def authorize(raw,snapshot):
-        if audit.inventory_authorizer(deepcopy(raw),deepcopy(snapshot)) is not True:return False
-        cache={}
-        try:
-            for rows in raw['groups'].values():
-                for row in rows:
-                    actual=canonical_condition_text(row['source'],api_read,cache)
-                    if hashlib.sha256(actual).hexdigest()!=row['approved_text_sha256']:return False
-        except (OSError,RuntimeError,ValueError,KeyError,TypeError):return False
-        return True
-    return FormalAudit(audit.inventory_reader,authorize,audit.verifiers,pre_adoption_verifiers=audit._pre_adoption_verifiers)
+    # A per-inventory cache is shared by both independently authorized
+    # sets. It is never retained across audits or revisions.
+    return FormalAudit(audit.inventory_reader,audit.inventory_authorizer,audit.verifiers,
+        pre_adoption_verifiers=audit._pre_adoption_verifiers,expected_inventory_reader=audit.expected_inventory_reader,
+        canonical_api_read=api_read)
 
-def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criterion_bindings,acceptance_verifiers,*,binding_authorizer):
+# Adopted main, not a candidate or the old Notion draft. The source owner
+# can change this pin only through the existing approved design change path.
+ADOPTED_FORMAL_REV='47cb4c4092c5ec48039da8a64b4347ded502c5ac'
+ADOPTED_FORMAL_FILES={
+    'additional_acceptance':('docs/CU445_AGENT_LOOP_DESIGN.md','3212c0d51fcb2d7aa7e123179c72ba17e1657e1a','A'),
+    'formal_verification':('docs/CU445_AGENT_LOOP_DEVELOPMENT_PLAN.md','8b6432c80f452441202658b4574e08978402eb21','V'),
+}
+
+
+ADOPTED_RESIDUAL_SOURCE='https://github.com/G-ACE-inc/server-core/issues/40#issuecomment-7570937324'
+ADOPTED_RESIDUAL_SHA256='41b12f1f97f17b4f4afe3ce4b407dcdae7f91bfb49f9396f527fdc8cc43bcded'
+ADOPTED_RESIDUAL_IDS=('original-twelve-source','chat-attribution','product-delivery',
+    'native-parallel','continuation','comparable-time','master-interventions','canonical-downstream')
+
+
+def adopted_residual_originals(api_read,cache=None):
+    """Read the adopted CU40 residual original, not a replacement for its old 12."""
+    import hashlib
+    raw=canonical_condition_text(ADOPTED_RESIDUAL_SOURCE,api_read,cache)
+    if hashlib.sha256(raw).hexdigest()!=ADOPTED_RESIDUAL_SHA256:
+        raise Conflict('FORMAL_RESIDUAL_ORIGINAL_CHANGED')
+    body=raw.decode('utf-8')
+    heading='### Full residuals and next admissible conditions'
+    if body.count(heading)!=1:raise Conflict('FORMAL_RESIDUAL_ORIGINAL_INVENTORY_INVALID')
+    section=body.split(heading,1)[1].split('\n### ',1)[0]
+    found=re.findall(r'^([1-9][0-9]*) ([a-z][a-z-]*): \S.*$',section,re.MULTILINE)
+    if found!=[(str(i),key) for i,key in enumerate(ADOPTED_RESIDUAL_IDS,1)]:
+        raise Conflict('FORMAL_RESIDUAL_ORIGINAL_INVENTORY_INVALID')
+    return [{'id':key,'source':ADOPTED_RESIDUAL_SOURCE,
+             'approved_text_sha256':ADOPTED_RESIDUAL_SHA256} for key in ADOPTED_RESIDUAL_IDS]
+
+
+def adopted_formal_binding(snapshot,approved,api_read):
+    """Supply the real adopted A/V and Rule #17 originals to FormalAudit.
+
+    Reuse the owner's existing inventory and semantic-binding authorizers.
+    The known original texts are not an approval of the implementation, an
+    authorization to cut over, or a replacement for the missing old twelve.
+    The recovered CU40 residual original supplies text only; legacy acceptance,
+    cumulative inventory and individual residual bindings remain independently supplied.
+    """
+    import hashlib
+    if (snapshot.get('owner_current')!='https://github.com/G-ACE-inc/server-core/issues/445'
+            or not isinstance(approved,dict) or set(approved)-{'expected_inventory_reader'}!={'inventory_reader','inventory_authorizer','criterion_bindings','binding_authorizer'}
+            or ('expected_inventory_reader' in approved and not callable(approved['expected_inventory_reader']))
+            or not all(callable(approved[k]) for k in ('inventory_reader','inventory_authorizer','binding_authorizer'))
+            or not callable(api_read) or not isinstance(approved['criterion_bindings'],dict)):
+        raise Conflict('FORMAL_ADOPTED_BINDING_SCOPE_INVALID')
+    root='https://github.com/G-ACE-inc/server-core/'
+    fixed={};cache={}
+    for group,(path,blob,prefix) in ADOPTED_FORMAL_FILES.items():
+        source=root+'blob/'+ADOPTED_FORMAL_REV+'/'+path
+        raw=canonical_condition_text(source,api_read,cache)
+        if hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()!=blob:
+            raise Conflict('FORMAL_ADOPTED_DOCUMENT_BLOB_MISMATCH')
+        rows=[]
+        for idx,line in enumerate(raw.splitlines(keepends=True),1):
+            match=re.match(rb'\| ('+prefix.encode()+rb'[0-9]{2}) \| ',line)
+            if match:
+                rows.append({'id':match.group(1).decode('ascii'),'source':source+'#L'+str(idx),
+                             'approved_text_sha256':hashlib.sha256(line).hexdigest()})
+        if len(rows)!=15 or {r['id'] for r in rows}!={f'{prefix}{i:02}' for i in range(1,16)}:
+            raise Conflict('FORMAL_ADOPTED_CONDITION_INVENTORY_INVALID:'+group)
+        fixed[group]=rows
+    # GitHub Issues expose the entire original body, not immutable per-line
+    # anchors. Bind each individual rule ID to the exact whole-body digest;
+    # the original numbered lines are checked here, never reconstructed from
+    # the design's summary or substituted with an inferred rule.
+    rule_source=root+'issues/17'
+    raw=canonical_condition_text(rule_source,api_read,cache)
+    body=raw.decode('utf-8')
+    heading='## 絶対遵守の開発実行ルール（GPT CHAT）'
+    if body.count(heading)!=1:raise Conflict('FORMAL_RULE17_ORIGINAL_UNAVAILABLE')
+    section=body.split(heading,1)[1].split('\n## ',1)[0]
+    numbers=re.findall(r'^([1-9])\. \S.*$',section,re.MULTILINE)
+    if numbers!=[str(n) for n in range(1,10)]:raise Conflict('FORMAL_RULE17_ORIGINAL_INVENTORY_INVALID')
+    fixed['prior_rules']=[{'id':f'RULE-{n:02}','source':rule_source,
+        'approved_text_sha256':hashlib.sha256(raw).hexdigest()} for n in range(1,10)]
+    bindings=deepcopy(approved['criterion_bindings'])
+    definitions=snapshot.get('goal',{}).get('requirements',{})
+    if 'OLD-8-RESIDUAL' in definitions:
+        try:
+            fixed['residual_requirements']=adopted_residual_originals(api_read,cache)
+        except (Conflict,ValueError,TypeError,KeyError,OSError):
+            # Unavailable old original is not authority to invent conditions,
+            # nor a reason to stop the independent A/V and Rule 17 audit.
+            pass
+    for group,rows in fixed.items():
+        # The Goal preserves the aggregate OLD-8-RESIDUAL. Do not turn
+        # its single verdict into eight independently certified conditions.
+        if group=='residual_requirements':continue
+        for row in rows:
+            req=row['id'];key=group+':'+req
+            if req not in definitions:raise Conflict('FORMAL_ADOPTED_GOAL_REQUIREMENT_MISSING:'+req)
+            expected={'requirement_id':req,'condition_sha256':digest(row),'requirement_sha256':digest(definitions[req])}
+            if key in bindings and bindings[key]!=expected:raise Conflict('FORMAL_ADOPTED_CRITERION_BINDING_CONFLICT:'+key)
+            bindings[key]=expected
+    original_reader=approved['inventory_reader']
+    goal=snapshot.get('goal_identity')
+    def merge_inventory(reader,current,*,allow_unavailable=False):
+        if current.get('goal_identity')!=goal or current.get('owner_current')!=snapshot['owner_current']:
+            raise Conflict('FORMAL_ADOPTED_GOAL_CHANGED')
+        prior=reader(deepcopy(current))
+        if prior is None and allow_unavailable:return None
+        if (not isinstance(prior,dict) or set(prior)!={'owner_current','groups'}
+                or prior['owner_current']!=snapshot['owner_current'] or not isinstance(prior['groups'],dict)
+                or set(prior['groups'])-set(GROUP_COUNTS)):
+            raise Conflict('FORMAL_ADOPTED_LEGACY_INVENTORY_INVALID')
+        groups={}
+        for group in GROUP_COUNTS:
+            rows=prior['groups'].get(group,[])
+            if group in fixed:
+                if rows and rows!=fixed[group]:raise Conflict('FORMAL_ADOPTED_ORIGINAL_CONFLICT:'+group)
+                rows=fixed[group]
+            groups[group]=deepcopy(rows)
+        return {'owner_current':snapshot['owner_current'],'groups':groups}
+    def inventory_reader(current):
+        return merge_inventory(original_reader,current)
+    result={'inventory_reader':inventory_reader,'inventory_authorizer':approved['inventory_authorizer'],
+            'criterion_bindings':bindings,'binding_authorizer':approved['binding_authorizer']}
+    if 'expected_inventory_reader' in approved:
+        expected_reader=approved['expected_inventory_reader']
+        def expected_inventory_reader(current):
+            return merge_inventory(expected_reader,current,allow_unavailable=True)
+        result['expected_inventory_reader']=expected_inventory_reader
+    return result
+
+
+def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criterion_bindings,acceptance_verifiers,*,binding_authorizer,expected_inventory_reader=None):
     """Use independently installed requirement verifiers for exact approved criteria.
 
     Each binding is owner-approved for the full criterion digest and requirement
@@ -393,7 +557,7 @@ def bind_formal_semantic_verifiers(inventory_reader,inventory_authorizer,criteri
     for key,entry in bindings.items():
         verifiers[key]=build(key,entry)
         pre_adoption[key]=build_pre_adoption(key,entry)
-    return FormalAudit(inventory_reader,inventory_authorizer,verifiers,pre_adoption_verifiers=pre_adoption)
+    return FormalAudit(inventory_reader,inventory_authorizer,verifiers,pre_adoption_verifiers=pre_adoption,expected_inventory_reader=expected_inventory_reader)
 
 
 def pre_adoption_audit_observation(snapshot,action,intent,candidate,audit,*,installed_revision,deadline=None):

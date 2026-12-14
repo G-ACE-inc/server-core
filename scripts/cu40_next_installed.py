@@ -94,6 +94,140 @@ def registered_dev_job_admission(owner_job,session,candidate_root):
     return lambda current,revision:reader(current,revision) is not None
 
 
+def registered_patch_work_receipt(action,intent,result,record,binding,api_read):
+    """Independent join of the existing DevJob ledger and observed Git/CI effect.
+
+    No candidate supplies an interval, a ledger path, an original hash, or
+    authority. Unsupported old records return unknown, never inferred work.
+    """
+    import re
+    from datetime import datetime,timezone
+    from hashlib import sha256,sha1
+    from cu40_next_runtime import digest
+    from cu40_next_parallel import validate_receipt
+    from cu40_next_formal import canonical_condition_text
+    try:
+        request=action.get('request_id');base=action.get('source_revision')
+        if (action.get('effect')!='mutate' or action.get('verification_route')!='native_effect_readback'
+                or not action.get('required_ci') or action.get('work_kind') not in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')
+                or not isinstance(request,str) or not re.fullmatch(r'req_[a-f0-9]{24}',request)
+                or intent.get('payload_digest')!=digest(action) or not re.fullmatch(r'next-[a-f0-9]{32}',intent.get('id',''))
+                or result.kind!='OBSERVED' or result.detail!='NATIVE_PREMAPPED_MUTATION_AND_CI_READBACK'
+                or not re.fullmatch(r'[a-f0-9]{40}',result.revision) or result.revision==base
+                or not isinstance(result.progress,dict) or result.progress.get('base_revision')!=base):return None
+        if (not isinstance(binding,dict) or binding.get('owner_current')!=action.get('owner_current')
+                or binding.get('expected_sha')!=base or not isinstance(binding.get('candidate_binding_sha256'),str)
+                or not isinstance(record,dict) or record.get('request_id')!=request
+                or record.get('base_sha')!=base or record.get('workspace_head')!=base
+                or any(record.get(k)!=binding.get(k) or not record.get(k) for k in ('session','repository','project_item','candidate_binding_sha256'))
+                or type(record.get('job_exit')) is not int or record['job_exit']!=0
+                or any(record.get(k) is not False for k in ('timed_out','output_limit_exceeded','workspace_budget_exceeded','stdout_truncated','stderr_truncated'))):return None
+        original=record['work_original'];paths=action['work_paths'];files=result.progress['source_files']
+        if (not isinstance(original,dict) or set(original)!={'paths','patch','patch_sha256','before','clock_id','after','started_ns','ended_ns','exit_code','kind','scope','started_unix_ns','ended_unix_ns'}
+                or original['kind']!='GIT_APPLY' or original['scope']!='DEV_JOB_SANDBOX'
+                or len(original['paths'])!=len(paths) or set(original['paths'])!=set(paths)
+                or set(files)!=set(paths) or original['patch'] in paths
+                or not re.fullmatch(r'[a-f0-9]{64}',original['patch_sha256'])
+                or not re.fullmatch(r'linux-boot-[a-f0-9]{64}',original['clock_id'])):return None
+        claimed=datetime.fromisoformat(intent['created_at'].replace('Z','+00:00'))
+        if claimed.tzinfo is None:return None
+        delta=claimed.astimezone(timezone.utc)-datetime(1970,1,1,tzinfo=timezone.utc)
+        claim_ns=(delta.days*86400+delta.seconds)*1000000000+delta.microseconds*1000
+        start=original['started_unix_ns'];end=original['ended_unix_ns']
+        if type(start) is not int or type(end) is not int or not claim_ns<=start<=end:return None
+        receipt={'operation_id':intent['id'],'action_digest':intent['payload_digest'],'kind':action['work_kind'],
+            'clock_id':original['clock_id'],'started_ns':original['started_ns'],'ended_ns':original['ended_ns'],
+            'receipt_id':digest(record),'resources':action['resources'],'before':original['before'],'after':original['after'],
+            'scope':'ADMITTED_TOOL','exit_code':original['exit_code']}
+        if validate_receipt(receipt,action,intent,isolated=False) is None:return None
+        repo='G-ACE-inc/server-core'
+        if binding['repository']!=repo:return None
+        commit=api_read('repos/'+repo+'/commits/'+result.revision)
+        if commit.get('sha')!=result.revision or [p.get('sha') for p in commit.get('parents',[])]!=[base]:return None
+        changes=commit.get('files',[])
+        if len(changes)!=len(paths) or {f.get('filename') for f in changes}!=set(paths):return None
+        cache={};prefix='https://github.com/'+repo+'/blob/'
+        for file in changes:
+            path=file['filename'];status=file.get('status')
+            if file.get('sha')!=files[path] or status not in ('added','modified'):return None
+            after=canonical_condition_text(prefix+result.revision+'/'+path,api_read,cache)
+            if (sha1(b'blob '+str(len(after)).encode()+b'\0'+after).hexdigest()!=files[path]
+                    or sha256(after).hexdigest()!=original['after'][path]):return None
+            if status=='added':
+                if path in original['before']:return None
+            else:
+                before=canonical_condition_text(prefix+base+'/'+path,api_read,cache)
+                if sha256(before).hexdigest()!=original['before'].get(path):return None
+        return receipt
+    except (ValueError,KeyError,TypeError,RuntimeError,OSError,subprocess.SubprocessError):
+        return None
+
+
+def registered_admission_original_reader(decision_reader, registration_reader):
+    """Join an independently authenticated decision with live registration.
+
+    The existing owner decision reader must attest the exact historical
+    operation and non-dispatch at the decision boundary. A registration read
+    proves only registered facts. Neither source alone proves the successor.
+    Old supersession is a historical decision, never a lookup of today's pin.
+    """
+    from cu40_next_runtime import digest
+    from cu40_next_adapters import owner_readback_spec, owner_original_record
+    if not callable(decision_reader) or not callable(registration_reader):
+        raise Conflict('OWNER_ADMISSION_ORIGINAL_CAPABILITY_INVALID')
+    def read(action,intent,candidate):
+        spec=owner_readback_spec(action)
+        legacy=(intent.get('action')=='T02-contabo-formal-devjob-admission'
+                and action.get('owner_readback') is None)
+        if (action.get('owner_current')!=PRODUCT_CURRENT or action.get('effect')!='mutate'
+                or action.get('verification_route')!='owner_placement_readback'
+                or action.get('runtime_route') is not None or action.get('host_request') is not None
+                or intent.get('prepared_host') or intent.get('payload_digest')!=digest(action)
+                or not (legacy or (spec and spec['kind']=='dev_job_admission'))):
+            return None
+        try:
+            revision=action['source_revision']
+            proof=decision_reader(deepcopy(action),deepcopy(intent),deepcopy(candidate))
+            if (not isinstance(proof,dict) or set(proof)!={'record','source_revision'}
+                    or proof['source_revision']!=revision or not isinstance(proof['record'],dict)):
+                return None
+            decision=deepcopy(proof['record'])
+            facts=candidate if legacy else spec['facts']
+            expected={'owner_current':PRODUCT_CURRENT,'project_item':facts['project_item'],
+                'session':facts['proposed_session'] if legacy else facts['session'],
+                'expected_sha':revision,'operation_id':intent['id'],
+                'goal_identity':intent['binding']['goal_identity'],
+                'payload_digest':intent['payload_digest'],'candidate_digest':digest(candidate)}
+            if (any(decision.get(k)!=v for k,v in expected.items())
+                    or not isinstance(decision.get('decision_evidence'),str)
+                    or not decision['decision_evidence'].startswith('https://')
+                    or any(decision.get(k) is not False for k in
+                        ('dispatch_authorized','protected_writer_admitted','dispatch_performed'))):
+                return None
+            if decision.get('state')=='OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH':
+                if decision.get('terminal_decision') is not True or decision.get('registration_present') is not False:
+                    return None
+                return deepcopy(proof)
+            if (legacy or decision.get('state')!='REGISTERED_DEV_JOB_READBACK'
+                    or decision.get('registration_present') is not True
+                    or spec['facts']['expected_sha']!=revision):
+                return None
+            registration=registration_reader(deepcopy(action),deepcopy(intent))
+            if owner_original_record(action,registration) is None:
+                return None
+            # No conflicting registration facts may be hidden by merging.
+            if any(decision[k]!=v for k,v in registration.items() if k in decision):
+                return None
+            # Re-read the independent decision after the actual registration.
+            # Revocation or replacement never falls back to a previous record.
+            if decision_reader(deepcopy(action),deepcopy(intent),deepcopy(candidate))!=proof:
+                return None
+            return {'record':{**registration,**decision},'source_revision':revision}
+        except (OSError,RuntimeError,ValueError,TypeError,KeyError):
+            return None
+    return read
+
+
 def registered_admission_terminal_verifier(reader, authorize, *, fallback=None):
     """Recover the original admission decision; never infer it from today's pin.
 
@@ -288,10 +422,22 @@ class InstalledRuntime:
             continuation_planner=reviewed_continuation_catalog(continuation_catalog_reader)
         if formal_binding is not None:
             from cu40_next_formal import bind_formal_semantic_verifiers
-            if formal_audit is not None or not isinstance(formal_binding,dict) or set(formal_binding)!={'inventory_reader','inventory_authorizer','criterion_bindings','binding_authorizer'}:
+            if (formal_audit is not None or not isinstance(formal_binding,dict) or set(formal_binding)-{'expected_inventory_reader'}!={'inventory_reader','inventory_authorizer','criterion_bindings','binding_authorizer'}
+                    or ('expected_inventory_reader' in formal_binding and not callable(formal_binding['expected_inventory_reader']))):
                 raise Conflict('FORMAL_BINDING_COMPOSITION_INVALID')
+            if owner_current==PRODUCT_CURRENT:
+                import time
+                from cu40_next_formal import adopted_formal_binding
+                from cu40_next_adapters import bounded_gh_runner
+                from scripts.chat_cu_continuation import api_read
+                saved=store.load()
+                if saved:
+                    deadline=time.monotonic()+min(budget_seconds,20)
+                    formal_binding=adopted_formal_binding(saved,formal_binding,
+                        lambda path:api_read(path,run=bounded_gh_runner(deadline)))
             formal_audit=bind_formal_semantic_verifiers(formal_binding['inventory_reader'],formal_binding['inventory_authorizer'],
-                formal_binding['criterion_bindings'],acceptance_verifiers,binding_authorizer=formal_binding['binding_authorizer'])
+                formal_binding['criterion_bindings'],acceptance_verifiers,binding_authorizer=formal_binding['binding_authorizer'],
+                expected_inventory_reader=formal_binding.get('expected_inventory_reader'))
         if formal_audit is not None and owner_current==PRODUCT_CURRENT:
             import time
             from cu40_next_formal import with_canonical_origins
@@ -344,6 +490,49 @@ class InstalledRuntime:
                 deploy_owner=deploy_owner,installed=installed,checkpoint_original_reader=checkpoint_original_reader)
             kind=spec['kind']; key={'dev_job':'base_sha','service_deploy':'source_sha','dev_job_admission':'expected_sha'}.get(kind)
             return {'record':record,'source_revision':record.get(key) if key is not None else revision}
+        existing_work_reader=capabilities.get('work_receipt_reader')
+        if callable(existing_work_reader) and capabilities.get('owner_current')==PRODUCT_CURRENT:
+            def read_work(action,intent,result):
+                if not (action.get('request_id') and action.get('required_ci') and action.get('work_kind') in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')):
+                    return existing_work_reader(action,intent,result)
+                # The exact request was mapped before the claim. Only the
+                # registered owner can resolve its protected original ledger.
+                from cu40_next_adapters import bounded_gh_runner
+                from scripts.chat_cu_continuation import api_read
+                import time
+                runtime=installed.runtime
+                def authority():
+                    runtime._assert_write_authority()
+                    saved=runtime._load()
+                    if (saved['intents'].get(intent['action'])!=intent or saved['goal']['actions'].get(intent['action'])!=action
+                            or not callable(runtime.route_authorizer) or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(saved['turn'])) is not True):return None
+                    revision=candidate_revision()
+                    if revision!=runtime.installed_revision:return None
+                    current=recover_current(capabilities['owner_current'],capabilities['mutation_owner'],capabilities['change_unit'])['current']
+                    if not admission(current,revision):return None
+                    return registered_dev_job_readback(owner_job,session,candidate_root)(current,revision)
+                binding=authority()
+                if binding is None:return None
+                root=Path(owner_job.STATE_DIR)
+                path,_,_=owner_job.state_paths(root,action['request_id'],session)
+                record=_read_owner_private_record(root,path)
+                runner=bounded_gh_runner(time.monotonic()+min(runtime.budget_seconds,20))
+                receipt=registered_patch_work_receipt(action,intent,result,record,binding,lambda p:api_read(p,run=runner))
+                return receipt if receipt is not None and authority()==binding and _read_owner_private_record(root,path)==record else None
+            capabilities['work_receipt_reader']=read_work
+        decision_reader=capabilities.get('admission_original_reader')
+        if decision_reader is not None and capabilities.get('owner_current')==PRODUCT_CURRENT:
+            # The actual registered session and fresh Current select the
+            # live registration. The independent owner decision is never
+            # constructed from the registry, caller payload or candidate.
+            def read_registration(action,intent):
+                revision=candidate_revision()
+                if revision!=installed.runtime.installed_revision or action.get('source_revision')!=revision:
+                    return None
+                current=recover_current(capabilities['owner_current'],capabilities['mutation_owner'],capabilities['change_unit'])['current']
+                if not admission(current,revision):return None
+                return registered_dev_job_readback(owner_job,session,candidate_root)(current,revision)
+            capabilities['admission_original_reader']=registered_admission_original_reader(decision_reader,read_registration)
         installed=cls(owner_admission=admission,owner_original_reader=read_original,**capabilities)
         return installed
 
@@ -423,14 +612,14 @@ class InstalledRuntime:
         return {'exit_code':code,'result':results[0]}
 
 
-    def native_consumer_exchange(self, *, goal_identity, cursor=None, candidates=None, work_command=None):
+    def native_consumer_exchange(self, *, goal_identity, cursor=None, candidates=None, work_command=None,
+                                 delivery_original_reader=None, delivery_original_authorizer=None, comparison_capabilities=None):
         """Trusted native caller consumes one real CLI cycle of the same Goal.
 
         Accept actual candidate envelopes from the caller; never execute an
         external AI or infer delivery from the returned cursor. On reconnect,
         recover the existing durable state instead of starting a new Goal.
         """
-        import json,tempfile
         from cu40_next_runtime import digest
         runtime=self.runtime;runtime._assert_write_authority();saved=runtime._load()
         if saved['goal_identity']!=goal_identity:raise Conflict('NATIVE_CONSUMER_GOAL_MISMATCH')
@@ -439,83 +628,53 @@ class InstalledRuntime:
         if saved['phase']!='MASTER_PAUSED':
             if self._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
             if self._read_current_snapshot().get('snapshot_sha256')!=digest(saved):raise Conflict('CURRENT_SNAPSHOT_READBACK_MISMATCH')
-        args=[]
-        if cursor is not None:
-            from cu40_next_cli import previous_progress_cursor
-            encoded=json.dumps(cursor,ensure_ascii=False,allow_nan=False)
-            if previous_progress_cursor(encoded,saved) is None:raise Conflict('NATIVE_CONSUMER_CURSOR_INVALID')
-            args+=['--progress-cursor',encoded]
-        if work_command is not None:
-            # Native clients consume exactly one returned packet. Never accept
-            # arbitrary CLI arguments, a new goal or caller-selected Host routes.
-            from cu40_next_cli import native_work_view
-            if isinstance(work_command,dict) and work_command.get('operation')=='replan':
-                # Consume the existing continuation review on this same exchange.
-                # The normal runtime replan owns all mapping and scope checks.
-                required={'operation','expected_revision','goal_identity','proposal'}
-                proposal=work_command.get('proposal')
-                fields={'add_actions','retire_actions','reason','evidence'}
-                if (set(work_command)!=required or type(work_command['expected_revision']) is not int
-                        or not isinstance(proposal,dict) or not fields<=set(proposal)
-                        or set(proposal)-fields-{'completed_replacements'}):
-                    raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
-                status=runtime.status()
-                review=(status.get('continuation_review') or {}).get('gpt_review_packet') or {}
-                if (status['goal_identity']!=goal_identity or status['phase']!='ACTIVE'
-                        or status['snapshot_revision']!=saved['revision']
-                        or work_command['goal_identity']!=goal_identity
-                        or work_command['expected_revision']!=saved['revision']):
-                    raise Conflict('NATIVE_CONSUMER_COMMAND_STALE')
-                if (review.get('operation')!='replan' or review.get('goal_identity')!=goal_identity
-                        or review.get('expected_revision')!=saved['revision']):
-                    raise Conflict('NATIVE_CONSUMER_PACKET_CHANGED')
-                with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
-                    path=Path(tmp)/'replan.json'
-                    path.write_text(json.dumps(proposal,ensure_ascii=False,allow_nan=False),encoding='utf-8')
-                    return self.native_result(args+['--expected-revision',str(saved['revision']),'--input',str(path),'replan'])
-            required={'action','stage','snapshot_revision'}
-            if (not isinstance(work_command,dict) or not required<=set(work_command)
-                    or type(work_command['snapshot_revision']) is not int
-                    or not isinstance(work_command['action'],str)
-                    or not isinstance(work_command['stage'],str)):
-                raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
-            status=runtime.status()
-            if (status['goal_identity']!=goal_identity or status['phase']!='ACTIVE'
-                    or status['snapshot_revision']!=saved['revision']
-                    or work_command['snapshot_revision']!=saved['revision']):
-                raise Conflict('NATIVE_CONSUMER_COMMAND_STALE')
-            packet=next((w for w in native_work_view(status)['native_work']['work']
-                         if w['action']==work_command['action']),None)
-            if packet is None or packet['stage']!=work_command['stage']:
-                raise Conflict('NATIVE_CONSUMER_PACKET_CHANGED')
-            stage=packet['stage']
-            if stage=='CLAIM_BEFORE_WORK':
-                if set(work_command)!=required:raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
-                return self.native_result(args+packet['cli_args'])
-            if ('candidate_identity' not in packet
-                    or work_command.get('candidate_identity')!=packet['candidate_identity']):
-                raise Conflict('NATIVE_CONSUMER_IDENTITY_MISMATCH')
-            required.add('candidate_identity')
-            if stage=='ADVANCE_AUTHORIZED_HOST':
-                if set(work_command)!=required:raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
-                return self.native_result(args+packet['cli_args'])
-            if stage in ('PREPARE_HOST_BEFORE_SEND','REPREPARE_HOST_BEFORE_SEND','INSPECT_HOST_CONTRACT_BEFORE_REPREPARE'):
-                if set(work_command)!=required|{'source'} or not isinstance(work_command['source'],str):
-                    raise Conflict('NATIVE_CONSUMER_COMMAND_INVALID')
-                # Existing prepare-host validates the mapped source digest and
-                # admission; this is not a caller-controlled send path.
-                with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
-                    path=Path(tmp)/'source.txt';path.write_bytes(work_command['source'].encode('utf-8'))
-                    return self.native_result(args+['--input',str(path)]+packet['cli_args'])
-            raise Conflict('NATIVE_CONSUMER_COMMAND_NOT_ELIGIBLE')
-        if candidates is None:
-            return self.native_result(args+['resume-existing'])
-        if not isinstance(candidates,dict) or not 1<=len(candidates)<=3:raise Conflict('NATIVE_CONSUMER_BATCH_INVALID')
-        # The existing submit-current validates the original operation, Goal
-        # and action digest. The caller never sends an unobserved Host effect.
-        with tempfile.TemporaryDirectory(prefix='cu445-native-owner-') as tmp:
-            path=Path(tmp)/'candidate.json';path.write_text(json.dumps(candidates,ensure_ascii=False,allow_nan=False),encoding='utf-8')
-            return self.native_result(args+['--input',str(path),'submit-current'])
+        from cu40_next_cli import native_operation_args
+        if ((delivery_original_reader is not None or delivery_original_authorizer is not None)
+                and not all(callable(x) for x in (delivery_original_reader,delivery_original_authorizer))):
+            raise Conflict('OWNER_DELIVERY_ORIGINAL_CAPABILITY_REQUIRED')
+        if comparison_capabilities is not None and (not isinstance(comparison_capabilities,dict)
+                or set(comparison_capabilities)!={'inventory_reader','original_reader','inventory_authorizer'}
+                or not all(callable(v) for v in comparison_capabilities.values())):
+            raise Conflict('OWNER_COMPARISON_ORIGINAL_CAPABILITY_REQUIRED')
+        with native_operation_args(runtime,saved,goal_identity=goal_identity,cursor=cursor,
+                                   candidates=candidates,work_command=work_command) as args:
+            returned=self.native_result(args)
+        # Keep explicit prepared packets and all failed or unprojected results
+        # intact. Only a successful full native status can trigger readback.
+        if (delivery_original_reader is None and comparison_capabilities is None) or returned.get('exit_code')!=0:return returned
+        status=returned.get('result',{})
+        if status.get('schema_version')!='cu40-next.status.v1':return returned
+        projection=status.get('current_projection',{})
+        if (projection.get('readback_verified') is not True or projection.get('refresh_required') is not False
+                or projection.get('revision')!=status.get('snapshot_revision')):return returned
+        snapshot=runtime._load()
+        if snapshot.get('goal_identity')!=goal_identity:return returned
+        parent=_ready_both_hosts_parent(runtime,snapshot,status) if delivery_original_reader is not None else None
+        delivery_kind='both-hosts'
+        if parent is None:
+            kinds=set()
+            if comparison_capabilities is not None:kinds.add('comparison')
+            if delivery_original_reader is not None:kinds.update(('consumer','correction','cross-chat'))
+            selected=_ready_native_product_parent(snapshot,status,kinds)
+            if selected is None:return returned
+            parent,delivery_kind=selected
+        # Read the independently retained originals through the existing
+        # owner operation and return its real native next-work projection.
+        if delivery_kind=='comparison':
+            result=_registered_owner_comparison(self,{'operation':'reconcile-owner-comparison',
+                'expected_revision':snapshot['revision'],'action_name':parent,**comparison_capabilities})
+        else:
+            result=_registered_owner_delivery(self,{'operation':'reconcile-owner-delivery',
+                'expected_revision':snapshot['revision'],'action_name':parent,'delivery_kind':delivery_kind,
+                'original_reader':delivery_original_reader,'original_authorizer':delivery_original_authorizer})
+        next_status=result['status']; projected=result.get('projection')
+        if projected is None:
+            return {'exit_code':1,'result':result}
+        p=projected['projection']
+        next_status['current_projection']={'revision':p['revision'],'snapshot_sha256':p['snapshot_sha256'],
+            'readback_verified':projected['readback_verified'],
+            'refresh_required':p['revision']!=next_status['snapshot_revision']}
+        return {'exit_code':0,'result':next_status}
 
 
 def restore_delivery_checkpoint(installed,action_name,delivery_kind,reader):
@@ -672,6 +831,285 @@ def _reconcile_registered_original(installed,expected_revision,name,reserve,*,sl
     return native_work_view({'status':status,'projection':projection},previous)
 
 
+
+def produce_registered_both_hosts_original(action,intent,snapshot,*,original_reader,source_api):
+    """Complete the existing T17 producer from its actual settled child operations.
+
+    The owning original supplies the separately retained legacy before/after
+    and approved CI inventory. The Host rows come from the existing Runtime
+    child receipts and exact GitHub Run/Job metadata, not caller PASS text.
+    The existing independent original_authorizer and semantic evaluator still
+    decide whether the assembled original is admissible. No send or new grant.
+    """
+    import json,re
+    from cu40_next_runtime import digest
+    from cu40_next_adapters import delivery_children,SHA,REPO
+    from scripts.chat_host_observation_gh_restore import paginated_list
+    record=original_reader(deepcopy(action),deepcopy(intent),deepcopy(snapshot))
+    if not isinstance(record,dict) or not isinstance(record.get('original'),dict):
+        return record
+    original=record['original']
+    # Previously retained complete owner originals keep their exact bytes.
+    if original.get('hosts'):
+        return record
+    if (set(original) not in ({'legacy_before','legacy_after','required_ci'},
+                             {'legacy_before','legacy_after','required_ci','hosts'})
+            or record.get('kind')!='both-hosts'
+            or record.get('operation_id')!=intent.get('id')
+            or record.get('action_digest')!=intent.get('payload_digest')
+            or record.get('goal_identity')!=snapshot.get('goal_identity')):
+        return None
+    try:
+        parent=intent['action']
+        children=delivery_children(snapshot,parent)
+        if len(children)!=2 or {a['owner_delivery_parent'].get('target') for a in children.values()}!={'contabo','gserver'}:
+            return None
+        rows={}
+        for name,mapped in children.items():
+            i=snapshot['intents'][name];o=snapshot['observations'][name];packet=i['prepared_host']
+            target=mapped['owner_delivery_parent']['target']
+            if (name not in snapshot['turn']['completed_actions'] or i.get('state')!='OBSERVED'
+                    or i.get('host_stage')!='EVALUATED' or o.get('kind')!='OBSERVED' or o.get('id')!=i.get('id')
+                    or i.get('payload_digest')!=digest(mapped) or i.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+                    or packet.get('operation_id')!=i.get('id') or packet.get('action_digest')!=i['payload_digest']):
+                return None
+            rid=packet['request_id'];rev=o['revision']
+            if (not re.fullmatch(r'req_[a-f0-9]{24}',rid) or not SHA.fullmatch(rev)
+                    or not SHA.fullmatch(packet['request_blob'])
+                    or any(not re.fullmatch(r'[a-f0-9]{64}',packet[k]) for k in ('request_sha256','selected_command_sha256'))):
+                return None
+            progress=i.get('host_progress') or {}
+            candidate=snapshot.get('candidates',{}).get(name,{}).get('result') or {}
+            locations=[]
+            if progress.get('run_id') is not None:
+                if progress.get('request_id')!=rid or progress.get('commit_sha')!=rev:return None
+                locations.append(progress['run_id'])
+            if candidate.get('run_id') is not None:
+                if candidate.get('commit_sha')!=rev:return None
+                locations.append(candidate['run_id'])
+            if (not locations or any(type(x) is not int or x<=0 for x in locations)
+                    or len(set(locations))!=1):return None
+            run_id=locations[0];run=source_api(f'repos/{REPO}/actions/runs/{run_id}')
+            attempt=run.get('run_attempt')
+            if (run.get('id')!=run_id or run.get('head_sha')!=rev or run.get('status')!='completed'
+                    or run.get('conclusion')!='success' or run.get('event')!='push'
+                    or str(run.get('path','')).split('@',1)[0]!='.github/workflows/chatgpt-live-api-verify.yml'
+                    or type(attempt) is not int or attempt<=0):return None
+            jobs=paginated_list(f'repos/{REPO}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100','jobs',source_api)
+            matches=[j for j in jobs if j.get('name')=='live-dogfood']
+            if len(matches)!=1:return None
+            job=matches[0]
+            if (job.get('run_id')!=run_id or job.get('head_sha')!=rev or job.get('run_attempt')!=attempt
+                    or job.get('status')!='completed' or job.get('conclusion')!='success'):return None
+            bounded=json.loads(packet['request_text'])['bounded_host_request']
+            if ((bounded.get('host_target') or 'contabo')!=target
+                    or bounded.get('repository')!=('seigo-gace/G-ACEserver' if target=='gserver' else REPO)
+                    or not SHA.fullmatch(bounded['repo_sha'])):return None
+            rows[target]={'request_id':rid,'request_blob':packet['request_blob'],'commit_sha':rev,
+                'run_id':run_id,'request_sha256':packet['request_sha256'],
+                'command_sha256':packet['selected_command_sha256'],'repo_sha':bounded['repo_sha'],
+                'run_attempt':attempt,'job_id':job['id']}
+        if len({row['request_id'] for row in rows.values()})!=2 or len({row['run_id'] for row in rows.values()})!=2:
+            return None
+        return {**deepcopy(record),'original':{**deepcopy(original),'hosts':rows}}
+    except (Conflict,ValueError,TypeError,KeyError,AttributeError,OSError,RuntimeError):
+        return None
+
+
+
+def _registered_owner_delivery(installed, owner_control):
+    kind=owner_control['operation']
+    from cu40_next_adapters import owner_delivery_original_observation,DELIVERY_ROLES,bounded_gh_runner
+    from cu40_next_runtime import digest,Observation
+    from scripts.chat_cu_continuation import api_read
+    import time
+    required={'operation','expected_revision','action_name','delivery_kind','original_reader','original_authorizer'}
+    if (set(owner_control)!=required or owner_control['delivery_kind'] not in DELIVERY_ROLES
+            or not all(callable(owner_control[k]) for k in ('original_reader','original_authorizer'))):
+        raise Conflict('OWNER_DELIVERY_ORIGINAL_CAPABILITY_REQUIRED')
+    runtime=installed.runtime;name=owner_control['action_name'];delivery_kind=owner_control['delivery_kind']
+    def verify(action,intent,candidate):
+        runtime._assert_write_authority();runtime.store.assert_authority();snapshot=runtime._load();binding=deepcopy(runtime.store.binding)
+        if (intent.get('action')!=name or not callable(runtime.route_authorizer)
+                or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+            return Observation('UNKNOWN',detail='OWNER_DELIVERY_READBACK_UNAUTHORIZED')
+        original=installed._read_current_snapshot()
+        if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
+        runner=bounded_gh_runner(time.monotonic()+runtime.budget_seconds)
+        source_api=lambda path:api_read(path,run=runner)
+        reader=owner_control['original_reader']
+        if delivery_kind=='both-hosts':
+            # The real parent producer consumes the settled child receipts.
+            # Legacy/CI originals and final authority remain owner-supplied.
+            def reader(a,i,s):
+                return produce_registered_both_hosts_original(a,i,s,
+                    original_reader=owner_control['original_reader'],source_api=source_api)
+        result=owner_delivery_original_observation(snapshot,action,intent,candidate,
+            installed_revision=runtime.installed_revision,original_reader=reader,
+            original_authorizer=owner_control['original_authorizer'],routes=runtime.routes,
+            source_api=source_api,active_binding=binding)
+        runtime._assert_write_authority();runtime.store.assert_authority()
+        if (runtime.store.binding!=binding or runtime._load()!=snapshot or installed._read_current_snapshot()!=original
+                or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+            return Observation('UNKNOWN',detail='OWNER_DELIVERY_AUTHORITY_OR_STATE_CHANGED')
+        return result
+    reserve=lambda revision,action:runtime.reserve_owner_delivery_readback(revision,action,delivery_kind)
+    if kind=='reserve-owner-delivery':
+        # Allocate only the exact original readback identity. The trusted
+        # owner executes the existing separately authorized effect; a
+        # reservation is neither a dispatch nor a grant.
+        old=runtime._owner_delivery_verifier;runtime._owner_delivery_verifier=verify
+        try:
+            if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+            status=reserve(owner_control['expected_revision'],name)
+            projection=installed._project()
+            if projection is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+            intent=runtime._load()['intents'][name]
+            return {'status':status,'projection':projection,'operation_id':intent['id'],
+                'goal_identity':intent['binding']['goal_identity'],'action_digest':intent['payload_digest'],
+                'source_revision':runtime.installed_revision,'dispatch_authorized':False}
+        finally:runtime._owner_delivery_verifier=old
+    return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
+        reserve,slot='_owner_delivery_verifier',verify=verify,advance_after=True)
+
+
+def _ready_both_hosts_parent(runtime, snapshot, status):
+    """Resume the existing parent readback as well as a newly ready parent.
+
+    An UNKNOWN readback is retained as AWAIT_ACCEPTANCE. Only an exact, newly
+    settled child original can trigger an automatic retry; a missing original
+    after both children settled still requires an explicit owner reconciliation.
+    Never manufacture a new parent operation or replay a child effect.
+    """
+    from datetime import datetime
+    from cu40_next_adapters import delivery_children, owner_product_pair_role
+    from cu40_next_runtime import digest
+    if (snapshot.get('phase')!='ACTIVE' or status.get('phase')!='ACTIVE'
+            or status.get('goal_identity')!=snapshot.get('goal_identity')
+            or status.get('snapshot_revision')!=snapshot.get('revision')):
+        return None
+    pending=snapshot['turn'].get('pending_actions',{})
+    ready=status.get('ready_actions', [])
+    # Existing readback intents are deliberately excluded from ordinary
+    # mechanical advance. Recover only the exact persisted parent ID here.
+    for name in dict.fromkeys([*pending,*ready]):
+        role=owner_product_pair_role(snapshot,name)
+        if role is None or role[0]!='both-hosts' or role[2]!='execution':
+            continue
+        parent=snapshot['intents'].get(name)
+        prior=snapshot['observations'].get(name)
+        if parent is not None:
+            mapping=snapshot['goal']['actions'][name]
+            binding=parent.get('binding',{})
+            candidate=snapshot.get('candidates',{}).get(name)
+            if (runtime is None or parent.get('state')!='AWAIT_ACCEPTANCE'
+                    or parent.get('owner_delivery_readback_only') is not True
+                    or parent.get('owner_delivery_kind')!='both-hosts'
+                    or parent.get('owner_delivery_source_revision')!=runtime.installed_revision
+                    or not parent.get('id') or pending.get(name)!=parent['id']
+                    or snapshot['turn'].get('pending_bindings',{}).get(name)!=binding
+                    or parent.get('payload_digest')!=digest(mapping)
+                    or binding.get('goal_identity')!=snapshot['goal_identity']
+                    or candidate!={'operation_id':parent['id'],'goal_identity':snapshot['goal_identity'],
+                                   'action_digest':parent['payload_digest'],'result':{}}
+                    or (prior is not None and (prior.get('kind')!='UNKNOWN' or prior.get('id')!=parent['id']))
+                    or not runtime._packet_allowed(snapshot,name)):
+                continue
+        elif name not in ready or name in pending:
+            continue
+        children=delivery_children(snapshot,name)
+        if len(children)!=2 or {a['owner_delivery_parent'].get('target') for a in children.values()}!={'contabo','gserver'}:
+            continue
+        originals=[]
+        for child,mapped in children.items():
+            i=snapshot['intents'].get(child,{})
+            o=snapshot['observations'].get(child,{})
+            packet=i.get('prepared_host',{})
+            if (child not in snapshot['turn']['completed_actions'] or i.get('state')!='OBSERVED'
+                    or i.get('host_stage')!='EVALUATED' or o.get('kind')!='OBSERVED'
+                    or not i.get('id') or o.get('id')!=i['id'] or i.get('payload_digest')!=digest(mapped)
+                    or i.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']
+                    or packet.get('operation_id')!=i['id'] or packet.get('action_digest')!=i['payload_digest']):
+                break
+            originals.append(o)
+        else:
+            if parent is not None and prior is not None:
+                # The Runtime records immutable observed_at timestamps for
+                # each settlement. Fail closed if older state cannot prove a
+                # changed condition; explicit owner readback stays available.
+                try:
+                    previous=datetime.fromisoformat(prior['observed_at'])
+                    settled=[datetime.fromisoformat(o['observed_at']) for o in originals]
+                    if (previous.utcoffset() is None or any(t.utcoffset() is None for t in settled)
+                            or not any(t>previous for t in settled)):
+                        continue
+                except (KeyError,TypeError,ValueError):
+                    continue
+            return name
+    return None
+
+def _ready_native_product_parent(snapshot,status,kinds):
+    """Use settled actual work to select the existing next owner readback.
+
+    A retained UNKNOWN still needs explicit original recovery; never retry
+    a child effect or infer a complete original from a candidate.
+    """
+    from cu40_next_adapters import delivery_children,owner_product_pair_role,_delivery_work
+    if (snapshot.get('phase')!='ACTIVE' or status.get('phase')!='ACTIVE'
+            or status.get('goal_identity')!=snapshot.get('goal_identity')
+            or status.get('snapshot_revision')!=snapshot.get('revision')):
+        return None
+    for name in status.get('ready_actions',[]):
+        if name in snapshot.get('intents',{}):continue
+        role=owner_product_pair_role(snapshot,name)
+        if role is None or role[0] not in kinds:continue
+        if role[2]=='execution':
+            children=delivery_children(snapshot,name)
+            if not children or any(_delivery_work(snapshot,n) is None for n in children):
+                continue
+        else:
+            deps=snapshot['goal']['actions'][name].get('depends_on',[])
+            if len(deps)!=1:continue
+            producer=deps[0];intent=snapshot['intents'].get(producer,{})
+            observation=snapshot['observations'].get(producer,{})
+            if (producer not in snapshot['turn']['completed_actions']
+                    or intent.get('state')!='OBSERVED' or not intent.get('id')
+                    or observation.get('kind')!='OBSERVED' or observation.get('id')!=intent['id']):
+                continue
+        return name,role[0]
+    return None
+
+
+def _registered_owner_comparison(installed,owner_control):
+    """Existing independent comparison evaluator shared by native/owner paths."""
+    from cu40_next_comparison import comparison_original_observation
+    from cu40_next_runtime import digest,Observation
+    required={'operation','expected_revision','action_name','inventory_reader','original_reader','inventory_authorizer'}
+    if set(owner_control)!=required or not all(callable(owner_control[k]) for k in ('inventory_reader','original_reader','inventory_authorizer')):
+        raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+    runtime=installed.runtime
+    name=owner_control['action_name']
+    def verify(action,intent,candidate):
+        if intent.get('action')!=name or intent.get('owner_comparison_readback_only') is not True:
+            return Observation('UNKNOWN',detail='OWNER_COMPARISON_OPERATION_BINDING_INVALID')
+        runtime._assert_write_authority();snapshot=runtime._load()
+        if not callable(runtime.route_authorizer) or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True:
+            return Observation('UNKNOWN',detail='OWNER_COMPARISON_READBACK_UNAUTHORIZED')
+        original=installed._read_current_snapshot()
+        if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
+        result=comparison_original_observation(snapshot,action,intent,candidate,installed_revision=runtime.installed_revision,
+            **{k:owner_control[k] for k in ('inventory_reader','original_reader','inventory_authorizer')})
+        runtime._assert_write_authority()
+        if (runtime._load()!=snapshot or installed._read_current_snapshot()!=original
+                or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+            return Observation('UNKNOWN',detail='OWNER_COMPARISON_AUTHORITY_OR_STATE_CHANGED')
+        return result
+    # The evaluator is scoped to this trusted owner invocation. The normal
+    # runtime never dispatches a T21 readback as a new Host/AI effect.
+    return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
+        runtime.reserve_owner_comparison_readback,slot='_owner_comparison_verifier',verify=verify,advance_after=True)
+
+
 def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owner_control=None,**capabilities):
     """Trusted owner-side execution entry for one existing Runtime operation.
 
@@ -680,6 +1118,10 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
     authorizer through argv. The separate ProtectedStore and effect admission
     checks in InstalledRuntime remain mandatory on every invocation.
     """
+    delivery_reader=capabilities.pop('delivery_original_reader',None)
+    delivery_authorizer=capabilities.pop('delivery_original_authorizer',None)
+    comparison={k:capabilities.pop('comparison_'+k,None) for k in ('inventory_reader','original_reader','inventory_authorizer')}
+    comparison=comparison if any(v is not None for v in comparison.values()) else None
     installed=InstalledRuntime.from_registered_dev_job(owner_job=owner_job,session=session,
                     owner_admission=owner_admission,**capabilities)
     if owner_control is None:return installed.main(argv)
@@ -694,7 +1136,10 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
     if kind=='native-consumer-exchange':
         required={'operation','goal_identity','cursor','candidates'}
         if set(owner_control) not in (required,required|{'work_command'}):raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
-        return installed.native_consumer_exchange(**{k:v for k,v in owner_control.items() if k!='operation'})
+        return installed.native_consumer_exchange(**{k:v for k,v in owner_control.items() if k!='operation'},
+            **({'delivery_original_reader':delivery_reader,'delivery_original_authorizer':delivery_authorizer}
+               if delivery_reader is not None or delivery_authorizer is not None else {}),
+            **({'comparison_capabilities':comparison} if comparison is not None else {}))
     if kind in ('bind-owner-delivery-hosts','bind-owner-native-work'):
         from cu40_next_adapters import bind_owner_delivery_hosts,bind_owner_native_work
         from cu40_next_cli import native_work_view
@@ -776,84 +1221,20 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             lambda revision,action:runtime.reserve_owner_checkpoint_readback(revision,action,owner_control['facts']),
             slot='_owner_checkpoint_verifier',verify=verify,advance_after=True)
     if kind=='reconcile-owner-comparison':
-        from cu40_next_comparison import comparison_original_observation
-        from cu40_next_runtime import digest,Observation
-        required={'operation','expected_revision','action_name','inventory_reader','original_reader','inventory_authorizer'}
-        if set(owner_control)!=required or not all(callable(owner_control[k]) for k in ('inventory_reader','original_reader','inventory_authorizer')):
-            raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
-        runtime=installed.runtime
-        name=owner_control['action_name']
-        def verify(action,intent,candidate):
-            if intent.get('action')!=name or intent.get('owner_comparison_readback_only') is not True:
-                return Observation('UNKNOWN',detail='OWNER_COMPARISON_OPERATION_BINDING_INVALID')
-            runtime._assert_write_authority();snapshot=runtime._load()
-            if not callable(runtime.route_authorizer) or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True:
-                return Observation('UNKNOWN',detail='OWNER_COMPARISON_READBACK_UNAUTHORIZED')
-            original=installed._read_current_snapshot()
-            if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
-            result=comparison_original_observation(snapshot,action,intent,candidate,installed_revision=runtime.installed_revision,
-                **{k:owner_control[k] for k in ('inventory_reader','original_reader','inventory_authorizer')})
-            runtime._assert_write_authority()
-            if (runtime._load()!=snapshot or installed._read_current_snapshot()!=original
-                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
-                return Observation('UNKNOWN',detail='OWNER_COMPARISON_AUTHORITY_OR_STATE_CHANGED')
-            return result
-        # The evaluator is scoped to this trusted owner invocation. The normal
-        # runtime never dispatches a T21 readback as a new Host/AI effect.
-        return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
-            runtime.reserve_owner_comparison_readback,slot='_owner_comparison_verifier',verify=verify,advance_after=True)
+        return _registered_owner_comparison(installed,owner_control)
     if kind in ('reserve-owner-delivery','reconcile-owner-delivery'):
-        from cu40_next_adapters import owner_delivery_original_observation,DELIVERY_ROLES,bounded_gh_runner
-        from cu40_next_runtime import digest,Observation
-        from scripts.chat_cu_continuation import api_read
-        import time
-        required={'operation','expected_revision','action_name','delivery_kind','original_reader','original_authorizer'}
-        if (set(owner_control)!=required or owner_control['delivery_kind'] not in DELIVERY_ROLES
-                or not all(callable(owner_control[k]) for k in ('original_reader','original_authorizer'))):
-            raise Conflict('OWNER_DELIVERY_ORIGINAL_CAPABILITY_REQUIRED')
-        runtime=installed.runtime;name=owner_control['action_name'];delivery_kind=owner_control['delivery_kind']
-        def verify(action,intent,candidate):
-            runtime._assert_write_authority();runtime.store.assert_authority();snapshot=runtime._load();binding=deepcopy(runtime.store.binding)
-            if (intent.get('action')!=name or not callable(runtime.route_authorizer)
-                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
-                return Observation('UNKNOWN',detail='OWNER_DELIVERY_READBACK_UNAUTHORIZED')
-            original=installed._read_current_snapshot()
-            if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
-            runner=bounded_gh_runner(time.monotonic()+runtime.budget_seconds)
-            result=owner_delivery_original_observation(snapshot,action,intent,candidate,
-                installed_revision=runtime.installed_revision,original_reader=owner_control['original_reader'],
-                original_authorizer=owner_control['original_authorizer'],routes=runtime.routes,
-                source_api=lambda path:api_read(path,run=runner),active_binding=binding)
-            runtime._assert_write_authority();runtime.store.assert_authority()
-            if (runtime.store.binding!=binding or runtime._load()!=snapshot or installed._read_current_snapshot()!=original
-                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
-                return Observation('UNKNOWN',detail='OWNER_DELIVERY_AUTHORITY_OR_STATE_CHANGED')
-            return result
-        reserve=lambda revision,action:runtime.reserve_owner_delivery_readback(revision,action,delivery_kind)
-        if kind=='reserve-owner-delivery':
-            # Allocate only the exact original readback identity. The trusted
-            # owner executes the existing separately authorized effect; a
-            # reservation is neither a dispatch nor a grant.
-            old=runtime._owner_delivery_verifier;runtime._owner_delivery_verifier=verify
-            try:
-                if installed._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
-                status=reserve(owner_control['expected_revision'],name)
-                projection=installed._project()
-                if projection is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
-                intent=runtime._load()['intents'][name]
-                return {'status':status,'projection':projection,'operation_id':intent['id'],
-                    'goal_identity':intent['binding']['goal_identity'],'action_digest':intent['payload_digest'],
-                    'source_revision':runtime.installed_revision,'dispatch_authorized':False}
-            finally:runtime._owner_delivery_verifier=old
-        return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
-            reserve,slot='_owner_delivery_verifier',verify=verify,advance_after=True)
+        return _registered_owner_delivery(installed,owner_control)
     if kind=='reconcile-owner-zero':
-        from cu40_next_adapters import zero_delivery_original_observation,bounded_gh_runner
+        from cu40_next_adapters import zero_delivery_original_observation,bounded_gh_runner,canonical_devlog_original_reader
         from cu40_next_runtime import digest,Observation
         from scripts.chat_cu_continuation import api_read
         import time
-        if set(owner_control)!={'operation','expected_revision','action_name','original_reader'} or not callable(owner_control['original_reader']):
-            raise Conflict('OWNER_ZERO_ORIGINAL_CAPABILITY_REQUIRED')
+        required={'operation','expected_revision','action_name'}
+        if set(owner_control)==required|{'original_locator_reader'} and callable(owner_control['original_locator_reader']):
+            original_reader=canonical_devlog_original_reader(owner_control['original_locator_reader'])
+        elif set(owner_control)==required|{'original_reader'} and callable(owner_control['original_reader']):
+            original_reader=owner_control['original_reader']
+        else:raise Conflict('OWNER_ZERO_ORIGINAL_CAPABILITY_REQUIRED')
         runtime=installed.runtime;name=owner_control['action_name']
         def verify(action,intent,candidate):
             runtime._assert_write_authority();runtime.store.assert_authority();snapshot=runtime._load()
@@ -865,7 +1246,7 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             binding=deepcopy(runtime.store.binding)
             runner=bounded_gh_runner(time.monotonic()+runtime.budget_seconds)
             result=zero_delivery_original_observation(snapshot,action,intent,candidate,
-                installed_revision=runtime.installed_revision,original_reader=owner_control['original_reader'],
+                installed_revision=runtime.installed_revision,original_reader=original_reader,
                 zero_route=runtime.routes.get('zero_search_read'),source_api=lambda path:api_read(path,run=runner))
             runtime._assert_write_authority();runtime.store.assert_authority()
             if (runtime.store.binding!=binding or runtime._load()!=snapshot or installed._read_current_snapshot()!=original

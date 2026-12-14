@@ -13,6 +13,7 @@ class Tests(unittest.TestCase):
             prefix={'additional_acceptance':'A','formal_verification':'V'}.get(group,'fixture-')
             self.inventory['groups'][group]=[{'id':f'{prefix}{i:02}','source':SOURCE,'approved_text_sha256':hashlib.sha256('原文\n'.encode()).hexdigest()} for i in range(1,(n or 1)+1)]
             for row in self.inventory['groups'][group]:self.verifiers[group+':'+row['id']]=lambda r,s,d:Observation('UNKNOWN',detail='NO_REAL_SEMANTIC_VERDICT')
+        self.expected_inventory=deepcopy(self.inventory)
         self.snapshot={'owner_current':OWNER,'revision':1,'goal_identity':'a'*64,'goal_digest':'b'*64,'mapping_digest':'c'*64,'acceptance_evidence':{},'observations':{}}
     def api(self,path):
         self.calls.append(path)
@@ -20,7 +21,7 @@ class Tests(unittest.TestCase):
         if '/git/blobs/' in path:return {'sha':self.blob,'encoding':'base64','content':base64.b64encode(self.raw).decode()}
         if path.endswith('/issues/comments/123'):return {'id':123,'issue_url':'https://api.github.com/repos/'+REPO+'/issues/445','html_url':OWNER+'#issuecomment-123','body':'Master original\n'}
         raise AssertionError(path)
-    def audit(self,authorized=True):return with_canonical_origins(FormalAudit(lambda s:deepcopy(self.inventory),lambda r,s:authorized,self.verifiers),self.api)
+    def audit(self,authorized=True):return with_canonical_origins(FormalAudit(lambda s:deepcopy(self.inventory),lambda r,s:authorized,self.verifiers,expected_inventory_reader=lambda s:deepcopy(self.expected_inventory)),self.api)
     def test_adoption_readiness_rejects_partial_originals_and_missing_pair(self):
         from cu40_next_formal import FormalAudit
         from cu40_next_runtime import digest
@@ -89,6 +90,30 @@ class Tests(unittest.TestCase):
     def test_shared_original_read_and_no_semantic_pass(self):
         audit=self.audit();rows=audit.inventory(self.snapshot);self.assertEqual(len(rows),60);self.assertEqual(len(self.calls),2)
         with self.assertRaisesRegex(Conflict,'FORMAL_CONDITIONS_UNVERIFIED'):audit.audit(self.snapshot)
+    def test_cumulative_nonempty_is_not_complete_without_independent_inventory(self):
+        audit=FormalAudit(lambda s:deepcopy(self.inventory),lambda *a:True,self.verifiers)
+        report=audit.audit_progress(self.snapshot)
+        self.assertIsNone(report['missing_inventory_counts']['cumulative_requirements'])
+        with self.assertRaisesRegex(Conflict,'EXPECTED_INVENTORY_UNAVAILABLE'):
+            audit.inventory(self.snapshot)
+        self.assertFalse(report['formal_accepted'])
+
+    def test_expected_inventory_detects_partial_and_substituted_cumulative_ids(self):
+        row=deepcopy(self.expected_inventory['groups']['cumulative_requirements'][0])
+        row['id']='second-approved-id'
+        self.expected_inventory['groups']['cumulative_requirements'].append(row)
+        audit=self.audit()
+        report=audit.audit_progress(self.snapshot)
+        self.assertEqual(report['missing_inventory_counts']['cumulative_requirements'],1)
+        with self.assertRaisesRegex(Conflict,'EXPECTED_INVENTORY_INCOMPLETE'):
+            audit.inventory(self.snapshot)
+        self.inventory['groups']['cumulative_requirements'].append({**row,'id':'unapproved-id'})
+        with self.assertRaisesRegex(Conflict,'EXPECTED_INVENTORY_MISMATCH'):
+            audit.audit_progress(self.snapshot)
+        self.inventory['groups']['cumulative_requirements'][-1]=row
+        self.assertEqual(audit.audit_progress(self.snapshot)['missing_inventory_counts']['cumulative_requirements'],0)
+        self.assertEqual(len(audit.inventory(self.snapshot)),61)
+
     def test_approval_and_old_twelve_remain_mandatory(self):
         with self.assertRaisesRegex(Conflict,'FORMAL_CANONICAL_AUTHORITY_UNVERIFIED'):self.audit(False).inventory(self.snapshot)
         self.assertFalse(self.calls)
@@ -105,7 +130,7 @@ class Tests(unittest.TestCase):
         req={'description':'exact requirement'};s={**self.snapshot,'goal':{'requirements':{'A01':req},'actions':{'real':{'requirements':['A01']}}},'turn':{'completed_actions':['real']},'mapping_history':[]}
         binding={'requirement_id':'A01','condition_sha256':digest(row),'requirement_sha256':digest(req)}
         def semantic(r,s):calls.append(r);return Observation('OBSERVED',OWNER,REV)
-        a=bind_formal_semantic_verifiers(lambda s:self.inventory,lambda *a:True,{key:binding},{'A01':semantic},binding_authorizer=lambda *a:True)
+        a=bind_formal_semantic_verifiers(lambda s:self.inventory,lambda *a:True,{key:binding},{'A01':semantic},binding_authorizer=lambda *a:True,expected_inventory_reader=lambda s:deepcopy(self.expected_inventory))
         self.assertEqual(a.verifiers[key](row,s,None).kind,'OBSERVED');self.assertEqual(calls,[req])
         s['turn']['completed_actions']=[];self.assertEqual(a.verifiers[key](row,s,None).kind,'UNKNOWN');self.assertEqual(len(calls),1)
         with self.assertRaisesRegex(Conflict,'INVENTORY_INCOMPLETE'):a.audit(s)
@@ -390,3 +415,107 @@ class ProducerConnectionTests(unittest.TestCase):
         control={'operation':'rollback-delivery-canary','expected_revision':restored['snapshot_revision'],'action_name':p,'original_reader':lambda *a:{k:record[k] for k in ('active_binding','active_snapshot','origin_snapshot')},'legacy_reader':read,'legacy_writer':write,'fence_authorizer':lambda proposal:proposal['owner_current']==OWNER and proposal['goal_identity']==origin['goal_identity']}
         with patch.object(InstalledRuntime,'from_registered_dev_job',return_value=dest):out=run_registered_owner_operation([],owner_job=object(),session='fixture',owner_admission=lambda *a:False,owner_control=control)
         self.assertTrue(out['handoff']['legacy_checkpoint_readback_verified']);self.assertFalse(out['handoff']['new_writer_activated']);self.assertEqual(len(writes),1);self.assertEqual(active._load(),original)
+
+
+class AdoptedInventoryTests(unittest.TestCase):
+    def test_adopted_residual_original_exact_identity_and_text(self):
+        from unittest.mock import patch
+        from cu40_next_formal import adopted_residual_originals,ADOPTED_RESIDUAL_IDS,ADOPTED_RESIDUAL_SOURCE
+        body='### Full residuals and next admissible conditions\n'+''.join(
+            f'{i} {key}: original condition {i}\n' for i,key in enumerate(ADOPTED_RESIDUAL_IDS,1))
+        raw=body.encode('utf-8')
+        record={'id':7570937324,'issue_url':'https://api.github.com/repos/G-ACE-inc/server-core/issues/40',
+                'html_url':ADOPTED_RESIDUAL_SOURCE,'body':body}
+        with patch('cu40_next_formal.ADOPTED_RESIDUAL_SHA256',hashlib.sha256(raw).hexdigest()):
+            rows=adopted_residual_originals(lambda path:record)
+            self.assertEqual(tuple(row['id'] for row in rows),ADOPTED_RESIDUAL_IDS)
+            self.assertTrue(all(row['source']==ADOPTED_RESIDUAL_SOURCE for row in rows))
+            with self.assertRaisesRegex(Conflict,'FORMAL_RESIDUAL_ORIGINAL_CHANGED'):
+                adopted_residual_originals(lambda path:{**record,'body':body+'changed'})
+            with self.assertRaisesRegex(Conflict,'FORMAL_ORIGINAL_COMMENT_UNVERIFIED'):
+                adopted_residual_originals(lambda path:{**record,'id':1})
+        wrong=body.replace('8 canonical-downstream:', '8 substitute:')
+        with patch('cu40_next_formal.ADOPTED_RESIDUAL_SHA256',hashlib.sha256(wrong.encode()).hexdigest()):
+            with self.assertRaisesRegex(Conflict,'FORMAL_RESIDUAL_ORIGINAL_INVENTORY_INVALID'):
+                adopted_residual_originals(lambda path:{**record,'body':wrong})
+
+    def test_adopted_av_rules_and_legacy_missing_are_independently_bound(self):
+        from unittest.mock import patch
+        from cu40_next_formal import adopted_formal_binding,bind_formal_semantic_verifiers,ADOPTED_FORMAL_FILES
+        from cu40_next_runtime import digest
+        owner=OWNER;goal='1'*64
+        source_rows={p:('first\n'+''.join(f'| {prefix}{i:02} | Actual condition {i} |\n' for i in range(1,16))).encode()
+            for _,(p,blob,prefix) in ADOPTED_FORMAL_FILES.items()}
+        files={g:(p,hashlib.sha1(b'blob '+str(len(source_rows[p])).encode()+b'\0'+source_rows[p]).hexdigest(),prefix)
+               for g,(p,blob,prefix) in ADOPTED_FORMAL_FILES.items()}
+        rules=('## 絶対遵守の開発実行ルール（GPT CHAT）\n\n'+''.join(f'{i}. Rule {i}\n' for i in range(1,10))+'\n## Other\n').encode()
+        ids=[f'{p}{i:02}' for p in ('A','V') for i in range(1,16)]+[f'RULE-{i:02}' for i in range(1,10)]
+        snap={'owner_current':owner,'goal_identity':goal,'goal':{'requirements':{i:{'status':'MISSING','description':i} for i in ids},'actions':{}},
+              'revision':1,'goal_digest':'2'*64,'mapping_digest':'3'*64,'acceptance_evidence':{},'observations':{},'turn':{'completed_actions':[]}}
+        allowed=[False];calls=[]
+        def original(source,api,cache):
+            if source.endswith('issues/17'):return rules
+            path=next(p for p in source_rows if source.endswith(p));return source_rows[path]
+        def legacy(s):return {'owner_current':owner,'groups':{'prior_acceptance':[],'residual_requirements':[],'cumulative_requirements':[]}}
+        def authorize(rows,s):calls.append(rows);return allowed[0]
+        approved={'inventory_reader':legacy,'inventory_authorizer':authorize,'criterion_bindings':{},'binding_authorizer':lambda *a:False}
+        with patch('cu40_next_formal.ADOPTED_FORMAL_FILES',files),patch('cu40_next_formal.canonical_condition_text',side_effect=original):
+            bound=adopted_formal_binding(snap,approved,lambda p:None)
+            self.assertEqual(len(bound['criterion_bindings']),39)
+            first=bound['inventory_reader'](snap)['groups']['additional_acceptance'][0]
+            self.assertTrue(first['source'].endswith('#L2'));self.assertEqual(bound['criterion_bindings']['additional_acceptance:A01']['condition_sha256'],digest(first))
+            audit=bind_formal_semantic_verifiers(bound['inventory_reader'],bound['inventory_authorizer'],bound['criterion_bindings'],{},binding_authorizer=bound['binding_authorizer'])
+            with self.assertRaisesRegex(Conflict,'FORMAL_CANONICAL_AUTHORITY_UNVERIFIED'):audit.audit_progress(snap)
+            allowed[0]=True;report=audit.audit_progress(snap)
+            self.assertEqual(len(report['unverified_conditions']),39)
+            self.assertEqual(report['missing_inventory_counts']['prior_acceptance'],12)
+            self.assertEqual(report['missing_inventory_counts']['residual_requirements'],8)
+            self.assertIsNone(report['missing_inventory_counts']['cumulative_requirements'])
+            self.assertFalse(report['formal_accepted'])
+            with self.assertRaisesRegex(Conflict,'FORMAL_CANONICAL_COUNT_MISMATCH:prior_acceptance'):audit.audit(snap)
+            with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_GOAL_CHANGED'):bound['inventory_reader']({**snap,'goal_identity':'f'*64})
+            # The expected source is independently supplied, not reconstructed
+            # from the available inventory. Only adopted fixed groups are joined.
+            expected_calls=[]
+            expected=[None]
+            def independent(current):
+                expected_calls.append(current['goal_identity'])
+                return deepcopy(expected[0])
+            approved['expected_inventory_reader']=independent
+            bound=adopted_formal_binding(snap,approved,lambda p:None)
+            self.assertIsNone(bound['expected_inventory_reader'](snap))
+            expected[0]=legacy(snap)
+            for group,count in [('prior_acceptance',12),('residual_requirements',8),('cumulative_requirements',2)]:
+                expected[0]['groups'][group]=[{'id':str(i),'source':f'https://example.test/{group}/{i}',
+                    'approved_text_sha256':'a'*64} for i in range(count)]
+            joined=bound['expected_inventory_reader'](snap)
+            self.assertEqual(joined['groups']['additional_acceptance'],bound['inventory_reader'](snap)['groups']['additional_acceptance'])
+            self.assertEqual(joined['groups']['cumulative_requirements'],expected[0]['groups']['cumulative_requirements'])
+            audit=bind_formal_semantic_verifiers(bound['inventory_reader'],bound['inventory_authorizer'],bound['criterion_bindings'],{},binding_authorizer=bound['binding_authorizer'],expected_inventory_reader=bound['expected_inventory_reader'])
+            report=audit.audit_progress(snap)
+            self.assertEqual(report['missing_inventory_counts']['cumulative_requirements'],2)
+            self.assertFalse(report['formal_accepted'])
+            self.assertEqual(len(expected_calls),3)
+            with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_GOAL_CHANGED'):bound['expected_inventory_reader']({**snap,'goal_identity':'f'*64})
+            expected[0]['groups']['prior_rules']=[{'id':'fake'}]
+            with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_ORIGINAL_CONFLICT:prior_rules'):bound['expected_inventory_reader'](snap)
+            # Recovered old-eight text does not infer individual semantics,
+            # old twelve, or cumulative inventory from the aggregate Goal.
+            from cu40_next_formal import ADOPTED_RESIDUAL_IDS
+            snap['goal']['requirements']['OLD-8-RESIDUAL']={'status':'MISSING','description':'all eight'}
+            residual=[{'id':key,'source':'https://example.test/original',
+                       'approved_text_sha256':'b'*64} for key in ADOPTED_RESIDUAL_IDS]
+            approved.pop('expected_inventory_reader')
+            with patch('cu40_next_formal.adopted_residual_originals',return_value=residual):
+                recovered=adopted_formal_binding(snap,approved,lambda p:None)
+                self.assertEqual(recovered['inventory_reader'](snap)['groups']['residual_requirements'],residual)
+                self.assertEqual(len(recovered['criterion_bindings']),39)
+                self.assertEqual(recovered['inventory_reader'](snap)['groups']['prior_acceptance'],[])
+                self.assertEqual(recovered['inventory_reader'](snap)['groups']['cumulative_requirements'],[])
+            with patch('cu40_next_formal.adopted_residual_originals',side_effect=Conflict('MISSING')):
+                unavailable=adopted_formal_binding(snap,approved,lambda p:None)
+                self.assertEqual(unavailable['inventory_reader'](snap)['groups']['residual_requirements'],[])
+                self.assertEqual(len(unavailable['criterion_bindings']),39)
+            snap['goal']['requirements'].pop('OLD-8-RESIDUAL')
+            approved['criterion_bindings']={'additional_acceptance:A01':{}}
+            with self.assertRaisesRegex(Conflict,'FORMAL_ADOPTED_CRITERION_BINDING_CONFLICT'):adopted_formal_binding(snap,approved,lambda p:None)

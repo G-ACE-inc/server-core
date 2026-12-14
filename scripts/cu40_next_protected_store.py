@@ -46,6 +46,43 @@ class ProtectedStore(_AtomicFileStore):
             raise Conflict('PROTECTED_STORE_PLACEMENT_CHANGED')
         if (self.root/'.cu40-next-test-only').exists():raise Conflict('FIXTURE_ROOT_NOT_PRODUCTION')
 
+    @classmethod
+    def read_frozen_original(cls, binding, *, snapshot_sha256, snapshot_revision, goal_identity):
+        """Read the actual existing old Writer snapshot without acquiring a new Writer.
+
+        Only the trusted owner selects the original binding and immutable pin.
+        This read never creates a lock, grants fencing, or authorizes transfer.
+        The destination still uses its existing transfer_authorizer and Current.
+        """
+        keys={'owner_current','project_item_id','mutation_owner','change_unit','root','root_device','root_inode','host_identity','namespace','writer_epoch','authority_evidence'}
+        if (not isinstance(binding,dict) or set(binding)!=keys or not ISSUE.fullmatch(str(binding.get('owner_current','')))
+                or not all(isinstance(binding[k],str) and binding[k].strip() for k in ('project_item_id','mutation_owner','change_unit'))
+                or not isinstance(binding['root'],str) or not Path(binding['root']).is_absolute()
+                or binding['host_identity']!=local_host_identity()
+                or not isinstance(binding['namespace'],str) or not HEX64.fullmatch(binding['namespace'])
+                or not isinstance(binding['authority_evidence'],str) or not binding['authority_evidence'].startswith('https://')
+                or any(type(binding[k]) is not int or binding[k]<0 for k in ('root_device','root_inode','writer_epoch'))
+                or not isinstance(snapshot_sha256,str) or not HEX64.fullmatch(snapshot_sha256)
+                or not isinstance(goal_identity,str) or not HEX64.fullmatch(goal_identity)
+                or type(snapshot_revision) is not int or snapshot_revision<0):
+            raise Conflict('FROZEN_ORIGINAL_LOCATOR_INVALID')
+        source=_AtomicFileStore(binding['root'])
+        source._check_root()
+        if (source.identity!=(binding['root_device'],binding['root_inode']) or (source.root/'.cu40-next-test-only').exists()):
+            raise Conflict('FROZEN_ORIGINAL_PLACEMENT_UNVERIFIED')
+        data=source._read_envelope()
+        if (not isinstance(data,dict) or set(data)!={'schema','authority_sha256','snapshot_sha256','snapshot'}
+                or data['schema']!='cu40-next.protected-store.v1' or data['authority_sha256']!=digest(binding)
+                or data['snapshot_sha256']!=snapshot_sha256 or not isinstance(data['snapshot'],dict)
+                or digest(data['snapshot'])!=snapshot_sha256):
+            raise Conflict('FROZEN_ORIGINAL_DIGEST_UNVERIFIED')
+        saved=data['snapshot']
+        if (saved.get('snapshot_schema')!='cu40-next.snapshot.v2' or saved.get('owner_current')!=binding['owner_current']
+                or saved.get('phase')!='MASTER_PAUSED' or saved.get('goal_identity')!=goal_identity
+                or saved.get('revision')!=snapshot_revision or source._read_envelope()!=data):
+            raise Conflict('FROZEN_ORIGINAL_SCOPE_OR_STATE_UNVERIFIED')
+        return {'binding':deepcopy(binding),'snapshot':deepcopy(saved)}
+
     def _read_authority(self):
         record=self.authority_reader(self.owner_current)
         keys={'owner_current','project_item_id','mutation_owner','change_unit','root','root_device','root_inode','host_identity','namespace','writer_epoch','authority_evidence'}
