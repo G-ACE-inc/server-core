@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7686667058",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-contabo-native-project-current-item-revision"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport os,sys,json,hashlib,pathlib,tempfile,subprocess,time\nroot=pathlib.Path('/home/admin1/server-core'); pin='5d1f4790893313c2be54f6beda8057582bd670a9'; legacy='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','GIT_OPTIONAL_LOCKS':'0','PYTHONDONTWRITEBYTECODE':'1'}\ndef git(d,*args):\n return subprocess.check_output(['git','-C',str(d),*args],env=env,stderr=subprocess.DEVNULL,timeout=8)\nassert root.resolve()==root and git(root,'remote','get-url','origin').decode().strip() in ('https://github.com/G-ACE-inc/server-core','https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git')\nwith tempfile.TemporaryDirectory(prefix='cu445-original-eval-') as d:\n base=pathlib.Path(d);repo=base/'repo';repo.mkdir();git(repo,'init','-q')\n origin=git(root,'remote','get-url','origin').decode().strip()\n for sha in (pin,legacy):\n  try:git(root,'cat-file','-e',sha+'^{commit}')\n  except subprocess.CalledProcessError:git(repo,'fetch','--no-tags','--depth=1',origin,sha)\n def obj(*args):\n  try:return git(root,*args)\n  except subprocess.CalledProcessError:return git(repo,*args)\n def put(dst,path,data):\n  f=dst/path;assert dst in f.resolve().parents;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(data)\n candidate=base/'candidate';source=base/'adopted';mf='operations/cu40-next-adopted-source-manifest.json';m=json.loads(obj('show',pin+':'+mf));assert m['source_revision']==legacy\n for path in obj('ls-tree','-r','--name-only',pin,'scripts').decode().splitlines():\n  if path.startswith('scripts/cu40_next_') and path.endswith('.py'):put(candidate,path,obj('show',pin+':'+path))\n for path,blob in m['blobs'].items():\n  raw=obj('show',legacy+':'+path);assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\\0'+raw).hexdigest()==blob;put(source,path,raw)\n sys.path.insert(0,str(candidate/'scripts'))\n from cu40_next_adapters import load_pinned_adopted_components,live_read_only_routes,contabo_writer_local_read\n load_pinned_adopted_components(source,m['blobs'])\n a={'effect':'observe','request_id':'req_738c4e5ec7abb75683636d57','source_revision':'61b3f6b485c1f41f21977c691438dc8a17c5b6ce','request_blob':'cc0ab70c6ce12fc875d2ee12e437d216a91fec3a','run_id':49219195883,'owner_current':'https://github.com/G-ACE-inc/server-core/issues/445','intent':'CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization','expected_request_sha256':'fb4858594633feaa610810f9bec8ad36e853afa82d18a7c4d524beaad1bbaaf3','expected_command_sha256':'00e79fae849617db77deac50fa29c50b6771c88732dd287dc132f6f8df32ad01','require_host_success':True}\n i={'id':'next-5da209e989554d889fd9cea7884e1508','payload_digest':'328c4ef6b6c775fb81a93881ffe925b08cf1bcc1c52dd97ad455739607978884','io_deadline_monotonic':time.monotonic()+25}\n result=live_read_only_routes(contabo_writer_read=contabo_writer_local_read)['existing_host_receipt'].run(a,i)\n print(json.dumps({'operation_id':i['id'],'request_id':a['request_id'],'kind':result.kind,'detail':result.detail,'evidence':result.evidence,'revision':result.revision,'formal_acceptance':False},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
