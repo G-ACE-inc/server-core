@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ncid=deploy-gaybbs-1\ntest \"$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' \"$cid\")\" = \"true 0\"\ntest \"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs|cut -d' ' -f1)\" = \"8aa490ec550de2e847eac5246375e7b8f6be2370e80b1d11ba77c1f6634da484\"\ndocker logs \"$cid\" 2>&1|grep -F GAYBBS_POLLING_READY >/dev/null\ntest \"$(docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/app/runtime-errors\"}}{{.Source}} {{.RW}}{{end}}{{end}}' \"$cid\")\" = \"$HOME/.local/share/tgtumbler/runtime-errors true\"\necho GAYBBS_DEPLOYMENT_READBACK_PASS\nsystemctl --user is-active --quiet gace-userbot-verify.service\n./deploy/.userbot-venv/bin/python -B scripts/userbot_test_client.py health\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
