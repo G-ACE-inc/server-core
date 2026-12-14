@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,sys,os,time,hashlib\nfrom pathlib import Path\nfrom datetime import datetime\nbase=Path('/home/gace/server-core/.worktrees/cu445-direct-body-7692948648');root=Path.home()/'.local/state';state=root/'cu445-comparison-baseline-7692948648';direct=root/'cu445-direct-7692948648'\nstart=json.loads((state/'start.json').read_text());goal=json.loads((state/'goal.json').read_text());name='connect-native-mutation-response-recovery'\nif start.get('ready_actions')!=[name] or start['goal_identity']!='c7ecc3da0d86ed35b1552057959d550879934fe49cd93dd12eabde27993e3a02' or start['exit_code']!=0:raise SystemExit('BASELINE_PLANNER_DID_NOT_ADMIT_WORK')\nsys.path.insert(0,str(base/'scripts'));sys.path.insert(0,str(base))\nfrom cu40_next_adapters import load_pinned_adopted_components,live_read_only_routes,native_source_effect_verifier,verify_adopted_manifest_authority\nfrom cu40_next_runtime import digest\nfrom cu40_next_isolated_store import IsolatedStore\nfrom cu40_next_comparison import trial,compare\nmanifest=json.loads((base/'operations/cu40-next-adopted-source-manifest.json').read_text());verify_adopted_manifest_authority(manifest);load_pinned_adopted_components(base,manifest['blobs'])\naction=goal['actions'][name];pin='9109b0c74fba46639179364c4a5c00859bd5f46a';files={'scripts/chat_cu_continuation.py':'9a7a03da78661c9712e539fc9621a678294d6c15','scripts/chat_cu_continuation_test.py':'51d6005ed469003295a6155b33430a5e49e79a63'}\nchecks=[dict(c,run_id=rid,run_attempt=1) for c,rid in zip(action['required_ci'],[49250780310,49250780230,49250780233])]\nproof=native_source_effect_verifier(live_read_only_routes())(action,{'payload_digest':digest(action),'io_deadline_monotonic':time.monotonic()+30},{'source_revision':pin,'source_files':files,'required_ci':checks})\nend=time.time_ns();nexts=IsolatedStore(direct).load();old=nexts['observations'].get(name,{})\nif old.get('kind')!='OBSERVED' or old.get('id')!='next-dbbdbca976124e9aad097b4877137c4c':raise SystemExit('NEXT_ORIGINAL_EFFECT_NOT_OBSERVED')\ndef dt(v):return datetime.fromisoformat(v.replace('Z','+00:00')).timestamp()\nnext_seconds=dt(old['observed_at'])-dt(nexts['intents'][name]['created_at']);baseline_seconds=(end-start['start_ns'])/1e9\ncondition={'start_sha':start['start_sha'],'requirements_digest':digest(goal['requirements']),'model':'GPT-6.2','tools_digest':digest(['GitHub connector','ServerTerminal','existing GitHub read-only','Python']),'authority_digest':digest({'scope':goal['scope'],'isolated':True}),'load_band':'UNKNOWN','cost_policy_digest':digest('No new paid AI or authority expansion; actual usage cost unmeasured')}\ncommon=dict(pair_id='CU445-direct-recovery-7692948648',condition=condition,result='NOT_MEASURED',accepted_requirements=[],required_requirements=list(goal['requirements']),cost=None,tool_roundtrips=None,master_interventions=None,master_commands=None,major_regressions=None,elapsed_seconds=None,active_seconds=None,wait_seconds=None,ai_reconnect_seconds=None,parallel_seconds=None)\nrows=[trial(dict(common,engine='baseline',run_identity='baseline-'+pin,evidence_refs=[proof.evidence] if proof.evidence else [])),trial(dict(common,engine='next',run_identity=old['id'],evidence_refs=[old['evidence']]))]\ncomparison=compare(rows)\nresult={'baseline_observation':{'kind':proof.kind,'detail':proof.detail,'evidence':proof.evidence,'revision':proof.revision},'next_observation':{k:old.get(k) for k in ('kind','detail','evidence','revision','id')},'baseline_planner_start_to_independent_readback_seconds':baseline_seconds,'next_claim_to_independent_readback_seconds':next_seconds,'time_boundaries_equal':False,'complete_equal_pairs':comparison['complete_equal_pairs'],'total_pairs':comparison['total_pairs'],'comparison_status':comparison['status'],'formal_accepted':comparison['formal_accepted'],'missing_measurements':['equal start boundary','model cost','load band','tool roundtrip count','full requirement acceptance','independent chat context']}\nwith (state/'result.json').open('x') as f:json.dump(result,f);os.fchmod(f.fileno(),0o600)\nprint(json.dumps(result,ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
