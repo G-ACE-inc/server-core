@@ -17,7 +17,7 @@ def child(directory):
     actions={'a-slow':a(paths[0],[],'slow'),'b-fast':a(paths[1],[],'fast'),'c-next':a(paths[2],['b-fast'],'fast')}
     g=dict(scope=scope,objective='return mechanical completion and refill before unrelated read settles',requirements={'r':{'status':'MISSING','description':'mechanical completion event'}},actions=actions)
     t=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(actions),independent_actions=[],completed_actions=[])
-    read=isolated_source_routes(root,m['blobs'],rev)['isolated_blob_read'];store=IsolatedStore(directory);started=threading.Event()
+    read=isolated_source_routes(pathlib.Path(os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root))),m['blobs'],rev)['isolated_blob_read'];store=IsolatedStore(directory);started=threading.Event()
     def mark(action,intent):
         # Actual invocation evidence in the test process, not a fake receipt.
         (directory/(intent['action']+'.started')).write_text(intent['id'])
@@ -31,13 +31,13 @@ def child(directory):
         return mark(action,intent)
     rt=Runtime(store,owner,plan_goal_actions,{'slow':Route(slow),'fast':Route(fast)},gate=evaluate,workers=2,budget_seconds=8)
     s=rt.start(g,t)
-    return main(['--isolated-dir',str(directory),'--source-root',str(root),'--manifest',str(manifest),'--expected-revision',str(s['snapshot_revision']),'advance'],isolated_runtime=rt)
+    return main(['--isolated-dir',str(directory),'--source-root',os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root)),'--manifest',str(manifest),'--expected-revision',str(s['snapshot_revision']),'advance'],isolated_runtime=rt)
 
 class DeliveryEventTests(unittest.TestCase):
     def test_first_mechanical_completion_refills_and_reaches_caller(self):
         with tempfile.TemporaryDirectory() as tmp:
             d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n')
-            root=pathlib.Path.cwd();env={**os.environ,'PYTHONPATH':os.pathsep.join((str(root),str(root/'scripts')))}
+            root=pathlib.Path.cwd();env={**os.environ,'PYTHONPATH':os.pathsep.join((os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root)),str(root/'scripts'),str(root)))}
             env.pop('PYTHONUNBUFFERED',None)
             p=subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve()),'--child',str(d)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env)
             try:

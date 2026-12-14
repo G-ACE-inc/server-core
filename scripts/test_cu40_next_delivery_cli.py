@@ -16,19 +16,19 @@ def child(directory):
         return dict(requirements=['r'],depends_on=[],resources=[resource],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=route,source_path=path,source_revision=rev,verification_route='isolated_blob')
     g=dict(scope=scope,objective='deliver native work before worker settles',requirements={'r':{'status':'MISSING','description':'native pipe delivery'}},actions={'machine':a('machine','gated',path),'gpt':a('gpt')})
     t=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(g['actions']),independent_actions=[],completed_actions=[])
-    read=isolated_source_routes(root,m['blobs'],rev)['isolated_blob_read'];store=IsolatedStore(directory)
+    read=isolated_source_routes(pathlib.Path(os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root))),m['blobs'],rev)['isolated_blob_read'];store=IsolatedStore(directory)
     def worker(action,intent):
         if not select.select([sys.stdin],[],[],10)[0] or not sys.stdin.readline():raise RuntimeError('original caller did not release read')
         return read.run(action,intent)
     rt=Runtime(store,owner,plan_goal_actions,{'gated':Route(worker)},gate=evaluate,workers=2,budget_seconds=3)
     s=rt.start(g,t)
-    return main(['--isolated-dir',str(directory),'--source-root',str(root),'--manifest',str(manifest),'--expected-revision',str(s['snapshot_revision']),'advance'],isolated_runtime=rt)
+    return main(['--isolated-dir',str(directory),'--source-root',os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root)),'--manifest',str(manifest),'--expected-revision',str(s['snapshot_revision']),'advance'],isolated_runtime=rt)
 
 class DeliveryCliTests(unittest.TestCase):
     def test_pipe_exposes_native_packet_and_evaluation_before_process_exit(self):
         with tempfile.TemporaryDirectory() as tmp:
             d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n')
-            root=pathlib.Path.cwd();env={**os.environ,'PYTHONPATH':os.pathsep.join((str(root),str(root/'scripts')))}
+            root=pathlib.Path.cwd();env={**os.environ,'PYTHONPATH':os.pathsep.join((os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root)),str(root/'scripts'),str(root)))}
             env.pop('PYTHONUNBUFFERED',None)
             p=subprocess.Popen([sys.executable,str(pathlib.Path(__file__).resolve()),'--child',str(d)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env)
             try:
@@ -74,7 +74,7 @@ class NativeCallerStreamTests(unittest.TestCase):
                 verifiers={'local':lambda *a:Observation('OBSERVED',owner,m['source_revision'])})
             started=rt.start(g,turn)
             goal=started['goal_identity']
-            args=['--isolated-dir',tmp,'--source-root',str(root),'--manifest',str(manifest),
+            args=['--isolated-dir',tmp,'--source-root',os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root)),'--manifest',str(manifest),
                 '--native-exchange','-','resume-existing']
             for raw,error in (('{"goal_identity":"wrong"}','NATIVE_CONSUMER_GOAL_MISMATCH'),
                               ('{"goal_identity":"a","goal_identity":"b"}','DUPLICATE_JSON_KEY'),
@@ -130,7 +130,7 @@ class NativeCallerStreamTests(unittest.TestCase):
             candidates={p['action']:{**{k:p[k] for k in ('operation_id','goal_identity','action_digest')},'result':{}} for p in status['next_packet']}
             self.assertEqual(set(candidates),{'first','unrelated'})
             rt.submit_current(candidates);before=store.load();goal=before['goal_identity']
-            args=['--isolated-dir',tmp,'--source-root',str(root),'--manifest',str(manifest),'--native-exchange','-']
+            args=['--isolated-dir',tmp,'--source-root',os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root)),'--manifest',str(manifest),'--native-exchange','-']
             def invoke(envelope,operation):
                 out=[]
                 with patch('sys.stdin',StringIO(json.dumps(envelope))):code=main(args+[operation],isolated_runtime=rt,result_sink=out.append)
@@ -165,7 +165,7 @@ class DeliveryCursorTests(unittest.TestCase):
             status=r.start(g,t);status=r.advance(status['snapshot_revision']);packet=status['next_packet'][0]
             payload={k:packet[k] for k in ('operation_id','goal_identity','action_digest')};payload['result']={}
             status=r.submit_current({'first':payload});r.advance(status['snapshot_revision'])
-            args=['--isolated-dir',tmp,'--source-root',str(root),'--manifest',str(manifest)]
+            args=['--isolated-dir',tmp,'--source-root',os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root)),'--manifest',str(manifest)]
             got=[];self.assertEqual(main(args+['status'],isolated_runtime=r,result_sink=got.append),0);n=got[0]['native_work']
             self.assertTrue(n['consumer_boundary']['initial_or_reconnect']);self.assertFalse(n['consumer_boundary']['body_delivery_verified'])
             self.assertTrue(any(e['evaluation'].get('action')=='first' for e in n['returned_events']))
@@ -235,7 +235,7 @@ class EntryOriginTests(unittest.TestCase):
                 bad=types.SimpleNamespace(__file__=str(d/'github_project_control.py'))
                 changes={'scripts.github_project_control':bad} if shadow else {}
                 with patch.dict(sys.modules,changes),contextlib.redirect_stdout(out):
-                    rc=main(['--isolated-dir',str(d),'--source-root',str(root),'--manifest',str(manifest),'--input',str(inp),'start'])
+                    rc=main(['--isolated-dir',str(d),'--source-root',os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root)),'--manifest',str(manifest),'--input',str(inp),'start'])
                 result=json.loads(out.getvalue().splitlines()[-1]);saved=IsolatedStore(d).load()
                 if shadow:
                     self.assertEqual(rc,1);self.assertFalse(saved);self.assertFalse(result['verified_complete'])
@@ -263,7 +263,7 @@ class EntryOriginTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n')
             inp=d/'request.json';inp.write_text(json.dumps(dict(goal=goal,turn=turn)))
-            args=['--isolated-dir',tmp,'--source-root',str(root),'--manifest',str(manifest)]
+            args=['--isolated-dir',tmp,'--source-root',os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root)),'--manifest',str(manifest)]
             got=[];self.assertEqual(main(args+['--input',str(inp),'start'],result_sink=got.append),0,got)
             def exchange(envelope,expected=0):
                 inp.write_text(json.dumps(envelope));out=[]

@@ -457,6 +457,8 @@ class Tests(unittest.TestCase):
         here=Path(__file__).resolve().parent
         ROOT=here.parent if (here.parent/'operations/cu40-next-adopted-source-manifest.json').is_file() else here
         manifest=ROOT/'operations/cu40-next-adopted-source-manifest.json' if ROOT!=here else here/'adopted-source-manifest.json'
+        import os
+        ROOT=Path(os.environ.get('CU445_TEST_ADOPTED_ROOT',str(ROOT))).resolve()
         MANIFEST=json.loads(manifest.read_text())
         before=list(sys.path)
         try:
@@ -477,6 +479,8 @@ class Tests(unittest.TestCase):
         here=Path(__file__).resolve().parent
         root=here.parent if (here.parent/'operations/cu40-next-adopted-source-manifest.json').is_file() else here
         manifest=root/'operations/cu40-next-adopted-source-manifest.json' if root!=here else here/'adopted-source-manifest.json'
+        import os
+        root=Path(os.environ.get("CU445_TEST_ADOPTED_ROOT",str(root))).resolve()
         code="""import sys,json,tempfile,importlib
 from pathlib import Path
 from cu40_next_adapters import load_pinned_adopted_components

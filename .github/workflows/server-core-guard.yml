@@ -643,3 +643,4 @@ jobs:
           assert callable(evaluate)
           print("CU445_INTEGRATED_SOURCE_IMPORT=PASS")
           PY
+          CU445_TEST_ADOPTED_ROOT="$adopted" PYTHONPATH="$adopted:$PWD/scripts" python3 -B scripts/cu40_next_placement_test.py -v

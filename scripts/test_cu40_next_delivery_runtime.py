@@ -1,5 +1,5 @@
 """Initial GPT reservation must be delivered before an unrelated worker settles."""
-import json, pathlib, tempfile, threading, time, unittest
+import os, json, pathlib, tempfile, threading, time, unittest
 from cu40_next_runtime import Runtime, Route
 from cu40_next_isolated_store import IsolatedStore
 from cu40_next_adapters import isolated_source_routes
@@ -44,7 +44,7 @@ class DeliveryRuntimeTests(unittest.TestCase):
         g=dict(scope=scope,objective='return original packet before independent result',requirements={'r':{'status':'MISSING','description':'initial packet delivery'}},actions={'machine':a('machine','gated',paths[0]),'gpt':a('gpt')})
         t=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(g['actions']),independent_actions=[],completed_actions=[])
         started=threading.Event();release=threading.Event();finished=threading.Event();calls=[]
-        read=isolated_source_routes(root,m['blobs'],rev)['isolated_blob_read']
+        read=isolated_source_routes(pathlib.Path(os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root))),m['blobs'],rev)['isolated_blob_read']
         def worker(action,intent):
             calls.append(intent['id']);started.set()
             try:

@@ -2,10 +2,11 @@
 
 Checks the actual Git checkout and pinned source, not an authority grant.
 """
-import json, pathlib, subprocess, sys, unittest
+import json, os, pathlib, subprocess, sys, unittest
 HERE=pathlib.Path(__file__).resolve().parent
 ROOT=HERE.parent
-sys.path.insert(0,str(ROOT))
+ADOPTED=pathlib.Path(os.environ.get('CU445_TEST_ADOPTED_ROOT',str(ROOT))).resolve()
+sys.path.insert(0,str(ADOPTED))
 sys.path.insert(0,str(HERE))
 from cu40_next_installed import candidate_revision
 from cu40_next_adapters import verify_adopted_manifest_authority,verify_adopted_source_tree
@@ -14,7 +15,7 @@ class CandidatePlacementTests(unittest.TestCase):
     def test_tracked_source_and_native_cli(self):
         manifest=json.loads((ROOT/'operations/cu40-next-adopted-source-manifest.json').read_text())
         verify_adopted_manifest_authority(manifest)
-        self.assertEqual(verify_adopted_source_tree(ROOT,manifest['blobs']),ROOT)
+        self.assertEqual(verify_adopted_source_tree(ADOPTED,manifest['blobs']),ADOPTED)
         head=subprocess.run(['git','-C',str(ROOT),'rev-parse','HEAD'],check=True,capture_output=True,text=True,timeout=5).stdout.strip()
         self.assertEqual(candidate_revision(),head)
         for argv in ([sys.executable,'-B',str(HERE/'cu40_next_cli.py'),'--help'],[sys.executable,'-B','-m','scripts.cu40_next_cli','--help']):
@@ -413,6 +414,7 @@ class CandidateNativeContractTests(unittest.TestCase):
         turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(actions),independent_actions=[],completed_actions=[])
         source_root=ROOT if (ROOT/'operations/cu40-next-adopted-source-manifest.json').is_file() else HERE
         manifest=source_root/'operations/cu40-next-adopted-source-manifest.json' if source_root==ROOT else HERE/'adopted-source-manifest.json'
+        source_root=pathlib.Path(os.environ.get('CU445_TEST_ADOPTED_ROOT',str(source_root))).resolve()
         child="""import sys,time,pathlib
 sys.path[:0]=[sys.argv[1],sys.argv[2]]
 from cu40_next_runtime import Runtime,Route,Observation
