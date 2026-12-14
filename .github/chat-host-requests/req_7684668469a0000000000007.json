@@ -1,0 +1,42 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7684668469",
+    "mutation_scope": "read_only",
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-gserver-native-cli-project-current"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 -B - <<'PY'\nimport json, pathlib, subprocess, os, tempfile\nroot=pathlib.Path('/home/gace/server-core/.worktrees/cu445');pin='040d829c3eb5a49d991351aea168c6afda586de2'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_OPTIONAL_LOCKS':'0','PYTHONDONTWRITEBYTECODE':'1'}\np=subprocess.run(['git','-C',str(root),'rev-parse','HEAD'],capture_output=True,text=True,timeout=5)\nhead=p.stdout.strip()\nif p.returncode or root.resolve()!=root:\n print(json.dumps({'status':'CANDIDATE_ROOT_UNAVAILABLE','exists':root.is_dir(),'git_exit':p.returncode,'formal_acceptance':False}));raise SystemExit(1)\n# These are already independently reviewed candidate pins, never an\n# arbitrary moving checkout. Do not fetch, change, or execute an unknown pin.\nreviewed={'040d829c3eb5a49d991351aea168c6afda586de2','8467b1797d244fc4d1b894e71ca7bacb5d128f74','c4f3dce4caf0024c0455f7b70712af7c892359a7','539d152904aed49c7b18d909cc7583902318e1f5','77b7806fa8d7f89029a0dd0ac7a5ccf9f0ab1289','06fcc107325e9748429f19fd7d44a287d80602ef','933182de18128451c6ed15351cfd100d4a5cdabd'}\nimport re\nif head not in reviewed:\n print(json.dumps({'status':'CHANGED_EXISTING_CANDIDATE_PIN','actual_sha':head if re.fullmatch('[a-f0-9]{40}',head) else None,'formal_acceptance':False}));raise SystemExit(1)\npin=head\np=subprocess.run(['git','-C',str(root),'status','--porcelain','--untracked-files=all','--','scripts','operations/cu40-next-adopted-source-manifest.json'],capture_output=True,text=True,timeout=5)\nif p.returncode or p.stdout.strip():\n print(json.dumps({'status':'CANDIDATE_SOURCE_DIRTY','candidate_sha':pin,'formal_acceptance':False}));raise SystemExit(1)\nwith tempfile.TemporaryDirectory(prefix='cu445-native-read-') as t:\n base=pathlib.Path(t);state=base/'isolated';state.mkdir(mode=0o700);(state/'.cu40-next-test-only').write_text('TEST ONLY\\n')\n f=base/'current.json';f.write_text(json.dumps({'mutation_owner':'GPT_CHAT','change_unit':'CU445'}))\n p=subprocess.run(['python3','-B',str(root/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(root),'--manifest',str(root/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','--input',str(f),'read-project-current'],cwd=root,env=env,capture_output=True,text=True,timeout=20,check=False)\n try:\n  out=json.loads(p.stdout);info={'exit_code':p.returncode,'error':out.get('error'),'current_read':bool(out.get('current')),'dispatch_authorized':out.get('dispatch_authorized',False),'atomic_writer_verified':out.get('atomic_writer_verified',False)}\n except (ValueError,TypeError):info={'exit_code':p.returncode,'output_format':'NON_JSON','stderr_present':bool(p.stderr)}\n print(json.dumps({'candidate_sha':pin,'native_cli':info,'formal_acceptance':False},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
