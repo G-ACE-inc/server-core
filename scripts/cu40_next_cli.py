@@ -617,9 +617,16 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 # is added, and unmapped effects remain UNKNOWN.
                 verifiers['native_effect_readback']=native_source_effect_verifier(routes)
             if isolated_runtime is None:
+                if args.live_read_only:
+                    from cu40_next_adapters import live_isolated_acceptance_verifiers
+                    # A live requirement cannot be satisfied by a fixture
+                    # mapping or by a callback selected by the manifest.
+                    acceptance=live_isolated_acceptance_verifiers(store,routes)
+                else:
+                    acceptance=isolated_acceptance_verifiers(args.source_root,manifest['blobs'],manifest['source_revision'],manifest.get('isolated_acceptance',{}))
                 runtime=Runtime(store,manifest['owner_current'],plan_goal_actions,routes,gate=evaluate,
                                 verifiers=verifiers, host_recoverers=recoverers,
-                                acceptance_verifiers=isolated_acceptance_verifiers(args.source_root,manifest['blobs'],manifest['source_revision'],manifest.get('isolated_acceptance',{})))
+                                acceptance_verifiers=acceptance)
             else:
                 # A trusted local Python composition can use the same normal CLI
                 # with its existing evaluator and original state. No user flag,

@@ -71,3 +71,55 @@ class NativeVerificationTests(unittest.TestCase):
     def test_claimed_parent_cannot_be_returned_as_new_commit(self):
         a,i,c=self.mutation();c['source_revision']=self.base
         self.assertEqual(self.verify(a,i,c).kind,'UNKNOWN');self.assertFalse(self.calls)
+
+
+class ScopedNativeAcceptanceTests(unittest.TestCase):
+    """Test only decision semantics; live Host proof is not a fixture PASS."""
+    def setUp(self):
+        import cu40_next_adapters as a
+        from unittest.mock import patch
+        self.a=a; self.goal=a._NATIVE_RECOVERY_GOAL
+        self.requirements={k:{'status':'MISSING','description':'Isolated actual product contribution only, not formal acceptance'} for k in a._NATIVE_RECOVERY_REQUIREMENTS}
+        scope={'current':'https://github.com/G-ACE-inc/server-core/issues/445','intent':a._NATIVE_RECOVERY_SCOPE}
+        mapping={}; intents={}; candidates={}; observations={}; self.profiles={}; self.rows=[]
+        for i,(name,(identifier,_,revision)) in enumerate(a._NATIVE_RECOVERY_ACTIONS.items()):
+            action={'name':name,'requirements':list(self.requirements)};sha=digest(action);url='https://github.com/G-ACE-inc/server-core/commit/'+revision
+            self.profiles[name]=(identifier,sha,revision);mapping[name]=action
+            intents[name]={'id':identifier,'state':'OBSERVED','payload_digest':sha}
+            candidates[name]={'goal_identity':self.goal,'operation_id':identifier,'action_digest':sha,'result':{'source_revision':revision}}
+            observations[name]={'id':identifier,'kind':'OBSERVED','revision':revision,'evidence':url,'detail':'verified'}
+            self.rows.append({'action':name,'operation_id':identifier,'revision':revision,'kind':'OBSERVED','evidence':url})
+        self.state={'goal_identity':self.goal,'owner_current':scope['current'],'goal':{'scope':scope,'objective':scope['intent'],'requirements':self.requirements,'actions':mapping},'turn':{'completed_actions':list(mapping),'pending_actions':{}},'intents':intents,'candidates':candidates,'observations':observations}
+        self.lost={'actual_subprocess':True,'same_revision':True,'reconnected_revision':14,'pending':{},'formal_verified_complete':False,'full_observed':self.rows,'fault_injection':'POST_SUBPROCESS_RESPONSE_DISCARD','calls':['resume-existing','status'],'lost_revision':[14],'terminal_event':self.rows[-1]}
+        self.stale={'actual_stale_child_calls':['resume-existing','status'],'original_direct_revision':14,'pause_refusal_calls':['resume-existing'],'original_stale_error':{'original_error':'NATIVE_CONSUMER_COMMAND_STALE','original_operation':'resume-existing','replayed':False},'protected_writer_activated':False,'formal_acceptance':False}
+        self.saved={'actual_subprocess':True,'candidate_preexisting':True,'request_identity_matched':True,'reconciled':True,'submitted':False,'calls':['status','resume-existing'],'pending_cleared':True,'wrong_request_no_mutation':True,'operation_id_unchanged':True,'formal_acceptance':False}
+        self.patch=patch.object(a,'_NATIVE_RECOVERY_ACTIONS',self.profiles);self.patch.start();self.addCleanup(self.patch.stop)
+    def verify(self,action,intent,candidate):
+        row=self.state['observations'][action['name']]
+        return Observation('OBSERVED',row['evidence'],row['revision'],row['detail'])
+    def original(self,locator):
+        if locator==self.a._NATIVE_RECOVERY_ORIGINALS['lost_reply']:return self.lost
+        if locator==self.a._NATIVE_RECOVERY_ORIGINALS['stale_reply']:return self.stale
+        return self.saved
+    def facts(self):return self.a._native_recovery_facts(self.state,self.verify,self.original)
+    def test_actual_effect_count_is_not_full_semantic_acceptance(self):
+        self.assertEqual(set(self.facts()),{'T19','T20'})
+    def test_unrelated_or_changed_scope_and_pending_are_rejected(self):
+        self.state['goal']['requirements']['A06']['description']='changed'
+        self.assertEqual(self.facts(),{})
+        self.state['goal']['requirements']['A06']['description']='Isolated actual product contribution only, not formal acceptance'
+        self.state['turn']['pending_actions']={'other':'next-x'}
+        self.assertEqual(self.facts(),{})
+    def test_lost_reply_requires_exact_terminal_and_no_replay(self):
+        self.lost['calls'].append('resume-existing')
+        self.assertEqual(set(self.facts()),{'T19'})
+        self.lost['full_observed']=self.rows[:-1]
+        self.assertEqual(self.facts(),{})
+    def test_saved_reconcile_is_independent_and_negative_conditions_required(self):
+        from unittest.mock import patch
+        with patch.dict(self.a._NATIVE_RECOVERY_ORIGINALS,{'saved_reconcile':(1,'test','test','test')}):
+            self.assertEqual(set(self.facts()),set(self.requirements))
+            self.saved['submitted']=True
+            self.assertEqual(set(self.facts()),{'T19','T20'})
+    def test_source_readback_failure_does_not_accept(self):
+        self.assertEqual(self.a._native_recovery_facts(self.state,lambda *_:Observation('UNKNOWN'),self.original),{})

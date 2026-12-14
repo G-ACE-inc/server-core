@@ -115,6 +115,166 @@ def isolated_acceptance_verifiers(root, manifest, revision, requirements):
     return result
 
 
+# Source-owned isolated mission profile. The original Goal explicitly says
+# "isolated product contribution ... only". This is not FormalAudit and
+# must never be registered as a production/legacy-12 criterion verifier.
+_NATIVE_RECOVERY_GOAL = 'c7ecc3da0d86ed35b1552057959d550879934fe49cd93dd12eabde27993e3a02'
+_NATIVE_RECOVERY_SCOPE = 'CU445 direct Host native caller: recover original mutation response loss using existing status without replay; isolated product contribution T19/T20 only'
+_NATIVE_RECOVERY_REQUIREMENTS = ('T19','T20','D08','A06','V06')
+_NATIVE_RECOVERY_ACTIONS = {
+    'connect-native-mutation-response-recovery': ('next-dbbdbca976124e9aad097b4877137c4c','a804c1d8fd4d4a7a2dc8dcc05faa4c71276fe201e1f53dc8aab63ce67d04e16f','53d47d44161b377fe4366fac2c3a59c1edd66841'),
+    'connect-initial-original-submit-response-recovery': ('next-01868e82395247c6b317b7f34c98445c','d6ae1449f64388157ea79df26c6a0e00e8f248412527719c25d83f6d93ab46d4','bd644ecff9e8cc055f0234f5995b68d24f807d79'),
+    'connect-saved-reconcile-terminal-event-readback': ('next-6b5bf14eb4f34f4f9e52f4581b85e2e0','8f3595678636b16200078799d49a97a4f931e9200ceb6a3497ec20a701b6b6ad','a0573f32b70bf6908b0b2e945f73620e72181b4e'),
+}
+# Exact authenticated Host request originals, not self-reported pass flags.
+_NATIVE_RECOVERY_ORIGINALS = {
+    'lost_reply': (49255228531,'req_768a4b5147bb4b4b8fc64d20','45166cd1f4b957d116d0f068ca93d02e430e6655','2430756bdae451dacc25b22fb685131d7aa20b6ea9c5e3e5c6a7c0ddce602953'),
+    'stale_reply': (49256573199,'req_f3e58d8c96144808bdfa9239','cd89f2238b88abe5784e023b4bf089abff7839f2','5818ddd064effcf4927f0116cdafc0fdefb05e8c111a6a2e565bd89eccfd4ff1'),
+}
+
+
+def _read_isolated_host_original(locator):
+    """Use the adopted observation reader and exact local Writer original.
+
+    The Writer output is checked against independently authenticated workflow
+    metadata, not against its own manifest. No dispatch or artifact publication.
+    """
+    import hashlib,json,time
+    from pathlib import Path
+    from scripts.chat_host_observation_gh_restore import restore, private_host_output
+    from scripts.servercore_host_output_export import load_record
+    import zipfile
+    run_id,request_id,revision,stdout_sha=locator
+    run=bounded_gh_runner(time.monotonic()+45)
+    receipt=restore(REPO,run_id,request_id,run=run)
+    streams=receipt.get('stream_metadata') or {}
+    if (receipt.get('source_sha')!=revision or receipt.get('expected_sha')!=revision
+            or receipt.get('command_id')!='host.command' or receipt.get('result_verified') is not True
+            or receipt.get('exit_code')!=0 or receipt.get('source_truncated') is not False
+            or streams.get('stdout',{}).get('sha256')!=stdout_sha
+            or streams.get('stderr',{}).get('bytes')!=0):
+        raise ValueError('ISOLATED_SEMANTIC_HOST_ORIGINAL_UNVERIFIED')
+    # Use the existing Gserver ledger if available. The already-existing
+    # private Artifact reader is a read-only fallback, never a new export.
+    try:
+        root=Path.home()/'.local/state/gserver-terminal/results'
+        record=load_record(request_id,root)
+        raw={key:record[key].encode('utf-8') for key in ('stdout','stderr')}
+    except (OSError,ValueError,KeyError,TypeError):
+        with private_host_output(None,request_id,streams,run=run) as (archive,_):
+            with zipfile.ZipFile(archive) as z:
+                raw={key:z.read(key+'.txt') for key in ('stdout','stderr')}
+    for key,data in raw.items():
+        meta=streams[key]
+        if (len(data)!=meta.get('bytes') or len(data.decode('utf-8'))!=meta.get('chars')
+                or hashlib.sha256(data).hexdigest()!=meta.get('sha256')):
+            raise ValueError('ISOLATED_SEMANTIC_HOST_STREAM_MISMATCH')
+    facts=json.loads(raw['stdout'])
+    if not isinstance(facts,dict):raise ValueError('ISOLATED_SEMANTIC_HOST_FACTS_INVALID')
+    return facts
+
+
+def _scoped_native_recovery_profile(snapshot):
+    expected_scope={'current':'https://github.com/G-ACE-inc/server-core/issues/445','intent':_NATIVE_RECOVERY_SCOPE}
+    goal=snapshot.get('goal',{})
+    return (snapshot.get('goal_identity')==_NATIVE_RECOVERY_GOAL and snapshot.get('owner_current')==expected_scope['current']
+        and goal.get('scope')==expected_scope and goal.get('objective')==_NATIVE_RECOVERY_SCOPE
+        and goal.get('requirements')=={k:{'status':'MISSING','description':'Isolated actual product contribution only, not formal acceptance'} for k in _NATIVE_RECOVERY_REQUIREMENTS})
+
+
+def _native_recovery_facts(snapshot, verify, read_original):
+    """Independently join actual reserved effects and behavioral originals.
+
+    The argument functions are trusted Python composition/test seams, never
+    supplied by a Goal, manifest, native envelope or candidate. Return
+    per-criterion facts; no generic OBSERVED-count acceptance.
+    """
+    from copy import deepcopy
+    import time
+    if not _scoped_native_recovery_profile(snapshot):return {}
+    actions=snapshot['goal']['actions'];completed=snapshot['turn'].get('completed_actions',[])
+    if set(actions)!=set(_NATIVE_RECOVERY_ACTIONS) or set(completed)!=set(actions) or snapshot['turn'].get('pending_actions') or len(completed)!=len(actions):return {}
+    observations=snapshot['observations'];expected=[]
+    for name,(identifier,action_sha,revision) in _NATIVE_RECOVERY_ACTIONS.items():
+        action=actions[name];intent=snapshot['intents'].get(name,{});candidate=snapshot['candidates'].get(name,{});obs=observations.get(name,{})
+        if (digest(action)!=action_sha or intent.get('payload_digest')!=action_sha
+                or intent.get('id')!=identifier or intent.get('state')!='OBSERVED'
+                or candidate.get('goal_identity')!=_NATIVE_RECOVERY_GOAL or candidate.get('operation_id')!=identifier
+                or candidate.get('action_digest')!=action_sha or candidate.get('result',{}).get('source_revision')!=revision
+                or obs.get('id')!=identifier or obs.get('kind')!='OBSERVED' or obs.get('revision')!=revision):return {}
+        proof=verify(deepcopy(action),{**deepcopy(intent),'io_deadline_monotonic':time.monotonic()+45},deepcopy(candidate['result']))
+        if (proof.kind!='OBSERVED' or proof.revision!=revision or proof.evidence!=obs.get('evidence') or proof.detail!=obs.get('detail')):return {}
+        expected.append((name,identifier,revision,proof.evidence))
+    # All three were real source effects. Verify the actual final child CLI
+    # response and the controlled lost-reply behavior independently.
+    facts={}
+    try:lost=read_original(_NATIVE_RECOVERY_ORIGINALS['lost_reply'])
+    except (OSError,RuntimeError,ValueError,KeyError,TypeError):return facts
+    rows=lost.get('full_observed',[])
+    observed=[(r.get('action'),r.get('operation_id'),r.get('revision'),r.get('evidence')) for r in rows if isinstance(r,dict) and r.get('kind')=='OBSERVED']
+    if (lost.get('actual_subprocess') is not True or lost.get('same_revision') is not True
+            or lost.get('reconnected_revision')!=14 or lost.get('pending')!={}
+            or lost.get('formal_verified_complete') is not False or len(observed)!=len(expected)
+            or set(observed)!=set(expected)):return facts
+    facts['T19']='actual-child-cli-three-bound-source-effects'
+    terminal=lost.get('terminal_event') or {};last=expected[-1]
+    if (lost.get('fault_injection')!='POST_SUBPROCESS_RESPONSE_DISCARD'
+            or lost.get('calls')!=['resume-existing','status'] or lost.get('lost_revision')!=[14]
+            or (terminal.get('action'),terminal.get('operation_id'),terminal.get('revision'),terminal.get('evidence'))!=last
+            or terminal.get('kind')!='OBSERVED'):return facts
+    facts['T20']='same-goal-lost-reply-recovered-without-replay'
+    try:stale=read_original(_NATIVE_RECOVERY_ORIGINALS['stale_reply'])
+    except (OSError,RuntimeError,ValueError,KeyError,TypeError):return facts
+    if (stale.get('actual_stale_child_calls')!=['resume-existing','status']
+            or stale.get('original_direct_revision')!=14 or stale.get('pause_refusal_calls')!=['resume-existing']
+            or stale.get('original_stale_error')!={'original_error':'NATIVE_CONSUMER_COMMAND_STALE','original_operation':'resume-existing','replayed':False}
+            or stale.get('protected_writer_activated') is not False or stale.get('formal_acceptance') is not False):return facts
+    # The actual saved-candidate caller branch is a separate obligation. The
+    # generic lost-reply test above cannot discharge it. Until a fixed,
+    # independently verified Host original exists, leave the associated
+    # continuation/state/negative-test requirements unaccepted.
+    saved_locator=_NATIVE_RECOVERY_ORIGINALS.get('saved_reconcile')
+    if saved_locator is None:return facts
+    try:saved=read_original(saved_locator)
+    except (OSError,RuntimeError,ValueError,KeyError,TypeError):return facts
+    if (saved.get('actual_subprocess') is not True or saved.get('candidate_preexisting') is not True
+            or saved.get('request_identity_matched') is not True or saved.get('reconciled') is not True
+            or saved.get('submitted') is not False or saved.get('calls')!=['status','resume-existing']
+            or saved.get('pending_cleared') is not True or saved.get('wrong_request_no_mutation') is not True
+            or saved.get('operation_id_unchanged') is not True or saved.get('formal_acceptance') is not False):return facts
+    facts.update(D08='saved-original-terminal-event-and-pending-clearance',A06='exact-original-id-no-replay-stale-and-pause-rejection',V06='scoped-live-negative-and-response-loss-behavior')
+    return facts
+
+
+def live_isolated_acceptance_verifiers(store, routes):
+    """Source-owned isolated semantic evaluation, never a production grant.
+
+    Other missions remain unaccepted until their own trusted criterion
+    implementation exists. No manifest-selected callback or default pass.
+    """
+    from cu40_next_isolated_store import IsolatedStore
+    from cu40_next_installed import candidate_revision
+    if type(store) is not IsolatedStore:return {}
+    state=store.load()
+    if not _scoped_native_recovery_profile(state):return {}
+    revision=candidate_revision()  # verify the actual committed evaluator/CLI tree
+    cache={}
+    verify=native_source_effect_verifier(routes)
+    def evaluator(key):
+        def evaluate(requirement,snapshot):
+            if not _scoped_native_recovery_profile(snapshot) or requirement!=snapshot['goal']['requirements'][key]:
+                return Observation('UNKNOWN',detail='ISOLATED_SEMANTIC_SCOPE_MISMATCH')
+            binding=digest({k:snapshot[k] for k in ('goal_identity','goal_digest','mapping_digest','intents','candidates','observations')})
+            if binding not in cache:
+                cache.clear();cache[binding]=_native_recovery_facts(snapshot,verify,_read_isolated_host_original)
+            fact=cache[binding].get(key)
+            if not fact:return Observation('UNKNOWN',detail='ISOLATED_SEMANTIC_CONDITION_UNVERIFIED:'+key)
+            locator=_NATIVE_RECOVERY_ORIGINALS['lost_reply' if key in ('T19','T20') else 'saved_reconcile']
+            return Observation('OBSERVED',f'https://github.com/{REPO}/actions/runs/{locator[0]}',revision,
+                'SCOPED_ISOLATED_CONTRIBUTION_ONLY:'+key+':'+fact+':'+binding)
+        return evaluate
+    return {key:evaluator(key) for key in _NATIVE_RECOVERY_REQUIREMENTS}
+
 def bounded_gh_runner(deadline):
     """Reuse gh-backed adopted readback; bound each child by the same deadline."""
     import subprocess,time
