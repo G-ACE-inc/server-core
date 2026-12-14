@@ -615,19 +615,21 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
     """Connect the existing recovery caller to the same native operation."""
     if continuation.get("cu_issue_url") != CU445_CURRENT:
         raise ValueError("CU445_CONTINUATION_SCOPE_MISMATCH")
+    rid = continuation.get("request_id")
+    if not isinstance(rid, str) or not rid.strip():
+        raise ValueError("CU445_ORIGINAL_IDENTITY_MISMATCH")
     status = exchange({"goal_identity": goal_identity}, "status")
     if status.get("goal_identity") != goal_identity:
         raise ValueError("CU445_NATIVE_GOAL_MISMATCH")
     native = status["native_work"]
     matches = [p for p in native["work"] if
-               p.get("host_request_id") == continuation.get("request_id")
+               isinstance(p, dict) and p.get("host_request_id") == rid
                and p.get("stage") == "RECOVER_ORIGINAL_HOST_RESULT"]
     # A lost response may leave the original candidate already persisted.
     # Match the existing Runtime host_progress by the exact request ID;
     # a reconcile packet alone is not proof that it belongs to this request.
-    rid = continuation.get("request_id")
     saved = [p for p in native.get("reconcile_candidates", [])
-             if p.get("stage") == "RECONCILE_EXISTING_CANDIDATE"
+             if isinstance(p, dict) and p.get("stage") == "RECONCILE_EXISTING_CANDIDATE"
              and status.get("host_progress", {}).get(p.get("action"), {}).get("request_id") == rid]
     if len(matches) + len(saved) > 1:
         raise ValueError("CU445_AMBIGUOUS_ORIGINAL_OPERATION")
