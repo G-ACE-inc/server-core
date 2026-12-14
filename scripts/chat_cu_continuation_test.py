@@ -1487,6 +1487,55 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
         self.assertFalse(continuation.deliver_cu445_native_original(original, goal, exchange)["submitted"])
         self.assertEqual(len(calls), 3)
 
+    def test_saved_original_reconnect_reconciles_exact_request_and_returns_next(self):
+        from scripts import chat_cu_continuation as continuation
+        from copy import deepcopy
+        goal = "g"
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "d"}
+        packet = {"action": "actual", "stage": "RECONCILE_EXISTING_CANDIDATE",
+                  "snapshot_revision": 7, "candidate_identity": identity}
+        other = {**packet, "action": "other", "candidate_identity": {**identity, "operation_id": "other-op"}}
+        original = {"cu_issue_url": continuation.CU445_CURRENT, "request_id": "req",
+                    "source_sha": "commit", "run_id": 12,
+                    "verified_host_output": {"request_id": "req", "output_complete": True}}
+        initial = {"goal_identity": goal, "snapshot_revision": 7,
+                   "pending_actions": {"actual": "op", "other": "other-op"},
+                   "host_progress": {"actual": {"request_id": "req"}, "other": {"request_id": "other-req"}},
+                   "native_work": {"snapshot_revision": 7, "work": [], "progress_cursor": {"rev": 7},
+                                   "reconcile_candidates": [other, packet]}}
+        next_work = {"action": "next", "operation_id": "next-op"}
+        result = {"goal_identity": goal, "snapshot_revision": 8,
+                  "pending_actions": {"other": "other-op", "next": "next-op"},
+                  "evidence_refs": [{"action": "actual", "operation_id": "op", "kind": "OBSERVED"}],
+                  "native_work": {"work": [next_work]}}
+        for lose_response in (False, True):
+            calls = []
+            def exchange(envelope, operation):
+                calls.append((operation, deepcopy(envelope)))
+                if len(calls) == 1: return initial
+                if len(calls) == 2 and lose_response: raise TimeoutError("response lost")
+                return result
+            out = continuation.deliver_cu445_native_original(original, goal, exchange)
+            self.assertFalse(out["submitted"])
+            self.assertTrue(out["reconciled"])
+            self.assertEqual(out["native_result"]["native_work"]["work"], [next_work])
+            self.assertEqual(calls[1], ("resume-existing", {"goal_identity": goal,
+                "cursor": {"rev": 7}, "work_command": packet}))
+            self.assertEqual(len(calls), 3 if lose_response else 2)
+            if lose_response: self.assertEqual(calls[2], ("status", {"goal_identity": goal, "cursor": {"rev": 7}}))
+        bad = deepcopy(initial)
+        bad["pending_actions"]["actual"] = "different-op"
+        with self.assertRaisesRegex(ValueError, "CU445_ORIGINAL_IDENTITY_MISMATCH"):
+            continuation.deliver_cu445_native_original(original, goal, lambda *_: bad)
+        # An incomplete original or a different request must never reconcile.
+        for incomplete in ({**original, "verified_host_output": {}}, {**original, "request_id": "missing"}):
+            calls = []
+            def read(envelope, operation):
+                calls.append(operation); return initial
+            out = continuation.deliver_cu445_native_original(incomplete, goal, read)
+            self.assertFalse(out["submitted"])
+            self.assertEqual(calls, ["status"])
+
     def test_no_original_does_not_submit(self):
         from scripts import chat_cu_continuation as continuation
         def exchange(envelope, operation):

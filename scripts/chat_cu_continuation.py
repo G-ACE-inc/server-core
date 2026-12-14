@@ -622,12 +622,48 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
     matches = [p for p in native["work"] if
                p.get("host_request_id") == continuation.get("request_id")
                and p.get("stage") == "RECOVER_ORIGINAL_HOST_RESULT"]
-    if len(matches) > 1:
+    # A lost response may leave the original candidate already persisted.
+    # Match the existing Runtime host_progress by the exact request ID;
+    # a reconcile packet alone is not proof that it belongs to this request.
+    rid = continuation.get("request_id")
+    saved = [p for p in native.get("reconcile_candidates", [])
+             if p.get("stage") == "RECONCILE_EXISTING_CANDIDATE"
+             and status.get("host_progress", {}).get(p.get("action"), {}).get("request_id") == rid]
+    if len(matches) + len(saved) > 1:
         raise ValueError("CU445_AMBIGUOUS_ORIGINAL_OPERATION")
     proof = continuation.get("verified_host_output") or {}
-    if (not matches or not proof.get("output_complete")
-            or proof.get("request_id") != continuation.get("request_id")):
+    if (not (matches or saved) or not proof.get("output_complete")
+            or proof.get("request_id") != rid):
         return {"submitted": False, "native_result": status}
+    if saved:
+        packet = saved[0]
+        identity = packet.get("candidate_identity", {})
+        action = packet.get("action")
+        if (set(packet) != {"action", "stage", "snapshot_revision", "candidate_identity"}
+                or set(identity) != {"goal_identity", "operation_id", "action_digest"}
+                or identity.get("goal_identity") != goal_identity
+                or not isinstance(identity.get("operation_id"), str) or not identity["operation_id"]
+                or not isinstance(identity.get("action_digest"), str) or not identity["action_digest"]
+                or status.get("pending_actions", {}).get(action) != identity["operation_id"]
+                or type(packet.get("snapshot_revision")) is not int
+                or packet["snapshot_revision"] != status.get("snapshot_revision")
+                or native.get("snapshot_revision") != packet["snapshot_revision"]):
+            raise ValueError("CU445_ORIGINAL_IDENTITY_MISMATCH")
+        cursor = native["progress_cursor"]
+        try:
+            result = exchange({"goal_identity": goal_identity, "cursor": cursor,
+                               "work_command": packet}, "resume-existing")
+        except (TimeoutError, subprocess.TimeoutExpired):
+            # Read the same operation's durable state. Never repeat a reconcile
+            # command or submit the effect again to repair a lost response.
+            result = exchange({"goal_identity": goal_identity, "cursor": cursor}, "status")
+        if result.get("goal_identity") != goal_identity:
+            raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
+        terminal = any(row.get("action") == action and row.get("operation_id") == identity["operation_id"]
+                       and row.get("kind") in ("OBSERVED", "FAILED")
+                       for row in result.get("evidence_refs", []))
+        return {"submitted": False, "reconciled": terminal and
+                result.get("pending_actions", {}).get(action) != identity["operation_id"], "native_result": result}
     packet = matches[0]
     identity = packet["candidate_identity"]
     if identity.get("goal_identity") != goal_identity or identity.get("operation_id") != packet.get("operation_id"):
@@ -893,6 +929,8 @@ def return_cu445_native(args, result, *, owner_context=None, owner_expected_head
     result["cu445_native_delivery"] = {
         "submitted": delivery["submitted"], "goal_identity": native["goal_identity"],
         "snapshot_revision": native["snapshot_revision"]}
+    if "reconciled" in delivery:
+        result["cu445_native_delivery"]["reconciled"] = delivery["reconciled"]
     persist_receipt(args.receipt_json, result)
     result["cu445_native_delivery"]["native_result"] = native
 
