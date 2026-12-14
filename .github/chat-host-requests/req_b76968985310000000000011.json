@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\ncd /home/gace/server-core/.worktrees/cu445-adopted-7696898531\ntest \"$(git rev-parse HEAD)\" = 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60\ntest -z \"$(git status --porcelain --untracked-files=all)\"\ngit archive --format=zip HEAD -- operations/github-project-bounded-host.json scripts/chat_cu_continuation.py scripts/chat_cu_continuation_receipt_test.py scripts/chat_cu_continuation_test.py scripts/chat_host_command_prepare.py scripts/chat_host_observation_artifact_readback.py scripts/chat_host_observation_gh_restore.py scripts/chatgpt_isolated_request_select.py scripts/gace_internal_delivery_auth.py scripts/gace_project_current_recovery.py scripts/gace_project_current_recovery_test.py scripts/gace_work_routine_turn_receipt.py scripts/gace_work_routine_turn_receipt_test.py scripts/github_project_chat_turn_gate.py scripts/github_project_chat_turn_gate_test.py scripts/github_project_control.py scripts/servercore_bounded_host.py scripts/servercore_bounded_host_gateway_send.py scripts/servercore_bounded_host_receiver.py scripts/servercore_bounded_result_poll.py scripts/servercore_gserver_target.py scripts/servercore_host_output_artifact_assemble.py scripts/servercore_host_output_cipher_inbox.py scripts/servercore_host_output_export.py scripts/servercore_host_output_gateway_relay.py scripts/servercore_host_output_private_artifact_publish.py scripts/servercore_terminal_late_receipt.py scripts/servercore_terminal_parallel_scope.py scripts/work_routine_design_entry_gate.py tests/chat_host_command_prepare_test.py | base64 -w0\nprintf '\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
