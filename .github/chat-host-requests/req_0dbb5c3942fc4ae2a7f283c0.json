@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nsystemctl --user is-active --quiet gace-userbot-verify.service\nsystemctl --user is-enabled --quiet gace-userbot-verify.service\ntest \"$(loginctl show-user \"$(id -un)\" -p Linger --value)\" = yes\ntest \"$(stat -c %a deploy/secrets/userbot_verify.session)\" = 600\ndeploy/.userbot-venv/bin/python -B - <<'PY'\nimport asyncio,sys,re\nsys.path.insert(0,\"scripts\")\nfrom userbot_test_client import invoke\nasync def main():\n    before=await invoke(\"health\")\n    assert before.get(\"status\")==\"PASS\" and before.get(\"authorized\") and before.get(\"connected\")\n    fingerprint=before.get(\"account_fingerprint\",\"\")\n    if not re.fullmatch(\"[a-f0-9]{16}\",fingerprint):\n        raise RuntimeError(\"ACCOUNT_READBACK_NOT_IMPLEMENTED\")\n    for action in (\"bot_start_menu\",\"help_button_burst_smoke\"):\n        result=await invoke(action)\n        after=await invoke(\"health\")\n        assert after.get(\"status\")==\"PASS\" and after.get(\"authorized\") and after.get(\"connected\") and after.get(\"account_fingerprint\")==fingerprint\n        assert result.get(\"status\")==\"PASS\",action+\"_FAILED\"\n        print(action+\"=PASS\")\nasyncio.run(main())\nPY\nsystemctl --user is-active --quiet gace-userbot-verify.service\nsystemctl --user is-enabled --quiet gace-userbot-verify.service\ntest \"$(stat -c %a deploy/secrets/userbot_verify.session)\" = 600\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
