@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport json, os, pwd, shutil, subprocess\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core')\ndef run(args,timeout=10,env=None):\n    try:\n        p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,env=env)\n        return p.returncode,p.stdout.strip(),p.stderr.lower()\n    except FileNotFoundError:\n        return 127,'','executable not found'\n    except subprocess.TimeoutExpired:\n        return 124,'','timeout'\ndef git(path,*args):\n    return run(['git','-C',str(path),*args])\nif pwd.getpwuid(os.geteuid()).pw_name!='admin1' or root.resolve()!=root or root.stat().st_uid!=os.geteuid():\n    raise SystemExit('OWNER_IDENTITY_UNVERIFIED')\nresult={'owner_os_verified':True,'mutation_performed':False}\nfor label,path in [('provider',root),('candidate',root/'.worktrees/cu445')]:\n    if not path.is_dir():\n        result[label]={'present':False};continue\n    result[label]={'present':True,'head':git(path,'rev-parse','HEAD')[1], 'branch':git(path,'branch','--show-current')[1], 'dirty':bool(git(path,'status','--porcelain','--untracked-files=all')[1])}\nrc,out,_=git(root,'grep','-l','-E','compose_registered_owner|consume_registered_owner_session|store_authority_reader|owner_host_source_reader|admission_original_reader','HEAD','--','scripts','operations')\nresult['existing_supply_source_paths']=out.splitlines() if rc==0 else []\nrc,out,_=git(root,'show','HEAD:operations/github-project-bounded-host.json')\nif rc==0:\n    reg=json.loads(out).get('dev_job',{}).get('registered_repositories',{}).get('G-ACE-inc/server-core',{})\n    rows=reg.get('isolated_checkouts',[])\n    result['registered_cu445_count']=sum(x.get('owner_current')=='https://github.com/G-ACE-inc/server-core/issues/445' for x in rows if isinstance(x,dict))\npaths=[shutil.which('gh'),'/usr/bin/gh','/usr/local/bin/gh',str(Path.home()/'.local/bin/gh')]\ngh=next((x for x in paths if x and Path(x).is_file() and os.access(x,os.X_OK)),None)\nresult['existing_gh_available']=bool(gh)\nif gh:\n    env={**os.environ,'GH_CONFIG_DIR':'/home/admin1/.config/gh','GH_PROMPT_DISABLED':'1','GH_NO_UPDATE_NOTIFIER':'1'}\n    query='query($id:ID!){viewer{login} node(id:$id){... on ProjectV2Item{id project{id number} content{... on Issue{url}} cu:fieldValueByName(name:\"Change Unit\"){... on ProjectV2ItemFieldTextValue{text} ... on ProjectV2ItemFieldSingleSelectValue{name}} owner:fieldValueByName(name:\"Mutation Owner\"){... on ProjectV2ItemFieldTextValue{text} ... on ProjectV2ItemFieldSingleSelectValue{name}}}}}'\n    rc,out,err=run([gh,'api','graphql','-f','query='+query,'-f','id=PVTI_lAHODOQFoM4BEJIIzhQLbT4'],15,env)\n    result['project_read']={'exit':rc}\n    if not rc:\n        d=json.loads(out).get('data',{});n=d.get('node') or {};p=n.get('project') or {}\n        result['project_read'].update(owner_identity=(d.get('viewer') or {}).get('login')=='seigo-gace',exact_item=n.get('id')=='PVTI_lAHODOQFoM4BEJIIzhQLbT4' and p.get('id')=='PVT_kwHODOQFoM4BEJII' and (n.get('content') or {}).get('url')=='https://github.com/G-ACE-inc/server-core/issues/445',fields={k:(n.get(k) or {}).get('text',(n.get(k) or {}).get('name')) for k in ('cu','owner')})\n    else:result['project_read']['reason']='PROJECT_READ_SCOPE_MISSING' if 'read:project' in err or 'insufficient scopes' in err else 'AUTH_OR_READ_FAILED'\nprint(json.dumps(result,ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
