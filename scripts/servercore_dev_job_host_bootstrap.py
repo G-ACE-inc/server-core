@@ -781,7 +781,7 @@ def compose_registered_owner(expected_head, context):
         # The required capabilities must be real before candidate execution.
         required = ("store_authority_reader", "route_authorizer", "projection_authorizer",
                     "transfer_authorizer", "admission_original_reader", "checkpoint_original_reader",
-                    "work_receipt_reader", "owner_host_source_reader")
+                    "owner_host_source_reader")
         if (any(not callable(getattr(context, k, None)) for k in required)
                 or not isinstance(getattr(context, "acceptance_verifiers", None), dict)
                 or not context.acceptance_verifiers
@@ -854,7 +854,11 @@ def compose_registered_owner(expected_head, context):
         value = getattr(context, name, None)
         if value is not None:
             capabilities[name] = value
-    capabilities = project_control.bind_registered_owner_capabilities(entry, capabilities)
+    support = getattr(getattr(candidate, "InstalledRuntime", None), "supports_registered_patch_work_receipts", None)
+    if capabilities.get("work_receipt_reader") is None and callable(support) and support() is True:
+        capabilities = project_control.bind_registered_owner_capabilities(entry, capabilities, registered_patch_reader=True)
+    else:
+        capabilities = project_control.bind_registered_owner_capabilities(entry, capabilities)
     return dict(session=session, expected_sha=revision, candidate_module=candidate,
                 owner_admission=authorize, capabilities=capabilities)
 

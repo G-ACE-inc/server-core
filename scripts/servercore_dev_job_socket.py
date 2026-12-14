@@ -805,7 +805,12 @@ def run_owner_operation(*, session, expected_sha, owner_runtime, owner_job, proj
     if development["controller"]["primary_current"] != entry["owner_current"]:
         raise JobError("OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID")
     contract = json.loads(committed_text(root, "operations/github-project-control.json"))
-    capabilities = project_control.bind_registered_owner_capabilities(entry, owner_runtime["capabilities"])
+    supplied = owner_runtime["capabilities"]
+    support = getattr(getattr(module, "InstalledRuntime", None), "supports_registered_patch_work_receipts", None)
+    if isinstance(supplied, dict) and supplied.get("work_receipt_reader") is None and callable(support) and support() is True:
+        capabilities = project_control.bind_registered_owner_capabilities(entry, supplied, registered_patch_reader=True)
+    else:
+        capabilities = project_control.bind_registered_owner_capabilities(entry, supplied)
     # Supply the existing real Project/placement read capability directly
     # from the admitted provider. A changed-condition decision still belongs
     # to the effect owner, and the legacy recovery verifier requires both.

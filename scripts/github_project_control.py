@@ -337,7 +337,7 @@ def read_registered_owner_project(entry, contract):
     return current
 
 
-def bind_registered_owner_capabilities(entry, capabilities):
+def bind_registered_owner_capabilities(entry, capabilities, *, registered_patch_reader=False):
     """Wire real owner-provided abilities; never manufacture a grant/reader.
 
     The installed runtime independently validates returned originals, store
@@ -349,6 +349,9 @@ def bind_registered_owner_capabilities(entry, capabilities):
     required = {"store_authority_reader", "route_authorizer", "projection_authorizer",
                 "admission_original_reader", "checkpoint_original_reader",
                 "work_receipt_reader", "owner_host_source_reader", "transfer_authorizer"}
+    # The verified candidate supplies only the existing read-only ledger route.
+    if registered_patch_reader is True and capabilities.get("work_receipt_reader") is None:
+        required.remove("work_receipt_reader")
     if any(not callable(capabilities.get(k)) for k in required):
         fail("OWNER_RUNTIME_CAPABILITIES_REQUIRED")
     if (not isinstance(capabilities.get("acceptance_verifiers"), dict)

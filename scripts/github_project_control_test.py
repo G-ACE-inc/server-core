@@ -140,6 +140,14 @@ class OwnerRuntimeBindingTest(unittest.TestCase):
             self.assertIs(got[key],supplied[key])
             with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITIES_REQUIRED"):
                 control.bind_registered_owner_capabilities(entry,{k:v for k,v in supplied.items() if k!=key})
+        no_work={k:v for k,v in supplied.items() if k!="work_receipt_reader"}
+        self.assertEqual(control.bind_registered_owner_capabilities(entry,no_work,registered_patch_reader=True),no_work)
+        for key in required:
+            if key=="work_receipt_reader": continue
+            with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITIES_REQUIRED"):
+                control.bind_registered_owner_capabilities(entry,{k:v for k,v in no_work.items() if k!=key},registered_patch_reader=True)
+        with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITIES_REQUIRED"):
+            control.bind_registered_owner_capabilities(entry,{**supplied,"work_receipt_reader":False},registered_patch_reader=True)
         with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITY_BINDING_MISMATCH"):
             control.bind_registered_owner_capabilities(entry,{**supplied,"change_unit":"CU40"})
         with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITY_BINDING_MISMATCH"):

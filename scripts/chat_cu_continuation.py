@@ -790,7 +790,8 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
     if owner_expected_head is not None:
         raise ValueError("CU445_OWNER_NATIVE_CONTEXT_INVALID")
     if (not isinstance(context, dict)
-            or set(context) != {"candidate_root", "candidate_sha", "isolated_dir", "goal_identity"}
+            or set(context) not in ({"candidate_root", "candidate_sha", "isolated_dir", "goal_identity"},
+                                    {"candidate_root", "candidate_sha", "isolated_dir", "goal_identity", "adopted_source_root"})
             or not all(isinstance(v, str) and v for v in context.values())
             or not re.fullmatch(r"[a-f0-9]{40}", context["candidate_sha"])
             or not re.fullmatch(r"[a-f0-9]{64}", context["goal_identity"])):
@@ -821,6 +822,17 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
         if path.is_symlink() or not path.is_file():
             raise ValueError("CU445_NATIVE_SOURCE_MISSING")
         git(root, "ls-files", "--error-unmatch", str(path.relative_to(root)))
+    adopted = root
+    if "adopted_source_root" in context:
+        adopted = Path(context["adopted_source_root"])
+        pin = json.loads(manifest.read_text(encoding="utf-8"))["source_revision"]
+        if (not adopted.is_absolute() or adopted.resolve(strict=True) != adopted
+                or common.parent not in adopted.parents
+                or Path(git(adopted, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() != common
+                or Path(git(adopted, "rev-parse", "--show-toplevel")).resolve() != adopted
+                or git(adopted, "rev-parse", "HEAD") != pin
+                or git(adopted, "status", "--porcelain", "--untracked-files=all")):
+            raise ValueError("CU445_ADOPTED_SOURCE_NOT_EXACT_CLEAN_WORKTREE")
     def exchange(envelope, operation):
         if (not isinstance(envelope, dict) or envelope.get("goal_identity") != context["goal_identity"]
                 or set(envelope) - {"goal_identity", "cursor", "candidates", "work_command"}
@@ -828,7 +840,7 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
                 or (operation == "status" and set(envelope) & {"candidates", "work_command"})):
             raise ValueError("CU445_NATIVE_ENVELOPE_INVALID")
         result = subprocess.run([sys.executable, "-B", str(script), "--isolated-dir", str(state),
-                                 "--source-root", str(root), "--manifest", str(manifest),
+                                 "--source-root", str(adopted), "--manifest", str(manifest),
                                  "--live-read-only", "--active-only", "--native-exchange", "-", operation],
                                 input=json.dumps(envelope, allow_nan=False), text=True, capture_output=True,
                                 check=True, timeout=90, cwd=root)
