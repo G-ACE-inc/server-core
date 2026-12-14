@@ -643,11 +643,18 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
 
         tag="gace-devjob-work-"+request["id"][4:16]
         patch_before=_patch_original_before(sandbox,request["argv"],tag)
+        work_started_wall=time.time_ns()
         work_started=time.monotonic_ns()
         rc, out, err, timed_out, exceeded = sandbox(request["argv"], "gace-devjob-" + request["id"][4:], request["timeout_s"])
         work_ended=time.monotonic_ns()
+        work_ended_wall=time.time_ns()
         patch_original=(_patch_original_after(sandbox,patch_before,tag,work_started,work_ended)
                         if rc==0 and not timed_out and not exceeded else None)
+        if patch_original is not None:
+            if work_started_wall <= work_ended_wall:
+                patch_original.update(started_unix_ns=work_started_wall,ended_unix_ns=work_ended_wall)
+            else:
+                patch_original=None
         info = {}
         for key, argv in (("head", ["git", "rev-parse", "HEAD"]),
                           ("status", ["git", "status", "--porcelain=v1"]),
