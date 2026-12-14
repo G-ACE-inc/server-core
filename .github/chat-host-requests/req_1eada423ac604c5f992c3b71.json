@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nimport collections,datetime as dt,json,os,pathlib,re,subprocess\ndef run(args):\n p=subprocess.run(args,capture_output=True,text=True,timeout=20)\n if p.returncode:raise RuntimeError(\"READ_ONLY_PREFLIGHT_FAILED\")\n return p.stdout\ncid=\"deploy-gaybbs-1\"\nstarted=run([\"docker\",\"inspect\",\"-f\",\"{{.State.StartedAt}}\",cid]).strip()\nrunning=run([\"docker\",\"inspect\",\"-f\",\"{{.State.Running}} {{.RestartCount}}\",cid]).strip()\nbundle=run([\"docker\",\"exec\",cid,\"sha256sum\",\"/app/gaybbs.mjs\"]).split()[0]\nassert running==\"true 0\",\"LIVE_CONTAINER_NOT_HEALTHY\"\nassert bundle==\"5c47d92448d52feb4a3e0173226540cc9a5672d911c6c7b01774a7aa9225e7f6\",\"LIVE_BUNDLE_CHANGED\"\nassert \"GAYBBS_POLLING_READY\" in run([\"docker\",\"logs\",cid])\nd=pathlib.Path.home()/\".local/share/tgtumbler/runtime-errors\"\nincident=json.loads((d/\"report-38-diagnostic.json\").read_text())\nassert incident[\"body_present\"] and incident[\"report_id\"]==38\n# DB checks are SELECT only; all tables are from the existing migration contract.\ntables={\"profile_publications\":\"status\",\"profile_keyboard_backfill\":\"state\",\"posting_deliveries\":\"status\",\"link_button_posts\":\"status\",\"room_posts\":\"status\",\"room_source_events\":\"state\",\"announcement_posts\":\"status\",\"announcement_room_dispatches\":\"state\",\"room_status_message_edits\":\"state\",\"announcement_notifications\":\"state\",\"gaybbs_bug_reports\":\"state\",\"gaybbs_bug_report_userbot_delivery\":\"state\"}\nsql=\"BEGIN READ ONLY;\\n\"+\" UNION ALL \".join(\"SELECT '\"+table+\"' AS area,\"+column+\"::text AS state,count(*) FROM \"+table+\" GROUP BY \"+column for table,column in tables.items())+\";\\nROLLBACK;\"\ndb=run([\"docker\",\"exec\",\"deploy-postgres-1\",\"psql\",\"-X\",\"-qAt\",\"-v\",\"ON_ERROR_STOP=1\",\"-U\",\"gace\",\"-d\",\"gaybbs\",\"-c\",sql])\ncounts=[]\nfor line in db.splitlines():\n a=line.split(\"|\")\n if len(a)==3:counts.append({\"table\":a[0],\"state\":a[1],\"count\":int(a[2])})\nevents=[]\nfor f in sorted(d.glob(\"????-??-??.jsonl\")):\n if f.is_symlink() or not f.is_file():raise RuntimeError(\"ARCHIVE_UNSAFE\")\n for l in f.read_text().splitlines():events.append(json.loads(l))\nassert events,\"EMPTY_ARCHIVE\"\nnow=dt.datetime.now(dt.timezone.utc)\nlast=max(dt.datetime.fromisoformat(r[\"time\"]) for r in events)\nassert now-last<dt.timedelta(minutes=25),\"ARCHIVE_HEARTBEAT_STALE\"\nlog=run([\"docker\",\"logs\",\"--timestamps\",cid])\ncompleted=collections.Counter()\nfor m in re.finditer(r\"GAYBBS_UPDATE_COMPLETED type=(\\w+)\",log):completed[m[1]]+=1\nfailure=collections.Counter(r[\"marker\"] for r in events if r[\"level\"] in (\"warn\",\"error\"))\nresult={\"report_id\":38,\"runtime_started\":started,\"bundle\":bundle,\"running\":running,\"checked_at\":now.isoformat(),\"archive_last\":last.isoformat(),\"archive_records\":len(events),\"completed_updates_stdout_only\":dict(completed),\"archive_error_warning_markers\":dict(failure),\"db_status_counts\":counts,\"report_local_correlated\":incident,\"scope\":\"READ_ONLY_DB_AND_RUNTIME_NOT_FULL_LIVE_FEATURE_ACCEPTANCE\"}\nf=d/\"report-38-cross-feature-audit.json\"\ntmp=d/(\".cross-feature-\"+str(os.getpid())+\".tmp\")\nfd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)\nwith os.fdopen(fd,\"w\") as out:json.dump(result,out);out.flush();os.fsync(out.fileno())\nos.replace(tmp,f)\nprint(\"GAYBBS_BUNDLE_AND_RUNTIME=PASS\")\nprint(\"GAYBBS_ARCHIVE_FRESHNESS=PASS\")\nprint(\"GAYBBS_MULTI_FEATURE_READ_ONLY_DB_AUDIT=PASS\")\nprint(\"REPORT38_CORRELATION_STORED_LOCALLY=PASS\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
