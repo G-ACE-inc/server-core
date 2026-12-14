@@ -174,7 +174,7 @@ def native_work_view(result,previous=None,*,reconnect=False):
                 if key in mapping:entry[key]=mapping[key]
             # Native consumers must have the exact independent readback inputs
             # without re-deriving them from a second, possibly newer status.
-            for key in ('source_blob','required_ci'):
+            for key in ('source_blob','required_ci','request_id'):
                 if key in mapping:entry[key]=deepcopy(mapping[key])
             host_spec=mapping.get('host_request')
             if isinstance(host_spec,dict):

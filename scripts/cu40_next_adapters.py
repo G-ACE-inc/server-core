@@ -2430,10 +2430,11 @@ def bind_owner_native_work(runtime,expected_revision,*,action_name,work,authorit
     if (not isinstance(work,list) or not 1<=len(work)<=24 or not callable(runtime.work_receipt_reader)
             or 'native_effect_readback' not in runtime.verifiers):raise Conflict('OWNER_NATIVE_WORK_CAPABILITIES_REQUIRED')
     children={};pairs={};seen_resources=set();kind=role[0]
+    request_ids={a.get('request_id') for a in snapshot['goal']['actions'].values() if isinstance(a.get('request_id'),str)}
     for idx,spec in enumerate(work):
         name=action_name+'-actual-work-'+str(idx+1);extra={'trial'} if kind=='comparison' else set()
         required={'description','resources','work_paths','expected_tests','after'}|extra
-        if not isinstance(spec,dict) or set(spec)!=required:raise Conflict('OWNER_NATIVE_WORK_SPEC_INVALID')
+        if not isinstance(spec,dict) or set(spec) not in (required,required|{'request_id','required_ci'}):raise Conflict('OWNER_NATIVE_WORK_SPEC_INVALID')
         if (not isinstance(spec['description'],str) or not spec['description'].strip()
                 or any(not isinstance(spec[k],list) or not spec[k] or len(set(spec[k]))!=len(spec[k]) or not all(isinstance(x,str) and x for x in spec[k]) for k in ('resources','work_paths','expected_tests'))
                 or not isinstance(spec['after'],list) or len(set(spec['after']))!=len(spec['after'])
@@ -2444,6 +2445,23 @@ def bind_owner_native_work(runtime,expected_revision,*,action_name,work,authorit
             runtime_route=None,verification_route='native_effect_readback',
             depends_on=list(dict.fromkeys(parent['depends_on']+[action_name+'-actual-work-'+str(i) for i in spec['after']])),
             owner_delivery_parent={'action':action_name,'digest':digest(parent),'kind':kind})
+        if 'request_id' in spec:
+            request_id=spec['request_id'];checks=spec['required_ci']
+            if (not isinstance(request_id,str) or not re.fullmatch(r'req_[a-f0-9]{24}',request_id)
+                    or request_id in request_ids or not isinstance(checks,list) or not checks
+                    or len(checks)>16):raise Conflict('OWNER_NATIVE_DEV_JOB_BINDING_INVALID')
+            inventory=set()
+            for row in checks:
+                if (not isinstance(row,dict) or set(row)!={'workflow_path','event','required_jobs'}
+                        or not isinstance(row['workflow_path'],str) or not re.fullmatch(r'\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml',row['workflow_path'])
+                        or row['event'] not in ('push','pull_request') or not isinstance(row['required_jobs'],list)
+                        or not row['required_jobs'] or any(not isinstance(j,str) or not j for j in row['required_jobs'])
+                        or len(set(row['required_jobs']))!=len(row['required_jobs'])):raise Conflict('OWNER_NATIVE_DEV_JOB_BINDING_INVALID')
+                key=(row['workflow_path'],row['event'],tuple(sorted(row['required_jobs'])))
+                if key in inventory:raise Conflict('OWNER_NATIVE_DEV_JOB_BINDING_INVALID')
+                inventory.add(key)
+            request_ids.add(request_id)
+            a.update(request_id=request_id,required_ci=deepcopy(checks))
         if kind=='comparison':
             t=spec['trial'];condition=t.get('condition',{}) if isinstance(t,dict) else {}
             if (not isinstance(t,dict) or set(t)!={'pair_id','engine','condition','required_requirements'} or t['engine'] not in ('baseline','next')

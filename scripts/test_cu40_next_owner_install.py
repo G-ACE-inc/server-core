@@ -1166,3 +1166,39 @@ with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(run_registered_owner_operation([],**args),{'formal_accepted':False});compare.assert_called_once_with(snap,**{k:control[k] for k in ('inventory_reader','original_reader','inventory_authorizer')});obj._project.assert_not_called();obj.main.assert_not_called()
             control['expected_revision']=6
             with self.assertRaisesRegex(Conflict,'STALE_REVISION'):run_registered_owner_operation([],**args)
+
+
+class RegisteredPatchReceiptTests(unittest.TestCase):
+    def test_real_source_binding_and_original_interval(self):
+        from hashlib import sha256,sha1
+        import base64
+        from copy import deepcopy
+        from cu40_next_runtime import digest,Observation
+        from cu40_next_installed import registered_patch_work_receipt
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';base='a'*40;rev='b'*40
+        before=b'old\n';after=b'new\n';blob=lambda v:sha1(b'blob '+str(len(v)).encode()+b'\0'+v).hexdigest()
+        request='req_'+'1'*24;session='req_'+'2'*24;path='src.py'
+        action={'owner_current':owner,'request_id':request,'source_revision':base,'effect':'mutate','verification_route':'native_effect_readback','required_ci':[{}],'work_kind':'IMPLEMENTATION_TOOL','work_paths':[path],'resources':['source:src.py']}
+        intent={'id':'next-'+'3'*32,'payload_digest':digest(action),'created_at':'2026-12-14T00:00:00+00:00'}
+        binding={'owner_current':owner,'expected_sha':base,'session':session,'repository':'G-ACE-inc/server-core','project_item':'item','candidate_binding_sha256':'c'*64}
+        original={'paths':[path],'patch':'work.patch','patch_sha256':'d'*64,'before':{path:sha256(before).hexdigest()},'after':{path:sha256(after).hexdigest()},
+                  'clock_id':'linux-boot-'+'e'*64,'started_ns':10,'ended_ns':20,'started_unix_ns':1797206401000000000,'ended_unix_ns':1797206402000000000,
+                  'exit_code':0,'kind':'GIT_APPLY','scope':'DEV_JOB_SANDBOX'}
+        record={**{k:binding[k] for k in ('session','repository','project_item','candidate_binding_sha256')},'request_id':request,'base_sha':base,'workspace_head':base,'job_exit':0,'work_original':original}
+        for k in ('timed_out','output_limit_exceeded','workspace_budget_exceeded','stdout_truncated','stderr_truncated'):record[k]=False
+        result=Observation('OBSERVED','https://github.com/G-ACE-inc/server-core/commit/'+rev,rev,'NATIVE_PREMAPPED_MUTATION_AND_CI_READBACK',progress={'base_revision':base,'source_files':{path:blob(after)}})
+        def api(p):
+            if '/commits/' in p:return {'sha':rev,'parents':[{'sha':base}],'files':[{'filename':path,'status':'modified','sha':blob(after)}]}
+            if '/contents/' in p:return {'type':'file','path':path,'sha':blob(before if p.endswith(base) else after)}
+            raw=before if p.endswith(blob(before)) else after
+            return {'sha':blob(raw),'encoding':'base64','content':base64.b64encode(raw).decode()}
+        receipt=registered_patch_work_receipt(action,intent,result,record,binding,api)
+        self.assertIsNotNone(receipt);self.assertEqual(receipt['operation_id'],intent['id'])
+        self.assertEqual(receipt['receipt_id'],digest(record));self.assertEqual(receipt['after'],original['after'])
+        for key,value in [('request_id','req_'+'9'*24),('workspace_head',rev),('session','req_'+'8'*24)]:
+            bad={**record,key:value};self.assertIsNone(registered_patch_work_receipt(action,intent,result,bad,binding,api))
+        for key,value in [('started_unix_ns',1),('after',{path:'0'*64}),('paths',['different.py'])]:
+            bad={**record,'work_original':{**original,key:value}}
+            self.assertIsNone(registered_patch_work_receipt(action,intent,result,bad,binding,api))
+        self.assertIsNone(registered_patch_work_receipt(action,intent,result,{k:v for k,v in record.items() if k!='work_original'},binding,api))
+

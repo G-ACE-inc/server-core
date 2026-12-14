@@ -94,6 +94,75 @@ def registered_dev_job_admission(owner_job,session,candidate_root):
     return lambda current,revision:reader(current,revision) is not None
 
 
+def registered_patch_work_receipt(action,intent,result,record,binding,api_read):
+    """Independent join of the existing DevJob ledger and observed Git/CI effect.
+
+    No candidate supplies an interval, a ledger path, an original hash, or
+    authority. Unsupported old records return unknown, never inferred work.
+    """
+    import re
+    from datetime import datetime,timezone
+    from hashlib import sha256,sha1
+    from cu40_next_runtime import digest
+    from cu40_next_parallel import validate_receipt
+    from cu40_next_formal import canonical_condition_text
+    try:
+        request=action.get('request_id');base=action.get('source_revision')
+        if (action.get('effect')!='mutate' or action.get('verification_route')!='native_effect_readback'
+                or not action.get('required_ci') or action.get('work_kind') not in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')
+                or not isinstance(request,str) or not re.fullmatch(r'req_[a-f0-9]{24}',request)
+                or intent.get('payload_digest')!=digest(action) or not re.fullmatch(r'next-[a-f0-9]{32}',intent.get('id',''))
+                or result.kind!='OBSERVED' or result.detail!='NATIVE_PREMAPPED_MUTATION_AND_CI_READBACK'
+                or not re.fullmatch(r'[a-f0-9]{40}',result.revision) or result.revision==base
+                or not isinstance(result.progress,dict) or result.progress.get('base_revision')!=base):return None
+        if (not isinstance(binding,dict) or binding.get('owner_current')!=action.get('owner_current')
+                or binding.get('expected_sha')!=base or not isinstance(binding.get('candidate_binding_sha256'),str)
+                or not isinstance(record,dict) or record.get('request_id')!=request
+                or record.get('base_sha')!=base or record.get('workspace_head')!=base
+                or any(record.get(k)!=binding.get(k) or not record.get(k) for k in ('session','repository','project_item','candidate_binding_sha256'))
+                or type(record.get('job_exit')) is not int or record['job_exit']!=0
+                or any(record.get(k) is not False for k in ('timed_out','output_limit_exceeded','workspace_budget_exceeded','stdout_truncated','stderr_truncated'))):return None
+        original=record['work_original'];paths=action['work_paths'];files=result.progress['source_files']
+        if (not isinstance(original,dict) or set(original)!={'paths','patch','patch_sha256','before','clock_id','after','started_ns','ended_ns','exit_code','kind','scope','started_unix_ns','ended_unix_ns'}
+                or original['kind']!='GIT_APPLY' or original['scope']!='DEV_JOB_SANDBOX'
+                or len(original['paths'])!=len(paths) or set(original['paths'])!=set(paths)
+                or set(files)!=set(paths) or original['patch'] in paths
+                or not re.fullmatch(r'[a-f0-9]{64}',original['patch_sha256'])
+                or not re.fullmatch(r'linux-boot-[a-f0-9]{64}',original['clock_id'])):return None
+        claimed=datetime.fromisoformat(intent['created_at'].replace('Z','+00:00'))
+        if claimed.tzinfo is None:return None
+        delta=claimed.astimezone(timezone.utc)-datetime(1970,1,1,tzinfo=timezone.utc)
+        claim_ns=(delta.days*86400+delta.seconds)*1000000000+delta.microseconds*1000
+        start=original['started_unix_ns'];end=original['ended_unix_ns']
+        if type(start) is not int or type(end) is not int or not claim_ns<=start<=end:return None
+        receipt={'operation_id':intent['id'],'action_digest':intent['payload_digest'],'kind':action['work_kind'],
+            'clock_id':original['clock_id'],'started_ns':original['started_ns'],'ended_ns':original['ended_ns'],
+            'receipt_id':digest(record),'resources':action['resources'],'before':original['before'],'after':original['after'],
+            'scope':'ADMITTED_TOOL','exit_code':original['exit_code']}
+        if validate_receipt(receipt,action,intent,isolated=False) is None:return None
+        repo='G-ACE-inc/server-core'
+        if binding['repository']!=repo:return None
+        commit=api_read('repos/'+repo+'/commits/'+result.revision)
+        if commit.get('sha')!=result.revision or [p.get('sha') for p in commit.get('parents',[])]!=[base]:return None
+        changes=commit.get('files',[])
+        if len(changes)!=len(paths) or {f.get('filename') for f in changes}!=set(paths):return None
+        cache={};prefix='https://github.com/'+repo+'/blob/'
+        for file in changes:
+            path=file['filename'];status=file.get('status')
+            if file.get('sha')!=files[path] or status not in ('added','modified'):return None
+            after=canonical_condition_text(prefix+result.revision+'/'+path,api_read,cache)
+            if (sha1(b'blob '+str(len(after)).encode()+b'\0'+after).hexdigest()!=files[path]
+                    or sha256(after).hexdigest()!=original['after'][path]):return None
+            if status=='added':
+                if path in original['before']:return None
+            else:
+                before=canonical_condition_text(prefix+base+'/'+path,api_read,cache)
+                if sha256(before).hexdigest()!=original['before'].get(path):return None
+        return receipt
+    except (ValueError,KeyError,TypeError,RuntimeError,OSError,subprocess.SubprocessError):
+        return None
+
+
 def registered_admission_original_reader(decision_reader, registration_reader):
     """Join an independently authenticated decision with live registration.
 
@@ -421,6 +490,36 @@ class InstalledRuntime:
                 deploy_owner=deploy_owner,installed=installed,checkpoint_original_reader=checkpoint_original_reader)
             kind=spec['kind']; key={'dev_job':'base_sha','service_deploy':'source_sha','dev_job_admission':'expected_sha'}.get(kind)
             return {'record':record,'source_revision':record.get(key) if key is not None else revision}
+        existing_work_reader=capabilities.get('work_receipt_reader')
+        if callable(existing_work_reader) and capabilities.get('owner_current')==PRODUCT_CURRENT:
+            def read_work(action,intent,result):
+                if not (action.get('request_id') and action.get('required_ci') and action.get('work_kind') in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')):
+                    return existing_work_reader(action,intent,result)
+                # The exact request was mapped before the claim. Only the
+                # registered owner can resolve its protected original ledger.
+                from cu40_next_adapters import bounded_gh_runner
+                from scripts.chat_cu_continuation import api_read
+                import time
+                runtime=installed.runtime
+                def authority():
+                    runtime._assert_write_authority()
+                    saved=runtime._load()
+                    if (saved['intents'].get(intent['action'])!=intent or saved['goal']['actions'].get(intent['action'])!=action
+                            or not callable(runtime.route_authorizer) or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(saved['turn'])) is not True):return None
+                    revision=candidate_revision()
+                    if revision!=runtime.installed_revision:return None
+                    current=recover_current(capabilities['owner_current'],capabilities['mutation_owner'],capabilities['change_unit'])['current']
+                    if not admission(current,revision):return None
+                    return registered_dev_job_readback(owner_job,session,candidate_root)(current,revision)
+                binding=authority()
+                if binding is None:return None
+                root=Path(owner_job.STATE_DIR)
+                path,_,_=owner_job.state_paths(root,action['request_id'],session)
+                record=_read_owner_private_record(root,path)
+                runner=bounded_gh_runner(time.monotonic()+min(runtime.budget_seconds,20))
+                receipt=registered_patch_work_receipt(action,intent,result,record,binding,lambda p:api_read(p,run=runner))
+                return receipt if receipt is not None and authority()==binding and _read_owner_private_record(root,path)==record else None
+            capabilities['work_receipt_reader']=read_work
         decision_reader=capabilities.get('admission_original_reader')
         if decision_reader is not None and capabilities.get('owner_current')==PRODUCT_CURRENT:
             # The actual registered session and fresh Current select the
