@@ -220,6 +220,54 @@ class ProvisionerPositive(Base):
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
 
 
+class ActualPatchOriginal(Base):
+    def test_existing_worker_records_actual_git_apply_and_replay_keeps_original(self):
+        # Real git and Python operations in the private disposable workspace.
+        # Replace only the Docker transport in this isolated regression.
+        def actual(cmd, timeout, kill):
+            argv=[cmd[cmd.index("--entrypoint")+1]]+cmd[cmd.index(IMAGE)+1:]
+            mount=cmd[cmd.index("--mount")+1]
+            cwd=Path(mount.split("src=",1)[1].split(",dst=",1)[0])
+            proc=subprocess.run(argv,cwd=cwd,capture_output=True,timeout=timeout)
+            return proc.returncode,proc.stdout,proc.stderr,False,False
+        workspace=job.workspace_path(job.workspace_base(self.root),self.sid)
+        job.create_workspace(self.root,workspace,head(self.root))
+        patch_data=b"diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-hello\n+actual work\n"
+        (workspace/"change.patch").write_bytes(patch_data)
+        self.state.mkdir(mode=0o700)
+        _,meta,_=job.state_paths(self.state,"req_"+"b"*24,self.sid)
+        job._write_private(meta,{"base_sha":head(self.root),"repository":"G-ACE-inc/server-core"})
+        req=self.request(argv=["git","apply","change.patch"])
+        result=self.go(req,runner=actual)
+        self.assertEqual(result["job_exit"],0)
+        self.assertNotIn("work_original",result)
+        original,_,_=job.state_paths(self.state,req["id"],self.sid)
+        record=json.loads(original.read_text())
+        import hashlib
+        proof=record["work_original"]
+        self.assertEqual(proof["paths"],["README.md"])
+        self.assertEqual(proof["before"],{"README.md":hashlib.sha256(b"hello\n").hexdigest()})
+        self.assertEqual(proof["after"],{"README.md":hashlib.sha256(b"actual work\n").hexdigest()})
+        self.assertEqual(proof["patch_sha256"],hashlib.sha256(patch_data).hexdigest())
+        self.assertLess(proof["started_ns"],proof["ended_ns"])
+        self.assertEqual(proof["scope"],"DEV_JOB_SANDBOX")
+        self.assertEqual((workspace/"README.md").read_bytes(),b"actual work\n")
+        saved=original.read_bytes()
+        def no_dispatch(*args):
+            raise AssertionError("original effect must never be replayed")
+        again=self.go(req,runner=no_dispatch)
+        self.assertTrue(again["replayed"])
+        self.assertNotIn("work_original",again)
+        self.assertEqual(original.read_bytes(),saved)
+        self.assertEqual((self.root/"README.md").read_bytes(),b"hello\n")
+
+    def test_missing_original_and_non_patch_never_create_measurement(self):
+        for argv in (["git","status"],["git","apply","../outside.patch"],["git","apply","change.patch"]):
+            result=self.go(self.request(argv=argv))
+            original,_,_=job.state_paths(self.state,result["request_id"],self.sid)
+            self.assertNotIn("work_original",json.loads(original.read_text()))
+
+
 class IndependentCheckoutAdmission(Base):
     def candidate(self):
         return {

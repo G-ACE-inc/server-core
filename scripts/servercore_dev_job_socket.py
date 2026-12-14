@@ -503,6 +503,93 @@ def _write_private(path, data):
     os.replace(tmp, path)
 
 
+# The real DevJob worker retains the original work interval and bytes-based
+# hashes in its existing private ledger. Public results and admission stay
+# unchanged. Only exact simple git apply operations qualify; unsupported or
+# incomplete observations are not measurements.
+_PATCH_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,511}\Z")
+_PATCH_HASH_PROGRAM = """import hashlib,json,os,stat,sys
+from pathlib import Path
+result={}
+total=0
+for name in sys.argv[1:]:
+    p=Path(name)
+    try:
+        st=p.lstat()
+    except FileNotFoundError:
+        continue
+    if p.resolve()!=Path.cwd()/p or not stat.S_ISREG(st.st_mode) or st.st_nlink!=1:
+        raise ValueError("unsafe original")
+    total+=st.st_size
+    if total>200*1024*1024:
+        raise ValueError("original too large")
+    h=hashlib.sha256()
+    with p.open('rb') as stream:
+        for block in iter(lambda:stream.read(65536),b''):
+            h.update(block)
+    after=p.lstat()
+    if (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns)!=(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns):
+        raise ValueError("original changed")
+    result[name]=h.hexdigest()
+print(json.dumps(result,sort_keys=True,separators=(',',':')))
+"""
+
+
+def _patch_path(value):
+    return (isinstance(value,str) and _PATCH_PATH.fullmatch(value) is not None
+            and all(part not in ('.','..','.git','') for part in value.split('/')))
+
+
+def _patch_hashes(sandbox, paths, name):
+    try:
+        rc,out,err,timed,exceeded=sandbox(["python3","-I","-S","-c",_PATCH_HASH_PROGRAM,*paths],name,10)
+        if rc or timed or exceeded:return None
+        result=json.loads(out)
+        if (not isinstance(result,dict) or set(result)-set(paths)
+                or any(not isinstance(v,str) or not re.fullmatch(r"[0-9a-f]{64}",v) for v in result.values())):
+            return None
+        return result
+    except (ValueError,TypeError,OSError,subprocess.SubprocessError):
+        return None
+
+
+def _patch_original_before(sandbox,argv,tag):
+    if len(argv)!=3 or argv[:2]!=["git","apply"] or not _patch_path(argv[2]):
+        return None
+    try:
+        patch=argv[2]
+        rc,out,err,timed,exceeded=sandbox(["git","apply","--numstat","-z","--",patch],tag+"-num",10)
+        if rc or timed or exceeded or not out.endswith(b"\0"):return None
+        paths=[]
+        for row in out[:-1].split(b"\0"):
+            added,deleted,path=row.decode("utf-8").split("\t",2)
+            if (not added.isdigit() or not deleted.isdigit() or not _patch_path(path)
+                    or path==patch or path in paths):return None
+            paths.append(path)
+        if not 1<=len(paths)<=32:return None
+        before=_patch_hashes(sandbox,[patch,*paths],tag+"-before")
+        if before is None or patch not in before:return None
+        # The clock identifier is independent of the caller and remains
+        # stable only within the same real Linux boot.
+        boot=Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"[0-9a-f-]{36}",boot):return None
+        return {"paths":paths,"patch":patch,"patch_sha256":before.pop(patch),
+                "before":before,"clock_id":"linux-boot-"+hashlib.sha256(boot.encode()).hexdigest()}
+    except (ValueError,TypeError,OSError,subprocess.SubprocessError):
+        return None
+
+
+def _patch_original_after(sandbox,before,tag,started_ns,ended_ns):
+    if before is None or not 0<=started_ns<ended_ns:return None
+    paths=before["paths"];patch=before["patch"]
+    after=_patch_hashes(sandbox,[patch,*paths],tag+"-after")
+    if (after is None or set(after)!=set(paths)|{patch}
+            or after.pop(patch)!=before["patch_sha256"] or after==before["before"]):
+        return None
+    return {**before,"after":after,"started_ns":started_ns,"ended_ns":ended_ns,
+            "exit_code":0,"kind":"GIT_APPLY","scope":"DEV_JOB_SANDBOX"}
+
+
 def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, binary=None, runner=run_bounded,
             clone=create_workspace):
     state_dir = Path(state_dir)
@@ -519,7 +606,7 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
                 or prior.get("base_sha") != request["expected_sha"]
                 or prior.get("project_item") != entry.get("project_item")):
             raise JobError("ISOLATED_CHECKOUT_REPLAY_BINDING_DENIED")
-        return {**prior, "replayed": True}
+        return {**{k:v for k,v in prior.items() if k!="work_original"}, "replayed": True}
     if not _SLOTS.acquire(blocking=False):
         raise JobError("DEV_JOB_BUSY")
     lock = None
@@ -554,7 +641,13 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
             cmd = sandbox_argv(docker, name, str(workspace), image, argv)
             return runner(cmd, timeout, [docker, "kill", name])
 
+        tag="gace-devjob-work-"+request["id"][4:16]
+        patch_before=_patch_original_before(sandbox,request["argv"],tag)
+        work_started=time.monotonic_ns()
         rc, out, err, timed_out, exceeded = sandbox(request["argv"], "gace-devjob-" + request["id"][4:], request["timeout_s"])
+        work_ended=time.monotonic_ns()
+        patch_original=(_patch_original_after(sandbox,patch_before,tag,work_started,work_ended)
+                        if rc==0 and not timed_out and not exceeded else None)
         info = {}
         for key, argv in (("head", ["git", "rev-parse", "HEAD"]),
                           ("status", ["git", "status", "--porcelain=v1"]),
@@ -578,7 +671,13 @@ def execute(request, entry, policy, registered_root, *, state_dir=STATE_DIR, bin
         }
         if candidate_binding is not None:
             result["candidate_binding_sha256"] = candidate_binding
-        _write_private(record_path, result)
+        # The source original belongs to the existing protected result file,
+        # not the public socket response or an extra ledger. No original
+        # binding is inferred from a caller-selected request ID.
+        persisted=result
+        if patch_original is not None and not removed and not result["stdout_truncated"] and not result["stderr_truncated"]:
+            persisted={**result,"work_original":patch_original}
+        _write_private(record_path, persisted)
         return result
     finally:
         if lock is not None:
