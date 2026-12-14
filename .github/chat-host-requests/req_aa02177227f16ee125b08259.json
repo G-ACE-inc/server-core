@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 A: use existing Contabo Project-control reader without modifying registrations, checkout or authority"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7691992870",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "existing-project-reader-connect"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport json, os, pwd, grp, shlex, subprocess\nfrom pathlib import Path\nif pwd.getpwuid(os.geteuid()).pw_name!='admin1':\n    raise SystemExit('OWNER_IDENTITY_UNVERIFIED')\nroot=Path('/home/admin1/server-core')\nif root.resolve()!=root or root.stat().st_uid!=os.geteuid():\n    raise SystemExit('OWNER_ROOT_UNVERIFIED')\ndef run(args,timeout=15):\n    try:return subprocess.run(args,capture_output=True,text=True,timeout=timeout)\n    except (OSError,subprocess.TimeoutExpired):return None\ntry:g=grp.getgrnam('docker').gr_gid\nexcept KeyError:g=-1\nmember=g in os.getgrouplist('admin1',pwd.getpwnam('admin1').pw_gid)\ndef docker(*args,timeout=15):\n    cmd=['docker',*args]\n    if member and g not in os.getgroups():cmd=['sg','docker','-c',shlex.join(cmd)]\n    return run(cmd,timeout)\n# Existing Project-control service only. Use its default user and installed\n# read-only functions, never inspect credentials or modify Project fields.\np=docker('ps','--filter','label=com.docker.compose.service=server-core-project-control','--format','{{.ID}}')\nif p is None or p.returncode:\n    print(json.dumps({'project_reader':'EXISTING_DOCKER_READ_UNAVAILABLE','mutation_performed':False}));raise SystemExit(0)\nids=p.stdout.split()\nif len(ids)!=1:\n    print(json.dumps({'project_reader':'EXISTING_SERVICE_NOT_UNIQUE_OR_RUNNING','count':len(ids),'mutation_performed':False}));raise SystemExit(0)\ncode='''import json,sys\nsys.path.insert(0,'/app/scripts')\nimport github_project_control as c\ntry:\n    p=c.validate_contract(c.load_json(c.DEFAULT_CONTRACT,'CONTRACT_UNAVAILABLE'))\n    c.verify_project_identity(p)\n    item=c.find_item_id('https://github.com/G-ACE-inc/server-core/issues/445',p)\n    fields={f:c.read_field_value(item,f,p) for f in ('Change Unit','Mutation Owner')}\n    print(json.dumps({'project_reader':'EXISTING_PROJECT_READ','item_id':item,'fields':fields,'mutation_performed':False}))\nexcept c.ControlError as e:\n    print(json.dumps({'project_reader':'EXISTING_PROJECT_READ_FAILED','error':str(e),'mutation_performed':False}))\n'''\np=docker('exec',ids[0],'python3','-B','-c',code,timeout=45)\nif p is None or p.returncode:\n    print(json.dumps({'project_reader':'EXISTING_PROJECT_CALL_FAILED','mutation_performed':False}));raise SystemExit(0)\ntry:result=json.loads(p.stdout)\nexcept ValueError:result={'project_reader':'OUTPUT_UNVERIFIED','mutation_performed':False}\nprint(json.dumps(result))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
