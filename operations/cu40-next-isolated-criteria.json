@@ -1,0 +1,30 @@
+[
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Reject a stale response naming an unrelated translated native operation without reconnect or replay; recover matching translated and outer pretranslation stale responses."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 native caller stale operation correlation",
+      "base_revision": "62f0193e94504ab7e33a234ccdac05eed2d6277e",
+      "work_paths": [
+        "scripts/chat_cu_continuation.py"
+      ],
+      "required_ci": [
+        {
+          "workflow_path": ".github/workflows/server-core-guard.yml",
+          "event": "push",
+          "required_jobs": [
+            "guard"
+          ]
+        }
+      ],
+      "test_path": "scripts/chat_cu_continuation_test.py",
+      "test_blob": "c83eb450d26b1febd2dfcabd517f275be5a65248",
+      "workflow_blob": "053ce95efc30b7fcc84076947e4befb74e6b3ad0",
+      "step": "Agent continuation diagnostic regression",
+      "test_name": "test_native_caller_stale_reply_matches_requested_operation"
+    }
+  }
+]

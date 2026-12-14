@@ -618,11 +618,11 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 verifiers['native_effect_readback']=native_source_effect_verifier(routes)
             if isolated_runtime is None:
                 if args.live_read_only:
-                    from cu40_next_adapters import live_isolated_acceptance_verifiers
+                    from cu40_next_adapters import committed_isolated_semantic_resolver
                     # A live requirement cannot be satisfied by a fixture
                     # mapping or by a callback selected by the manifest.
                     acceptance={}
-                    acceptance_resolver=lambda snapshot:live_isolated_acceptance_verifiers(store,routes,snapshot=snapshot)
+                    acceptance_resolver=committed_isolated_semantic_resolver(store,routes)
                 else:
                     acceptance_resolver=None
                     acceptance=isolated_acceptance_verifiers(args.source_root,manifest['blobs'],manifest['source_revision'],manifest.get('isolated_acceptance',{}))
