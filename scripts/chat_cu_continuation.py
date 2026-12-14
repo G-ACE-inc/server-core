@@ -686,25 +686,25 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
         result = exchange({"goal_identity": goal_identity, "cursor": cursor}, "status")
     if result.get("goal_identity") != goal_identity:
         raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
-    if not lost:
-        return {"submitted": True, "native_result": result}
-    # A successful status read is not evidence of submission. The active-only
-    # projection may omit completed history, but returned_events retains the
-    # exact new independent result for this cursor. A persisted reconcile
-    # candidate also proves submission without repeating the original effect.
+    # A normal reply, like a recovered reply, must prove the exact submission.
+    # Neither a successful transport nor an unrelated next operation suffices.
     action = packet["action"]
     native = result.get("native_work", {})
     originals = [*result.get("evidence_refs", []),
-                 *(row.get("result") for row in native.get("returned_events", []))]
+                 *(row.get("result") for row in native.get("returned_events", [])
+                   if isinstance(row, dict))]
     terminal = any(isinstance(row, dict) and row.get("action") == action
                    and row.get("operation_id") == identity["operation_id"]
                    and row.get("kind") in ("OBSERVED", "FAILED") for row in originals)
-    persisted = any(row.get("action") == action
+    persisted = any(isinstance(row, dict) and row.get("action") == action
                     and row.get("stage") == "RECONCILE_EXISTING_CANDIDATE"
                     and row.get("candidate_identity") == identity
                     for row in native.get("reconcile_candidates", []))
-    return {"submitted": terminal or persisted, "submission_response_lost": True,
-            "native_result": result}
+    response = {"submitted": terminal or persisted, "native_result": result}
+    if lost:
+        response["submission_response_lost"] = True
+    return response
+
 
 
 def _cu445_native_return(returned, goal_identity):
