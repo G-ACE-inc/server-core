@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\n# Verify the already authenticated personal GitHub account; never read or print credentials.\ntest \"$(gh api user --jq .login)\" = seigo-gace\n# Dedicated personal project-only destination, no company repository, no public visibility changes.\ndest=seigo-gace/gaybbs-private-diagnostics\nif gh repo view \"$dest\" --json nameWithOwner,isPrivate >/dev/null 2>&1; then\n  test \"$(gh repo view \"$dest\" --json nameWithOwner,isPrivate,description --jq '[.nameWithOwner,.isPrivate,.description]|join(\"|\")')\" = \"$dest|true|GayBBS personal private diagnostic exchange\"\nelse\n  gh repo create \"$dest\" --private --description \"GayBBS personal private diagnostic exchange\" --disable-issues --disable-wiki >/dev/null\nfi\ntest \"$(gh repo view \"$dest\" --json nameWithOwner,isPrivate,description --jq '[.nameWithOwner,.isPrivate,.description]|join(\"|\")')\" = \"$dest|true|GayBBS personal private diagnostic exchange\"\n# No data is uploaded by this request.\necho GAYBBS_PRIVATE_DESTINATION_VERIFIED\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
