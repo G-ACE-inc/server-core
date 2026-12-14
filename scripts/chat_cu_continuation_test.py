@@ -1609,7 +1609,35 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
             continuation.execute_cu445_native_caller({"goal_identity": "g"},
                 {"goal_identity": "g", "candidates": {"real": {"result": {}}}},
                 "resume-existing", connect=lambda _: exchange)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual([operation for _, operation in calls], ["resume-existing", "status"])
+        self.assertEqual(calls[1][0], {"goal_identity": "g"})
+
+    def test_native_caller_timeout_readback_preserves_cursor_and_pending_work(self):
+        import subprocess
+        goal = "b" * 64
+        ctx = {"goal_identity": goal}
+        cursor = {"snapshot_revision": 3}
+        for payload in ({"candidates": {"actual": {"result": {}}}}, {"work_command": {"action": "actual"}}):
+            env = {**ctx, "cursor": cursor, **payload}
+            for pending in (True, False):
+                reply = {**ctx, "snapshot_revision": 3 if pending else 4,
+                         "native_work": {"work": [{"action": "actual" if pending else "next"}]}}
+                calls = []
+                def exchange(value, operation):
+                    calls.append((value, operation))
+                    if operation == "resume-existing":
+                        raise subprocess.TimeoutExpired(["cli"], 90)
+                    return reply
+                self.assertIs(continuation.execute_cu445_native_caller(ctx, env, "resume-existing",
+                    connect=lambda _: exchange), reply)
+                self.assertEqual(calls, [(env, "resume-existing"), ({**ctx, "cursor": cursor}, "status")])
+        calls = []
+        def read_error(value, operation):
+            calls.append(operation)
+            raise TimeoutError("read failure")
+        with self.assertRaises(TimeoutError):
+            continuation.execute_cu445_native_caller(ctx, ctx, "status", connect=lambda _: read_error)
+        self.assertEqual(calls, ["status"])
 
     def test_existing_native_caller_routes_owner_envelope_through_maintenance_main(self):
         import sys

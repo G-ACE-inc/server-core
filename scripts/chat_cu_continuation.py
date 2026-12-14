@@ -827,12 +827,24 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
             or operation not in ("status", "resume-existing")
             or (operation == "status" and set(envelope) & {"candidates", "work_command"})):
         raise ValueError("CU445_NATIVE_ENVELOPE_INVALID")
+    def invoke(exchange):
+        # A read failure is not a mutation receipt. Only a lost mutation
+        # response needs one reconnect, with no original work payload.
+        if operation == "status":
+            return exchange(envelope, operation)
+        try:
+            return exchange(envelope, operation)
+        except (subprocess.TimeoutExpired, TimeoutError):
+            readback = {key: envelope[key] for key in ("goal_identity", "cursor")
+                        if key in envelope and envelope[key] is not None}
+            return exchange(readback, "status")
+
     if owner_context is not None or owner_expected_head is not None:
         if connect is not cu445_native_exchange:
             raise ValueError("CU445_OWNER_NATIVE_CONNECT_OVERRIDE_DENIED")
-        return cu445_native_exchange(context, owner_context=owner_context,
-                                     owner_expected_head=owner_expected_head)(envelope, operation)
-    return connect(context)(envelope, operation)
+        return invoke(cu445_native_exchange(context, owner_context=owner_context,
+                                             owner_expected_head=owner_expected_head))
+    return invoke(connect(context))
 
 
 
