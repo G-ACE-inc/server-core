@@ -26,5 +26,33 @@
       "step": "Agent continuation diagnostic regression",
       "test_name": "test_native_caller_stale_reply_matches_requested_operation"
     }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Reused native exchange must reject candidate or adopted source worktree drift before starting a child CLI, including clean changed candidate HEAD, and continue when both pinned sources remain unchanged."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 reused native exchange source pin revalidation",
+      "base_revision": "8e48bfc4dfa0a6de80d003fb1a69e3c867246b7b",
+      "work_paths": [
+        "scripts/chat_cu_continuation.py"
+      ],
+      "required_ci": [
+        {
+          "workflow_path": ".github/workflows/server-core-guard.yml",
+          "event": "push",
+          "required_jobs": [
+            "guard"
+          ]
+        }
+      ],
+      "test_path": "scripts/chat_cu_continuation_test.py",
+      "test_blob": "0539c046483ad39b0c00206b4c9cecca9fc3ee35",
+      "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+      "step": "Agent continuation diagnostic regression",
+      "test_name": "test_reused_native_exchange_revalidates_candidate_and_adopted_source"
+    }
   }
 ]
