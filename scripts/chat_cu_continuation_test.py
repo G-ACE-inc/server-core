@@ -1740,6 +1740,35 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 continuation.execute_cu445_native_caller(ctx, env, "resume-existing", connect=lambda _: exchange)
 
+    def test_native_caller_stale_reply_matches_requested_operation(self):
+        import subprocess
+        ctx={"goal_identity":"g"}
+        cases=[
+            ({**ctx,"candidates":{"work":{"result":{}}}},"submit-current","reconcile"),
+            ({**ctx,"work_command":{"action":"work","stage":"CLAIM_BEFORE_WORK","snapshot_revision":4}},"claim-gpt","prepare-host"),
+            ({**ctx,"work_command":{"action":"work","stage":"RECONCILE_EXISTING_CANDIDATE","snapshot_revision":4}},"reconcile","submit-current"),
+            ({**ctx,"work_command":{"operation":"replan","proposal":{"add_actions":{},"retire_actions":[],"reason":"why","evidence":"original"}}},"replan","advance"),
+            (ctx,"resume-existing","claim-gpt"),
+        ]
+        for env,expected,other in cases:
+            for received,allowed in ((expected,True),("resume-existing",True),(other,False)):
+                with self.subTest(expected=expected,received=received):
+                    calls=[]
+                    failure=subprocess.CalledProcessError(1,["cli"],output=json.dumps(
+                        {"operation":received,"error":"STALE_REVISION","verified_complete":False}))
+                    def exchange(value,operation):
+                        calls.append(operation)
+                        if operation=="resume-existing":raise failure
+                        return {**ctx,"snapshot_revision":5}
+                    if allowed:
+                        result=continuation.execute_cu445_native_caller(ctx,env,"resume-existing",connect=lambda _:exchange)
+                        self.assertEqual(result["native_recovery"]["original_operation"],received)
+                        self.assertEqual(calls,["resume-existing","status"])
+                    else:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            continuation.execute_cu445_native_caller(ctx,env,"resume-existing",connect=lambda _:exchange)
+                        self.assertEqual(calls,["resume-existing"])
+
     def test_existing_native_caller_routes_owner_envelope_through_maintenance_main(self):
         import sys
         from types import SimpleNamespace

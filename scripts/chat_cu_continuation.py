@@ -854,6 +854,36 @@ def run_cu445_native_original(context, continuation, *, owner_context=None, owne
     return deliver_cu445_native_original(continuation, context["goal_identity"], exchange)
 
 
+def _cu445_translated_operation(envelope):
+    """Correlate the translated CLI rejection to the exact requested envelope."""
+    candidates = envelope.get("candidates")
+    command = envelope.get("work_command")
+    if candidates is not None:
+        return "submit-current" if command is None else None
+    if command is None:
+        return "resume-existing"
+    if not isinstance(command, dict):
+        return None
+    if command.get("operation") == "replan":
+        proposal = command.get("proposal")
+        keys = set(proposal) if isinstance(proposal, dict) else set()
+        if keys == {"replaced_action", "replacement_name", "replacement", "reason", "evidence"}:
+            return "replan-dependency"
+        if {"add_actions", "retire_actions", "reason", "evidence"} <= keys:
+            return "replan"
+        return None
+    stage = command.get("stage")
+    if stage == "CLAIM_BEFORE_WORK":
+        return "claim-gpt"
+    if stage == "RECONCILE_EXISTING_CANDIDATE":
+        return "reconcile"
+    if stage == "ADVANCE_AUTHORIZED_HOST":
+        return "advance"
+    if stage in ("PREPARE_HOST_BEFORE_SEND", "REPREPARE_HOST_BEFORE_SEND", "INSPECT_HOST_CONTRACT_BEFORE_REPREPARE"):
+        return "prepare-host"
+    return None
+
+
 def execute_cu445_native_caller(context, envelope, operation, connect=cu445_native_exchange, *,
                                 owner_context=None, owner_expected_head=None):
     """The actual GPT caller supplies one returned packet or real Tool result.
@@ -894,7 +924,8 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
                 rejection = None
             if (not isinstance(rejection, dict)
                     or set(rejection) != {"operation", "error", "verified_complete"}
-                    or rejection["operation"] not in ("resume-existing", "submit-current", "claim-gpt", "replan", "replan-dependency", "reconcile", "advance", "prepare-host")
+                    or not isinstance(rejection["operation"], str)
+                    or rejection["operation"] not in ("resume-existing", _cu445_translated_operation(envelope))
                     or rejection["error"] not in ("NATIVE_CONSUMER_COMMAND_STALE", "STALE_REVISION", "CAS_CONFLICT")
                     or rejection["verified_complete"] is not False):
                 raise
