@@ -866,17 +866,37 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
         exchange = connect(context)
     try:
         return exchange(envelope, operation)
-    except (TimeoutError, subprocess.TimeoutExpired):
+    except (TimeoutError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
         if operation == "status":
             raise
-        # The write may have committed before the reply was lost. Read the
-        # existing Goal with the original display cursor; the returned state
-        # (including pending work and independent observations) is the only
-        # result. Do not replay the candidate, claim, replan or advance.
+        rejection = None
+        if isinstance(error, subprocess.CalledProcessError):
+            # The real child emits a bounded JSON error on stale/CAS rejection.
+            # Read current state once; never treat a failure as submission or
+            # retry a write. All other safety/admission failures propagate.
+            if error.returncode != 1 or not isinstance(error.stdout, str) or len(error.stdout) > 4096:
+                raise
+            try:
+                rejection = json.loads(error.stdout)
+            except (ValueError, TypeError):
+                rejection = None
+            if (not isinstance(rejection, dict)
+                    or set(rejection) != {"operation", "error", "verified_complete"}
+                    or rejection["operation"] not in ("resume-existing", "submit-current", "claim-gpt", "replan", "replan-dependency", "reconcile", "advance", "prepare-host")
+                    or rejection["error"] not in ("NATIVE_CONSUMER_COMMAND_STALE", "STALE_REVISION", "CAS_CONFLICT")
+                    or rejection["verified_complete"] is not False):
+                raise
+        # A write may have committed before the reply was lost. Read the
+        # existing Goal with the original display cursor. Do not replay any
+        # candidate, claim, replan or advance.
         reconnect = {"goal_identity": context["goal_identity"]}
         if envelope.get("cursor") is not None:
             reconnect["cursor"] = envelope["cursor"]
-        return exchange(reconnect, "status")
+        current = exchange(reconnect, "status")
+        if rejection is not None:
+            return {**current, "native_recovery": {"original_error": rejection["error"],
+                    "original_operation": rejection["operation"], "replayed": False}}
+        return current
 
 
 
