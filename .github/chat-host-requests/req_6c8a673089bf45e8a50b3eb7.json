@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nimport subprocess,json,pathlib,datetime as dt,re,collections,os\nsql=\"\"\"BEGIN READ ONLY;\nSELECT row_to_json(q) FROM (\nSELECT r.id,r.body,r.created_at,r.updated_at,\np.step AS profile_step,p.revision AS profile_revision,p.updated_at AS profile_updated_at,\n(SELECT json_agg(json_build_object('module',d.module,'step',d.step,'revision',d.revision,'updated_at',d.updated_at)) FROM public_post_drafts d WHERE d.owner_user_id=r.owner_user_id) AS posting_steps\nFROM gaybbs_bug_reports r LEFT JOIN profile_drafts p ON p.owner_user_id=r.owner_user_id WHERE r.id=38\n) q;\nROLLBACK;\"\"\"\np=subprocess.run([\"docker\",\"exec\",\"deploy-postgres-1\",\"psql\",\"-X\",\"-qAt\",\"-v\",\"ON_ERROR_STOP=1\",\"-U\",\"gace\",\"-d\",\"gaybbs\",\"-c\",sql],capture_output=True,text=True,timeout=20)\nif p.returncode:raise SystemExit(\"REPORT_READ_FAILED\")\nlines=[l for l in p.stdout.splitlines() if l.startswith(\"{\")]\nassert len(lines)==1\nr=json.loads(lines[0]); body=r.pop(\"body\")\nassert isinstance(body,str) and body.strip()\n# Match the operator-supplied symptom wording without disclosing a reporter's message or identity.\nterms={\"hair\":r\"髪型|髪形|鎌形|髪の毛\",\"selection\":r\"選択|選べ|選ぶ|選ん\",\"back\":r\"戻る|戻れ|戻ら|戻って\",\"text\":r\"テキスト|入力|文章|文字\",\"profile\":r\"プロフィール|プロフ\",\"recruitment\":r\"募集\"}\nr[\"symptom_match\"]={k:bool(re.search(v,body,re.I)) for k,v in terms.items()}\nd=pathlib.Path.home()/\".local/share/tgtumbler/runtime-errors\"\nprev=json.loads((d/\"report-38-diagnostic.json\").read_text())\nr[\"incident_window_markers\"]=dict(collections.Counter((x[\"marker\"],x[\"code\"]).__str__() for x in prev[\"observations\"] if x[\"level\"] in (\"warn\",\"error\")))\nr[\"scope\"]=\"REPORT_CLASSIFICATION_AND_OWNED_DRAFT_READ_ONLY; causal attribution not established\"\nf=d/\"report-38-selection-navigation-audit.json\"\ntmp=d/(\".report-38-navigation-\"+str(os.getpid())+\".tmp\")\nfd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)\nwith os.fdopen(fd,\"w\") as out:json.dump(r,out,ensure_ascii=False);out.flush();os.fsync(out.fileno())\nos.replace(tmp,f)\nassert r[\"id\"]==38\nprint(\"REPORT38_ORIGINAL_SYMPTOM_COMPARISON_AND_DRAFT_AUDIT=PASS\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
