@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,os,time,subprocess,sys,stat\nfrom pathlib import Path\nroot=Path('/home/gace/server-core').resolve(strict=True)\ncommon=Path(subprocess.check_output(['git','-C',str(root),'rev-parse','--path-format=absolute','--git-common-dir'],text=True).strip()).resolve()\nbody=common.parent/'.worktrees/cu445-direct-body-7692948648'\nprovider=common.parent/'.worktrees/cu445-direct-provider-7692948648'\ndef exact(path,pin):\n    return path.resolve(strict=True)==path and subprocess.check_output(['git','-C',str(path),'rev-parse','HEAD'],text=True).strip()==pin and not subprocess.check_output(['git','-C',str(path),'status','--porcelain','--untracked-files=all'],text=True).strip()\nif not exact(body,'6ab40e351a3253e9f87e1f87a5b4a6384d18a663') or not exact(provider,'3ebaef25cb3d614ee45069d3cebf33a9f55d3bb8'):raise SystemExit('COMPARISON_START_SOURCE_UNVERIFIED')\nsource=Path.home().resolve()/'.local/state/cu445-direct-7692948648/goal-input.json'\npayload=json.loads(source.read_text());goal=payload['goal'];turn=payload['turn'];start=time.time_ns()\nstate=source.parent.parent/'cu445-comparison-baseline-7692948648';state.mkdir(mode=0o700,exist_ok=True)\nif state.resolve()!=state or state.stat().st_uid!=os.getuid() or stat.S_IMODE(state.stat().st_mode)&0o077:raise SystemExit('COMPARISON_BASELINE_ROOT_INVALID')\nif (state/'start.json').exists():raise SystemExit('COMPARISON_BASELINE_ALREADY_STARTED')\nfor name,value in [('goal.json',goal),('turn.json',turn)]:\n    p=state/name\n    with p.open('x') as f:json.dump(value,f);os.fchmod(f.fileno(),0o600)\nargs=[sys.executable,'-B',str(body/'scripts/github_project_chat_turn_gate.py'),'--state',str(state/'turn.json'),'--goal-plan',str(state/'goal.json')]\np=subprocess.run(args,capture_output=True,text=True,cwd=body,timeout=20)\nline=next((l for l in p.stdout.splitlines() if l.startswith('CHAT_GOAL_PLAN=')),None)\nplan=json.loads(line.split('=',1)[1]) if line else {}\nresult={'engine':'baseline','start_ns':start,'planning_end_ns':time.time_ns(),'start_sha':'3ebaef25cb3d614ee45069d3cebf33a9f55d3bb8','same_goal_input':True,'exit_code':p.returncode,'next_action':plan.get('next_action'),'ready_actions':plan.get('ready_actions'),'goal_identity':plan.get('goal_identity'),'result':'STARTED_NOT_COMPLETE'}\nwith (state/'start.json').open('x') as f:json.dump(result,f);os.fchmod(f.fileno(),0o600)\nprint(json.dumps(result))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
