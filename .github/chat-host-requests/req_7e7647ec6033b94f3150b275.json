@@ -1,0 +1,42 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7684668469",
+    "mutation_scope": "read_only",
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-gserver-update-and-native-readonly"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "host_target": "gserver",
+    "command": "python3 -B - <<'PY'\nimport json, pathlib, os, subprocess, tempfile, hashlib\nroot=pathlib.Path('/home/gace/server-core'); old=root/'.worktrees/cu445'\npin='5d1f4790893313c2be54f6beda8057582bd670a9'; legacy='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','GIT_OPTIONAL_LOCKS':'0','PYTHONDONTWRITEBYTECODE':'1'}\ndef git(*args,timeout=8):\n p=subprocess.run(['git','-C',str(old),*args],env=env,capture_output=True,timeout=timeout)\n if p.returncode:raise RuntimeError('GIT_'+args[0].upper()+'_FAILED')\n return p.stdout\nr={'candidate_sha':pin,'formal_acceptance':False,'protected_writer':False}\ntry:\n assert root.resolve()==root and old.resolve()==old and old.is_dir() and git('rev-parse','--show-toplevel').decode().strip()==str(old)\n assert git('config','--get','remote.origin.url').decode().strip()=='https://github.com/G-ACE-inc/server-core.git'\n before=git('rev-parse','HEAD');r['existing_head']=before.decode().strip()\n for sha in (pin,legacy):\n  try:git('cat-file','-e',sha+'^{commit}')\n  except RuntimeError:git('fetch','--no-tags','--depth=1','origin',sha,timeout=9);git('cat-file','-e',sha+'^{commit}')\n with tempfile.TemporaryDirectory(prefix='cu445-native-read-') as d:\n  base=pathlib.Path(d); candidate=base/'candidate'; source=base/'adopted'; state=base/'state'\n  state.mkdir(mode=0o700);(state/'.cu40-next-test-only').write_text('TEST ONLY\\n')\n  mf='operations/cu40-next-adopted-source-manifest.json';manifest=git('show',pin+':'+mf);m=json.loads(manifest)\n  assert m['source_revision']==legacy\n  def put(dest,path,raw):\n   f=dest/path;assert dest in f.resolve().parents;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(raw)\n  put(candidate,mf,manifest)\n  for path in git('ls-tree','-r','--name-only',pin,'scripts').decode().splitlines():\n   if path.startswith('scripts/cu40_next_') and path.endswith('.py'):put(candidate,path,git('show',pin+':'+path))\n  for path,blob in m['blobs'].items():\n   raw=git('show',legacy+':'+path);assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\\0'+raw).hexdigest()==blob;put(source,path,raw)\n  r['adopted_blobs']=len(m['blobs']); f=base/'input.json';f.write_text(json.dumps({'mutation_owner':'GPT_CHAT','change_unit':'CU445'}))\n  p=subprocess.run(['python3','-B',str(candidate/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(source),'--manifest',str(candidate/mf),'--live-read-only','--input',str(f),'read-project-current'],cwd=candidate,env=env,capture_output=True,text=True,timeout=17)\n  r['cli_exit']=p.returncode\n  try:\n   a=json.loads(p.stdout);c=a.get('current') or {};r.update(current_read=bool(c),owner_current_match=c.get('issue_url')=='https://github.com/G-ACE-inc/server-core/issues/445',recovery=c.get('recovery'),error=a.get('error'),dispatch_authorized=a.get('dispatch_authorized',False),atomic_writer_verified=a.get('atomic_writer_verified',False))\n  except (ValueError,TypeError):r.update(output_format='NON_JSON',stderr_present=bool(p.stderr))\n assert git('rev-parse','HEAD')==before;r['existing_head_unchanged']=True\nexcept (AssertionError,RuntimeError,subprocess.TimeoutExpired,OSError,KeyError,ValueError) as e:r['stage_error']=str(e) if isinstance(e,RuntimeError) else type(e).__name__\nprint(json.dumps(r,sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
