@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ntest \"$(docker exec deploy-gaybbs-1 sha256sum /app/gaybbs.mjs|cut -d' ' -f1)\" = fa3f3a5907f35952415ffc9ff8268e9e75d4b8bd90b5a013e52e2d184047e65e\nsystemctl --user is-active --quiet gace-userbot-verify.service\nsystemctl --user is-enabled --quiet gace-userbot-verify.service\ntest \"$(loginctl show-user \"$(id -un)\" -p Linger --value)\" = yes\ntest \"$(stat -c %a deploy/secrets/userbot_verify.session)\" = 600\ndeploy/.userbot-venv/bin/python -B scripts/userbot_test_client.py health\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
