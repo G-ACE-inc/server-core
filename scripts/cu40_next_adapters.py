@@ -324,6 +324,31 @@ def bound_isolated_semantic_resolver(criterion_reader, binding_authorizer, seman
     return resolve
 
 
+def committed_unittest_passed(log, test_name, pinned_source=None):
+    """Bind a unique unittest result to its exact header and optional source docstring."""
+    if not isinstance(log,str) or len(log)>8000000 or not re.fullmatch(r'test_[A-Za-z0-9_]+',test_name):
+        return False
+    prefix=r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z '
+    rows=[re.sub(prefix,'',line).rstrip() for line in log.splitlines()]
+    name=re.escape(test_name)
+    header=re.compile(name+r' \((?:[A-Za-z_][A-Za-z0-9_]*\.)+'+name+r'\)(?P<suffix>.*)\Z')
+    matches=[(i,m.group('suffix')) for i,row in enumerate(rows) if (m:=header.fullmatch(row))]
+    if len(matches)!=1:return False
+    i,suffix=matches[0]
+    if suffix==' ... ok':return True
+    if suffix or pinned_source is None or i+1>=len(rows):return False
+    import ast
+    try:
+        tree=ast.parse(pinned_source)
+    except (SyntaxError,ValueError,TypeError):
+        return False
+    methods=[n for n in ast.walk(tree) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name==test_name]
+    if len(methods)!=1:return False
+    doc=ast.get_docstring(methods[0],clean=False)
+    description=doc.strip().split('\n')[0].strip() if doc and doc.strip() else ''
+    return bool(description and rows[i+1]==description+' ... ok')
+
+
 def committed_isolated_semantic_resolver(store, routes):
     """Use independently authored, committed task criteria; never candidate claims.
 
@@ -404,9 +429,20 @@ def committed_isolated_semantic_resolver(store, routes):
         log=runner(['gh','api',f'repos/{REPO}/actions/jobs/{j["id"]}/logs'],check=True,capture_output=True,text=True).stdout
         # Compare the exact unittest row without trusting a summary or an
         # arbitrary string in candidate output.
-        pattern=r'(?m)^.*\b'+re.escape(c['test_name'])+r'\s+\([^\n]*\) \.\.\. ok\s*\Z'
-        if len(log)>8000000 or not any(re.search(pattern,line) for line in log.splitlines()):
-            return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_EXECUTION_UNVERIFIED')
+        if not committed_unittest_passed(log,c['test_name']):
+            # unittest -v uses a second line for a method docstring. Read only
+            # the already independently pinned test blob, never candidate text.
+            import base64,hashlib
+            raw=api_read(f'repos/{REPO}/git/blobs/{c["test_blob"]}',run=runner)
+            if raw.get('sha')!=c['test_blob'] or raw.get('encoding')!='base64':
+                return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_EXECUTION_UNVERIFIED')
+            try:
+                data=base64.b64decode(''.join(raw['content'].split()),validate=True)
+                actual=hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+            except (ValueError,TypeError,KeyError):
+                return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_EXECUTION_UNVERIFIED')
+            if actual!=c['test_blob'] or not committed_unittest_passed(log,c['test_name'],data):
+                return Observation('UNKNOWN',detail='COMMITTED_CRITERION_TEST_EXECUTION_UNVERIFIED')
         return Observation('OBSERVED',f'https://github.com/{REPO}/actions/runs/{run_id}/job/{j["id"]}',rev,
                            'INDEPENDENT_COMMITTED_TEST_AND_EFFECT:'+digest(c))
     general=bound_isolated_semantic_resolver(inventory,authorized,{'committed-source-ci-test':semantic})

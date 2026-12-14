@@ -141,3 +141,20 @@ class BoundSemanticResolutionTests(unittest.TestCase):
         self.assertEqual(resolve(changed),{});self.assertEqual(v(changed['goal']['requirements']['arbitrary-id'],changed).kind,'UNKNOWN')
         allow[0]=False;self.assertEqual(v(req,state).kind,'UNKNOWN');self.assertEqual(len(calls),1)
         allow[0]=True;state['mapping_history']=[{'retired':['actual']}];self.assertEqual(v(req,state).kind,'UNKNOWN')
+
+
+class CommittedUnittestOriginalTests(unittest.TestCase):
+    def test_exact_one_or_two_line_unittest_result(self):
+        from cu40_next_adapters import committed_unittest_passed
+        stamp='2026-12-14T12:18:14.6652220Z '
+        header='test_pinned (scripts.example.Tests.test_pinned)'
+        doc='Real child processes must not run after a reused checkout loses its pin.'
+        source='class Tests:\n    def test_pinned(self):\n        """'+doc+'"""\n        pass\n'
+        self.assertTrue(committed_unittest_passed(stamp+header+' ... ok\n','test_pinned'))
+        self.assertTrue(committed_unittest_passed(stamp+header+'\n'+stamp+doc+' ... ok\n','test_pinned',source.encode()))
+        for log in [header+'\nOther test ... ok',header+'\n'+doc+' ... FAIL',header+'\nintervening output\n'+doc+' ... ok',
+                    header+' ... ok\n'+header+' ... FAIL','prefix '+header+' ... ok',
+                    'test_other (scripts.example.Tests.test_other) ... ok\n'+header]:
+            self.assertFalse(committed_unittest_passed(log,'test_pinned',source.encode()),log)
+        self.assertFalse(committed_unittest_passed(header+'\n'+doc+' ... ok','test_pinned'))
+        self.assertFalse(committed_unittest_passed(header+'\n'+doc+' ... ok','test_pinned',(source+source).encode()))
