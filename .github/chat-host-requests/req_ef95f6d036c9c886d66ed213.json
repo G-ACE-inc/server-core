@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7686667058",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-T20-devjob-request-exclusive-original-effect"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport os,sys,json,hashlib,pathlib,tempfile,subprocess,time\nroot=pathlib.Path('/home/admin1/server-core'); pin='5d1f4790893313c2be54f6beda8057582bd670a9'; legacy='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','GIT_OPTIONAL_LOCKS':'0','PYTHONDONTWRITEBYTECODE':'1'}\ndef git(d,*args):\n return subprocess.check_output(['git','-C',str(d),*args],env=env,stderr=subprocess.DEVNULL,timeout=8)\nassert root.resolve()==root and git(root,'remote','get-url','origin').decode().strip() in ('https://github.com/G-ACE-inc/server-core','https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git')\nwith tempfile.TemporaryDirectory(prefix='cu445-original-eval-') as d:\n base=pathlib.Path(d);repo=base/'repo';repo.mkdir();git(repo,'init','-q')\n origin=git(root,'remote','get-url','origin').decode().strip()\n for sha in (pin,legacy):\n  try:git(root,'cat-file','-e',sha+'^{commit}')\n  except subprocess.CalledProcessError:git(repo,'fetch','--no-tags','--depth=1',origin,sha)\n def obj(*args):\n  try:return git(root,*args)\n  except subprocess.CalledProcessError:return git(repo,*args)\n def put(dst,path,data):\n  f=dst/path;assert dst in f.resolve().parents;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(data)\n candidate=base/'candidate';source=base/'adopted';mf='operations/cu40-next-adopted-source-manifest.json';m=json.loads(obj('show',pin+':'+mf));assert m['source_revision']==legacy\n for path in obj('ls-tree','-r','--name-only',pin,'scripts').decode().splitlines():\n  if path.startswith('scripts/cu40_next_') and path.endswith('.py'):put(candidate,path,obj('show',pin+':'+path))\n for path,blob in m['blobs'].items():\n  raw=obj('show',legacy+':'+path);assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\\0'+raw).hexdigest()==blob;put(source,path,raw)\n sys.path.insert(0,str(candidate/'scripts'))\n from cu40_next_adapters import load_pinned_adopted_components,live_read_only_routes,contabo_writer_local_read\n load_pinned_adopted_components(source,m['blobs'])\n from cu40_next_adapters import native_source_effect_verifier\n from cu40_next_runtime import digest\n a=json.loads(\"{\\\"requirements\\\":[\\\"T19\\\",\\\"T20\\\",\\\"D08\\\",\\\"A06\\\",\\\"V06\\\"],\\\"depends_on\\\":[],\\\"owner_current\\\":\\\"https://github.com/G-ACE-inc/server-core/issues/445\\\",\\\"intent\\\":\\\"CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization\\\",\\\"effect\\\":\\\"mutate\\\",\\\"work_kind\\\":\\\"IMPLEMENTATION_TOOL\\\",\\\"description\\\":\\\"Fix actual DevJob duplicate original effect race: serialize same request ID independently of session and reject conflicting recorded binding. Keep existing ledger, policy, and real patch original.\\\",\\\"resources\\\":[\\\"source:scripts/servercore_dev_job_socket.py\\\",\\\"source:tests/servercore_dev_job_test.py\\\"],\\\"source_revision\\\":\\\"ceb2afa3087a598fa6a89618d331d36559b63b4e\\\",\\\"source_path\\\":null,\\\"work_paths\\\":[\\\"scripts/servercore_dev_job_socket.py\\\",\\\"tests/servercore_dev_job_test.py\\\"],\\\"expected_tests\\\":[\\\"same request ID cannot execute concurrently across sessions\\\",\\\"stored original replay never executes again\\\",\\\"wrong-session replay denied\\\"],\\\"runtime_route\\\":null,\\\"verification_route\\\":\\\"native_effect_readback\\\",\\\"required_ci\\\":[{\\\"workflow_path\\\":\\\".github/workflows/project-control-runtime-readback-command-verify.yml\\\",\\\"event\\\":\\\"push\\\",\\\"required_jobs\\\":[\\\"windows-parser\\\"]},{\\\"workflow_path\\\":\\\".github/workflows/server-core-guard.yml\\\",\\\"event\\\":\\\"push\\\",\\\"required_jobs\\\":[\\\"guard\\\"]},{\\\"workflow_path\\\":\\\".github/workflows/github-project-control-verify.yml\\\",\\\"event\\\":\\\"push\\\",\\\"required_jobs\\\":[\\\"verify\\\"]}]}\")\n c=json.loads(\"{\\\"source_revision\\\":\\\"68118c6aa702e3e06631d060f0595cf566fea936\\\",\\\"source_files\\\":{\\\"scripts/servercore_dev_job_socket.py\\\":\\\"82cc6fce22c2731cca81c0c2b2b4ea7ba2e2e633\\\",\\\"tests/servercore_dev_job_test.py\\\":\\\"23c0957eef0d1e6305bf6737480c1547f2ae1407\\\"},\\\"required_ci\\\":[{\\\"workflow_path\\\":\\\".github/workflows/project-control-runtime-readback-command-verify.yml\\\",\\\"event\\\":\\\"push\\\",\\\"required_jobs\\\":[\\\"windows-parser\\\"],\\\"run_id\\\":49220145401,\\\"run_attempt\\\":1},{\\\"workflow_path\\\":\\\".github/workflows/server-core-guard.yml\\\",\\\"event\\\":\\\"push\\\",\\\"required_jobs\\\":[\\\"guard\\\"],\\\"run_id\\\":49220145438,\\\"run_attempt\\\":1},{\\\"workflow_path\\\":\\\".github/workflows/github-project-control-verify.yml\\\",\\\"event\\\":\\\"push\\\",\\\"required_jobs\\\":[\\\"verify\\\"],\\\"run_id\\\":49220145443,\\\"run_attempt\\\":1}]}\")\n i={'id':'next-deb492bacd8f4f5e8162a41823171894','payload_digest':'1610672d4829f6b53122df02c8c591dae6bbd6e0028f18c64347521559b67c97','io_deadline_monotonic':time.monotonic()+25}\n assert digest(a)==i['payload_digest']\n v=native_source_effect_verifier(live_read_only_routes())(a,i,c)\n print(json.dumps({'operation_id':i['id'],'kind':v.kind,'detail':v.detail,'evidence':v.evidence,'revision':v.revision,'progress':v.progress,'formal_acceptance':False},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
