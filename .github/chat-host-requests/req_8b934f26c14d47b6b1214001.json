@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\nA=deploy-gaybbs-1\ndocker inspect -f 'name={{.Name}} image={{.Image}} running={{.State.Running}} restarts={{.RestartCount}} started={{.State.StartedAt}}' \"$A\"\ndocker logs --since 24h \"$A\" 2>&1 | awk '\n/GAYBBS_UPDATE_FAILED/{failed++}\n/GAYBBS_UPDATE_COMPLETED/{completed++}\n/GAYBBS_UPDATE_STILL_RUNNING/{slow++}\n/GAYBBS_POLLING_FAILURE/{poll++;for(i=1;i<=NF;i++)if($i~/^code=[A-Z0-9_]+$/)codes[$i]++}\n/GAYBBS_POLLING_RECOVERED/{recovered++}\n/GAYBBS_POLLING_STALLED/{stalled++}\n/\\[GAYBBS_ERROR\\]/{errors++;for(i=1;i<=NF;i++)if($i~/^(code|kind)=[A-Za-z0-9_]+$/)diag[$i]++}\nEND{printf \"failed=%d completed=%d slow=%d poll=%d recovered=%d stalled=%d errors=%d\\n\",failed,completed,slow,poll,recovered,stalled,errors;for(k in codes)print \"poll\",k,codes[k];for(k in diag)print \"update\",k,diag[k]}'\necho READ_ONLY=YES\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
