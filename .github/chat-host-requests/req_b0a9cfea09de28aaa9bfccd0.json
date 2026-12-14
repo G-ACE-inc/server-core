@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,os,sys,subprocess\nfrom pathlib import Path\nbase=Path('/home/gace/server-core');pin='53d47d44161b377fe4366fac2c3a59c1edd66841'\nbody=base/'.worktrees/cu445-direct-body-7692948648';provider=base/'.worktrees/cu445-direct-fixed-7692948648';state=Path.home()/'.local/state/cu445-direct-7692948648'\ndef git(root,*args,timeout=25):return subprocess.check_output(['git','-C',str(root),*args],text=True,stderr=subprocess.PIPE,timeout=timeout).strip()\nif git(base,'remote','get-url','origin') not in ('https://github.com/G-ACE-inc/server-core.git','https://github.com/G-ACE-inc/server-core','git@github.com:G-ACE-inc/server-core.git'):raise SystemExit('ISOLATED_REPO_ORIGIN_MISMATCH')\nif not provider.exists():\n    try:git(base,'cat-file','-e',pin+'^{commit}')\n    except subprocess.CalledProcessError:git(base,'fetch','--no-tags','origin',pin,timeout=30)\n    git(base,'worktree','add','--detach',str(provider),pin,timeout=30)\nif provider.resolve()!=provider or git(provider,'rev-parse','HEAD')!=pin or git(provider,'status','--porcelain','--untracked-files=all'):raise SystemExit('PROVIDER_NOT_EXACT')\nctx={'candidate_root':str(body),'candidate_sha':'6ab40e351a3253e9f87e1f87a5b4a6384d18a663','isolated_dir':str(state),'goal_identity':'c7ecc3da0d86ed35b1552057959d550879934fe49cd93dd12eabde27993e3a02'}\nsys.path.insert(0,str(provider));from scripts.chat_cu_continuation import execute_cu445_native_caller\ns=execute_cu445_native_caller(ctx,{'goal_identity':ctx['goal_identity']},'status');n=s['native_work']\nname='connect-native-mutation-response-recovery';identity={'operation_id':'next-dbbdbca976124e9aad097b4877137c4c','goal_identity':ctx['goal_identity'],'action_digest':'a804c1d8fd4d4a7a2dc8dcc05faa4c71276fe201e1f53dc8aab63ce67d04e16f'}\nw=next((p for p in n['work'] if p['action']==name and p['stage']=='EXECUTE_MAPPED_WORK' and p.get('candidate_identity')==identity),None)\nif w:\n    checks=[dict(c,run_id=rid,run_attempt=1) for c,rid in zip(w['required_ci'],[49250208346,49250208455,49250208432])]\n    files={'scripts/chat_cu_continuation.py':'c8df5847beb097d531b03698ced98459ad5c30b7','scripts/chat_cu_continuation_test.py':'39ff4b48713ed0b9d35c3818594f59a1bfd3f80f'}\n    if set(files)!=set(w['work_paths']) or git(provider,'rev-parse','HEAD^')!=w['source_revision'] or any(git(provider,'rev-parse','HEAD:'+p)!=h for p,h in files.items()):raise SystemExit('CANDIDATE_SOURCE_MISMATCH')\n    result={'source_revision':pin,'source_files':files,'required_ci':checks}\n    s=execute_cu445_native_caller(ctx,{'goal_identity':ctx['goal_identity'],'cursor':n['progress_cursor'],'candidates':{name:{**identity,'result':result}}},'resume-existing');n=s['native_work']\nobs=[e for e in s.get('evidence_refs',[]) if e['action']==name and e['operation_id']==identity['operation_id']]\nprint(json.dumps({'direct_cli':True,'goal':ctx['goal_identity'],'revision':s['snapshot_revision'],'observations':obs,'pending':s.get('pending_actions'),'review':n.get('continuation_review'),'reconcile':n.get('reconcile_candidates'),'work':n.get('work'),'cursor':n.get('progress_cursor')},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
