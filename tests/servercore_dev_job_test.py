@@ -575,6 +575,63 @@ def deny(*args): return False
 def absent(*args): return None
 kind,producer,confirmation,effect,resource,req = next(p for p in OWNER_PRODUCT_PAIRS if p[0]=="consumer")
 receipts = {}
+# Only this integration's new first child uses the actual DevJob worker,
+# private ledger and exact commit bytes. Local Git backs fixture readbacks;
+# no CI/GitHub/Project authority is asserted beyond the isolated test.
+import base64
+job.STATE_DIR=state.parent/"actual-dev-job-ledger"
+job.STATE_DIR.mkdir(mode=0o700)
+work_request="req_"+"d"*24
+ci_inventory=[{"workflow_path":".github/workflows/server-core-guard.yml","event":"push","required_jobs":["guard"]}]
+patch_result={}
+def run_local(*argv,cwd,timeout=20):
+    p=subprocess.run(argv,cwd=cwd,capture_output=True,timeout=timeout,check=True)
+    return p.stdout
+def fixture_sandbox(cmd,timeout,kill):
+    mount=cmd[cmd.index("--mount")+1];path=mount.split("src=",1)[1].split(",dst=",1)[0]
+    argv=[cmd[cmd.index("--entrypoint")+1]]+cmd[cmd.index(policy["image"])+1:]
+    p=subprocess.run(argv,cwd=path,capture_output=True,timeout=timeout)
+    return p.returncode,p.stdout,p.stderr,False,False
+def execute_patch(packet):
+    assert packet["request_id"]==work_request and packet["required_ci"]==ci_inventory
+    rel=packet["work_paths"][0];assert rel=="output-1.txt"
+    raw=("diff --git a/"+rel+" b/"+rel+"\nnew file mode 100644\n--- /dev/null\n+++ b/"+rel+"\n@@ -0,0 +1 @@\n+Actual DevJob consumer output\n")
+    common=dict(schema=job.SCHEMA,repository="G-ACE-inc/server-core",expected_sha=pin,session=session,timeout_s=5,fresh=False)
+    prep=job.handle_request({**common,"id":"req_"+"e"*24,"argv":["python3","-c","from pathlib import Path; Path('actual.patch').write_text("+repr(raw)+")"]},
+        root=root,state_dir=job.STATE_DIR,binary="/usr/bin/docker",runner=fixture_sandbox)
+    assert prep["job_exit"]==0,prep
+    result=job.handle_request({**common,"id":work_request,"argv":["git","apply","actual.patch"]},
+        root=root,state_dir=job.STATE_DIR,binary="/usr/bin/docker",runner=fixture_sandbox)
+    assert result["job_exit"]==0 and not result["replayed"],result
+    workspace=job.workspace_path(job.workspace_base(candidate),session)
+    run_local("git","add",rel,cwd=workspace)
+    run_local("git","-c","user.name=fixture","-c","user.email=fixture@example.invalid","commit","-qm","actual isolated patch",cwd=workspace)
+    revision=run_local("git","rev-parse","HEAD",cwd=workspace).decode().strip()
+    blob=run_local("git","rev-parse",revision+":"+rel,cwd=workspace).decode().strip()
+    run_local("python3","-c","from pathlib import Path; assert Path('output-1.txt').read_bytes()==b'Actual DevJob consumer output\\n'",cwd=workspace)
+    patch_result.update(workspace=workspace,revision=revision,path=rel,blob=blob,checked=True)
+    return {"source_revision":revision,"source_files":{rel:blob},"required_ci":[{**ci_inventory[0],"run_id":100,"run_attempt":1}]}
+def read_patch_original(path,**kwargs):
+    assert patch_result.get("checked"),path
+    workspace=patch_result["workspace"];rev=patch_result["revision"];rel=patch_result["path"];blob=patch_result["blob"]
+    if "/commits/" in path:
+        requested=path.split("/commits/",1)[1].split("?",1)[0];assert requested==rev
+        parent=run_local("git","rev-parse",rev+"^",cwd=workspace).decode().strip()
+        changes=run_local("git","diff-tree","--no-commit-id","--name-status","-r",rev,cwd=workspace).decode().strip().split("\t")
+        assert changes==["A",rel],changes
+        return {"sha":rev,"parents":[{"sha":parent}],"files":[{"filename":rel,"status":"added","sha":blob}]}
+    if "/contents/" in path:
+        assert path.endswith(rel+"?ref="+rev),path
+        return {"type":"file","path":rel,"sha":run_local("git","rev-parse",rev+":"+rel,cwd=workspace).decode().strip()}
+    if "/git/blobs/" in path:
+        assert path.endswith(blob),path
+        raw=run_local("git","cat-file","blob",blob,cwd=workspace)
+        return {"sha":blob,"encoding":"base64","content":base64.b64encode(raw).decode()}
+    if path.endswith("/actions/runs/100"):
+        return {"id":100,"head_sha":rev,"event":"push","run_attempt":1,"path":ci_inventory[0]["workflow_path"],"status":"completed","conclusion":"success"}
+    if "/actions/runs/100/attempts/1/jobs?" in path:
+        return {"total_count":1,"jobs":[{"id":101,"name":"guard","head_sha":rev,"run_id":100,"run_attempt":1,"status":"completed","conclusion":"success"}]}
+    raise AssertionError(path)
 outputs = state.parent / "actual-native-outputs"
 outputs.mkdir()
 def verify_work(action, intent, candidate_result):
@@ -651,6 +708,9 @@ def consume(work):
     for packet in work:
         if packet.get("owner_delivery_parent",{}).get("action")==producer:
             ident=packet["candidate_identity"]
+            if packet.get("request_id")==work_request:
+                candidates[packet["action"]]={**ident,"result":execute_patch(packet)}
+                continue
             rel=packet["work_paths"][0]
             path=outputs/rel
             assert path.parent==outputs and not path.exists() and ident["operation_id"] not in receipts
@@ -713,6 +773,9 @@ work=[dict(description="Actual local producer output "+str(j),resources=["fixtur
 producer_context=dict(session=session,expected_sha=pin,candidate_module=installed,
     owner_admission=lambda c,r:allow[0] and r==pin,capabilities=caps,goal_identity=identity,
     consume_work=consume,progress_sink=progress)
+work[0].update(request_id=work_request,required_ci=ci_inventory)
+from scripts import chat_cu_continuation as fixture_api
+fixture_api.api_read=read_patch_original
 control=dict(operation="bind-owner-native-work",expected_revision=s["snapshot_revision"],
     action_name=producer,work=work,authority_evidence=owner)
 delivered=maintenance(goal_identity=identity,owner_control=control,mapping_authorizer=lambda _:True)
@@ -723,12 +786,21 @@ assert native["goal_identity"]==identity and native["work"]
 # entry, not by replaying the producer or assuming an external Tool hook.
 s=maintenance(goal_identity=identity,cursor=native["progress_cursor"],
     consume_work=consume,progress_sink=progress,max_exchanges=8)["result"]
-assert s["goal_identity"]==identity and len(receipts)==3
+assert s["goal_identity"]==identity and len(receipts)==2
 before=ProtectedStore(owner,caps["store_authority_reader"]).load()
 for j in range(1,4):
     name=producer+"-actual-work-"+str(j)
     o=before["observations"][name]
-    assert o["kind"]=="OBSERVED" and o["work_execution"]==receipts[o["id"]],o
+    assert o["kind"]=="OBSERVED",o
+    if j==1:
+        raw=json.loads(job.state_paths(job.STATE_DIR,work_request,session)[0].read_text())
+        assert o["work_execution"]["receipt_id"]==digest(raw),o
+        assert o["work_execution"]["after"]==raw["work_original"]["after"],o
+        assert o["work_execution"]["operation_id"]==before["intents"][name]["id"],o
+        assert o["revision"]==patch_result["revision"],o
+        print("ACTUAL_DEV_JOB_PATCH_ORIGINAL_AND_NEXT_CONSUMER_TEST_ONLY",pin,o["id"])
+    else:
+        assert o["work_execution"]==receipts[o["id"]],o
 assert producer not in before["intents"] and confirmation not in before["intents"]
 assert s["native_work"]["continuation_review"]["gpt_review_packet"]["inputs"]["mechanical_blocked"][producer]=="OWNER_ORIGINAL_MAPPING_UNBOUND"
 # The real external GPT/Freecode delivery original is not supplied by CI.
@@ -772,6 +844,7 @@ print("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY",pin,s["snapshot_revision"])
         self.assertIn("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY", result.stdout)
         self.assertIn("ACTUAL_OWNER_RUNTIME_REPLAN_REFILL_TEST_ONLY", result.stdout)
         self.assertIn("ACTUAL_OWNER_PRODUCER_CHILDREN_AND_ORIGINAL_BOUNDARY_TEST_ONLY", result.stdout)
+        self.assertIn("ACTUAL_DEV_JOB_PATCH_ORIGINAL_AND_NEXT_CONSUMER_TEST_ONLY", result.stdout)
         self.assertFalse(self.fake.calls)
 
     def test_candidate_nested_placement_rejects_sibling_linked_and_symlink(self):
