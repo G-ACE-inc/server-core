@@ -188,6 +188,51 @@ class BootstrapTests(unittest.TestCase):
             exchange.assert_called_once()
 
 
+    def test_native_consumer_reconciles_saved_candidate_and_refills_after_lost_response(self):
+        from unittest.mock import Mock
+        from copy import deepcopy
+        def packet(action, revision):
+            return {"action":action,"stage":"RECONCILE_EXISTING_CANDIDATE",
+                "snapshot_revision":revision,"candidate_identity":{"operation_id":"next-"+action,
+                "goal_identity":"goal","action_digest":"digest-"+action}}
+        identity={"operation_id":"next-new","goal_identity":"goal","action_digest":"digest-new"}
+        work={"action":"new","stage":"EXECUTE_MAPPED_WORK","operation_id":"next-new","candidate_identity":identity}
+        def result(rev, rows, pending, events=()):
+            return {"exit_code":0,"result":{"goal_identity":"goal","snapshot_revision":rev,"phase":"ACTIVE",
+                "native_work":{"goal_identity":"goal","snapshot_revision":rev,"progress_cursor":{"rev":rev},
+                    "work":rows,"reconcile_candidates":pending,"returned_events":list(events),"next_step":"WAIT"}}}
+        initial=result(7,[],[packet("first",7),packet("unknown",7)])
+        recovered=result(8,[work],[packet("unknown",8)],[{"action":"first","kind":"OBSERVED"}])
+        unchanged=result(8,[work],[packet("unknown",8)])
+        final=result(9,[],[packet("unknown",9)],[{"action":"new","kind":"OBSERVED"}])
+        opts=dict(session="req_"+"a"*24,expected_sha="b"*40,candidate_module=object(),
+            owner_admission=Mock(),capabilities={},goal_identity="goal")
+        delivered=[]
+        progress=Mock(side_effect=lambda n:delivered.append(deepcopy(n)))
+        def consume(batch):
+            self.assertEqual(batch,[work])
+            self.assertEqual(delivered[1]["returned_events"],[{"action":"first","kind":"OBSERVED"}])
+            return {"new":{**identity,"result":{"actual":True}}}
+        with patch.object(m,"exchange_registered_owner_work",side_effect=[initial,TimeoutError(),unchanged,final]) as exchange, \
+                patch.object(m,"launch_registered_owner",return_value=recovered) as read:
+            out=m.consume_registered_owner_session(HEAD,**opts,consume_work=consume,progress_sink=progress)
+            self.assertEqual(out,final)
+            self.assertEqual(exchange.call_args_list[1].kwargs["work_command"],packet("first",7))
+            self.assertEqual(exchange.call_args_list[2].kwargs["work_command"],packet("unknown",8))
+            self.assertEqual(exchange.call_args_list[3].kwargs["candidates"]["new"]["operation_id"],"next-new")
+            self.assertEqual(exchange.call_count,4)
+            read.assert_called_once()
+            self.assertEqual(read.call_args.kwargs["argv"][-1],"status")
+            self.assertEqual(read.call_args.kwargs["argv"][0],"--progress-cursor")
+            self.assertEqual(delivered[-1]["reconcile_candidates"],[packet("unknown",9)])
+        bad=deepcopy(initial)
+        bad["result"]["native_work"]["reconcile_candidates"][0]["candidate_identity"]["goal_identity"]="other"
+        with patch.object(m,"exchange_registered_owner_work",return_value=bad) as exchange:
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_NATIVE_RECONCILE_PACKET_INVALID"):
+                m.consume_registered_owner_session(HEAD,**opts,consume_work=Mock(),progress_sink=Mock())
+            exchange.assert_called_once()
+
+
     def test_native_consumer_delivers_trial_original_before_candidate_and_keeps_failed_attempt(self):
         import hashlib
         import json

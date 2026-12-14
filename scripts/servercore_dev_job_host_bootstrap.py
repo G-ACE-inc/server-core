@@ -286,6 +286,49 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
             return delivery
         cursor = native["progress_cursor"]
         work = native.get("work", [])
+        # A saved candidate is independent readback, not another Tool request.
+        # Consume the exact Runtime packet; its own CAS/identity/authority
+        # checks still control evaluation and newly eligible work.
+        reconcile = native.get("reconcile_candidates", [])
+        if not isinstance(reconcile, list):
+            raise AdmissionError("OWNER_NATIVE_RECONCILE_PACKET_INVALID")
+        selected = None
+        seen = set()
+        for packet in reconcile:
+            identity = packet.get("candidate_identity") if isinstance(packet, dict) else None
+            if (not isinstance(packet, dict)
+                    or set(packet) != {"action", "stage", "snapshot_revision", "candidate_identity"}
+                    or packet["stage"] != "RECONCILE_EXISTING_CANDIDATE"
+                    or type(packet["snapshot_revision"]) is not int or packet["snapshot_revision"] != revision
+                    or not isinstance(packet["action"], str) or not packet["action"]
+                    or not isinstance(identity, dict)
+                    or set(identity) != {"operation_id", "goal_identity", "action_digest"}
+                    or identity["goal_identity"] != goal_identity
+                    or any(not isinstance(identity[k], str) or not identity[k]
+                           for k in ("operation_id", "action_digest"))
+                    or identity["operation_id"] in seen):
+                raise AdmissionError("OWNER_NATIVE_RECONCILE_PACKET_INVALID")
+            seen.add(identity["operation_id"])
+            # Do not repeat an unresolved candidate just because another
+            # independent operation changed the snapshot revision.
+            key = ("reconcile", identity["operation_id"])
+            if selected is None and key not in attempted:
+                selected = packet
+        if selected is not None:
+            identifier = selected["candidate_identity"]["operation_id"]
+            attempted.add(("reconcile", identifier))
+            try:
+                delivery = exchange(cursor=cursor, work_command=deepcopy(selected))
+            except (TimeoutError, subprocess.TimeoutExpired):
+                # Evaluation might already be durable. Use the existing
+                # admitted read-only native CLI and last delivered cursor.
+                # Never replay the command or call consume_work for this ID.
+                delivery = launch_registered_owner(expected_head, session=session,
+                    expected_sha=expected_sha, candidate_module=candidate_module,
+                    argv=["--progress-cursor", json.dumps(cursor, ensure_ascii=False,
+                        allow_nan=False), "status"], owner_admission=owner_admission,
+                    capabilities=capabilities)
+            continue
         control = next((w for w in work if w.get("stage") in
                         ("CLAIM_BEFORE_WORK", "ADVANCE_AUTHORIZED_HOST")
                         and (w.get("action"), w.get("stage"), w.get("operation_id")) not in attempted), None)

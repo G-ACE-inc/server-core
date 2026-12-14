@@ -739,10 +739,36 @@ def progress(native):
     events.append(copy.deepcopy(native))
     for line in native["evaluated_current_lines"]: print(line)
     print(native["evaluated_summary_line"])
-delivery = maintenance(goal_identity=identity, consume_work=consume, progress_sink=progress, max_exchanges=3)
+# Hold the first saved candidate across automatic advance, then lose
+# the actual reconcile response after persistence and projection.
+from cu40_next_runtime import Runtime
+from unittest.mock import patch
+original_pending = Runtime._pending_task
+original_exchange = boot.exchange_registered_owner_work
+reconciled_ids = []
+def held_pending(self, name, intent, action, deadline, **kwargs):
+    if name == "0" and intent["state"] == "AWAIT_ACCEPTANCE":
+        return False
+    return original_pending(self, name, intent, action, deadline, **kwargs)
+def lost_reconcile_response(*args, **kwargs):
+    returned = original_exchange(*args, **kwargs)
+    command = kwargs.get("work_command") or {}
+    if command.get("stage") == "RECONCILE_EXISTING_CANDIDATE" and command["action"] == "0":
+        assert returned["exit_code"] == 0, returned
+        assert not reconciled_ids
+        reconciled_ids.append(command["candidate_identity"]["operation_id"])
+        raise TimeoutError("test-only lost response after durable reconcile")
+    return returned
+with patch.object(Runtime,"_pending_task",held_pending), patch.object(boot,"exchange_registered_owner_work",lost_reconcile_response):
+    delivery = maintenance(goal_identity=identity, consume_work=consume, progress_sink=progress, max_exchanges=4)
 assert delivery["exit_code"] == 0, delivery
 s = delivery["result"]
-assert len(ids) == 2 and len(events) == 3, (ids,events)
+assert len(ids) == 2 and len(events) == 4, (ids,events)
+assert reconciled_ids == ids[:1]
+assert any(p["candidate_identity"]["operation_id"]==ids[0] for p in events[1]["reconcile_candidates"]), events[1]
+assert not any(p["candidate_identity"]["operation_id"]==ids[0] for p in events[2]["reconcile_candidates"]), events[2]
+assert any(p["action"]=="1" for p in events[2]["work"]), events[2]
+print("ACTUAL_OWNER_RECONCILE_LOST_RESPONSE_AND_REFILL_TEST_ONLY",pin,ids[0])
 assert s["goal_identity"] == identity
 snap=ProtectedStore(owner,caps["store_authority_reader"]).load()
 for n in range(2):
@@ -841,6 +867,7 @@ print("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY",pin,s["snapshot_revision"])
                                  head(self.root)], capture_output=True, text=True, timeout=90)
         print(result.stdout)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("ACTUAL_OWNER_RECONCILE_LOST_RESPONSE_AND_REFILL_TEST_ONLY", result.stdout)
         self.assertIn("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY", result.stdout)
         self.assertIn("ACTUAL_OWNER_RUNTIME_REPLAN_REFILL_TEST_ONLY", result.stdout)
         self.assertIn("ACTUAL_OWNER_PRODUCER_CHILDREN_AND_ORIGINAL_BOUNDARY_TEST_ONLY", result.stdout)
