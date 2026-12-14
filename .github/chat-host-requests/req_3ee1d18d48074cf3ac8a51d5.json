@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\nmountpoint -q /mnt/g\ntest -d /mnt/g/GserverStorage/files\ntest ! -L /mnt/g/GserverStorage/files\ncli=\"$HOME/Project/Gserver/scripts/gserver_files.py\"\ntest -f \"$cli\"\nt=\"$(mktemp -d)\"\ntrap 'rm -rf \"$t\"' EXIT\nname=gaybbs-storage-probe-20261215-0005.txt\nprintf 'GAYBBS_STORAGE_SYNTHETIC_PROBE_V1\\n' > \"$t/$name\"\nif [ ! -e \"/mnt/g/GserverStorage/files/$name\" ]; then\n python3 -B \"$cli\" put \"$t/$name\" --max-bytes 1024\nfi\nmkdir -m 700 \"$t/readback\"\npython3 -B \"$cli\" get \"$name\" \"$t/readback\"\ncmp \"$t/$name\" \"$t/readback/$name\"\necho GAYBBS_GDRIVE_EXISTING_TRANSFER=PASS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
