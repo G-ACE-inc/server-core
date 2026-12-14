@@ -635,6 +635,54 @@ with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(read.call_count,1)
             with self.assertRaisesRegex(Conflict,'READER_OVERRIDE_DENIED'):Capture.from_registered_dev_job(owner_job=job,session=session,owner_admission=admit,owner_original_reader=object())
 
+    def test_registered_entry_joins_independent_decision_with_actual_registration(self):
+        from copy import deepcopy
+        from cu40_next_runtime import digest
+        from cu40_next_installed import registered_admission_terminal_verifier
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='b'*40;session='req_'+'3'*24
+        current={'issue_url':owner,'item_id':'PVTI_fixture'};job=object()
+        facts={'owner_current':owner,'project_item':'PVTI_fixture','mutation_owner':'GPT_CHAT','change_unit':'CU445',
+            'repository':'G-ACE-inc/server-core','root':'/home/admin1/server-core/.worktrees/cu445',
+            'branch':'feat/cu445-next-agent-loop','expected_sha':rev,'session':session,
+            'candidate_binding_sha256':'4'*64,'owner_revision':'5'*40,'policy_sha256':'6'*64}
+        action={'owner_current':owner,'effect':'mutate','source_revision':rev,'verification_route':'owner_placement_readback',
+                'runtime_route':None,'owner_readback':{'kind':'dev_job_admission','facts':facts}}
+        intent={'action':'T02-successor','id':'next-'+'7'*32,'payload_digest':digest(action),'binding':{'goal_identity':'2'*64}}
+        registration={**facts,'state':'REGISTERED_DEV_JOB_READBACK','dispatch_authorized':False,'protected_writer_admitted':False}
+        decision={k:facts[k] for k in ('owner_current','project_item','session','expected_sha')}
+        decision.update(state='REGISTERED_DEV_JOB_READBACK',operation_id=intent['id'],payload_digest=intent['payload_digest'],
+            goal_identity=intent['binding']['goal_identity'],candidate_digest=digest({}),decision_evidence=owner,
+            dispatch_authorized=False,protected_writer_admitted=False,dispatch_performed=False,registration_present=True)
+        proof={'record':decision,'source_revision':rev}
+        supplied=[proof];live=[registration];allowed=[True];got={}
+        class Capture(InstalledRuntime):
+            def __init__(self,**kwargs):got.update(kwargs);self.runtime=types.SimpleNamespace(installed_revision=rev)
+        def read(*args):return deepcopy(supplied[0])
+        def register(*args):return lambda c,r:deepcopy(live[0]) if (c,r)==(current,rev) else None
+        with patch('cu40_next_installed.candidate_revision',return_value=rev),patch('cu40_next_installed.recover_current',return_value={'current':current}),patch('cu40_next_installed.registered_dev_job_readback',side_effect=register):
+            Capture.from_registered_dev_job(owner_job=job,session=session,owner_admission=lambda *a:allowed[0],
+                owner_current=owner,mutation_owner='GPT_CHAT',change_unit='CU445',admission_original_reader=read)
+            supplier=got['admission_original_reader'];verify=registered_admission_terminal_verifier(supplier,lambda *a:True)
+            self.assertEqual(verify(action,intent,{}).kind,'OBSERVED')
+            for invalid in (None,{**registration,'session':'req_'+'8'*24},{**registration,'policy_sha256':'0'*64}):
+                live[0]=invalid;self.assertEqual(verify(action,intent,{}).kind,'UNKNOWN')
+            live[0]=registration;allowed[0]=False
+            self.assertEqual(verify(action,intent,{}).kind,'UNKNOWN')
+            allowed[0]=True
+            for field,value in (('operation_id','other'),('candidate_digest','0'*64),('dispatch_performed',True),('registration_present',False),('expected_sha','0'*40)):
+                supplied[0]={**proof,'record':{**decision,field:value}}
+                self.assertEqual(verify(action,intent,{}).kind,'UNKNOWN',field)
+            supplied[0]=None;self.assertEqual(verify(action,intent,{}).kind,'UNKNOWN')
+            old={**action,'source_revision':'a'*40};old.pop('owner_readback')
+            old_intent={**intent,'action':'T02-contabo-formal-devjob-admission','payload_digest':digest(old)}
+            candidate={'candidate_sha':'a'*40,'project_item':facts['project_item'],'proposed_session':'req_'+'1'*24,
+                'registration_present':False,'authority_granted':False,'dispatch_performed':False}
+            historic={**decision,'expected_sha':'a'*40,'session':candidate['proposed_session'],
+                'payload_digest':old_intent['payload_digest'],'candidate_digest':digest(candidate),
+                'state':'OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH','terminal_decision':True,'registration_present':False}
+            supplied[0]={'record':historic,'source_revision':'a'*40};live[0]=None
+            self.assertEqual(verify(old,old_intent,candidate).kind,'FAILED')
+
     def test_registered_transfer_invokes_existing_store_and_never_cli_resume(self):
         from cu40_next_installed import run_registered_owner_transfer
         owner='https://github.com/G-ACE-inc/server-core/issues/445';revision='a'*40

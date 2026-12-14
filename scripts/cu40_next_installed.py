@@ -94,6 +94,71 @@ def registered_dev_job_admission(owner_job,session,candidate_root):
     return lambda current,revision:reader(current,revision) is not None
 
 
+def registered_admission_original_reader(decision_reader, registration_reader):
+    """Join an independently authenticated decision with live registration.
+
+    The existing owner decision reader must attest the exact historical
+    operation and non-dispatch at the decision boundary. A registration read
+    proves only registered facts. Neither source alone proves the successor.
+    Old supersession is a historical decision, never a lookup of today's pin.
+    """
+    from cu40_next_runtime import digest
+    from cu40_next_adapters import owner_readback_spec, owner_original_record
+    if not callable(decision_reader) or not callable(registration_reader):
+        raise Conflict('OWNER_ADMISSION_ORIGINAL_CAPABILITY_INVALID')
+    def read(action,intent,candidate):
+        spec=owner_readback_spec(action)
+        legacy=(intent.get('action')=='T02-contabo-formal-devjob-admission'
+                and action.get('owner_readback') is None)
+        if (action.get('owner_current')!=PRODUCT_CURRENT or action.get('effect')!='mutate'
+                or action.get('verification_route')!='owner_placement_readback'
+                or action.get('runtime_route') is not None or action.get('host_request') is not None
+                or intent.get('prepared_host') or intent.get('payload_digest')!=digest(action)
+                or not (legacy or (spec and spec['kind']=='dev_job_admission'))):
+            return None
+        try:
+            revision=action['source_revision']
+            proof=decision_reader(deepcopy(action),deepcopy(intent),deepcopy(candidate))
+            if (not isinstance(proof,dict) or set(proof)!={'record','source_revision'}
+                    or proof['source_revision']!=revision or not isinstance(proof['record'],dict)):
+                return None
+            decision=deepcopy(proof['record'])
+            facts=candidate if legacy else spec['facts']
+            expected={'owner_current':PRODUCT_CURRENT,'project_item':facts['project_item'],
+                'session':facts['proposed_session'] if legacy else facts['session'],
+                'expected_sha':revision,'operation_id':intent['id'],
+                'goal_identity':intent['binding']['goal_identity'],
+                'payload_digest':intent['payload_digest'],'candidate_digest':digest(candidate)}
+            if (any(decision.get(k)!=v for k,v in expected.items())
+                    or not isinstance(decision.get('decision_evidence'),str)
+                    or not decision['decision_evidence'].startswith('https://')
+                    or any(decision.get(k) is not False for k in
+                        ('dispatch_authorized','protected_writer_admitted','dispatch_performed'))):
+                return None
+            if decision.get('state')=='OWNER_ADMISSION_SUPERSEDED_NO_DISPATCH':
+                if decision.get('terminal_decision') is not True or decision.get('registration_present') is not False:
+                    return None
+                return deepcopy(proof)
+            if (legacy or decision.get('state')!='REGISTERED_DEV_JOB_READBACK'
+                    or decision.get('registration_present') is not True
+                    or spec['facts']['expected_sha']!=revision):
+                return None
+            registration=registration_reader(deepcopy(action),deepcopy(intent))
+            if owner_original_record(action,registration) is None:
+                return None
+            # No conflicting registration facts may be hidden by merging.
+            if any(decision[k]!=v for k,v in registration.items() if k in decision):
+                return None
+            # Re-read the independent decision after the actual registration.
+            # Revocation or replacement never falls back to a previous record.
+            if decision_reader(deepcopy(action),deepcopy(intent),deepcopy(candidate))!=proof:
+                return None
+            return {'record':{**registration,**decision},'source_revision':revision}
+        except (OSError,RuntimeError,ValueError,TypeError,KeyError):
+            return None
+    return read
+
+
 def registered_admission_terminal_verifier(reader, authorize, *, fallback=None):
     """Recover the original admission decision; never infer it from today's pin.
 
@@ -356,6 +421,19 @@ class InstalledRuntime:
                 deploy_owner=deploy_owner,installed=installed,checkpoint_original_reader=checkpoint_original_reader)
             kind=spec['kind']; key={'dev_job':'base_sha','service_deploy':'source_sha','dev_job_admission':'expected_sha'}.get(kind)
             return {'record':record,'source_revision':record.get(key) if key is not None else revision}
+        decision_reader=capabilities.get('admission_original_reader')
+        if decision_reader is not None and capabilities.get('owner_current')==PRODUCT_CURRENT:
+            # The actual registered session and fresh Current select the
+            # live registration. The independent owner decision is never
+            # constructed from the registry, caller payload or candidate.
+            def read_registration(action,intent):
+                revision=candidate_revision()
+                if revision!=installed.runtime.installed_revision or action.get('source_revision')!=revision:
+                    return None
+                current=recover_current(capabilities['owner_current'],capabilities['mutation_owner'],capabilities['change_unit'])['current']
+                if not admission(current,revision):return None
+                return registered_dev_job_readback(owner_job,session,candidate_root)(current,revision)
+            capabilities['admission_original_reader']=registered_admission_original_reader(decision_reader,read_registration)
         installed=cls(owner_admission=admission,owner_original_reader=read_original,**capabilities)
         return installed
 
