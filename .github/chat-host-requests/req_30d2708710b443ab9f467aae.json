@@ -1,0 +1,41 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 existing T19 Contabo actual exact-candidate native Current read; no owner grant, no canonical write"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7684668469",
+    "mutation_scope": "read_only",
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-contabo-native-project-current"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport json,pathlib,os,subprocess,tempfile,hashlib\nroot=pathlib.Path('/home/admin1/server-core')\npin='5d1f4790893313c2be54f6beda8057582bd670a9'; legacy='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60'\nenv={**os.environ,'GH_PROMPT_DISABLED':'1','GIT_TERMINAL_PROMPT':'0','GIT_OPTIONAL_LOCKS':'0','PYTHONDONTWRITEBYTECODE':'1'}\nr={'candidate_sha':pin,'formal_acceptance':False,'protected_writer':False,'dispatch_authorized':False}\ndef git(directory,*args,timeout=8):\n return subprocess.check_output(['git','-C',str(directory),*args],env=env,stderr=subprocess.DEVNULL,timeout=timeout)\ntry:\n if root.resolve()!=root or not root.is_dir():raise ValueError('ROOT_NOT_EXACT')\n origin=git(root,'remote','get-url','origin').decode().strip()\n if origin not in ('https://github.com/G-ACE-inc/server-core','https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git'):raise ValueError('ORIGIN_UNVERIFIED')\n before=git(root,'rev-parse','HEAD')\n with tempfile.TemporaryDirectory(prefix='cu445-native-read-') as d:\n  base=pathlib.Path(d); repo=base/'repo';repo.mkdir();git(repo,'init','-q')\n  for sha in (pin,legacy):\n   try:git(root,'cat-file','-e',sha+'^{commit}')\n   except subprocess.CalledProcessError:git(repo,'fetch','--no-tags','--depth=1',origin,sha,timeout=12)\n  def obj(sha,*args):\n   try:return git(root,*args)\n   except subprocess.CalledProcessError:return git(repo,*args)\n  candidate=base/'candidate';source=base/'adopted';state=base/'state';state.mkdir(mode=0o700);(state/'.cu40-next-test-only').write_text('TEST ONLY\\n')\n  mf='operations/cu40-next-adopted-source-manifest.json';raw=obj(pin,'show',pin+':'+mf);m=json.loads(raw)\n  if m['source_revision']!=legacy:raise ValueError('MANIFEST_REVISION')\n  def put(dest,path,data):\n   f=dest/path\n   if dest not in f.resolve().parents:raise ValueError('PATH')\n   f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(data)\n  put(candidate,mf,raw)\n  for path in obj(pin,'ls-tree','-r','--name-only',pin,'scripts').decode().splitlines():\n   if path.startswith('scripts/cu40_next_') and path.endswith('.py'):put(candidate,path,obj(pin,'show',pin+':'+path))\n  for path,blob in m['blobs'].items():\n   data=obj(legacy,'show',legacy+':'+path)\n   if hashlib.sha1(b'blob '+str(len(data)).encode()+b'\\0'+data).hexdigest()!=blob:raise ValueError('ADOPTED_BLOB')\n   put(source,path,data)\n  r['adopted_blobs']=len(m['blobs'])\n  f=base/'input.json';f.write_text(json.dumps({'mutation_owner':'GPT_CHAT','change_unit':'CU445'}))\n  q=subprocess.run(['python3','-B',str(candidate/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(source),'--manifest',str(candidate/mf),'--live-read-only','--input',str(f),'read-project-current'],cwd=candidate,env=env,capture_output=True,text=True,timeout=25)\n  r['cli_exit']=q.returncode\n  try:\n   a=json.loads(q.stdout);c=a.get('current') or {};r.update(current_read=bool(c),owner_current_match=c.get('issue_url')=='https://github.com/G-ACE-inc/server-core/issues/445',recovery=c.get('recovery'),error=a.get('error'),dispatch_authorized=a.get('dispatch_authorized',False),atomic_writer_verified=a.get('atomic_writer_verified',False))\n  except (ValueError,TypeError):r.update(output_format='NON_JSON',stderr_present=bool(q.stderr))\n r['existing_head_unchanged']=git(root,'rev-parse','HEAD')==before\nexcept (ValueError,subprocess.CalledProcessError,subprocess.TimeoutExpired,OSError,KeyError) as e:r['stage_error']=str(e) if isinstance(e,ValueError) else type(e).__name__\nprint(json.dumps(r,sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
