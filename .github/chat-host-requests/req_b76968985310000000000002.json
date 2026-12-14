@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\nbase=/home/gace/server-core\npin=62f0193e94504ab7e33a234ccdac05eed2d6277e\nbody=\"$base/.worktrees/cu445-t19-common-7696898531\"\ncase \"$(git -C \"$base\" remote get-url origin)\" in https://github.com/G-ACE-inc/server-core|https://github.com/G-ACE-inc/server-core.git|git@github.com:G-ACE-inc/server-core.git) ;; *) exit 73;; esac\nif [ ! -d \"$body\" ]; then\n  git -C \"$base\" fetch --no-tags origin \"$pin\"\n  test \"$(git -C \"$base\" rev-parse FETCH_HEAD)\" = \"$pin\"\n  git -C \"$base\" worktree add --detach \"$body\" \"$pin\"\nfi\ntest \"$(git -C \"$body\" rev-parse HEAD)\" = \"$pin\"\ntest -z \"$(git -C \"$body\" status --porcelain --untracked-files=all)\"\ncd \"$body\"\npython3 -B -m unittest scripts.chat_cu_continuation_test.CU445NativeOriginalCallerTests.test_native_caller_stale_reply_matches_requested_operation -v\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
