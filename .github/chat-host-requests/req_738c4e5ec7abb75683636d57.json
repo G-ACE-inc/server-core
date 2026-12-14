@@ -1,0 +1,45 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7686667058",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T19-contabo-native-project-current-item-revision"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 - <<'GACE_PY_53ed17d9c92f7742'\nimport hashlib,json,subprocess\nrepo='G-ACE-inc/server-core'\nitem='PVTI_lAHODOQFoM4BEJIIzhQLbT4'\nproject='PVT_kwHODOQFoM4BEJII'\ndef api(*args):\n return json.loads(subprocess.check_output(['gh','api',*args],text=True,timeout=12))\nquery='query($id:ID!){node(id:$id){... on ProjectV2Item{id project{id} content{... on Issue{number url state body updatedAt}} fieldValues(first:100){nodes{... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}} pageInfo{hasNextPage}}}}}'\ndef read():\n r=api('graphql','-f','query='+query,'-f','id='+item)\n if r.get('errors'):raise RuntimeError('PROJECT_ITEM_GRAPHQL_ERROR')\n n=r['data']['node']; c=n['content']; fv=n['fieldValues']; assert n['id']==item and n['project']['id']==project and not fv['pageInfo']['hasNextPage']\n fields={}\n for f in fv['nodes']:\n  if not f or not f.get('field'):continue\n  k=f['field']['name']; assert k not in fields; fields[k]=f.get('text',f.get('name'))\n assert c['number']==445 and c['url']=='https://github.com/'+repo+'/issues/445' and c['state']=='OPEN'\n assert fields['Mutation Owner']=='GPT_CHAT' and fields['Change Unit']=='CU445' and fields.get('Gate') and fields.get('Wave')\n return {'item_id':n['id'],'project_id':n['project']['id'],'current':c['url'],'state':c['state'],'updated_at':c['updatedAt'],'body_sha256':hashlib.sha256(c['body'].encode()).hexdigest(),'fields':{k:fields[k] for k in ('Mutation Owner','Change Unit','Gate','Wave')}}\na=read(); raw=api('repos/'+repo+'/issues/445'); b=read()\nassert a==b and raw['html_url']==a['current'] and raw['state']=='open' and raw['updated_at']==a['updated_at'] and hashlib.sha256(raw['body'].encode()).hexdigest()==a['body_sha256']\nprint(json.dumps({'state':'CURRENT_ITEM_REVISION_CORRELATED','record':a,'mutation_performed':False},sort_keys=True))\nGACE_PY_53ed17d9c92f7742\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
