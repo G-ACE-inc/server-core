@@ -892,9 +892,32 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
                 rejection = json.loads(error.stdout)
             except (ValueError, TypeError):
                 rejection = None
+            # The child may reject the outer exchange before translation,
+            # or the exact operation selected by that envelope after translation.
+            expected_operations = {"resume-existing"}
+            command = envelope.get("work_command")
+            if envelope.get("candidates") is not None and command is None:
+                expected_operations.add("submit-current")
+            elif isinstance(command, dict) and envelope.get("candidates") is None:
+                if command.get("operation") == "replan":
+                    proposal = command.get("proposal")
+                    dependency = {"replaced_action", "replacement_name", "replacement", "reason", "evidence"}
+                    expected_operations.add("replan-dependency" if isinstance(proposal, dict) and set(proposal) == dependency else "replan")
+                else:
+                    translations = {
+                        "CLAIM_BEFORE_WORK": "claim-gpt",
+                        "RECONCILE_EXISTING_CANDIDATE": "reconcile",
+                        "ADVANCE_AUTHORIZED_HOST": "advance",
+                        "PREPARE_HOST_BEFORE_SEND": "prepare-host",
+                        "REPREPARE_HOST_BEFORE_SEND": "prepare-host",
+                        "INSPECT_HOST_CONTRACT_BEFORE_REPREPARE": "prepare-host",
+                    }
+                    translated = translations.get(command.get("stage")) if isinstance(command.get("stage"), str) else None
+                    if translated:
+                        expected_operations.add(translated)
             if (not isinstance(rejection, dict)
                     or set(rejection) != {"operation", "error", "verified_complete"}
-                    or rejection["operation"] not in ("resume-existing", "submit-current", "claim-gpt", "replan", "replan-dependency", "reconcile", "advance", "prepare-host")
+                    or not isinstance(rejection["operation"], str) or rejection["operation"] not in expected_operations
                     or rejection["error"] not in ("NATIVE_CONSUMER_COMMAND_STALE", "STALE_REVISION", "CAS_CONFLICT")
                     or rejection["verified_complete"] is not False):
                 raise
