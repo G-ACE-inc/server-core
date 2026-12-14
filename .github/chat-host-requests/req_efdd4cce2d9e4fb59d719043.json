@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nroot=\"$(pwd -P)\"\narchive=\"$HOME/.local/share/tgtumbler/runtime-errors\"\nif [ ! -e \"$archive\" ]; then mkdir -m 700 \"$archive\"; fi\ntest ! -L \"$archive\"\ntest \"$(stat -c '%u:%g:%a:%F' \"$archive\")\" = \"1000:1000:700:directory\"\nstage=\"$root/deploy/state/gaybbs-error-archive-0013c5e\"\nmkdir -m 700 \"$stage\"\nhead=0013c5e696b1371b6bf95e3dabab76b2e634e563\ngh api \"repos/seigo-gace/GateApp-Bot/contents/scripts/gaybbs_error_archive_query.py?ref=$head\" --jq .content | base64 -d > \"$stage/gaybbs_error_archive_query.py\"\ntest \"$(git hash-object \"$stage/gaybbs_error_archive_query.py\")\" = d4688a0834dcd6f46758024a1e0bb6609f756cb4\npython3 -B - \"$stage/gaybbs_error_archive_query.py\" <<'PY'\nimport pathlib,sys\ncompile(pathlib.Path(sys.argv[1]).read_text(),sys.argv[1],\"exec\")\nPY\npython3 -B - \"$stage/gaybbs_error_archive_query.py\" <<'PY'\nimport tempfile,pathlib,subprocess,json,sys\nwith tempfile.TemporaryDirectory() as d:\n p=pathlib.Path(d)\n base={\"v\":1,\"run\":\"fixture\",\"level\":\"error\",\"feature\":\"GAYBBS\",\"marker\":\"GAYBBS_POLLING_FAILURE\",\"name\":\"FetchError\",\"code\":\"ECONNRESET\",\"kind\":\"unknown\"}\n for day,t in [(\"2026-12-07\",\"2026-12-07T14:59:59Z\"),(\"2026-12-08\",\"2026-12-07T15:00:01Z\")]:\n  (p/(day+\".jsonl\")).write_text(json.dumps({**base,\"time\":t})+\"\\n\")\n cmd=[sys.executable,\"-B\",sys.argv[1],\"--directory\",d,\"--from\",\"2026-12-07\",\"--to\",\"2026-12-09\",\"--severity\",\"error\",\"--summary\"]\n j=json.loads(subprocess.check_output(cmd));assert j[\"matched\"]==2 and len(j[\"daily\"])==2 and j[\"coverage\"]==\"PARTIAL_OR_UNPROVEN\"\n assert json.loads(subprocess.check_output(cmd+[\"--code\",\"ETIMEDOUT\"]))[\"matched\"]==0\n with (p/\"2026-12-08.jsonl\").open(\"a\") as f:f.write(\"broken\\n\")\n r=subprocess.run(cmd,capture_output=True,text=True);assert r.returncode==2 and json.loads(r.stdout)[\"invalid_records\"]==1\n print(\"ARCHIVE_QUERY_FIXTURE=PASS\")\nPY\nprintf 'ARCHIVE_STORAGE='\nstat -c '%u:%g:%a' \"$archive\"\nprintf 'CURRENT_SOURCE='\ndocker inspect -f '{{.Image}}' deploy-gaybbs-1\nprintf 'EXISTING_BRIDGE_CONFIG_STATE\\n'\ndocker exec gace-gserver-gserver-1 python3 -B -c 'import os; print(\"gateway_configured=\"+str(os.path.isfile(\"/var/lib/gserver/gateway-url\") and os.path.isfile(\"/var/lib/gserver/gateway-token\")).lower()); print(\"spool_present=\"+str(os.path.isdir(\"/var/lib/gserver/bot-spool\")).lower())' \n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
