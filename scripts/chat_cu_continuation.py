@@ -805,12 +805,19 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
         return subprocess.check_output(["git", "-C", str(directory), *args], text=True, timeout=15).strip()
     provider = Path(__file__).resolve().parent.parent
     common = Path(git(provider, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
-    if (common.parent not in root.parents or
-            Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() != common
-            or Path(git(root, "rev-parse", "--show-toplevel")).resolve() != root
-            or git(root, "rev-parse", "HEAD") != context["candidate_sha"]
-            or git(root, "status", "--porcelain", "--untracked-files=all")):
-        raise ValueError("CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE")
+    candidate_pin = context["candidate_sha"]
+    goal_identity = context["goal_identity"]
+
+    def check_worktree(path, expected, error):
+        if (not path.is_absolute() or path.resolve(strict=True) != path
+                or common.parent not in path.parents
+                or Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() != common
+                or Path(git(path, "rev-parse", "--show-toplevel")).resolve() != path
+                or git(path, "rev-parse", "HEAD") != expected
+                or git(path, "status", "--porcelain", "--untracked-files=all")):
+            raise ValueError(error)
+
+    check_worktree(root, candidate_pin, "CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE")
     marker = state/".cu40-next-test-only"
     if ((Path.home()/".local/state").resolve() not in state.parents or
             state.stat().st_uid != os.getuid() or state.stat().st_mode & 0o077
@@ -823,29 +830,28 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
             raise ValueError("CU445_NATIVE_SOURCE_MISSING")
         git(root, "ls-files", "--error-unmatch", str(path.relative_to(root)))
     adopted = root
+    adopted_pin = None
     if "adopted_source_root" in context:
         adopted = Path(context["adopted_source_root"])
-        pin = json.loads(manifest.read_text(encoding="utf-8"))["source_revision"]
-        if (not adopted.is_absolute() or adopted.resolve(strict=True) != adopted
-                or common.parent not in adopted.parents
-                or Path(git(adopted, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() != common
-                or Path(git(adopted, "rev-parse", "--show-toplevel")).resolve() != adopted
-                or git(adopted, "rev-parse", "HEAD") != pin
-                or git(adopted, "status", "--porcelain", "--untracked-files=all")):
-            raise ValueError("CU445_ADOPTED_SOURCE_NOT_EXACT_CLEAN_WORKTREE")
+        adopted_pin = json.loads(manifest.read_text(encoding="utf-8"))["source_revision"]
+        check_worktree(adopted, adopted_pin, "CU445_ADOPTED_SOURCE_NOT_EXACT_CLEAN_WORKTREE")
     def exchange(envelope, operation):
-        if (not isinstance(envelope, dict) or envelope.get("goal_identity") != context["goal_identity"]
+        if (not isinstance(envelope, dict) or envelope.get("goal_identity") != goal_identity
                 or set(envelope) - {"goal_identity", "cursor", "candidates", "work_command"}
                 or operation not in ("status", "resume-existing")
                 or (operation == "status" and set(envelope) & {"candidates", "work_command"})):
             raise ValueError("CU445_NATIVE_ENVELOPE_INVALID")
+        # Reused exchanges must prove the same pins before every child start.
+        check_worktree(root, candidate_pin, "CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE")
+        if adopted_pin is not None:
+            check_worktree(adopted, adopted_pin, "CU445_ADOPTED_SOURCE_NOT_EXACT_CLEAN_WORKTREE")
         result = subprocess.run([sys.executable, "-B", str(script), "--isolated-dir", str(state),
                                  "--source-root", str(adopted), "--manifest", str(manifest),
                                  "--live-read-only", "--active-only", "--native-exchange", "-", operation],
                                 input=json.dumps(envelope, allow_nan=False), text=True, capture_output=True,
                                 check=True, timeout=90, cwd=root)
         returned = json.loads(result.stdout)
-        return _cu445_native_return(returned, context["goal_identity"])
+        return _cu445_native_return(returned, goal_identity)
     return exchange
 
 
