@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 A recover existing exact adopted Project-control container only, with existing authority and readback"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7692948648",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "recover-existing-project-control"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "host:contabo/project-control"
+    ],
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport json,os,pwd,grp,subprocess,shlex,time\nfrom pathlib import Path\nif pwd.getpwuid(os.geteuid()).pw_name!='admin1':raise SystemExit('OWNER_IDENTITY_UNVERIFIED')\nroot=Path('/home/admin1/server-core')\nif root.resolve()!=root or root.stat().st_uid!=os.geteuid():raise SystemExit('OWNER_ROOT_UNVERIFIED')\ng=grp.getgrnam('docker').gr_gid\nmember=g in os.getgrouplist('admin1',pwd.getpwnam('admin1').pw_gid)\ndef docker(*args,timeout=15):\n    cmd=['docker',*args]\n    if member and g not in os.getgroups():cmd=['sg','docker','-c',shlex.join(cmd)]\n    return subprocess.run(cmd,capture_output=True,text=True,timeout=timeout)\nservice='server-core-project-control'\np=docker('ps','-a','--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}')\nif p.returncode:raise SystemExit('EXISTING_DOCKER_ACCESS_FAILED')\nids=p.stdout.split()\nif not ids:\n    p=docker('ps','-a','--filter','name='+service,'--format','{{.ID}}')\n    if p.returncode:raise SystemExit('EXISTING_DOCKER_ACCESS_FAILED')\n    ids=p.stdout.split()\nif len(ids)!=1:\n    print(json.dumps({'existing_service_count':len(ids),'recovery':'NO_UNIQUE_EXISTING_CONTAINER','changed':False}));raise SystemExit(0)\nident=ids[0]\n# Query only non-secret metadata, not environment or credentials.\nfmt='{{.Name}}|{{.State.Status}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}|{{index .Config.Labels \"com.docker.compose.project.config_files\"}}|{{.Config.Image}}'\np=docker('inspect','--format',fmt,ident)\nif p.returncode:raise SystemExit('CONTAINER_IDENTITY_UNVERIFIED')\nname,state,svc,work,config,image=p.stdout.strip().split('|')\nmounts=docker('inspect','--format','{{range .Mounts}}{{.Destination}}|{{.RW}}|{{.Type}}{{println}}{{end}}',ident)\nif mounts.returncode:raise SystemExit('MOUNT_CONTRACT_UNVERIFIED')\nmountset=set(mounts.stdout.splitlines()); expected={'/run/gh|false|bind','/run/secrets/project-control-delivery|false|bind'}\nresult={'existing_service_count':1,'name':name,'state_before':state,'compose_service':svc,'compose_location_matches':work==str(root) and config==str(root/'docker-compose.project-control.yml'),'mount_contract_matches':expected<=mountset,'changed':False}\n# Recover the already-existing exact service only; no compose create/build,\n# no change to mount, registration, other container, checkout or credential.\nif svc!=service or not result['compose_location_matches'] or not result['mount_contract_matches']:\n    result['recovery']='EXISTING_PLACEMENT_REVIEW_REQUIRED'\nelif state in ('exited','created'):\n    p=docker('start',ident,timeout=25)\n    result['recovery']='EXISTING_START_OK' if p.returncode==0 else 'EXISTING_START_FAILED';result['changed']=p.returncode==0\nelif state=='running':result['recovery']='ALREADY_RUNNING'\nelse:result['recovery']='UNSUPPORTED_EXISTING_STATE'\nif result['recovery'] in ('EXISTING_START_OK','ALREADY_RUNNING'):\n    code=\"import json,sys;sys.path.insert(0,'/app/scripts');import github_project_control as c;p=c.validate_contract(c.load_json(c.DEFAULT_CONTRACT,'CONTRACT_UNAVAILABLE'));c.verify_project_identity(p);i=c.find_item_id('https://github.com/G-ACE-inc/server-core/issues/445',p);print(json.dumps({'item_id':i,'fields':{f:c.read_field_value(i,f,p) for f in ('Change Unit','Mutation Owner')}}))\"\n    try:\n        p=docker('exec',ident,'python3','-B','-c',code,timeout=30)\n        result['project_read']='PASS' if p.returncode==0 else 'FAILED'\n        if p.returncode==0:result['project']=json.loads(p.stdout)\n    except (subprocess.TimeoutExpired,ValueError):result['project_read']='UNRESOLVED'\nprint(json.dumps(result,ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
