@@ -615,19 +615,18 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
     """Connect the existing recovery caller to the same native operation."""
     if continuation.get("cu_issue_url") != CU445_CURRENT:
         raise ValueError("CU445_CONTINUATION_SCOPE_MISMATCH")
+    rid = continuation.get("request_id")
+    if not isinstance(rid, str) or not rid.strip():
+        raise ValueError("CU445_ORIGINAL_IDENTITY_MISMATCH")
     status = exchange({"goal_identity": goal_identity}, "status")
     if status.get("goal_identity") != goal_identity:
         raise ValueError("CU445_NATIVE_GOAL_MISMATCH")
     native = status["native_work"]
-    matches = [p for p in native["work"] if
-               p.get("host_request_id") == continuation.get("request_id")
+    matches = [p for p in native["work"] if isinstance(p, dict)
+               and p.get("host_request_id") == rid
                and p.get("stage") == "RECOVER_ORIGINAL_HOST_RESULT"]
-    # A lost response may leave the original candidate already persisted.
-    # Match the existing Runtime host_progress by the exact request ID;
-    # a reconcile packet alone is not proof that it belongs to this request.
-    rid = continuation.get("request_id")
-    saved = [p for p in native.get("reconcile_candidates", [])
-             if p.get("stage") == "RECONCILE_EXISTING_CANDIDATE"
+    saved = [p for p in native.get("reconcile_candidates", []) if isinstance(p, dict)
+             and p.get("stage") == "RECONCILE_EXISTING_CANDIDATE"
              and status.get("host_progress", {}).get(p.get("action"), {}).get("request_id") == rid]
     if len(matches) + len(saved) > 1:
         raise ValueError("CU445_AMBIGUOUS_ORIGINAL_OPERATION")
@@ -686,25 +685,20 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
         result = exchange({"goal_identity": goal_identity, "cursor": cursor}, "status")
     if result.get("goal_identity") != goal_identity:
         raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
-    if not lost:
-        return {"submitted": True, "native_result": result}
-    # A successful status read is not evidence of submission. The active-only
-    # projection may omit completed history, but returned_events retains the
-    # exact new independent result for this cursor. A persisted reconcile
-    # candidate also proves submission without repeating the original effect.
-    action = packet["action"]
     native = result.get("native_work", {})
-    originals = [*result.get("evidence_refs", []),
-                 *(row.get("result") for row in native.get("returned_events", []))]
-    terminal = any(isinstance(row, dict) and row.get("action") == action
-                   and row.get("operation_id") == identity["operation_id"]
-                   and row.get("kind") in ("OBSERVED", "FAILED") for row in originals)
-    persisted = any(row.get("action") == action
-                    and row.get("stage") == "RECONCILE_EXISTING_CANDIDATE"
-                    and row.get("candidate_identity") == identity
-                    for row in native.get("reconcile_candidates", []))
-    return {"submitted": terminal or persisted, "submission_response_lost": True,
-            "native_result": result}
+    action = packet["action"]
+    records = [r for r in result.get("evidence_refs", []) if isinstance(r, dict)]
+    records.extend(event.get("result") for event in native.get("returned_events", [])
+                   if isinstance(event, dict))
+    verified = any(isinstance(r, dict) and (r.get("action"), r.get("operation_id")) ==
+                   (action, identity["operation_id"]) and r.get("kind") in ("OBSERVED", "FAILED")
+                   for r in records)
+    pending = any(isinstance(r, dict) and r.get("action") == action and
+                  r.get("stage") == "RECONCILE_EXISTING_CANDIDATE" and r.get("candidate_identity") == identity
+                  for r in native.get("reconcile_candidates", []))
+    answer = {"submitted": bool(verified or pending), "native_result": result}
+    return dict(answer, submission_response_lost=True) if lost else answer
+
 
 
 def _cu445_native_return(returned, goal_identity):
