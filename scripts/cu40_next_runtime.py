@@ -443,6 +443,20 @@ class Runtime:
     def _status(self,s,*,fresh_verified_digest=None):
         p = self._plan(s)
         packets=self._packets(s,p)
+        # An already submitted candidate is not another GPT work reservation.
+        # Project only the exact operation for explicit independent readback;
+        # neither candidate bytes nor an effect/authorization crosses this view.
+        reconcile_candidates=[]
+        if s['phase']=='ACTIVE':
+            for name,identifier in s['turn'].get('pending_actions',{}).items():
+                i=s['intents'][name];a=s['goal']['actions'][name];c=s['candidates'].get(name)
+                if (i['state']!='AWAIT_ACCEPTANCE' or c is None
+                        or not callable(self.verifiers.get(a.get('verification_route')))
+                        or any(i.get(k) is True for k in ('owner_comparison_readback_only','owner_checkpoint_readback_only','owner_formal_readback_only','owner_zero_readback_only','owner_delivery_readback_only'))):continue
+                identity={'operation_id':identifier,'goal_identity':s['goal_identity'],'action_digest':i['payload_digest']}
+                if any(c.get(k)!=v for k,v in identity.items()):continue
+                reconcile_candidates.append({'action':name,'stage':'RECONCILE_EXISTING_CANDIDATE',
+                    'snapshot_revision':s['revision'],'candidate_identity':identity})
         mechanical=[name for name in p['ready_actions'] if name not in s['intents']
             and (self._mechanical_allowed(s,name,self.routes.get(s['goal']['actions'][name].get('runtime_route')),'claim')
                  or (self._owner_host_auto(s['goal']['actions'][name]) and self._packet_allowed(s,name) and not self._machine_gap(s,name)))]
@@ -471,7 +485,7 @@ class Runtime:
                     disposition=disposition, ready_actions=p['ready_actions'], pending_actions=p['pending_actions'],
                     missing_requirements=p['missing_requirements'], blocked=p['blocked_actions'],
                     mechanical_blocked=machine_blocked,
-                    next_packet=packets, parallel_plan=plan_view(s,p,packets,mechanical,self.workers,mechanical_blocked=machine_blocked,live_dispatches=frozenset(self._live_dispatches),isolated=self.isolated), replan_required=bool(review or p['actual_mapping_gaps'] or p['active_dependency_issues'] or p['evidence_review_required'] or p['stalled_actions'] or p['unmapped_actions'] or p['out_of_scope_actions']),
+                    next_packet=packets, reconcile_candidates=reconcile_candidates, parallel_plan=plan_view(s,p,packets,mechanical,self.workers,mechanical_blocked=machine_blocked,live_dispatches=frozenset(self._live_dispatches),isolated=self.isolated), replan_required=bool(review or p['actual_mapping_gaps'] or p['active_dependency_issues'] or p['evidence_review_required'] or p['stalled_actions'] or p['unmapped_actions'] or p['out_of_scope_actions']),
                     continuation_review=review, raw_planner_replan_required=p['replan_needed'],
                     planner_diagnostics={k:deepcopy(p[k]) for k in ('unmapped_requirements','unmapped_actions','dependency_issues','out_of_scope_actions','stalled_actions','reopen_completed_actions','stale_completed_actions','evidence_review_required','deferred_method_alternatives','unknown_pending_resources','next_action','acceptance_pending_requirements','actual_mapping_gaps','active_dependency_issues')},
                     acceptance_evidence=deepcopy(s.get('acceptance_evidence',{})), acceptance_status=deepcopy(s.get('acceptance_status',{})), isolated_complete=s['phase']=='ISOLATED_COMPLETE',

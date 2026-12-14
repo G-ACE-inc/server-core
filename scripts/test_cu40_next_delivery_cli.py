@@ -109,6 +109,47 @@ class NativeCallerStreamTests(unittest.TestCase):
                 self.assertEqual(store.load(),before)
 
 
+    def test_native_reconcile_preserves_exact_pending_and_refills(self):
+        from unittest.mock import patch
+        from io import StringIO
+        from copy import deepcopy
+        from cu40_next_runtime import Observation
+        root=pathlib.Path.cwd();manifest=root/'operations/cu40-next-adopted-source-manifest.json'
+        if not manifest.is_file():manifest=root/'adopted-source-manifest.json'
+        m=json.loads(manifest.read_text());owner=m['owner_current'];scope={'current':owner,'intent':'persisted native candidate recovery'}
+        def action(resource,deps):return dict(requirements=['r'],depends_on=deps,resources=[resource],owner_current=owner,intent=scope['intent'],effect='observe',runtime_route=None,source_revision=m['source_revision'],verification_route='local')
+        g=dict(scope=scope,objective='reconcile one original and refill',requirements={'r':{'status':'MISSING','description':'native candidate recovery'}},actions={'first':action('first',[]),'unrelated':action('unrelated',[]),'next':action('next',['first'])})
+        t=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=list(g['actions']),independent_actions=[],completed_actions=[])
+        calls=[]
+        def verify(a,i,c):
+            calls.append(i['id']);return Observation('OBSERVED',owner,m['source_revision'])
+        with tempfile.TemporaryDirectory() as tmp:
+            d=pathlib.Path(tmp);(d/'.cu40-next-test-only').write_text('TEST ONLY\n');store=IsolatedStore(d)
+            rt=Runtime(store,owner,plan_goal_actions,{},gate=evaluate,verifiers={'local':verify})
+            status=rt.start(g,t);status=rt.advance(status['snapshot_revision'])
+            candidates={p['action']:{**{k:p[k] for k in ('operation_id','goal_identity','action_digest')},'result':{}} for p in status['next_packet']}
+            self.assertEqual(set(candidates),{'first','unrelated'})
+            rt.submit_current(candidates);before=store.load();goal=before['goal_identity']
+            args=['--isolated-dir',tmp,'--source-root',str(root),'--manifest',str(manifest),'--native-exchange','-']
+            def invoke(envelope,operation):
+                out=[]
+                with patch('sys.stdin',StringIO(json.dumps(envelope))):code=main(args+[operation],isolated_runtime=rt,result_sink=out.append)
+                return code,out[0]
+            code,reconnected=invoke({'goal_identity':goal},'status');self.assertEqual(code,0)
+            self.assertEqual(store.load(),before);self.assertEqual(calls,[])
+            commands=reconnected['native_work']['reconcile_candidates'];self.assertEqual({c['action'] for c in commands},{'first','unrelated'})
+            command=next(c for c in commands if c['action']=='first');bad=deepcopy(command);bad['candidate_identity']['operation_id']='next-'+'0'*32
+            code,denied=invoke({'goal_identity':goal,'work_command':bad},'resume-existing');self.assertEqual(code,1);self.assertEqual(denied['error'],'NATIVE_CONSUMER_RECONCILE_BINDING_INVALID')
+            self.assertEqual(store.load(),before);self.assertEqual(calls,[])
+            code,result=invoke({'goal_identity':goal,'work_command':command},'resume-existing');self.assertEqual(code,0)
+            saved=store.load();self.assertEqual(calls,[candidates['first']['operation_id']]);self.assertEqual(saved['intents']['first']['state'],'OBSERVED')
+            self.assertEqual(saved['intents']['unrelated'],before['intents']['unrelated']);self.assertEqual(saved['candidates']['unrelated'],before['candidates']['unrelated'])
+            self.assertEqual(saved['goal_identity'],goal);self.assertEqual(saved['intents']['next']['state'],'AI_REQUIRED')
+            self.assertTrue(any(w['action']=='next' for w in result['native_work']['work']))
+            self.assertEqual([c['action'] for c in result['native_work']['reconcile_candidates']],['unrelated'])
+            code,stale=invoke({'goal_identity':goal,'work_command':command},'resume-existing');self.assertEqual(code,1);self.assertEqual(stale['error'],'NATIVE_CONSUMER_COMMAND_STALE');self.assertEqual(store.load(),saved);self.assertEqual(calls,[candidates['first']['operation_id']])
+
+
 class DeliveryCursorTests(unittest.TestCase):
     def test_cli_reconnect_without_acknowledged_cursor_preserves_terminal(self):
         from cu40_next_runtime import Observation

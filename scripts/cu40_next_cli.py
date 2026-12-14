@@ -220,6 +220,7 @@ def native_work_view(result,previous=None,*,reconnect=False):
     return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
         'returned_events':changes_with_results,
         'continuation_review':deepcopy(result.get('continuation_review')) if result['phase']=='ACTIVE' else None,
+        'reconcile_candidates':deepcopy(result.get('reconcile_candidates',[])) if result['phase']=='ACTIVE' else [],
         'consumer_boundary':{'initial_or_reconnect':reconnect or previous is None or previous.get('goal_identity')!=result['goal_identity'],
             'continuing_operations':result.get('execution_contract',{}).get('continuing_operations',[]),
             'next_operation':result.get('execution_contract',{}).get('next_operation'),
@@ -325,6 +326,16 @@ def native_operation_args(runtime, saved, *, goal_identity, cursor=None, candida
                 or status['snapshot_revision']!=saved['revision']
                 or work_command['snapshot_revision']!=saved['revision']):
             raise Conflict('NATIVE_CONSUMER_COMMAND_STALE')
+        # A reconnect may find a candidate durably submitted before the
+        # independent readback. Use the exact existing reconcile operation;
+        # never require a repeat of the effect or resubmission of its result.
+        if work_command['stage']=='RECONCILE_EXISTING_CANDIDATE':
+            packet=next((w for w in status.get('reconcile_candidates',[])
+                         if w['action']==work_command['action']),None)
+            if packet is None or work_command!=packet:
+                raise Conflict('NATIVE_CONSUMER_RECONCILE_BINDING_INVALID')
+            yield args+['--expected-revision',str(saved['revision']),'--action',packet['action'],'reconcile']
+            return
         packet=next((w for w in native_work_view(status)['native_work']['work']
                      if w['action']==work_command['action']),None)
         if packet is None or packet['stage']!=work_command['stage']:
@@ -440,7 +451,8 @@ def execute_operation(runtime,args,manifest,*,project_initial=None):
             result=runtime.refresh_evidence(args.expected_revision,args.action,payload['basis'])
         elif args.operation=='reconcile':
             result=runtime.reconcile(args.expected_revision,args.action)
-            result=runtime.advance(result['snapshot_revision'])
+            # Refill newly eligible work, not every unrelated pending original.
+            result=runtime.advance(result['snapshot_revision'],recover_pending=False)
         elif args.operation=='resume-master':
             payload=strict_json(args.input)
             if not isinstance(payload,dict) or set(payload)!={'approval'}:raise Conflict('MASTER_RESUME_INPUT_INVALID')
