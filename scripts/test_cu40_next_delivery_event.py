@@ -20,7 +20,10 @@ def child(directory):
     read=isolated_source_routes(pathlib.Path(os.environ.get('CU445_TEST_ADOPTED_ROOT',str(root))),m['blobs'],rev)['isolated_blob_read'];store=IsolatedStore(directory);started=threading.Event()
     def mark(action,intent):
         # Actual invocation evidence in the test process, not a fake receipt.
-        (directory/(intent['action']+'.started')).write_text(intent['id'])
+        marker=directory/(intent['action']+'.started')
+        temporary=marker.with_suffix('.started.tmp')
+        temporary.write_text(intent['id'])
+        os.replace(temporary,marker)
         return read.run(action,intent)
     def slow(action,intent):
         started.set()
