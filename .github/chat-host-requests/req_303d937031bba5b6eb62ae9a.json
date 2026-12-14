@@ -1,0 +1,41 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 exact read-only diagnosis of recovered original failure; no authentication or deployment mutation"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7684668469",
+    "mutation_scope": "read_only",
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-formal-project-field-config-and-deploy-reference"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "repo:g-ace-inc/server-core"
+    ],
+    "command": "python3 -B - <<'PY'\nimport json, subprocess, pathlib\nroot=pathlib.Path('/home/admin1/server-core')\np=subprocess.run(['docker','ps','-a','--format','{{json .}}'],capture_output=True,text=True,timeout=15)\nrows=[]\nfor line in p.stdout.splitlines():\n try:r=json.loads(line)\n except ValueError:continue\n labels=r.get('Labels',''); name=r.get('Names','')\n if 'project-control' in name.lower() or 'project-control' in labels.lower():\n  rows.append({'name':name,'state':r.get('State'),'status':r.get('Status')})\nq=root/'docker-compose.project-control.yml'\nprint(json.dumps({'inventory_exit':p.returncode,'matching_containers':rows,'canonical_compose_exists':q.is_file(),'canonical_root_exists':root.is_dir(),'mutation_performed':False},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
