@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nimport subprocess,json,datetime as dt,pathlib,collections,re,os\n# Read-only, one report only. Do not print report body or Telegram identity.\nsql=\"\"\"BEGIN READ ONLY;\nSELECT row_to_json(q) FROM (\n SELECT r.id,r.state,r.body,r.created_at,r.updated_at,\n d.state AS userbot_delivery_state\n FROM gaybbs_bug_reports r\n LEFT JOIN gaybbs_bug_report_userbot_delivery d ON d.report_id=r.id\n WHERE r.id=38\n) q;\nROLLBACK;\"\"\"\np=subprocess.run([\"docker\",\"exec\",\"deploy-postgres-1\",\"psql\",\"-X\",\"-qAt\",\"-v\",\"ON_ERROR_STOP=1\",\"-U\",\"gace\",\"-d\",\"gaybbs\",\"-c\",sql],capture_output=True,text=True)\nif p.returncode: raise SystemExit(\"REPORT_READ_ONLY_QUERY_FAILED\")\nlines=[s for s in p.stdout.splitlines() if s.startswith(\"{\")]\nif len(lines)!=1: raise SystemExit(\"REPORT_RECORD_NOT_UNIQUE\")\nr=json.loads(lines[0])\nbody=r.get(\"body\")\nif not isinstance(body,str) or not body.strip():raise SystemExit(\"REPORT_BODY_MISSING\")\nat=dt.datetime.fromisoformat(r[\"updated_at\"].replace(\"Z\",\"+00:00\"))\nif at.tzinfo is None:at=at.replace(tzinfo=dt.timezone.utc)\nstart=at-dt.timedelta(minutes=90)\nend=at+dt.timedelta(minutes=5)\narchive=pathlib.Path.home()/\".local/share/tgtumbler/runtime-errors\"\nevents=[]\ninvalid=0\nfor f in archive.glob(\"????-??-??.jsonl\"):\n if f.is_symlink() or not f.is_file():continue\n for l in f.read_text().splitlines():\n  try:\n   e=json.loads(l);t=dt.datetime.fromisoformat(e[\"time\"].replace(\"Z\",\"+00:00\"))\n   if start<=t<=end:\n    events.append({k:e.get(k) for k in (\"time\",\"level\",\"feature\",\"marker\",\"name\",\"code\",\"kind\")})\n  except (ValueError,KeyError,TypeError):invalid+=1\nfeatures={\"PROFILE\":r\"プロフィール|プロフ\",\"RECRUITMENT\":r\"募集\",\"ROOM\":r\"ROOM|ルーム|部屋\",\"NOTICE\":r\"お知らせ|告知\",\"LINK\":r\"リンク|URL\",\"SEARCH\":r\"検索\",\"APPROVAL\":r\"承認|参加|入会\",\"MENU\":r\"メニュー|ボタン\",\"POST\":r\"投稿|公開|掲載\",\"MEDIA\":r\"画像|写真|動画\",\"DM\":r\"DM|メッセージ\",\"CANCEL\":r\"キャンセル|取消|戻る\"}\nmatches=[k for k,patt in features.items() if re.search(patt,body,re.I)]\nresult={\"report_id\":r[\"id\"],\"body_present\":True,\"report_state\":r[\"state\"],\"userbot_delivery_state\":r[\"userbot_delivery_state\"],\"created_at\":r[\"created_at\"],\"updated_at\":r[\"updated_at\"],\"matched_feature_keywords\":matches,\"window_from\":start.isoformat(),\"window_to\":end.isoformat(),\"observations\":events,\"invalid_archive_lines\":invalid}\n# Store only the derived, non-message diagnostic in the private project runtime area.\nout=pathlib.Path.home()/\".local/share/tgtumbler/runtime-errors\"\nassert out.is_dir() and not out.is_symlink() and out.stat().st_mode&0o077==0\ndest=out/\"report-38-diagnostic.json\"\ntmp=out/(\".report-38-\"+str(os.getpid())+\".tmp\")\nfd=os.open(tmp,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)\nwith os.fdopen(fd,\"w\") as f: json.dump(result,f,ensure_ascii=False);f.flush();os.fsync(f.fileno())\nos.replace(tmp,dest)\nprint(\"REPORT_38_DB_READ=PASS\")\nprint(\"REPORT_38_PRIVATE_DIAGNOSTIC=PASS\")\nprint(json.dumps({\"report_state\":r[\"state\"],\"userbot_delivery_state\":r[\"userbot_delivery_state\"],\"created_at\":r[\"created_at\"],\"updated_at\":r[\"updated_at\"],\"matched_feature_keywords\":matches,\"window_events\":len(events),\"window_errors\":sum(x[\"level\"]==\"error\" for x in events),\"invalid_archive_lines\":invalid},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
