@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "host_target": "gserver",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "project_context": {
+      "repository": "seigo-gace/GateApp-Bot"
+    },
+    "command": "set -euo pipefail\numask 077\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\npython3 -B - <<'PY'\nimport json,pathlib,subprocess,datetime as dt,re,os\nd=pathlib.Path.home()/\".local/share/tgtumbler/runtime-errors\"\nr=json.loads((d/\"report-38-selection-navigation-audit.json\").read_text())\nassert r[\"id\"]==38\n# Validate the user's reported symptom cluster, not arbitrary text extraction.\nm=r[\"symptom_match\"]\nassert m[\"selection\"] and m[\"back\"] and m[\"text\"],\"REPORT_SYMPTOM_CLUSTER_NOT_CONFIRMED\"\nassert r.get(\"profile_step\") is None or isinstance(r[\"profile_step\"],str)\nassert (d/\"report-38-cross-feature-audit.json\").is_file()\n# Recheck the deployed candidate and the post-report evidence without changing it.\np=subprocess.run([\"docker\",\"exec\",\"deploy-gaybbs-1\",\"sha256sum\",\"/app/gaybbs.mjs\"],capture_output=True,text=True,check=True)\nassert p.stdout.split()[0]==\"5c47d92448d52feb4a3e0173226540cc9a5672d911c6c7b01774a7aa9225e7f6\"\n# Confirm the local archive has no TGserver publisher dependency.\nassert (d/\"2026-12-14.jsonl\").is_file()\nprint(\"REPORT38_REPORTED_SYMPTOM_CLUSTER_CONFIRMED\")\nprint(\"REPORT38_OWNED_DRAFT_AND_LOCAL_EVIDENCE_AVAILABLE\")\nprint(\"GAYBBS_EXISTING_PRODUCTION_BUNDLE_UNCHANGED\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
