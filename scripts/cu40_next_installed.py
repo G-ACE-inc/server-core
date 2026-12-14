@@ -514,7 +514,7 @@ class InstalledRuntime:
 
 
     def native_consumer_exchange(self, *, goal_identity, cursor=None, candidates=None, work_command=None,
-                                 delivery_original_reader=None, delivery_original_authorizer=None):
+                                 delivery_original_reader=None, delivery_original_authorizer=None, comparison_capabilities=None):
         """Trusted native caller consumes one real CLI cycle of the same Goal.
 
         Accept actual candidate envelopes from the caller; never execute an
@@ -533,12 +533,16 @@ class InstalledRuntime:
         if ((delivery_original_reader is not None or delivery_original_authorizer is not None)
                 and not all(callable(x) for x in (delivery_original_reader,delivery_original_authorizer))):
             raise Conflict('OWNER_DELIVERY_ORIGINAL_CAPABILITY_REQUIRED')
+        if comparison_capabilities is not None and (not isinstance(comparison_capabilities,dict)
+                or set(comparison_capabilities)!={'inventory_reader','original_reader','inventory_authorizer'}
+                or not all(callable(v) for v in comparison_capabilities.values())):
+            raise Conflict('OWNER_COMPARISON_ORIGINAL_CAPABILITY_REQUIRED')
         with native_operation_args(runtime,saved,goal_identity=goal_identity,cursor=cursor,
                                    candidates=candidates,work_command=work_command) as args:
             returned=self.native_result(args)
         # Keep explicit prepared packets and all failed or unprojected results
         # intact. Only a successful full native status can trigger readback.
-        if delivery_original_reader is None or returned.get('exit_code')!=0:return returned
+        if (delivery_original_reader is None and comparison_capabilities is None) or returned.get('exit_code')!=0:return returned
         status=returned.get('result',{})
         if status.get('schema_version')!='cu40-next.status.v1':return returned
         projection=status.get('current_projection',{})
@@ -546,13 +550,24 @@ class InstalledRuntime:
                 or projection.get('revision')!=status.get('snapshot_revision')):return returned
         snapshot=runtime._load()
         if snapshot.get('goal_identity')!=goal_identity:return returned
-        parent=_ready_both_hosts_parent(runtime,snapshot,status)
-        if parent is None:return returned
-        # Existing reservation, independent owner original/CI verification,
-        # writer checks, projection and next advance. No new Host dispatch.
-        result=_registered_owner_delivery(self,{'operation':'reconcile-owner-delivery',
-            'expected_revision':snapshot['revision'],'action_name':parent,'delivery_kind':'both-hosts',
-            'original_reader':delivery_original_reader,'original_authorizer':delivery_original_authorizer})
+        parent=_ready_both_hosts_parent(runtime,snapshot,status) if delivery_original_reader is not None else None
+        delivery_kind='both-hosts'
+        if parent is None:
+            kinds=set()
+            if comparison_capabilities is not None:kinds.add('comparison')
+            if delivery_original_reader is not None:kinds.update(('consumer','correction','cross-chat'))
+            selected=_ready_native_product_parent(snapshot,status,kinds)
+            if selected is None:return returned
+            parent,delivery_kind=selected
+        # Read the independently retained originals through the existing
+        # owner operation and return its real native next-work projection.
+        if delivery_kind=='comparison':
+            result=_registered_owner_comparison(self,{'operation':'reconcile-owner-comparison',
+                'expected_revision':snapshot['revision'],'action_name':parent,**comparison_capabilities})
+        else:
+            result=_registered_owner_delivery(self,{'operation':'reconcile-owner-delivery',
+                'expected_revision':snapshot['revision'],'action_name':parent,'delivery_kind':delivery_kind,
+                'original_reader':delivery_original_reader,'original_authorizer':delivery_original_authorizer})
         next_status=result['status']; projected=result.get('projection')
         if projected is None:
             return {'exit_code':1,'result':result}
@@ -934,6 +949,68 @@ def _ready_both_hosts_parent(runtime, snapshot, status):
             return name
     return None
 
+def _ready_native_product_parent(snapshot,status,kinds):
+    """Use settled actual work to select the existing next owner readback.
+
+    A retained UNKNOWN still needs explicit original recovery; never retry
+    a child effect or infer a complete original from a candidate.
+    """
+    from cu40_next_adapters import delivery_children,owner_product_pair_role,_delivery_work
+    if (snapshot.get('phase')!='ACTIVE' or status.get('phase')!='ACTIVE'
+            or status.get('goal_identity')!=snapshot.get('goal_identity')
+            or status.get('snapshot_revision')!=snapshot.get('revision')):
+        return None
+    for name in status.get('ready_actions',[]):
+        if name in snapshot.get('intents',{}):continue
+        role=owner_product_pair_role(snapshot,name)
+        if role is None or role[0] not in kinds:continue
+        if role[2]=='execution':
+            children=delivery_children(snapshot,name)
+            if not children or any(_delivery_work(snapshot,n) is None for n in children):
+                continue
+        else:
+            deps=snapshot['goal']['actions'][name].get('depends_on',[])
+            if len(deps)!=1:continue
+            producer=deps[0];intent=snapshot['intents'].get(producer,{})
+            observation=snapshot['observations'].get(producer,{})
+            if (producer not in snapshot['turn']['completed_actions']
+                    or intent.get('state')!='OBSERVED' or not intent.get('id')
+                    or observation.get('kind')!='OBSERVED' or observation.get('id')!=intent['id']):
+                continue
+        return name,role[0]
+    return None
+
+
+def _registered_owner_comparison(installed,owner_control):
+    """Existing independent comparison evaluator shared by native/owner paths."""
+    from cu40_next_comparison import comparison_original_observation
+    from cu40_next_runtime import digest,Observation
+    required={'operation','expected_revision','action_name','inventory_reader','original_reader','inventory_authorizer'}
+    if set(owner_control)!=required or not all(callable(owner_control[k]) for k in ('inventory_reader','original_reader','inventory_authorizer')):
+        raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
+    runtime=installed.runtime
+    name=owner_control['action_name']
+    def verify(action,intent,candidate):
+        if intent.get('action')!=name or intent.get('owner_comparison_readback_only') is not True:
+            return Observation('UNKNOWN',detail='OWNER_COMPARISON_OPERATION_BINDING_INVALID')
+        runtime._assert_write_authority();snapshot=runtime._load()
+        if not callable(runtime.route_authorizer) or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True:
+            return Observation('UNKNOWN',detail='OWNER_COMPARISON_READBACK_UNAUTHORIZED')
+        original=installed._read_current_snapshot()
+        if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
+        result=comparison_original_observation(snapshot,action,intent,candidate,installed_revision=runtime.installed_revision,
+            **{k:owner_control[k] for k in ('inventory_reader','original_reader','inventory_authorizer')})
+        runtime._assert_write_authority()
+        if (runtime._load()!=snapshot or installed._read_current_snapshot()!=original
+                or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
+            return Observation('UNKNOWN',detail='OWNER_COMPARISON_AUTHORITY_OR_STATE_CHANGED')
+        return result
+    # The evaluator is scoped to this trusted owner invocation. The normal
+    # runtime never dispatches a T21 readback as a new Host/AI effect.
+    return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
+        runtime.reserve_owner_comparison_readback,slot='_owner_comparison_verifier',verify=verify,advance_after=True)
+
+
 def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owner_control=None,**capabilities):
     """Trusted owner-side execution entry for one existing Runtime operation.
 
@@ -944,6 +1021,8 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
     """
     delivery_reader=capabilities.pop('delivery_original_reader',None)
     delivery_authorizer=capabilities.pop('delivery_original_authorizer',None)
+    comparison={k:capabilities.pop('comparison_'+k,None) for k in ('inventory_reader','original_reader','inventory_authorizer')}
+    comparison=comparison if any(v is not None for v in comparison.values()) else None
     installed=InstalledRuntime.from_registered_dev_job(owner_job=owner_job,session=session,
                     owner_admission=owner_admission,**capabilities)
     if owner_control is None:return installed.main(argv)
@@ -960,7 +1039,8 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         if set(owner_control) not in (required,required|{'work_command'}):raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
         return installed.native_consumer_exchange(**{k:v for k,v in owner_control.items() if k!='operation'},
             **({'delivery_original_reader':delivery_reader,'delivery_original_authorizer':delivery_authorizer}
-               if delivery_reader is not None or delivery_authorizer is not None else {}))
+               if delivery_reader is not None or delivery_authorizer is not None else {}),
+            **({'comparison_capabilities':comparison} if comparison is not None else {}))
     if kind in ('bind-owner-delivery-hosts','bind-owner-native-work'):
         from cu40_next_adapters import bind_owner_delivery_hosts,bind_owner_native_work
         from cu40_next_cli import native_work_view
@@ -1042,32 +1122,7 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
             lambda revision,action:runtime.reserve_owner_checkpoint_readback(revision,action,owner_control['facts']),
             slot='_owner_checkpoint_verifier',verify=verify,advance_after=True)
     if kind=='reconcile-owner-comparison':
-        from cu40_next_comparison import comparison_original_observation
-        from cu40_next_runtime import digest,Observation
-        required={'operation','expected_revision','action_name','inventory_reader','original_reader','inventory_authorizer'}
-        if set(owner_control)!=required or not all(callable(owner_control[k]) for k in ('inventory_reader','original_reader','inventory_authorizer')):
-            raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')
-        runtime=installed.runtime
-        name=owner_control['action_name']
-        def verify(action,intent,candidate):
-            if intent.get('action')!=name or intent.get('owner_comparison_readback_only') is not True:
-                return Observation('UNKNOWN',detail='OWNER_COMPARISON_OPERATION_BINDING_INVALID')
-            runtime._assert_write_authority();snapshot=runtime._load()
-            if not callable(runtime.route_authorizer) or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True:
-                return Observation('UNKNOWN',detail='OWNER_COMPARISON_READBACK_UNAUTHORIZED')
-            original=installed._read_current_snapshot()
-            if original.get('snapshot_sha256')!=digest(snapshot):return Observation('UNKNOWN',detail='CURRENT_SNAPSHOT_READBACK_MISMATCH')
-            result=comparison_original_observation(snapshot,action,intent,candidate,installed_revision=runtime.installed_revision,
-                **{k:owner_control[k] for k in ('inventory_reader','original_reader','inventory_authorizer')})
-            runtime._assert_write_authority()
-            if (runtime._load()!=snapshot or installed._read_current_snapshot()!=original
-                    or runtime.route_authorizer('owner-readback',deepcopy(action),deepcopy(intent),deepcopy(snapshot['turn'])) is not True):
-                return Observation('UNKNOWN',detail='OWNER_COMPARISON_AUTHORITY_OR_STATE_CHANGED')
-            return result
-        # The evaluator is scoped to this trusted owner invocation. The normal
-        # runtime never dispatches a T21 readback as a new Host/AI effect.
-        return _reconcile_registered_original(installed,owner_control['expected_revision'],name,
-            runtime.reserve_owner_comparison_readback,slot='_owner_comparison_verifier',verify=verify,advance_after=True)
+        return _registered_owner_comparison(installed,owner_control)
     if kind in ('reserve-owner-delivery','reconcile-owner-delivery'):
         return _registered_owner_delivery(installed,owner_control)
     if kind=='reconcile-owner-zero':

@@ -145,6 +145,63 @@ class Tests(unittest.TestCase):
                     delivery_original_authorizer=authorizer),obj.native_result.return_value)
             reconcile.assert_not_called()
 
+    def test_native_comparison_parent_uses_actual_owner_inventory_and_next_result(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import digest
+        obj=object.__new__(InstalledRuntime);obj.runtime=Mock()
+        saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE'}
+        obj.runtime._load.return_value=saved
+        obj._project=Mock(return_value={'revision':7})
+        obj._read_current_snapshot=Mock(return_value={'snapshot_sha256':digest(saved)})
+        status={'schema_version':'cu40-next.status.v1','goal_identity':'goal','snapshot_revision':7,'phase':'ACTIVE',
+            'current_projection':{'revision':7,'readback_verified':True,'refresh_required':False}}
+        original={'exit_code':0,'result':status};obj.native_result=Mock(return_value=original)
+        caps={k:Mock() for k in ('inventory_reader','original_reader','inventory_authorizer')}
+        next_status={**status,'snapshot_revision':9,'native_work':{'work':['next']}}
+        projection={'projection':{'revision':9,'snapshot_sha256':'a'*64},'readback_verified':True}
+        with patch('cu40_next_installed._ready_native_product_parent',return_value=('T21','comparison')) as choose, \
+                patch('cu40_next_installed._registered_owner_comparison',return_value={'status':next_status,'projection':projection}) as reconcile:
+            self.assertEqual(obj.native_consumer_exchange(goal_identity='goal'),original)
+            choose.assert_not_called()
+            with self.assertRaisesRegex(Conflict,'COMPARISON_ORIGINAL_CAPABILITY_REQUIRED'):
+                obj.native_consumer_exchange(goal_identity='goal',comparison_capabilities={'inventory_reader':Mock()})
+            result=obj.native_consumer_exchange(goal_identity='goal',comparison_capabilities=caps)
+            self.assertEqual(result['result']['native_work']['work'],['next'])
+            reconcile.assert_called_once_with(obj,{'operation':'reconcile-owner-comparison',
+                'expected_revision':7,'action_name':'T21',**caps})
+            reconcile.reset_mock()
+            choose.return_value=None
+            self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',comparison_capabilities=caps),original)
+            reconcile.assert_not_called()
+
+    def test_native_product_parent_requires_actual_settled_child_receipt(self):
+        from copy import deepcopy
+        from cu40_next_installed import _ready_native_product_parent
+        from cu40_next_adapters import OWNER_PRODUCT_PAIRS
+        from cu40_next_runtime import digest
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';goal='a'*64
+        _,parent,successor,effect,resource,req=next(p for p in OWNER_PRODUCT_PAIRS if p[0]=='comparison')
+        action={'owner_current':owner,'intent':'original','effect':effect,'resources':[resource],
+                'requirements':req.split(),'verification_route':'owner_execution_readback'}
+        child=parent+'-actual-work-1';mapped={'owner_delivery_parent':{'action':parent,'digest':digest(action),'kind':'comparison'},
+            'resources':['trial'],'work_kind':'IMPLEMENTATION_TOOL','work_paths':['x.py']}
+        op='next-'+'1'*32
+        receipt={'operation_id':op,'action_digest':digest(mapped),'kind':'IMPLEMENTATION_TOOL','clock_id':'fixture',
+            'started_ns':1,'ended_ns':2,'receipt_id':'b'*64,'resources':['trial'],'before':{'x.py':'c'*64},
+            'after':{'x.py':'d'*64},'scope':'ADMITTED_TOOL','exit_code':0}
+        snap={'owner_current':owner,'goal_identity':goal,'revision':9,'phase':'ACTIVE',
+              'goal':{'scope':{'current':owner,'intent':'original'},'actions':{parent:action,child:mapped}},
+              'turn':{'completed_actions':[child]},'mapping_history':[],
+              'intents':{child:{'id':op,'state':'OBSERVED','payload_digest':digest(mapped),'binding':{'goal_identity':goal}}},
+              'observations':{child:{'kind':'OBSERVED','id':op,'work_execution':receipt}}}
+        status={'phase':'ACTIVE','goal_identity':goal,'snapshot_revision':9,'ready_actions':[parent]}
+        self.assertEqual(_ready_native_product_parent(snap,status,{'comparison'}),(parent,'comparison'))
+        changed=deepcopy(snap);changed['observations'][child].pop('work_execution')
+        self.assertIsNone(_ready_native_product_parent(changed,status,{'comparison'}))
+        changed=deepcopy(snap);changed['intents'][parent]={'state':'AWAIT_ACCEPTANCE'}
+        self.assertIsNone(_ready_native_product_parent(changed,status,{'comparison'}))
+        self.assertIsNone(_ready_native_product_parent(snap,{**status,'snapshot_revision':8},{'comparison'}))
+
     def test_registered_zero_locator_uses_fixed_canonical_reader(self):
         from unittest.mock import Mock
         from cu40_next_runtime import digest,Observation
