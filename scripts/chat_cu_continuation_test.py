@@ -1769,6 +1769,65 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
                             continuation.execute_cu445_native_caller(ctx,env,"resume-existing",connect=lambda _:exchange)
                         self.assertEqual(calls,["resume-existing"])
 
+    def test_reused_native_exchange_revalidates_candidate_and_adopted_source(self):
+        """Real child processes must not run after a reused checkout loses its pin."""
+        import subprocess
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);provider=root/"provider";provider.mkdir()
+            def git(p,*args):
+                return subprocess.check_output(["git","-C",str(p),*args],text=True,stderr=subprocess.PIPE,timeout=15).strip()
+            def commit(p,message):
+                git(p,"-c","user.name=CU445 test","-c","user.email=cu445-test@example.invalid","commit","-qm",message)
+            git(provider,"init","-q")
+            (provider/"adopted.txt").write_text("pinned source\n")
+            git(provider,"add",".");commit(provider,"adopted")
+            adopted_sha=git(provider,"rev-parse","HEAD")
+            (provider/"scripts").mkdir();(provider/"operations").mkdir()
+            script=provider/"scripts/cu40_next_cli.py"
+            script.write_text(
+                "import json,sys\nfrom pathlib import Path\n"
+                "state=Path(sys.argv[sys.argv.index('--isolated-dir')+1]); p=state/'calls'\n"
+                "p.write_text(str(int(p.read_text())+1 if p.exists() else 1))\n"
+                "goal=json.load(sys.stdin)['goal_identity']; print(json.dumps(dict(goal_identity=goal,snapshot_revision=1,native_work=dict(goal_identity=goal,snapshot_revision=1))))\n")
+            (provider/"operations/cu40-next-adopted-source-manifest.json").write_text(json.dumps({"source_revision":adopted_sha}))
+            git(provider,"add",".");commit(provider,"candidate")
+            candidate_sha=git(provider,"rev-parse","HEAD")
+            worktrees=provider/".worktrees";worktrees.mkdir()
+            candidate=worktrees/"candidate";adopted=worktrees/"adopted"
+            git(provider,"worktree","add","--detach",str(candidate),candidate_sha)
+            git(provider,"worktree","add","--detach",str(adopted),adopted_sha)
+            home=root/"home";state=home/".local/state/isolated";state.mkdir(parents=True,mode=0o700)
+            (state/".cu40-next-test-only").write_text("TEST ONLY\n")
+            goal="a"*64
+            context=dict(candidate_root=str(candidate),candidate_sha=candidate_sha,adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=goal)
+            with patch.object(continuation,"__file__",str(provider/"scripts/chat_cu_continuation.py")),patch.object(Path,"home",return_value=home):
+                exchange=continuation.cu445_native_exchange(context)
+                self.assertEqual(exchange({"goal_identity":goal},"status")["snapshot_revision"],1)
+                self.assertEqual((state/"calls").read_text(),"1")
+                target=candidate/"scripts/cu40_next_cli.py";original=target.read_bytes()
+                target.write_bytes(original+b"\n# changed after connection\n")
+                try:
+                    with self.subTest(drift="candidate-dirty"):
+                        with self.assertRaisesRegex(ValueError,"CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE"):
+                            exchange({"goal_identity":goal},"resume-existing")
+                        self.assertEqual((state/"calls").read_text(),"1")
+                finally:target.write_bytes(original)
+                dirty=adopted/"untracked.txt";dirty.write_text("changed adopted source")
+                try:
+                    with self.subTest(drift="adopted-dirty"):
+                        with self.assertRaisesRegex(ValueError,"CU445_ADOPTED_SOURCE_NOT_EXACT_CLEAN_WORKTREE"):
+                            exchange({"goal_identity":goal},"resume-existing")
+                        self.assertEqual((state/"calls").read_text(),"1")
+                finally:dirty.unlink()
+                with self.subTest(drift="unchanged"):
+                    self.assertEqual(exchange({"goal_identity":goal},"status")["snapshot_revision"],1)
+                    self.assertEqual((state/"calls").read_text(),"2")
+                git(candidate,"-c","user.name=CU445 test","-c","user.email=cu445-test@example.invalid","commit","--allow-empty","-qm","changed candidate HEAD")
+                with self.subTest(drift="candidate-clean-head"):
+                    with self.assertRaisesRegex(ValueError,"CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE"):
+                        exchange({"goal_identity":goal},"resume-existing")
+                    self.assertEqual((state/"calls").read_text(),"2")
+
     def test_existing_native_caller_routes_owner_envelope_through_maintenance_main(self):
         import sys
         from types import SimpleNamespace

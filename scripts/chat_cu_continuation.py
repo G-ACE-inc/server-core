@@ -796,6 +796,7 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
             or not re.fullmatch(r"[a-f0-9]{40}", context["candidate_sha"])
             or not re.fullmatch(r"[a-f0-9]{64}", context["goal_identity"])):
         raise ValueError("CU445_NATIVE_CONTEXT_INVALID")
+    context = dict(context)
     root = Path(context["candidate_root"])
     state = Path(context["isolated_dir"])
     if (not root.is_absolute() or root.resolve(strict=True) != root
@@ -805,11 +806,17 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
         return subprocess.check_output(["git", "-C", str(directory), *args], text=True, timeout=15).strip()
     provider = Path(__file__).resolve().parent.parent
     common = Path(git(provider, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
-    if (common.parent not in root.parents or
-            Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() != common
-            or Path(git(root, "rev-parse", "--show-toplevel")).resolve() != root
-            or git(root, "rev-parse", "HEAD") != context["candidate_sha"]
-            or git(root, "status", "--porcelain", "--untracked-files=all")):
+    def exact_checkout(path, sha):
+        try:
+            return (path.resolve(strict=True) == path and common.parent in path.parents
+                    and Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() == common
+                    and Path(git(path, "rev-parse", "--show-toplevel")).resolve() == path
+                    and git(path, "rev-parse", "HEAD") == sha
+                    and not git(path, "status", "--porcelain", "--untracked-files=all"))
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    if not exact_checkout(root, context["candidate_sha"]):
         raise ValueError("CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE")
     marker = state/".cu40-next-test-only"
     if ((Path.home()/".local/state").resolve() not in state.parents or
@@ -823,15 +830,11 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
             raise ValueError("CU445_NATIVE_SOURCE_MISSING")
         git(root, "ls-files", "--error-unmatch", str(path.relative_to(root)))
     adopted = root
+    pin = None
     if "adopted_source_root" in context:
         adopted = Path(context["adopted_source_root"])
         pin = json.loads(manifest.read_text(encoding="utf-8"))["source_revision"]
-        if (not adopted.is_absolute() or adopted.resolve(strict=True) != adopted
-                or common.parent not in adopted.parents
-                or Path(git(adopted, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() != common
-                or Path(git(adopted, "rev-parse", "--show-toplevel")).resolve() != adopted
-                or git(adopted, "rev-parse", "HEAD") != pin
-                or git(adopted, "status", "--porcelain", "--untracked-files=all")):
+        if not adopted.is_absolute() or not exact_checkout(adopted, pin):
             raise ValueError("CU445_ADOPTED_SOURCE_NOT_EXACT_CLEAN_WORKTREE")
     def exchange(envelope, operation):
         if (not isinstance(envelope, dict) or envelope.get("goal_identity") != context["goal_identity"]
@@ -839,6 +842,12 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
                 or operation not in ("status", "resume-existing")
                 or (operation == "status" and set(envelope) & {"candidates", "work_command"})):
             raise ValueError("CU445_NATIVE_ENVELOPE_INVALID")
+        # Validate the captured revisions at the actual child invocation boundary,
+        # including reuse by original-result delivery and status recovery.
+        if not exact_checkout(root, context["candidate_sha"]):
+            raise ValueError("CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE")
+        if pin is not None and not exact_checkout(adopted, pin):
+            raise ValueError("CU445_ADOPTED_SOURCE_NOT_EXACT_CLEAN_WORKTREE")
         result = subprocess.run([sys.executable, "-B", str(script), "--isolated-dir", str(state),
                                  "--source-root", str(adopted), "--manifest", str(manifest),
                                  "--live-read-only", "--active-only", "--native-exchange", "-", operation],
