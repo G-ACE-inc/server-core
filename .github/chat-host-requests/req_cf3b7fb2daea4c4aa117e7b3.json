@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,sys,subprocess\nfrom pathlib import Path\nbase=Path('/home/gace/server-core');pin='949589e1214ccc4ad35f05692f35d01f72a19a15';body=base/'.worktrees/cu445-semantic-final-7694580265';state=Path.home()/'.local/state/cu445-direct-7692948648'\ndef git(p,*args,timeout=25):return subprocess.check_output(['git','-C',str(p),*args],text=True,stderr=subprocess.PIPE,timeout=timeout).strip()\nif git(base,'remote','get-url','origin') not in ('https://github.com/G-ACE-inc/server-core.git','https://github.com/G-ACE-inc/server-core','git@github.com:G-ACE-inc/server-core.git'):raise SystemExit('ISOLATED_REPOSITORY_ORIGIN_MISMATCH')\nif not body.exists():\n    try:git(base,'cat-file','-e',pin+'^{commit}')\n    except subprocess.CalledProcessError:git(base,'fetch','--no-tags','origin',pin,timeout=30)\n    git(base,'worktree','add','--detach',str(body),pin,timeout=30)\nif body.resolve()!=body or git(body,'rev-parse','HEAD')!=pin or git(body,'status','--porcelain','--untracked-files=all'):raise SystemExit('SEMANTIC_SOURCE_NOT_EXACT')\nargs=[sys.executable,'-B',str(body/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(body),'--manifest',str(body/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only']\nsaved=json.loads((state/'snapshot.json').read_text())\nif saved['goal_identity']!='c7ecc3da0d86ed35b1552057959d550879934fe49cd93dd12eabde27993e3a02' or saved['revision']!=15 or saved['phase']!='ACTIVE' or saved['turn'].get('pending_actions'):raise SystemExit('DIRECT_ORIGINAL_CHANGED_NO_REPLAY')\np=subprocess.run(args+['--expected-revision','15','finish'],capture_output=True,text=True,timeout=120,cwd=body)\nif p.returncode:print(p.stdout);raise SystemExit(p.returncode)\ns=json.loads(p.stdout)\nprint(json.dumps({k:s[k] for k in ('goal_identity','snapshot_revision','phase','acceptance_status','acceptance_evidence','missing_requirements','pending_actions','product_acceptance_verified','verified_complete')},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
