@@ -713,8 +713,17 @@ class BootstrapTests(unittest.TestCase):
             self.assertEqual(caps["owner_host_source_reader"](action,intent,time.monotonic()+10),raw.decode())
             self.assertEqual(job.check_head.call_count,2)
             context.owner_host_source_locator_reader.return_value={**source_pin,"blob_sha":"a"*40}
-            with self.assertRaisesRegex(m.AdmissionError,"OWNER_HOST_SOURCE_DIGEST_MISMATCH"):
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_HOST_SOURCE_DIGEST_MISMATCH") as failure:
                 caps["owner_host_source_reader"](action,intent,time.monotonic()+10)
+            self.assertIsInstance(failure.exception, RuntimeError)
+            context.owner_host_source_locator_reader.return_value=source_pin
+            job.check_head.side_effect=Exception("private backend error")
+            with self.assertRaisesRegex(RuntimeError,"^OWNER_ORIGINAL_READBACK_UNAVAILABLE$"):
+                caps["owner_host_source_reader"](action,intent,time.monotonic()+10)
+            job.check_head.side_effect=None
+            context.admission_decision_locator_reader.return_value={**decision_pin,"record_sha256":"f"*64}
+            with self.assertRaisesRegex(RuntimeError,"OWNER_ORIGINAL_LEDGER_DIGEST_MISMATCH"):
+                caps["admission_original_reader"](action,intent,{})
             (ledger/"projection.json").write_text("{}")
             with self.assertRaisesRegex(m.AdmissionError,"OWNER_ORIGINAL_LEDGER_DIGEST_MISMATCH"):
                 caps["checkpoint_original_reader"](facts)

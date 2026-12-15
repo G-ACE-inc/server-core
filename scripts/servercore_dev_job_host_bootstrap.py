@@ -770,6 +770,24 @@ def _bind_owner_original_readers(context, candidate, root, entry, revision, owne
     store = sys.modules.get("cu40_next_protected_store")
     current = sys.modules.get("cu40_next_current")
     result = {}
+
+    class OriginalReadbackError(AdmissionError, RuntimeError):
+        """Preserve the provider diagnostic and the Runtime recovery contract."""
+
+    def checked_reader(reader):
+        def read(*args):
+            try:
+                return reader(*args)
+            except AdmissionError as exc:
+                raise OriginalReadbackError(str(exc)) from None
+            except (OSError, RuntimeError, ValueError, TypeError, KeyError):
+                raise
+            except Exception:
+                # A locator or registered checkout can become unavailable.
+                # Do not expose backend details or terminate independent work.
+                raise OriginalReadbackError("OWNER_ORIGINAL_READBACK_UNAVAILABLE") from None
+        return read
+
     for name, locator_name in _OWNER_ORIGINAL_LOCATORS.items():
         direct = getattr(context, name, None)
         locator = getattr(context, locator_name, None)
@@ -808,7 +826,7 @@ def _bind_owner_original_readers(context, candidate, root, entry, revision, owne
                 if set(proof) != {"record", "source_revision"} or proof["source_revision"] != action.get("source_revision"):
                     raise AdmissionError("OWNER_ADMISSION_ORIGINAL_SCOPE_MISMATCH")
                 return proof
-            result[name] = read_admission
+            result[name] = checked_reader(read_admission)
         elif name == "checkpoint_original_reader":
             if (store is None or current is None or
                     Path(getattr(store, "__file__", "")).resolve() != root / "scripts/cu40_next_protected_store.py" or
@@ -840,7 +858,7 @@ def _bind_owner_original_readers(context, candidate, root, entry, revision, owne
                 # Pass the retained independent record unchanged, not a
                 # projection reconstructed from the frozen snapshot.
                 return {"snapshot": original["snapshot"], "record": record}
-            result[name] = read_checkpoint
+            result[name] = checked_reader(read_checkpoint)
         else:
             def read_source(action, intent, deadline, locate=locator):
                 if (action.get("owner_current") != entry["owner_current"]
@@ -868,7 +886,7 @@ def _bind_owner_original_readers(context, candidate, root, entry, revision, owne
                     raise AdmissionError("OWNER_HOST_SOURCE_DIGEST_MISMATCH")
                 owner_job.check_head(root, entry, revision)
                 return raw.decode("utf-8")
-            result[name] = read_source
+            result[name] = checked_reader(read_source)
     return result
 
 
