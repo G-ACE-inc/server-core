@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\ncd /home/gace/server-core/.worktrees/cu445-adopted-7696898531\npython3 - <<'PY'\nimport subprocess,json,concurrent.futures\nrepo='repos/G-ACE-inc/server-core'\nfirst='6aca61043b5d85375f0e7c3929c92a1feb9a946e'\nsecond='5adf2f8d1952a0dc5d5cca0ad42574a923ebac74'\nfiles={'scripts/cu40_next_adapters.py':'bc6f692c16baaae3cfae5143075a19fdb9cebbf3','scripts/cu40_next_installed.py':'53d5e5466daf78b1e8b74ce2ed895da6b5735715','scripts/test_cu40_next_formal_origins.py':'ae5894da4515b4cea199cda73110c2f81a0bed54'}\npaths=[f'{repo}/commits/{first}?per_page=100']\nfor path,blob in files.items():\n    paths += [f'{repo}/contents/{path}?ref={first}',f'{repo}/git/blobs/{blob}']\npath='scripts/cu40_next_adapters.py';blob='c9c924361503b9fa2fc80708a1ff6db9f2bae6c0'\npaths += [f'{repo}/contents/{path}?ref={second}',f'{repo}/git/blobs/{blob}']\nfor rid in (49439275446,49439275465,49439275579,49439711514,49439711413,49439711673):\n    paths += [f'{repo}/actions/runs/{rid}',f'{repo}/actions/runs/{rid}/attempts/1/jobs?per_page=100&page=1']\ndef get(path):\n    r=subprocess.run(['gh','api',path],capture_output=True,timeout=10,check=True)\n    return path,json.loads(r.stdout)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:\n    originals=dict(pool.map(get,paths))\nprint(json.dumps(originals,sort_keys=True,separators=(',',':')))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
