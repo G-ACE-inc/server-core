@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7738536491",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation",
+      "fixture:debug-ai/e07-bound"
+    ],
+    "command": "set -euo pipefail\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nr=\"$base/mimo-r2-focused-20261215/candidate-harness-residual-20261215\"\ne=\"$base/e07-mimo-bound-20261215\"\ntest \"$(docker inspect -f '{{.State.Status}}' lord-r2-residual-mimo-20261215)\" = exited\ntest -s \"$r/receipt.json\"\ntest -s \"$r/independent-source-review.json\"\ntest \"$(docker inspect -f '{{.State.Status}}' lord-e07-bound-repair-successor-20261215)\" = exited\ntest -s \"$e/production-repair-successor-result.json\"\ntest -s \"$e/independent-successor-reconciliation-20261215.json\"\npython3 -B - \"$e\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nroot=Path(sys.argv[1])\nr=json.loads((root/'production-repair-successor-result.json').read_text())\ns=json.loads((root/'independent-successor-reconciliation-20261215.json').read_text())\nassert r['runId']==s['runId']=='run_mxonn5tb_3f9a2eadb4'\nassert r['invocations']==1,'PRODUCTION_INFERENCE_NOT_CONFIRMED'\nassert r['child']['status']==s['child']['status']\nassert r['parent']['status']==s['parent']['status']\nif r['child']['status']!='COMPLETE': raise SystemExit('E07_CHILD_NOT_COMPLETE_NO_REPLAY')\nassert r['parent']['status']=='RESULT'\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
