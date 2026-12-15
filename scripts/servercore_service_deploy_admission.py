@@ -295,6 +295,20 @@ def inspect_host(registry, repository, target_sha, service, *, decision_reader=N
         status_args.append("--untracked-files=no")
     if read_git(root, *status_args):
         raise AdmissionError("HOST_CHECKOUT_DIRTY")
+    if admission.get("project_control") is True:
+        # Require the actual committed registration, not a caller's synthetic
+        # registry or a worktree file hidden by Git index flags.
+        registry_path = root / "operations/master-internal-repositories.json"
+        try:
+            if registry_path.is_symlink() or registry_path.resolve(strict=True) != registry_path:
+                raise AdmissionError("PROJECT_CONTROL_TRACKED_REGISTRY_MISMATCH")
+            raw = registry_path.read_bytes()
+            git_blob = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
+            if (read_git(root, "rev-parse", "HEAD:operations/master-internal-repositories.json") != git_blob
+                    or json.loads(raw) != registry):
+                raise AdmissionError("PROJECT_CONTROL_TRACKED_REGISTRY_MISMATCH")
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            raise AdmissionError("PROJECT_CONTROL_TRACKED_REGISTRY_MISMATCH") from None
     return {**admission, "state": "DEPLOY_ADMISSION_PREFLIGHT_PASS", "mutation_performed": False}
 
 

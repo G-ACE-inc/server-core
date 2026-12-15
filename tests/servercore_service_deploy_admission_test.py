@@ -152,6 +152,19 @@ class ServiceAdmissionTests(unittest.TestCase):
                 self.assertEqual(a["state"], "DEPLOY_ADMISSION_PREFLIGHT_PASS")
                 self.assertEqual(git("status", "--porcelain"), "")
                 self.assertNotIn("approved_source_sha", reg.read_text())
+                forged = json.loads(reg.read_text())
+                forged["unexpected_caller_override"] = True
+                with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_TRACKED_REGISTRY_MISMATCH"):
+                    mod.inspect_host(forged, e["repository"], sha, service,
+                                     decision_reader=lambda *args: proof)
+                git("update-index", "--assume-unchanged", "operations/master-internal-repositories.json")
+                reg.write_text(reg.read_text()+"\n")
+                self.assertEqual(git("status", "--porcelain"), "")
+                with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_TRACKED_REGISTRY_MISMATCH"):
+                    mod.inspect_host(json.loads(reg.read_text()), e["repository"], sha, service,
+                                     decision_reader=lambda *args: proof)
+                git("update-index", "--no-assume-unchanged", "operations/master-internal-repositories.json")
+                git("restore", "--", "operations/master-internal-repositories.json")
                 reg.write_text(reg.read_text()+"\n")
                 with self.assertRaisesRegex(mod.AdmissionError, "HOST_CHECKOUT_DIRTY"):
                     mod.inspect_host(json.loads(reg.read_text()), e["repository"], sha, service,
