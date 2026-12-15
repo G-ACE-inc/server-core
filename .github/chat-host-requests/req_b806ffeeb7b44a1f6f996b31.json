@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7733237981",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/mimo-r2-focused"
+    ],
+    "command": "set -eu\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\ncore=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\ntest \"$(git -C \"$core\" rev-parse HEAD)\" = 1642a72e5d86e0900032b8d785b03fe2d9cbb929\ntest \"$(git -C \"$lord\" rev-parse HEAD)\" = 29620b5388c46b17e482407b36baef8c89955a9c\ntest -z \"$(git -C \"$core\" status --porcelain)\"\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\ndocker inspect --format '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.Image}} {{.State.StartedAt}} {{.State.FinishedAt}}' lord-r2-focused-mimo-20261215\ntest \"$(docker inspect --format '{{.Image}}' lord-r2-focused-mimo-20261215)\" = sha256:1338b7d6521ab8dd93471f4e4a1da9465caa7cbdacbdad8c27bd89bdc0c44aa2\ntest \"$(git -C \"$base/mimo-r2-focused-20261215/source\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ngit -C \"$base/mimo-r2-focused-20261215/source\" status --porcelain\nfind \"$base/mimo-r2-focused-20261215/candidate\" -maxdepth 2 -type f -printf '%P %s\\n'\npython3 -B - \"$base/mimo-r2-focused-20261215/candidate/receipt.json\" <<'PY'\nimport sys,json,hashlib\nfrom pathlib import Path\np=Path(sys.argv[1])\nif p.is_file():\n b=p.read_bytes(); print(\"R2_RECEIPT\",hashlib.sha256(b).hexdigest(),len(b)); print(b.decode())\nelse: print(\"R2_RECEIPT_MISSING\")\nPY\nprintf '\\n---LSP SOURCE---\\n'\nsed -n '150,300p' \"$core/runtime/mimo_lsp.py\"\nprintf '\\n---LSP TESTS---\\n'\ncat \"$core/tests/test_mimo_lsp.py\"\nprintf '\\n---E07 INVENTORY---\\n'\nfind \"$base\" -maxdepth 2 -iname '*e07*' -print\ngit -C \"$lord\" grep -n -i 'E07' -- scripts server/tests docs | cut -c1-450 | head -60\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
