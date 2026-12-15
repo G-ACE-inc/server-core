@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7723307423",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-a"
+    ],
+    "command": "set -eu\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-a-20261215\ngit -C \"$wt\" merge-base --is-ancestor 97b422fe0924e6439a7181257f5e853f889cd568 HEAD\ntest -z \"$(git -C \"$wt\" status --porcelain)\"\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-integrated-20261215/candidate/receipt.json\ntest \"$(sha256sum \"$root\" | cut -d ' ' -f1)\" = d35a30275c00fdcd2f31938bb4d0f5b4b652fdb14a9b2d7c95367d91060dd9fe\ndocker run --rm -i -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config --network none --read-only --tmpfs /tmp:mode=1777,size=256m --tmpfs /workspace:mode=1777,size=64m -v \"$wt:/repo:ro\" -v \"$root:/old-receipt.json:ro\" -w /repo --entrypoint python3 ai-core-mimo-harness:lord-gpt-1bbbc266 -B - <<'PY'\nfrom runtime.mimo_harness import _BashObservationArchive,_install_bash_observation_archive,_install_read_observation_archive\nfrom mimoagent.tools.mimocode.bash import BashTool\nfrom mimoagent.tools.mimocode.read import ReadTool\nfrom mimoagent.environments.local import LocalEnvironment\nfrom types import SimpleNamespace\nfrom pathlib import Path\nimport json,hashlib,tempfile\n# Genuine native LocalEnvironment read: source may change after read.\nwith tempfile.TemporaryDirectory() as value:\n root=Path(value); archive=_BashObservationArchive(root/\"archive\")\n tools={\"bash\":BashTool({}),\"read\":ReadTool({\"max_output_bytes\":4096})}\n agent=SimpleNamespace(tool_registry=SimpleNamespace(get=tools.get),_emit_outcome=lambda call,outcome:None)\n _install_bash_observation_archive(agent,archive);_install_read_observation_archive(agent,archive)\n p=Path(\"/workspace/original.js\");p.write_text(\"日本語\"+\"x\"*16000+\"\\nEND\\n\")\n env=LocalEnvironment(cwd=\"/workspace\")\n context={\"env\":env,\"state\":{\"cwd\":\"/workspace\"}}\n out=tools[\"read\"].execute({\"file_path\":str(p),\"offset\":1,\"limit\":2},context)\n agent._emit_outcome({\"id\":\"read-original\"},out.to_dict())\n row=archive.receipt()[0]\n assert row[\"status\"]==\"COMPLETE_NATIVE_TEXT\" and row[\"integrity_verified\"]\n original=Path(row[\"archive_path\"]).read_bytes();assert b\"END\" in original and len(original)>16000\n p.write_text(\"changed after the read\\n\")\n # Retrieve prior text via original native shell without executing source.\n out2=tools[\"bash\"].execute({\"command\":\"tail -n 1 \"+row[\"archive_path\"],\"description\":\"Retrieve saved earlier read output\"},context)\n assert out2.success and \"END\" in out2.output\n assert hashlib.sha256(original).hexdigest()==row[\"sha256\"]\n print(json.dumps({\"actual_native_read\":True,\"original_read_bytes\":len(original),\"current_source_changed\":True,\"original_sha256\":row[\"sha256\"],\"retrieved_saved_tail\":True}))\n# The old receipt only has observed (already formatted) text. Replay those\n# exact inputs for coverage, not a claim of uncaptured bytes or speed.\nj=json.loads(Path(\"/old-receipt.json\").read_text());calls={}\nfor m in j[\"messages\"]:\n for call in m.get(\"tool_calls\") or []:\n  calls[call[\"id\"]]=json.loads(call[\"function\"][\"arguments\"])\nwith tempfile.TemporaryDirectory() as value:\n a=_BashObservationArchive(Path(value));before=after=kept=0;count=0\n for m in j[\"messages\"]:\n  if m.get(\"role\")!=\"tool\" or m.get(\"name\")!=\"bash\":continue\n  text=m[\"content\"];before+=len(text.encode());args=calls[m[\"tool_call_id\"]]\n  result,oid=a.capture({\"output\":text,\"returncode\":0,\"reason\":\"ok\"},command=args[\"command\"],cwd=\"/workspace\")\n  after+=len(result[\"output\"].encode())\n  if oid:\n   row=a.records[oid];a.records[oid][\"tool_call_id\"]=m[\"tool_call_id\"]\n   assert Path(row[\"archive_path\"]).read_bytes()==text.encode()\n   count+=1;kept+=len(text.encode())\n assert count>=3 and after<before\n print(json.dumps({\"original_receipt_sha256\":\"d35a30275c00fdcd2f31938bb4d0f5b4b652fdb14a9b2d7c95367d91060dd9fe\",\"saved_observation_replay\":True,\"before_bytes\":before,\"after_bytes\":after,\"retained_bytes\":kept,\"projected_observations\":count,\"raw_subprocess_output_unknown\":True}))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
