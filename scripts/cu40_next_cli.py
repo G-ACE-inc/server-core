@@ -83,16 +83,60 @@ def evaluated_progress_updates(result,previous=None):
     return sorted(changes,key=lambda row:row.get('state') not in ('COMPLETE','FAILED','COLLECTED'))
 
 
-def progress_cursor(result):
+def _dispatch_key(row):
+    return hashlib.sha256(json.dumps([row.get('slot'),row.get('action'),row.get('operation_id')],
+        ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+
+
+def dispatch_start_events(result, previous=None):
+    """Display-only start notifications from independently observed dispatch.
+
+    A reservation, claim, local worker flag or submitted candidate is not a
+    start. A terminal receipt first seen after reconnect is not a live start.
+    Retain a bounded display cursor, never use it for authority or execution.
+    """
+    plan=result.get('parallel_plan',{})
+    same=previous is not None and previous.get('goal_identity')==result.get('goal_identity')
+    prior=(previous or {}).get('parallel_plan',{}) if same else {}
+    old=set(prior.get('dispatch_starts',[]))
+    rows=plan.get('progress',[])
+    current={_dispatch_key(r):r for r in rows if r.get('operation_id')}
+    terminal={r.get('slot'):r for r in _evaluation_rows(plan)
+        if r.get('terminal_notification') and r.get('verdict')=='VERIFIED'
+        and r.get('state') in ('COMPLETE','FAILED')}
+    starts=old & set(current)
+    events=[]
+    for row in _evaluation_rows(plan):
+        key=_dispatch_key(row)
+        plain=current.get(key)
+        if (plain is None or row.get('terminal_notification') or row.get('verdict')!='VERIFIED'
+                or row.get('dispatch_verdict')!='VERIFIED_RUN_OBSERVED'
+                or row.get('state') not in ('WAITING','COLLECTED') or not row.get('locator')):
+            continue
+        if key not in starts:
+            predecessor=terminal.get(row.get('slot'))
+            refill=bool(predecessor and predecessor.get('operation_id')!=row.get('operation_id'))
+            label='次作業開始' if refill else '開始'
+            name=plain['line'].split(' ',1)[-1].rsplit(' — ',1)[0]
+            events.append({'slot':row['slot'],'action':row['action'],'operation_id':row['operation_id'],
+                'event':'REFILL_STARTED' if refill else 'DISPATCH_STARTED',
+                'locator':row['locator'],'line':f'▶️ {name} — {label}（実投入確認）'})
+        starts.add(key)
+    return events,sorted(starts)
+
+
+def progress_cursor(result, previous=None):
     """Bounded display-only cursor; the existing snapshot remains authoritative."""
     plan=result.get('parallel_plan',{})
     def rows(key):
         return [{k:row[k] for k in ('slot','action','operation_id','state','line') if k in row}
                 for row in plan.get(key,[])][:5]
     fingerprints=_evaluation_fingerprints(plan)
+    _,starts=dispatch_start_events(result,previous)
     return {'goal_identity':result['goal_identity'],'snapshot_revision':result['snapshot_revision'],
             'progress':rows('progress'),'progress_terminal':rows('progress_terminal'),
-            'evaluation_fingerprints':fingerprints if len(fingerprints)<=64 else {}}
+            'evaluation_fingerprints':fingerprints if len(fingerprints)<=64 else {},
+            'dispatch_starts':starts}
 
 def previous_progress_cursor(raw,snapshot):
     """Use only for comparing display lines after a disconnected CLI response."""
@@ -100,7 +144,7 @@ def previous_progress_cursor(raw,snapshot):
     try:cursor=json.loads(raw)
     except (ValueError,TypeError):return None
     required={'goal_identity','snapshot_revision','progress','progress_terminal'}
-    if (not isinstance(cursor,dict) or set(cursor) not in (required,required|{'evaluation_fingerprints'})
+    if (not isinstance(cursor,dict) or not required<=set(cursor) or set(cursor)-required-{'evaluation_fingerprints','dispatch_starts'}
             or cursor['goal_identity']!=snapshot.get('goal_identity')
             or type(cursor['snapshot_revision']) is not int
             or not 0<=cursor['snapshot_revision']<=snapshot.get('revision',-1)):return None
@@ -117,7 +161,9 @@ def previous_progress_cursor(raw,snapshot):
             slots.add(row['slot'])
     fingerprints=cursor.get('evaluation_fingerprints',{})
     if not isinstance(fingerprints,dict) or len(fingerprints)>64 or any(not re.fullmatch(r'[0-9a-f]{64}',str(k)) or not isinstance(v,str) or not re.fullmatch(r'[0-9a-f]{64}',v) for k,v in fingerprints.items()):return None
-    return {'goal_identity':cursor['goal_identity'],'parallel_plan':{**{k:cursor[k] for k in ('progress','progress_terminal')},'evaluation_fingerprints':fingerprints}}
+    starts=cursor.get('dispatch_starts',[])
+    if not isinstance(starts,list) or len(starts)>5 or any(not isinstance(k,str) or not re.fullmatch(r'[a-f0-9]{64}',k) for k in starts):return None
+    return {'goal_identity':cursor['goal_identity'],'parallel_plan':{**{k:cursor[k] for k in ('progress','progress_terminal')},'evaluation_fingerprints':fingerprints,'dispatch_starts':starts}}
 
 def progress_updates(result,previous=None):
     """Project changed plain rows without claiming new execution evidence."""
@@ -208,6 +254,12 @@ def native_work_view(result,previous=None,*,reconnect=False):
                     if host:entry.update(host_request_id=progress['request_id'],host_safety='Use original request ID and readback; never resend unknown effects. Only the exact original commit/run may be submitted.')
             work.append(entry)
     changes=progress_updates(result,previous)
+    starts,_=dispatch_start_events(result,previous)
+    # Preserve terminal-before-refill ordering even if the plain status did
+    # not change when the first independent dispatch readback arrived.
+    display_lines=[r['line'] for r in changes if r.get('state') in ('COMPLETE','FAILED')]
+    display_lines.extend(e['line'] for e in starts)
+    display_lines.extend(r['line'] for r in changes if r.get('state') not in ('COMPLETE','FAILED'))
     evaluated_changes=evaluated_progress_updates(result,previous)
     external_evaluation=result.get('parallel_plan',{}).get('external_evaluation') or {}
     evaluated_rows=external_evaluation.get('rows',[])
@@ -226,8 +278,9 @@ def native_work_view(result,previous=None,*,reconnect=False):
             'next_operation':result.get('execution_contract',{}).get('next_operation'),
             'completion_events_before_refill':True,'body_delivery_verified':False},
         'progress_lines':list(result.get('parallel_plan',{}).get('progress_lines',[])),
-        'progress_updates':changes,'progress_update_lines':[row['line'] for row in changes],
-        'progress_cursor':progress_cursor(result),
+        'progress_updates':changes,'progress_update_lines':display_lines,
+        'dispatch_start_events':starts,
+        'progress_cursor':progress_cursor(result,previous),
         'legacy_progress':result.get('parallel_plan',{}).get('legacy_progress',[]),
         'overflow_progress':result.get('parallel_plan',{}).get('overflow_progress',[]),
         'external_evaluation':result.get('parallel_plan',{}).get('external_evaluation'),

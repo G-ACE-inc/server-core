@@ -289,6 +289,35 @@ class CandidateNativeContractTests(unittest.TestCase):
         i['host_progress_observation']['operation_id']='other'
         self.assertEqual(status()['parallel_plan']['external_evaluation']['rows'][0]['verdict'],'MISMATCH')
 
+    def test_native_progress_start_requires_verified_dispatch(self):
+        from cu40_next_cli import native_work_view,previous_progress_cursor
+        from copy import deepcopy
+        plain={'slot':'A','action':'a','operation_id':'next-a','state':'WAITING',
+               'line':'⏳ A：実作業 — 結果待ち'}
+        row={**plain,'verdict':'UNKNOWN','dispatch_verdict':'UNKNOWN','terminal_notification':False}
+        status={'schema_version':'cu40-next.status.v1','snapshot_revision':1,'goal_identity':'g','phase':'ACTIVE',
+                'parallel_plan':{'progress':[plain],'external_evaluation':{'rows':[row]}}}
+        before=native_work_view(status)['native_work']
+        self.assertEqual(before['dispatch_start_events'],[])
+        verified=deepcopy(status);verified['snapshot_revision']=2
+        observed=verified['parallel_plan']['external_evaluation']['rows'][0]
+        observed.update(verdict='VERIFIED',dispatch_verdict='VERIFIED_RUN_OBSERVED',
+                        locator='https://github.com/G-ACE-inc/server-core/actions/runs/123')
+        prev=previous_progress_cursor(json.dumps(before['progress_cursor']),{'goal_identity':'g','revision':2})
+        first=native_work_view(verified,prev)['native_work']
+        self.assertEqual(first['progress_update_lines'],['▶️ A：実作業 — 開始（実投入確認）'])
+        self.assertEqual(first['dispatch_start_events'][0]['operation_id'],'next-a')
+        recovered=previous_progress_cursor(json.dumps(first['progress_cursor']),{'goal_identity':'g','revision':2})
+        self.assertEqual(native_work_view(verified,recovered)['native_work']['dispatch_start_events'],[])
+        successor=deepcopy(verified);successor['snapshot_revision']=3
+        p=successor['parallel_plan'];p['progress'][0].update(action='b',operation_id='next-b')
+        old={**observed,'state':'COMPLETE','terminal_notification':True}
+        p['external_evaluation']['rows']=[old,{**observed,'action':'b','operation_id':'next-b'}]
+        p['progress_terminal']=[{**plain,'state':'COMPLETE','revision':3,'line':'✅ A：実作業 — 完了'}]
+        view=native_work_view(successor,recovered)['native_work']
+        self.assertEqual(view['progress_update_lines'][:2],['✅ A：実作業 — 完了','▶️ A：実作業 — 次作業開始（実投入確認）'])
+        self.assertEqual(view['dispatch_start_events'][0]['operation_id'],'next-b')
+
     def test_terminal_result_evaluation_never_substitutes_for_work_receipt(self):
         from datetime import datetime,timezone
         from cu40_next_parallel import plan_view
