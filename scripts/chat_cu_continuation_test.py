@@ -1921,6 +1921,53 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
                          ["status", "resume-existing", "resume-existing", "resume-existing"])
         self.assertEqual(result["native_work"]["work"], [{"action": "next"}])
 
+    def test_native_caller_progress_sink_preserves_verified_native_return(self):
+        from scripts import chat_cu_continuation as continuation
+        goal = "c" * 64
+        ctx = {"goal_identity": goal}
+        native = {"goal_identity": goal, "snapshot_revision": 12,
+                  "dispatch_start_events": [{"operation_id": "op", "event": "DISPATCH_STARTED"}],
+                  "returned_events": [{"result": {"kind": "OBSERVED"}}],
+                  "work": [{"action": "next"}]}
+        returned = {"status": {**ctx, "snapshot_revision": 12, "native_work": native}}
+        seen = []
+        def sink(packet):
+            seen.append(packet)
+            packet["work"].clear()
+        result = continuation.execute_cu445_native_caller(ctx, ctx, "status",
+            connect=lambda _: lambda *args: returned, progress_sink=sink)
+        self.assertIs(result, returned)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0]["dispatch_start_events"], native["dispatch_start_events"])
+        self.assertEqual(native["work"], [{"action": "next"}])
+        with self.assertRaisesRegex(ValueError, "CU445_NATIVE_RETURN_SCOPE_INVALID"):
+            continuation.execute_cu445_native_caller(ctx, ctx, "status",
+                connect=lambda _: lambda *args: {**ctx, "snapshot_revision": 12,
+                    "native_work": {**native, "goal_identity": "other"}}, progress_sink=seen.append)
+        self.assertEqual(len(seen), 1)
+
+    def test_native_caller_progress_sink_recovery_does_not_replay(self):
+        from scripts import chat_cu_continuation as continuation
+        goal = "d" * 64
+        ctx = {"goal_identity": goal}
+        calls, seen = [], []
+        native = {**ctx, "snapshot_revision": 8, "dispatch_start_events": [],
+                  "returned_events": [{"result": {"kind": "OBSERVED"}}]}
+        status = {**ctx, "snapshot_revision": 8, "native_work": native}
+        def exchange(envelope, operation):
+            calls.append(operation)
+            if operation == "resume-existing":
+                raise TimeoutError("reply lost")
+            return status
+        def sink(packet):
+            seen.append(packet)
+            raise TimeoutError("display failed")
+        with self.assertRaisesRegex(TimeoutError, "display failed"):
+            continuation.execute_cu445_native_caller(ctx, {**ctx, "candidates": {}},
+                "resume-existing", connect=lambda _: exchange, progress_sink=sink)
+        self.assertEqual(calls, ["resume-existing", "status"])
+        self.assertEqual(seen, [native])
+
     def test_native_caller_rejects_other_goal_or_status_mutation_before_connection(self):
         from scripts import chat_cu_continuation as continuation
         ctx = {"goal_identity": "g"}

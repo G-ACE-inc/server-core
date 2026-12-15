@@ -5,6 +5,7 @@ Uses existing GitHub CLI credentials; only a verified late-result case reads the
 Host work, or invents a new workflow. A step is complete only after API readback.
 """
 import argparse
+from copy import deepcopy
 import json
 import re
 import subprocess
@@ -947,13 +948,15 @@ def _cu445_translated_operation(envelope):
 
 
 def execute_cu445_native_caller(context, envelope, operation, connect=cu445_native_exchange, *,
-                                owner_context=None, owner_expected_head=None):
+                                owner_context=None, owner_expected_head=None, progress_sink=None):
     """The actual GPT caller supplies one returned packet or real Tool result.
 
     No automatic submission of a guessed result; the same Runtime returns
     the independently observed outcome and next eligible work. Reconnecting
     with status never replays a previously submitted operation.
     """
+    if progress_sink is not None and not callable(progress_sink):
+        raise ValueError("CU445_NATIVE_PROGRESS_SINK_INVALID")
     if not isinstance(context, dict) or not isinstance(envelope, dict):
         raise ValueError("CU445_NATIVE_ENVELOPE_INVALID")
     if (envelope.get("goal_identity") != context.get("goal_identity")
@@ -968,7 +971,16 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
                                          owner_expected_head=owner_expected_head)
     else:
         exchange = connect(context)
-    return _exchange_cu445_with_recovery(exchange, envelope, operation)[0]
+    returned = _exchange_cu445_with_recovery(exchange, envelope, operation)[0]
+    if progress_sink is not None:
+        # Reuse the existing native progress contract, including verified start
+        # events and terminal/refill ordering. Do not synthesize Tool receipts.
+        # Deliver only after exchange/recovery: a display failure must never
+        # re-enter the mutation or the no-replay recovery path.
+        _cu445_native_return(returned, context["goal_identity"])
+        status = returned.get("status", returned)
+        progress_sink(deepcopy(status["native_work"]))
+    return returned
 
 
 def _exchange_cu445_with_recovery(exchange, envelope, operation):
