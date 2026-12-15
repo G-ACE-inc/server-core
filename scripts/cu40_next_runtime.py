@@ -171,6 +171,9 @@ class Runtime:
         self.planner, self.gate, self.routes = planner, gate, dict(routes)
         self.workers, self.budget_seconds = workers, budget_seconds
         self._live_dispatches=set()
+        # Process-local, immutable proof of the last validated mapping chain.
+        # Never cache writer authority, observations or the snapshot itself.
+        self._validated_mapping_history=None
         self.verifiers = dict(verifiers or {})
         self._owner_comparison_verifier = None
         self._owner_checkpoint_verifier = None
@@ -244,35 +247,14 @@ class Runtime:
                 or s.get('goal_digest') != digest(s['goal_definition'])):
             raise Conflict('SCOPE_OR_GOAL_INVALID')
         g = s['goal']; definition = s['goal_definition']
+        mapping_digest=digest(g['actions'])
         if (g['objective'] != definition['objective'] or g['scope'] != definition['scope']
                 or list(g['requirements']) != definition['requirement_order']
                 or g['requirements'] != definition['requirements']
-                or digest(g['actions']) != s.get('mapping_digest',definition['actions_digest'])):
+                or mapping_digest != s.get('mapping_digest',definition['actions_digest'])):
             raise Conflict('GOAL_DRIFT')
         history=s.get('mapping_history')
         if not isinstance(history,list): raise Conflict('MAPPING_HISTORY_INVALID')
-        additions=[name for item in history for name in item.get('added',[])]
-        if len(set(additions))!=len(additions) or set(additions)-set(g['actions']): raise Conflict('MAPPING_HISTORY_INVALID')
-        # Legacy history retains every original definition in actions. Compact
-        # rebinds preserve the exact prior definition in that same history.
-        # Reverse the rebinds to recover the version at original introduction.
-        introduced=dict(g['actions'])
-        for event in reversed(history):
-            if 'dependency_rebindings' not in event:continue
-            changes=event['dependency_rebindings']
-            if (not isinstance(changes,dict) or not changes or len(event['retired'])!=1 or len(event['added'])!=1):
-                raise Conflict('DEPENDENCY_REBIND_HISTORY_INVALID')
-            previous,replacement=event['retired'][0],event['added'][0]
-            for name,record in changes.items():
-                if (name not in introduced or name in (previous,replacement) or not isinstance(record,dict)
-                        or set(record)!={'before','after'} or not isinstance(record['before'],dict)
-                        or previous not in record['before'].get('depends_on',[])
-                        or record['after']!=rebound_dependencies(record['before'],previous,replacement)
-                        or introduced[name]!=record['after']):
-                    raise Conflict('DEPENDENCY_REBIND_HISTORY_INVALID')
-                introduced[name]=record['before']
-        initial={name:a for name,a in introduced.items() if name not in additions}
-        if digest(initial)!=definition['actions_digest']: raise Conflict('ORIGINAL_MAPPING_DRIFT')
         if set(s.get('acceptance_evidence',{}))-set(g['requirements']): raise Conflict('ACCEPTANCE_SCOPE_INVALID')
         if type(s.get('revision')) is not int or s['revision']<0:
             raise Conflict('REVISION_INVALID')
@@ -289,21 +271,7 @@ class Runtime:
                 raise Conflict('PENDING_INTENT_INVALID')
         completed=s['turn'].get('completed_actions',[])
         if not isinstance(completed,list) or len(set(completed))!=len(completed): raise Conflict('COMPLETED_ACTIONS_INVALID')
-        retired={name for event in history for name in event.get('retired',[])}
-        reconstructed=deepcopy(initial); seen_retired=set(); last_revision=-1
-        for event in history:
-            event_rev=event.get('revision')
-            if (type(event_rev) is not int or not last_revision<event_rev<s['revision'] or event.get('before')!=digest(reconstructed)
-                    or set(event.get('retired',[]))-set(reconstructed) or set(event.get('retired',[]))&seen_retired):
-                raise Conflict('MAPPING_HISTORY_CHAIN_INVALID')
-            seen_retired.update(event.get('retired',[]));last_revision=event_rev
-            for name,record in event.get('dependency_rebindings',{}).items():
-                if name in seen_retired or name not in reconstructed or reconstructed[name]!=record['before']:
-                    raise Conflict('DEPENDENCY_REBIND_HISTORY_INVALID')
-                reconstructed[name]=record['after']
-            reconstructed.update({name:introduced[name] for name in event['added']})
-        if reconstructed!=g['actions'] or any(name not in s['turn'].get('blocked_actions',{}) for name in retired):
-            raise Conflict('MAPPING_HISTORY_CHAIN_INVALID')
+        retired=self._validate_mapping_history(s,mapping_digest,definition['actions_digest'])
         for name in completed:
             if (name not in g['actions'] or name in pending or name in retired or name not in s['intents']
                     or s['intents'][name].get('state')!='OBSERVED' or s['observations'].get(name,{}).get('kind')!='OBSERVED'
@@ -330,6 +298,65 @@ class Runtime:
             previous=event
         self._trial_state(s)
         return s
+
+    def _replay_mapping_history(self,g,history,original_digest):
+        """Reconstruct the complete historical chain before caching its proof."""
+        additions=[name for item in history for name in item.get('added',[])]
+        if len(set(additions))!=len(additions) or set(additions)-set(g['actions']): raise Conflict('MAPPING_HISTORY_INVALID')
+        # Legacy history retains every original definition in actions. Compact
+        # rebinds preserve the exact prior definition in that same history.
+        # Reverse the rebinds to recover the version at original introduction.
+        introduced=dict(g['actions'])
+        for event in reversed(history):
+            if 'dependency_rebindings' not in event:continue
+            changes=event['dependency_rebindings']
+            if (not isinstance(changes,dict) or not changes or len(event['retired'])!=1 or len(event['added'])!=1):
+                raise Conflict('DEPENDENCY_REBIND_HISTORY_INVALID')
+            previous,replacement=event['retired'][0],event['added'][0]
+            for name,record in changes.items():
+                if (name not in introduced or name in (previous,replacement) or not isinstance(record,dict)
+                        or set(record)!={'before','after'} or not isinstance(record['before'],dict)
+                        or previous not in record['before'].get('depends_on',[])
+                        or record['after']!=rebound_dependencies(record['before'],previous,replacement)
+                        or introduced[name]!=record['after']):
+                    raise Conflict('DEPENDENCY_REBIND_HISTORY_INVALID')
+                introduced[name]=record['before']
+        initial={name:a for name,a in introduced.items() if name not in additions}
+        if digest(initial)!=original_digest: raise Conflict('ORIGINAL_MAPPING_DRIFT')
+        retired={name for event in history for name in event.get('retired',[])}
+        reconstructed=deepcopy(initial); seen_retired=set(); last_revision=-1
+        for event in history:
+            event_rev=event.get('revision')
+            if (type(event_rev) is not int or not last_revision<event_rev or event.get('before')!=digest(reconstructed)
+                    or set(event.get('retired',[]))-set(reconstructed) or set(event.get('retired',[]))&seen_retired):
+                raise Conflict('MAPPING_HISTORY_CHAIN_INVALID')
+            seen_retired.update(event.get('retired',[]));last_revision=event_rev
+            for name,record in event.get('dependency_rebindings',{}).items():
+                if name in seen_retired or name not in reconstructed or reconstructed[name]!=record['before']:
+                    raise Conflict('DEPENDENCY_REBIND_HISTORY_INVALID')
+                reconstructed[name]=record['after']
+            reconstructed.update({name:introduced[name] for name in event['added']})
+        if reconstructed!=g['actions']:
+            raise Conflict('MAPPING_HISTORY_CHAIN_INVALID')
+        return frozenset(retired),last_revision
+
+    def _validate_mapping_history(self,s,mapping_digest,original_digest):
+        history=s['mapping_history']
+        # Both digests are computed from current bytes (not revision number or
+        # a persisted cache). Recheck the original definition binding too.
+        key=(mapping_digest,original_digest,digest(history))
+        cached=self._validated_mapping_history
+        if cached is not None and cached[0]==key:
+            retired,last_revision=cached[1:]
+        else:
+            retired,last_revision=self._replay_mapping_history(s['goal'],history,original_digest)
+        # These conditions depend on the current snapshot, not just mapping.
+        # A same-revision replacement or rollback cannot bypass them.
+        if (last_revision>=s['revision'] or
+                any(name not in s['turn'].get('blocked_actions',{}) for name in retired)):
+            raise Conflict('MAPPING_HISTORY_CHAIN_INVALID')
+        self._validated_mapping_history=(key,retired,last_revision)
+        return retired
 
     def _assert_write_authority(self):
         # Only trusted deployment configuration supplies this callback. No
