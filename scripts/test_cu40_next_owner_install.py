@@ -7,6 +7,52 @@ from cu40_next_runtime import Conflict
 
 class Tests(unittest.TestCase):
 
+    def test_protected_native_reconcile_projects_settlement_before_refill(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import Runtime
+        from cu40_next_protected_store import ProtectedStore
+        from cu40_next_cli import main
+        owner='https://github.com/G-ACE-inc/server-core/issues/445'
+        for scenario in ('verified','lost','unverified','newer'):
+            with self.subTest(scenario=scenario):
+                events=[];state={'revision':5,'phase':'ACTIVE','turn':{'pending_actions':{'original':'next-original'}}}
+                runtime=Mock(spec=Runtime);runtime.isolated=False;runtime.product_scope=True;runtime.owner=owner
+                runtime.store=Mock(spec=ProtectedStore)
+                runtime.store.load.side_effect=lambda:dict(state)
+                def settle(revision,action):
+                    self.assertEqual((revision,action),(5,'original'))
+                    events.append(('reconcile',revision));state['revision']=6
+                    return {'snapshot_revision':6,'phase':'ACTIVE'}
+                def advance(revision,**kwargs):
+                    self.assertEqual(kwargs,{'recover_pending':False})
+                    events.append(('advance',revision));state['revision']=7
+                    return {'snapshot_revision':7,'phase':'ACTIVE'}
+                def project():
+                    rev=state['revision'];events.append(('project',rev))
+                    if rev==6 and scenario=='lost':raise OSError('lost response')
+                    return {'projection':{'revision':rev+1 if rev==6 and scenario=='newer' else rev,
+                                          'snapshot_sha256':'a'*64},
+                            'readback_verified':not (rev==6 and scenario=='unverified')}
+                runtime.reconcile.side_effect=settle;runtime.advance.side_effect=advance
+                out=[]
+                with patch('cu40_next_cli.verify_adopted_manifest_authority'):
+                    code=main(['--expected-revision','5','--action','original','reconcile'],
+                              installed_runtime=runtime,installed_manifest={'owner_current':owner},
+                              installed_projection=project,result_sink=out.append)
+                runtime.reconcile.assert_called_once_with(5,'original')
+                if scenario=='verified':
+                    self.assertEqual(code,0)
+                    self.assertEqual(events,[('project',5),('reconcile',5),('project',6),('advance',6),('project',7)])
+                    self.assertEqual(out[0]['snapshot_revision'],7)
+                else:
+                    self.assertEqual(code,1)
+                    self.assertEqual(events,[('project',5),('reconcile',5),('project',6)])
+                    runtime.advance.assert_not_called()
+                    self.assertEqual(out[0]['error'],'CURRENT_PROJECTION_UNRESOLVED')
+                    self.assertTrue(out[0]['local_operation_applied'])
+                    self.assertEqual(out[0]['snapshot_revision'],6)
+
+
     def test_t17_producer_uses_settled_child_host_originals(self):
         from copy import deepcopy
         from cu40_next_installed import produce_registered_both_hosts_original

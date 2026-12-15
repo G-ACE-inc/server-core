@@ -437,7 +437,7 @@ def native_operation_args(runtime, saved, *, goal_identity, cursor=None, candida
         return
 
 
-def execute_operation(runtime,args,manifest,*,project_initial=None):
+def execute_operation(runtime,args,manifest,*,project_initial=None,defer_reconcile_advance=False):
     """One operation contract; the caller cannot choose the Store or sender."""
     if args.operation=='advance':
         if args.expected_revision is None: raise Conflict('EXPECTED_REVISION_REQUIRED')
@@ -513,8 +513,11 @@ def execute_operation(runtime,args,manifest,*,project_initial=None):
             result=runtime.refresh_evidence(args.expected_revision,args.action,payload['basis'])
         elif args.operation=='reconcile':
             result=runtime.reconcile(args.expected_revision,args.action)
-            # Refill newly eligible work, not every unrelated pending original.
-            result=runtime.advance(result['snapshot_revision'],recover_pending=False)
+            # Protected reconciliation must publish and read back its settled
+            # revision before dispatching any newly eligible effect. The main
+            # entry owns that boundary; isolated callers keep their existing flow.
+            if not defer_reconcile_advance:
+                result=runtime.advance(result['snapshot_revision'],recover_pending=False)
         elif args.operation=='resume-master':
             payload=strict_json(args.input)
             if not isinstance(payload,dict) or set(payload)!={'approval'}:raise Conflict('MASTER_RESUME_INPUT_INVALID')
@@ -723,8 +726,15 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         # First repair a previous interrupted projection before new effects.
         # Status remains read-only; it never silently mutates Current.
         updates=args.operation in ('resume-existing','start','advance','submit','submit-batch','submit-current','reconcile','refresh-evidence','recover','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host')
-        def project_or_pending(*,local_applied=False):
-            try:return installed_projection()
+        def project_or_pending(*,local_applied=False,expected_revision=None):
+            try:
+                projected=installed_projection()
+                if expected_revision is not None and (not isinstance(projected,dict)
+                        or projected.get('readback_verified') is not True
+                        or not isinstance(projected.get('projection'),dict)
+                        or projected['projection'].get('revision')!=expected_revision):
+                    raise Conflict('CURRENT_PROJECTION_READBACK_MISMATCH')
+                return projected
             except (RuntimeError,ValueError,OSError,KeyError,TypeError):
                 # The durable local snapshot is still the authority for
                 # execution state. Return correlation, not a false success,
@@ -765,11 +775,18 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 if args.expected_revision is None:raise Conflict('EXPECTED_REVISION_REQUIRED')
                 result=runtime.advance(args.expected_revision,paused_only=True,**({'max_operations':args.max_operations} if args.max_operations is not None else {}))
         else:
-            result=execute_operation(runtime,args,manifest,project_initial=(lambda:project_or_pending(local_applied=True)) if protected and not initialized and args.operation=='start' else None)
+            result=execute_operation(runtime,args,manifest,project_initial=(lambda:project_or_pending(local_applied=True)) if protected and not initialized and args.operation=='start' else None,
+                                     defer_reconcile_advance=protected)
         if result is None:return 1
         if protected and updates and runtime.store.load():
-            projection=project_or_pending(local_applied=True)
+            projection=project_or_pending(local_applied=True,expected_revision=result['snapshot_revision'] if args.operation=='reconcile' else None)
             if projection is None:return 1
+            if args.operation=='reconcile':
+                # A lost publication response leaves the settled original intact.
+                # Reconnect to the same Goal; never repeat the effect or submit.
+                result=runtime.advance(result['snapshot_revision'],recover_pending=False)
+                projection=project_or_pending(local_applied=True)
+                if projection is None:return 1
             if args.operation=='resume-master' or (args.operation=='refresh-evidence' and args.action not in result.get('pending_actions',{})):
                 # Only a successfully projected explicitly resumed or refreshed state may
                 # proceed to new effects; failure preserves the durable revision.
