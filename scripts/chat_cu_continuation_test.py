@@ -94,7 +94,7 @@ class ContinuationTests(unittest.TestCase):
         cp = self.private_checkpoint()
         calls = []
         @contextmanager
-        def recover(run_id, request_id, expected):
+        def recover(run_id, request_id, expected, *, run=None):
             self.assertEqual(calls, ["original-run"])
             self.assertEqual((run_id, request_id, expected), (456, cp["request_id"], cp["stream_metadata"]))
             calls.append("private-output")
@@ -116,6 +116,25 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(calls, ["original-run", "private-output", "cleanup"])
         self.assertNotIn("not-returned", json.dumps(result))
         self.assertFalse(cp["output_complete"])
+
+    def test_private_readback_counts_actual_gh_api_invocations_separately(self):
+        cp = self.private_checkpoint()
+        @contextmanager
+        def recover(run_id, request_id, expected, *, run):
+            run(["gh", "api", "repos/seigo-gace/TGserver"], check=True)
+            run(["gh", "api", "repos/seigo-gace/TGserver/actions/artifacts/789/zip"], check=True)
+            yield Path("temporary"), {"request_id": request_id, "streams": expected,
+                "output_complete": True, "repository": "seigo-gace/TGserver",
+                "run_id": 456, "artifact_id": 789, "source_sha": "d" * 40}
+        with patch.object(continuation, "private_host_output", recover), patch.object(continuation.subprocess, "run") as actual:
+            result = resume(cp, api=lambda path: {"head_sha": cp["source_sha"],
+                            "status": "completed", "conclusion": "success"}, private_output_run_id=456)
+        self.assertEqual(actual.call_count, 2)
+        m = result["receipt_measurement"]
+        self.assertEqual(m["github_api_calls"], 1)
+        self.assertEqual(m["private_artifact_api_calls"], 2)
+        self.assertIsNone(m["mission_tool_roundtrips"])
+        self.assertEqual(result["next_action"], "VERIFY_CU_ACCEPTANCE")
 
     def test_private_download_never_precedes_success_and_output_admission(self):
         cp = self.private_checkpoint()
@@ -148,7 +167,7 @@ class ContinuationTests(unittest.TestCase):
     def test_private_auto_lookup_uses_the_original_request_only(self):
         cp = self.private_checkpoint()
         @contextmanager
-        def recovered(run_id, request_id, expected):
+        def recovered(run_id, request_id, expected, *, run=None):
             self.assertIsNone(run_id)
             self.assertEqual(request_id, cp["request_id"])
             self.assertEqual(expected, cp["stream_metadata"])
@@ -430,7 +449,7 @@ class ContinuationTests(unittest.TestCase):
         cp = {**self.private_checkpoint(), "observation": "HOST_OPERATION_FAILED", "exit_code": 1}
         calls = []
         @contextmanager
-        def recover(run_id, request_id, expected):
+        def recover(run_id, request_id, expected, *, run=None):
             self.assertEqual(calls, ["run", "jobs"])
             self.assertEqual((run_id, request_id, expected), (None, cp["request_id"], cp["stream_metadata"]))
             calls.append("private-output")
@@ -738,7 +757,7 @@ class PendingResumeTests(unittest.TestCase):
               "exit_code": 0, "command_id": "host.command", "stream_metadata": expected}
         api, calls = self.readback()
         @contextmanager
-        def recover(run_id, request_id, metadata):
+        def recover(run_id, request_id, metadata, *, run=None):
             self.assertEqual((run_id, request_id, metadata), (456, BASE["request_id"], expected))
             self.assertEqual(len(calls), 1)
             yield Path("test-only"), {"request_id": request_id, "streams": metadata,
@@ -1227,6 +1246,42 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
         self.assertEqual(len(calls), 1)
 
+    def test_explicit_invalid_goal_cli_fails_and_preserves_actual_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cp, st, gp, out = (Path(tmp) / name for name in ("cp.json", "state.json", "goal.json", "receipt.json"))
+            cp.write_text(json.dumps(BASE), encoding="utf-8")
+            state = self.state()
+            st.write_text(json.dumps(state), encoding="utf-8")
+            gp.write_text("{}", encoding="utf-8")
+            api, calls = self.readback("in_progress", None)
+            actual_resume = resume
+            def invoke(*args, **kwargs):
+                return actual_resume(*args, api=api, **kwargs)
+            for discovery in (False, True):
+                argv = (["--repository", BASE["repository"], "--discover-head-sha", BASE["source_sha"],
+                         "--request-id", BASE["request_id"], "--cu-issue-url", BASE["cu_issue_url"]]
+                        if discovery else ["--checkpoint-json", str(cp)])
+                stdout = io.StringIO()
+                with patch.object(continuation, "resume", side_effect=invoke), patch.object(
+                        continuation, "discover_common_host_run", return_value={"run_id": BASE["run_id"], "source_sha": BASE["source_sha"]}), patch.object(
+                        continuation, "restore", return_value={"source_sha": BASE["source_sha"]}), patch.object(
+                        continuation, "continuation_checkpoint", return_value=BASE), redirect_stdout(stdout):
+                    code = continuation.main(argv + ["--turn-state-json", str(st), "--goal-plan-json", str(gp), "--receipt-json", str(out)])
+                self.assertEqual(code, 2)
+                result = json.loads(stdout.getvalue())
+                self.assertEqual(json.loads(out.read_text()), result)
+                recovered = result["continuation"]
+                self.assertEqual(recovered["pending_reconciliation"]["goal_plan_error"], "GOAL_OBJECTIVE_MISSING")
+                self.assertEqual(recovered["pending_reconciliation"]["turn_state"], state)
+                self.assertEqual(recovered["pending_reconciliation"]["next_tool_action"], "REPLAN_GOAL_ACTIONS")
+                measured = recovered["receipt_measurement"]
+                self.assertEqual(measured["github_api_calls"], 1)
+                self.assertGreaterEqual(measured["elapsed_seconds"], 0)
+                self.assertEqual(measured["scope"], "CORRELATED_RESUME_CALL_ONLY")
+                for name in ("mission_elapsed_seconds", "mission_tool_roundtrips", "master_interventions", "model", "load_band", "cost"):
+                    self.assertIsNone(measured[name])
+            self.assertEqual(len(calls), 2)
+
     def test_cli_uses_existing_turn_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             checkpoint = Path(tmp) / "checkpoint.json"
@@ -1466,6 +1521,89 @@ class OrdinaryCiArtifactRecoveryTests(unittest.TestCase):
 
 
 class CU445NativeOriginalCallerTests(unittest.TestCase):
+    def test_native_delivery_excludes_legacy_plan_and_measures_exchange(self):
+        import subprocess
+        goal = "g"
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "d"}
+        packet = {"action": "actual", "operation_id": "op", "candidate_identity": identity,
+                  "stage": "RECOVER_ORIGINAL_HOST_RESULT", "host_request_id": BASE["request_id"]}
+        cp = {**BASE, "cu_issue_url": continuation.CU445_CURRENT}
+        proof = {"request_id": BASE["request_id"], "output_complete": True}
+        calls = []
+        def exchange(envelope, operation):
+            calls.append(operation)
+            if len(calls) == 1:
+                return {"goal_identity": goal, "native_work": {"work": [packet], "progress_cursor": {}}}
+            if len(calls) == 2:
+                raise subprocess.TimeoutExpired(["cli"], 90)
+            return {"goal_identity": goal, "snapshot_revision": 9,
+                    "native_work": {"work": [{"action": "next"}], "returned_events": [
+                        {"result": {"action": "actual", "operation_id": "op", "kind": "OBSERVED"}}]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkpoint = root / "checkpoint.json"
+            checkpoint.write_text(json.dumps(cp))
+            context = root / "context.json"
+            context.write_text(json.dumps({"goal_identity": goal}))
+            receipt = root / "receipt.json"
+            turn, plan = root / "turn.json", root / "plan.json"
+            turn.write_text("legacy state must not be loaded")
+            plan.write_text("legacy plan must not be loaded")
+            with patch.object(continuation, "resume", return_value={"cu_issue_url": continuation.CU445_CURRENT,
+                    "request_id": BASE["request_id"], "source_sha": BASE["source_sha"],
+                    "run_id": BASE["run_id"], "verified_host_output": proof,
+                    "next_action": "VERIFY_CU_ACCEPTANCE"}) as recover, \
+                 patch.object(continuation, "cu445_native_exchange", return_value=exchange), \
+                 patch.object(continuation, "cu445_host_delivery_original", return_value=None), \
+                 redirect_stdout(io.StringIO()) as printed:
+                code = continuation.main(["--checkpoint-json", str(checkpoint), "--cu445-native-context", str(context),
+                    "--receipt-json", str(receipt), "--turn-state-json", str(turn), "--goal-plan-json", str(plan)])
+            self.assertEqual(code, 0)
+            self.assertIsNone(recover.call_args.kwargs["turn_state"])
+            self.assertIsNone(recover.call_args.kwargs["goal"])
+            saved = json.loads(receipt.read_text())
+            self.assertEqual(saved["continuation"]["work_authority"], "CU445_NATIVE_RUNTIME")
+            self.assertTrue(saved["continuation"]["legacy_plan_not_used"])
+            self.assertEqual(saved["continuation"]["next_action_scope"], "HOST_RECEIPT_ONLY")
+            self.assertNotIn("pending_reconciliation", saved["continuation"])
+            m = saved["cu445_native_delivery"]["receipt_measurement"]
+            self.assertEqual(m["scope"], "NATIVE_ORIGINAL_DELIVERY_ONLY")
+            self.assertEqual((m["native_status_calls"], m["native_resume_calls"]), (2, 1))
+            self.assertGreaterEqual(m["elapsed_seconds"], 0)
+            self.assertIsNone(m["mission_tool_roundtrips"])
+            self.assertIsNone(m["master_interventions"])
+            self.assertTrue(saved["cu445_native_delivery"]["submitted"])
+            self.assertEqual(json.loads(printed.getvalue())["cu445_native_delivery"]["native_result"]["native_work"]["work"],
+                             [{"action": "next"}])
+            self.assertEqual(calls, ["status", "resume-existing", "status"])
+            self.assertEqual(turn.read_text(), "legacy state must not be loaded")
+            self.assertEqual(plan.read_text(), "legacy plan must not be loaded")
+
+    def test_native_delivery_failure_keeps_original_without_legacy_plan(self):
+        cp = {**BASE, "cu_issue_url": continuation.CU445_CURRENT}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkpoint, context, receipt = (root / n for n in ("checkpoint.json", "context.json", "receipt.json"))
+            checkpoint.write_text(json.dumps(cp))
+            context.write_text(json.dumps({"goal_identity": "g"}))
+            args = ["--checkpoint-json", str(checkpoint), "--cu445-native-context", str(context),
+                    "--receipt-json", str(receipt), "--goal-plan-json", str(root / "unread-legacy.json")]
+            with patch.object(continuation, "resume", return_value={"cu_issue_url": continuation.CU445_CURRENT,
+                    "verified_host_output": None, "next_action": "RECOVER_HOST_LEDGER_PAYLOAD"}) as recover, \
+                 patch.object(continuation, "run_cu445_native_original", side_effect=ValueError("ADMISSION_DENIED")):
+                with self.assertRaisesRegex(ValueError, "ADMISSION_DENIED"):
+                    continuation.main(args)
+                self.assertIsNone(recover.call_args.kwargs["goal"])
+            saved = json.loads(receipt.read_text())
+            self.assertTrue(saved["continuation"]["legacy_plan_not_used"])
+            self.assertNotIn("cu445_native_delivery", saved)
+            self.assertNotIn("pending_reconciliation", saved["continuation"])
+            checkpoint.write_text(json.dumps(BASE))
+            with patch.object(continuation, "resume") as recover:
+                with self.assertRaisesRegex(ValueError, "CU445_CONTINUATION_SCOPE_MISMATCH"):
+                    continuation.main(args)
+                recover.assert_not_called()
+
     def test_original_delivery_uses_exact_existing_operation_and_no_replay(self):
         from scripts import chat_cu_continuation as continuation
         goal = "g"
@@ -1479,13 +1617,260 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
         def exchange(envelope, operation):
             calls.append((operation, envelope))
             return {"goal_identity": goal, "snapshot_revision": len(calls),
-                    "native_work": {"work": [packet] if len(calls)==1 else [], "progress_cursor": {}}}
+                    "native_work": {"work": [packet] if len(calls)==1 else [], "progress_cursor": {},
+                                    "returned_events": [] if len(calls)==1 else [{"result":{"action":"actual","operation_id":"op","kind":"OBSERVED"}}]}}
         out = continuation.deliver_cu445_native_original(original, goal, exchange)
         self.assertTrue(out["submitted"])
         self.assertEqual(calls[1], ("resume-existing", {"goal_identity": goal, "cursor": {},
             "candidates": {"actual": {**identity, "result": {"commit_sha": "commit", "run_id": 12}}}}))
         self.assertFalse(continuation.deliver_cu445_native_original(original, goal, exchange)["submitted"])
         self.assertEqual(len(calls), 3)
+
+    def test_normal_original_reply_requires_exact_submission_evidence(self):
+        goal="g"
+        identity={"goal_identity":goal,"operation_id":"op","action_digest":"d"}
+        packet={"action":"actual","operation_id":"op","candidate_identity":identity,
+                "stage":"RECOVER_ORIGINAL_HOST_RESULT","host_request_id":"req"}
+        original={"cu_issue_url":continuation.CU445_CURRENT,"request_id":"req",
+                  "source_sha":"commit","run_id":12,
+                  "verified_host_output":{"request_id":"req","output_complete":True}}
+        initial={"goal_identity":goal,"native_work":{"work":[packet],"progress_cursor":{}}}
+        terminal={"action":"actual","operation_id":"op","kind":"OBSERVED"}
+        saved={"action":"actual","stage":"RECONCILE_EXISTING_CANDIDATE","candidate_identity":identity}
+        for result,expected in (
+            ({"native_work":{"work":[packet]}},False),
+            ({"native_work":{"returned_events":[None,{"result":terminal}]}},True),
+            ({"native_work":{"reconcile_candidates":[saved]}},True),
+            ({"evidence_refs":[{**terminal,"operation_id":"other"}]},False),
+        ):
+            calls=[]
+            def exchange(envelope,operation):
+                calls.append(operation)
+                return initial if len(calls)==1 else {"goal_identity":goal,**result}
+            out=continuation.deliver_cu445_native_original(original,goal,exchange)
+            self.assertEqual(out["submitted"],expected)
+            self.assertEqual(calls,["status","resume-existing"])
+
+    def test_original_timeout_ignores_unrelated_nonrecord_progress_rows(self):
+        goal="g"
+        identity={"goal_identity":goal,"operation_id":"op","action_digest":"d"}
+        packet={"action":"actual","operation_id":"op","candidate_identity":identity,
+                "stage":"RECOVER_ORIGINAL_HOST_RESULT","host_request_id":"req"}
+        original={"cu_issue_url":continuation.CU445_CURRENT,"request_id":"req",
+                  "source_sha":"commit","run_id":12,
+                  "verified_host_output":{"request_id":"req","output_complete":True}}
+        calls=[]
+        def exchange(envelope,operation):
+            calls.append(operation)
+            if len(calls)==1:return {"goal_identity":goal,"native_work":{"work":[packet],"progress_cursor":{}}}
+            if len(calls)==2:raise TimeoutError("lost")
+            return {"goal_identity":goal,"native_work":{"returned_events":[None,{"result":{"action":"other","operation_id":"other","kind":"OBSERVED"}}],
+                    "reconcile_candidates":[None,{"action":"actual","stage":"RECONCILE_EXISTING_CANDIDATE","candidate_identity":identity}]}}
+        out=continuation.deliver_cu445_native_original(original,goal,exchange)
+        self.assertTrue(out["submitted"])
+        self.assertEqual(calls,["status","resume-existing","status"])
+
+    def test_original_recovery_never_submits_without_request_identity(self):
+        goal="g"
+        identity={"goal_identity":goal,"operation_id":"op","action_digest":"d"}
+        packet={"action":"actual","operation_id":"op","candidate_identity":identity,
+                "stage":"RECOVER_ORIGINAL_HOST_RESULT"}
+        original={"cu_issue_url":continuation.CU445_CURRENT,"source_sha":"commit","run_id":12,
+                  "verified_host_output":{"output_complete":True}}
+        for bad_id in (None,"",123):
+            record={**original,"request_id":bad_id}
+            calls=[]
+            def exchange(envelope,operation):
+                calls.append(operation)
+                if operation!="status":self.fail("unbound original was submitted")
+                return {"goal_identity":goal,"native_work":{"work":[packet],"progress_cursor":{}}}
+            with self.assertRaisesRegex(ValueError,"CU445_ORIGINAL_IDENTITY_MISMATCH"):
+                continuation.deliver_cu445_native_original(record,goal,exchange)
+            self.assertNotIn("resume-existing",calls)
+
+    def test_original_recovery_ignores_unrelated_initial_progress_rows(self):
+        goal="g"
+        identity={"goal_identity":goal,"operation_id":"op","action_digest":"d"}
+        packet={"action":"actual","operation_id":"op","candidate_identity":identity,
+                "stage":"RECOVER_ORIGINAL_HOST_RESULT","host_request_id":"req"}
+        original={"cu_issue_url":continuation.CU445_CURRENT,"request_id":"req",
+                  "source_sha":"commit","run_id":12,
+                  "verified_host_output":{"request_id":"req","output_complete":True}}
+        calls=[]
+        def exchange(envelope,operation):
+            calls.append(operation)
+            if operation=="status":
+                return {"goal_identity":goal,"native_work":{"work":[None,packet],"reconcile_candidates":[None],"progress_cursor":{}}}
+            return {"goal_identity":goal,"evidence_refs":[{"action":"actual","operation_id":"op","kind":"OBSERVED"}]}
+        self.assertTrue(continuation.deliver_cu445_native_original(original,goal,exchange)["submitted"])
+        self.assertEqual(calls,["status","resume-existing"])
+
+    def test_initial_original_submission_timeout_reads_exact_candidate_without_replay(self):
+        import subprocess
+        goal = "g"
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "d"}
+        packet = {"action": "actual", "operation_id": "op", "candidate_identity": identity,
+                  "stage": "RECOVER_ORIGINAL_HOST_RESULT", "host_request_id": "req"}
+        original = {"cu_issue_url": continuation.CU445_CURRENT, "request_id": "req",
+                    "source_sha": "commit", "run_id": 12,
+                    "verified_host_output": {"request_id": "req", "output_complete": True}}
+        cursor = {"snapshot_revision": 3}
+        initial = {"goal_identity": goal, "native_work": {"work": [packet], "progress_cursor": cursor}}
+        terminal = {"action": "actual", "operation_id": "op", "kind": "OBSERVED"}
+        saved = {"action": "actual", "stage": "RECONCILE_EXISTING_CANDIDATE", "candidate_identity": identity}
+        next_work = [{"action": "next"}]
+        for native, refs, submitted in (
+            ({"work": next_work, "returned_events": [{"result": terminal}]}, [], True),
+            ({"work": next_work}, [terminal], True),
+            ({"work": [], "reconcile_candidates": [saved]}, [], True),
+            ({"work": [packet], "returned_events": [{"result": None}]}, [], False),
+            ({"work": [], "reconcile_candidates": [{**saved, "candidate_identity": {**identity, "operation_id": "different"}}]}, [], False),
+        ):
+            calls = []
+            result = {"goal_identity": goal, "native_work": native, "evidence_refs": refs}
+            def exchange(envelope, operation):
+                calls.append((envelope, operation))
+                if len(calls) == 1:
+                    return initial
+                if len(calls) == 2:
+                    raise subprocess.TimeoutExpired(["cli"], 90)
+                return result
+            out = continuation.deliver_cu445_native_original(original, goal, exchange)
+            self.assertEqual(out["submitted"], submitted)
+            self.assertTrue(out["submission_response_lost"])
+            self.assertIs(out["native_result"], result)
+            self.assertEqual(calls[-1], ({"goal_identity": goal, "cursor": cursor}, "status"))
+            self.assertEqual([op for _, op in calls], ["status", "resume-existing", "status"])
+
+    def test_saved_original_reconnect_reconciles_exact_request_and_returns_next(self):
+        from scripts import chat_cu_continuation as continuation
+        from copy import deepcopy
+        goal = "g"
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "d"}
+        packet = {"action": "actual", "stage": "RECONCILE_EXISTING_CANDIDATE",
+                  "snapshot_revision": 7, "candidate_identity": identity}
+        other = {**packet, "action": "other", "candidate_identity": {**identity, "operation_id": "other-op"}}
+        original = {"cu_issue_url": continuation.CU445_CURRENT, "request_id": "req",
+                    "source_sha": "commit", "run_id": 12,
+                    "verified_host_output": {"request_id": "req", "output_complete": True}}
+        initial = {"goal_identity": goal, "snapshot_revision": 7,
+                   "pending_actions": {"actual": "op", "other": "other-op"},
+                   "host_progress": {"actual": {"request_id": "req"}, "other": {"request_id": "other-req"}},
+                   "native_work": {"snapshot_revision": 7, "work": [], "progress_cursor": {"rev": 7},
+                                   "reconcile_candidates": [other, packet]}}
+        next_work = {"action": "next", "operation_id": "next-op"}
+        result = {"goal_identity": goal, "snapshot_revision": 8,
+                  "pending_actions": {"other": "other-op", "next": "next-op"},
+                  "evidence_refs": [{"action": "actual", "operation_id": "op", "kind": "OBSERVED"}],
+                  "native_work": {"work": [next_work]}}
+        for lose_response in (False, True):
+            calls = []
+            def exchange(envelope, operation):
+                calls.append((operation, deepcopy(envelope)))
+                if len(calls) == 1: return initial
+                if len(calls) == 2 and lose_response: raise TimeoutError("response lost")
+                return result
+            out = continuation.deliver_cu445_native_original(original, goal, exchange)
+            self.assertFalse(out["submitted"])
+            self.assertTrue(out["reconciled"])
+            self.assertEqual(out["native_result"]["native_work"]["work"], [next_work])
+            self.assertEqual(calls[1], ("resume-existing", {"goal_identity": goal,
+                "cursor": {"rev": 7}, "work_command": packet}))
+            self.assertEqual(len(calls), 3 if lose_response else 2)
+            if lose_response: self.assertEqual(calls[2], ("status", {"goal_identity": goal, "cursor": {"rev": 7}}))
+        # Actual active-only replies can omit completed evidence_refs.
+        # The same cursor's returned_events retains the terminal observation.
+        terminal = result["evidence_refs"][0]
+        for row, still_pending, reconciled in (
+            (terminal, False, True),
+            ({**terminal, "kind": "FAILED"}, False, True),
+            ({**terminal, "operation_id": "other-op"}, False, False),
+            ({**terminal, "kind": "UNKNOWN"}, False, False),
+            (None, False, False),
+            (terminal, True, False),
+        ):
+            projected = deepcopy(result)
+            projected["evidence_refs"] = []
+            projected["native_work"]["returned_events"] = [{"result": row}]
+            if still_pending:
+                projected["pending_actions"]["actual"] = "op"
+            for lose_response in (False, True):
+                calls = []
+                def exchange(envelope, operation):
+                    calls.append(operation)
+                    if len(calls) == 1: return initial
+                    if len(calls) == 2 and lose_response: raise TimeoutError("response lost")
+                    return projected
+                out = continuation.deliver_cu445_native_original(original, goal, exchange)
+                self.assertFalse(out["submitted"])
+                self.assertEqual(out["reconciled"], reconciled)
+                self.assertEqual(out["native_result"]["native_work"]["work"], [next_work])
+                self.assertEqual(calls, ["status", "resume-existing", "status"] if lose_response
+                                 else ["status", "resume-existing"])
+        bad = deepcopy(initial)
+        bad["pending_actions"]["actual"] = "different-op"
+        with self.assertRaisesRegex(ValueError, "CU445_ORIGINAL_IDENTITY_MISMATCH"):
+            continuation.deliver_cu445_native_original(original, goal, lambda *_: bad)
+        # An incomplete original or a different request must never reconcile.
+        for incomplete in ({**original, "verified_host_output": {}}, {**original, "request_id": "missing"}):
+            calls = []
+            def read(envelope, operation):
+                calls.append(operation); return initial
+            out = continuation.deliver_cu445_native_original(incomplete, goal, read)
+            self.assertFalse(out["submitted"])
+            self.assertEqual(calls, ["status"])
+
+    def test_original_delivery_stale_race_recovers_same_goal_without_replay(self):
+        import subprocess
+        goal = "g"
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "d"}
+        original = {"cu_issue_url": continuation.CU445_CURRENT, "request_id": "req",
+                    "source_sha": "commit", "run_id": 12,
+                    "verified_host_output": {"request_id": "req", "output_complete": True}}
+        cursor = {"snapshot_revision": 7}
+        packet = {"action": "actual", "stage": "RECOVER_ORIGINAL_HOST_RESULT",
+                  "host_request_id": "req", "operation_id": "op", "candidate_identity": identity}
+        saved = {"action": "actual", "stage": "RECONCILE_EXISTING_CANDIDATE",
+                 "snapshot_revision": 7, "candidate_identity": identity}
+        for is_saved in (False, True):
+            initial = {"goal_identity": goal, "snapshot_revision": 7,
+                       "pending_actions": {"actual": "op"},
+                       "host_progress": {"actual": {"request_id": "req"}},
+                       "native_work": {"snapshot_revision": 7, "progress_cursor": cursor,
+                                       "work": [] if is_saved else [packet],
+                                       "reconcile_candidates": [saved] if is_saved else []}}
+            expected = "reconcile" if is_saved else "submit-current"
+            for error, translated, recover in (
+                ("STALE_REVISION", expected, True),
+                ("CAS_CONFLICT", "resume-existing", True),
+                ("OWNER_RUNTIME_ADMISSION_DENIED", expected, False),
+                ("STALE_REVISION", "prepare-host", False),
+            ):
+                for observed in (False, True):
+                    with self.subTest(saved=is_saved, error=error, translated=translated, observed=observed):
+                        calls = []
+                        result = {"goal_identity": goal, "snapshot_revision": 8,
+                                  "pending_actions": {} if observed else {"actual": "op"},
+                                  "native_work": {"work": [{"action": "next"}] if observed else [],
+                                    "returned_events": [{"result": {"action": "actual",
+                                        "operation_id": "op", "kind": "OBSERVED"}}] if observed else []}}
+                        failure = subprocess.CalledProcessError(1, ["cli"], output=json.dumps(
+                            {"operation": translated, "error": error, "verified_complete": False}))
+                        def exchange(envelope, operation):
+                            calls.append((envelope, operation))
+                            if len(calls) == 1: return initial
+                            if operation == "resume-existing": raise failure
+                            return result
+                        if recover:
+                            out = continuation.deliver_cu445_native_original(original, goal, exchange)
+                            self.assertEqual(out["reconciled" if is_saved else "submitted"], observed)
+                            self.assertEqual(out["native_result"]["native_recovery"]["original_error"], error)
+                            self.assertEqual(calls[-1], ({"goal_identity": goal, "cursor": cursor}, "status"))
+                            self.assertEqual([op for _, op in calls], ["status", "resume-existing", "status"])
+                        else:
+                            with self.assertRaises(subprocess.CalledProcessError):
+                                continuation.deliver_cu445_native_original(original, goal, exchange)
+                            self.assertEqual([op for _, op in calls], ["status", "resume-existing"])
 
     def test_no_original_does_not_submit(self):
         from scripts import chat_cu_continuation as continuation
@@ -1560,7 +1945,158 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
             continuation.execute_cu445_native_caller({"goal_identity": "g"},
                 {"goal_identity": "g", "candidates": {"real": {"result": {}}}},
                 "resume-existing", connect=lambda _: exchange)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls, [({"goal_identity": "g", "candidates": {"real": {"result": {}}}},
+                                  "resume-existing"), ({"goal_identity": "g"}, "status")])
+
+    def test_native_caller_recovers_lost_mutation_response_from_same_goal_status(self):
+        import subprocess
+        goal = "a" * 64
+        cursor = {"revision": 4}
+        context = {"goal_identity": goal}
+        submission = {**context, "cursor": cursor, "candidates": {"actual": {"result": {}}}}
+        for error in (TimeoutError("reply lost"), subprocess.TimeoutExpired(["python3"], 90)):
+            for observed in (True, False):
+                calls = []
+                status = {"goal_identity": goal, "snapshot_revision": 5 if observed else 4,
+                          "native_work": {"work": [{"action": "next" if observed else "actual"}]},
+                          "pending_actions": {} if observed else {"actual": "op"}}
+                def exchange(envelope, operation):
+                    calls.append((envelope, operation))
+                    if operation == "resume-existing":
+                        raise error
+                    return status
+                result = continuation.execute_cu445_native_caller(context, submission,
+                    "resume-existing", connect=lambda _: exchange)
+                self.assertIs(result, status)
+                self.assertEqual(calls, [(submission, "resume-existing"),
+                                         ({**context, "cursor": cursor}, "status")])
+        calls = []
+        def read_timeout(envelope, operation):
+            calls.append(operation)
+            raise TimeoutError("read lost")
+        with self.assertRaises(TimeoutError):
+            continuation.execute_cu445_native_caller(context, context, "status", connect=lambda _: read_timeout)
+        self.assertEqual(calls, ["status"])
+
+    def test_native_caller_recovers_only_exact_stale_child_error_without_replay(self):
+        import subprocess
+        from scripts import chat_cu_continuation as continuation
+        ctx = {"goal_identity": "g"}
+        env = {**ctx, "cursor": {"snapshot_revision": 4}, "work_command": {"operation": "replan"}}
+        status = {**ctx, "snapshot_revision": 5, "native_work": {"work": [{"action": "next"}]}}
+        for code in ("NATIVE_CONSUMER_COMMAND_STALE", "STALE_REVISION", "CAS_CONFLICT",
+                     "MASTER_PAUSED", "OWNER_RUNTIME_ADMISSION_DENIED", "NATIVE_CONSUMER_IDENTITY_MISMATCH"):
+            calls = []
+            failure = subprocess.CalledProcessError(1, ["cli"], output=json.dumps({"operation": "resume-existing", "error": code, "verified_complete": False}))
+            def exchange(value, op):
+                calls.append((value, op))
+                if op == "resume-existing": raise failure
+                return status
+            if code in ("NATIVE_CONSUMER_COMMAND_STALE", "STALE_REVISION", "CAS_CONFLICT"):
+                result = continuation.execute_cu445_native_caller(ctx, env, "resume-existing", connect=lambda _: exchange)
+                self.assertEqual(result["native_recovery"], {"original_error": code, "original_operation": "resume-existing", "replayed": False})
+                self.assertEqual(result["native_work"], status["native_work"])
+                self.assertEqual(calls, [(env, "resume-existing"), ({**ctx, "cursor": env["cursor"]}, "status")])
+            else:
+                with self.assertRaises(subprocess.CalledProcessError) as raised:
+                    continuation.execute_cu445_native_caller(ctx, env, "resume-existing", connect=lambda _: exchange)
+                self.assertIs(raised.exception, failure)
+                self.assertEqual(calls, [(env, "resume-existing")])
+        for output in ("not JSON", json.dumps({"operation": "status", "error": "STALE_REVISION", "verified_complete": False}), json.dumps({"operation": "resume-existing", "error": "STALE_REVISION", "verified_complete": True})):
+            failure = subprocess.CalledProcessError(1, ["cli"], output=output)
+            def exchange(value, op):
+                self.assertEqual(op, "resume-existing")
+                raise failure
+            with self.assertRaises(subprocess.CalledProcessError):
+                continuation.execute_cu445_native_caller(ctx, env, "resume-existing", connect=lambda _: exchange)
+
+    def test_native_caller_stale_reply_matches_requested_operation(self):
+        import subprocess
+        ctx={"goal_identity":"g"}
+        cases=[
+            ({**ctx,"candidates":{"work":{"result":{}}}},"submit-current","reconcile"),
+            ({**ctx,"work_command":{"action":"work","stage":"CLAIM_BEFORE_WORK","snapshot_revision":4}},"claim-gpt","prepare-host"),
+            ({**ctx,"work_command":{"action":"work","stage":"RECONCILE_EXISTING_CANDIDATE","snapshot_revision":4}},"reconcile","submit-current"),
+            ({**ctx,"work_command":{"operation":"replan","proposal":{"add_actions":{},"retire_actions":[],"reason":"why","evidence":"original"}}},"replan","advance"),
+            (ctx,"resume-existing","claim-gpt"),
+        ]
+        for env,expected,other in cases:
+            for received,allowed in ((expected,True),("resume-existing",True),(other,False)):
+                with self.subTest(expected=expected,received=received):
+                    calls=[]
+                    failure=subprocess.CalledProcessError(1,["cli"],output=json.dumps(
+                        {"operation":received,"error":"STALE_REVISION","verified_complete":False}))
+                    def exchange(value,operation):
+                        calls.append(operation)
+                        if operation=="resume-existing":raise failure
+                        return {**ctx,"snapshot_revision":5}
+                    if allowed:
+                        result=continuation.execute_cu445_native_caller(ctx,env,"resume-existing",connect=lambda _:exchange)
+                        self.assertEqual(result["native_recovery"]["original_operation"],received)
+                        self.assertEqual(calls,["resume-existing","status"])
+                    else:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            continuation.execute_cu445_native_caller(ctx,env,"resume-existing",connect=lambda _:exchange)
+                        self.assertEqual(calls,["resume-existing"])
+
+    def test_reused_native_exchange_revalidates_candidate_and_adopted_source(self):
+        """Real child processes must not run after a reused checkout loses its pin."""
+        import subprocess
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);provider=root/"provider";provider.mkdir()
+            def git(p,*args):
+                return subprocess.check_output(["git","-C",str(p),*args],text=True,stderr=subprocess.PIPE,timeout=15).strip()
+            def commit(p,message):
+                git(p,"-c","user.name=CU445 test","-c","user.email=cu445-test@example.invalid","commit","-qm",message)
+            git(provider,"init","-q")
+            (provider/"adopted.txt").write_text("pinned source\n")
+            git(provider,"add",".");commit(provider,"adopted")
+            adopted_sha=git(provider,"rev-parse","HEAD")
+            (provider/"scripts").mkdir();(provider/"operations").mkdir()
+            script=provider/"scripts/cu40_next_cli.py"
+            script.write_text(
+                "import json,sys\nfrom pathlib import Path\n"
+                "state=Path(sys.argv[sys.argv.index('--isolated-dir')+1]); p=state/'calls'\n"
+                "p.write_text(str(int(p.read_text())+1 if p.exists() else 1))\n"
+                "goal=json.load(sys.stdin)['goal_identity']; print(json.dumps(dict(goal_identity=goal,snapshot_revision=1,native_work=dict(goal_identity=goal,snapshot_revision=1))))\n")
+            (provider/"operations/cu40-next-adopted-source-manifest.json").write_text(json.dumps({"source_revision":adopted_sha}))
+            git(provider,"add",".");commit(provider,"candidate")
+            candidate_sha=git(provider,"rev-parse","HEAD")
+            worktrees=provider/".worktrees";worktrees.mkdir()
+            candidate=worktrees/"candidate";adopted=worktrees/"adopted"
+            git(provider,"worktree","add","--detach",str(candidate),candidate_sha)
+            git(provider,"worktree","add","--detach",str(adopted),adopted_sha)
+            home=root/"home";state=home/".local/state/isolated";state.mkdir(parents=True,mode=0o700)
+            (state/".cu40-next-test-only").write_text("TEST ONLY\n")
+            goal="a"*64
+            context=dict(candidate_root=str(candidate),candidate_sha=candidate_sha,adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=goal)
+            with patch.object(continuation,"__file__",str(provider/"scripts/chat_cu_continuation.py")),patch.object(Path,"home",return_value=home):
+                exchange=continuation.cu445_native_exchange(context)
+                self.assertEqual(exchange({"goal_identity":goal},"status")["snapshot_revision"],1)
+                self.assertEqual((state/"calls").read_text(),"1")
+                target=candidate/"scripts/cu40_next_cli.py";original=target.read_bytes()
+                target.write_bytes(original+b"\n# changed after connection\n")
+                try:
+                    with self.subTest(drift="candidate-dirty"):
+                        with self.assertRaisesRegex(ValueError,"CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE"):
+                            exchange({"goal_identity":goal},"resume-existing")
+                        self.assertEqual((state/"calls").read_text(),"1")
+                finally:target.write_bytes(original)
+                dirty=adopted/"untracked.txt";dirty.write_text("changed adopted source")
+                try:
+                    with self.subTest(drift="adopted-dirty"):
+                        with self.assertRaisesRegex(ValueError,"CU445_ADOPTED_SOURCE_NOT_EXACT_CLEAN_WORKTREE"):
+                            exchange({"goal_identity":goal},"resume-existing")
+                        self.assertEqual((state/"calls").read_text(),"1")
+                finally:dirty.unlink()
+                with self.subTest(drift="unchanged"):
+                    self.assertEqual(exchange({"goal_identity":goal},"status")["snapshot_revision"],1)
+                    self.assertEqual((state/"calls").read_text(),"2")
+                git(candidate,"-c","user.name=CU445 test","-c","user.email=cu445-test@example.invalid","commit","--allow-empty","-qm","changed candidate HEAD")
+                with self.subTest(drift="candidate-clean-head"):
+                    with self.assertRaisesRegex(ValueError,"CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE"):
+                        exchange({"goal_identity":goal},"resume-existing")
+                    self.assertEqual((state/"calls").read_text(),"2")
 
     def test_existing_native_caller_routes_owner_envelope_through_maintenance_main(self):
         import sys
@@ -1618,6 +2154,51 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"NATIVE_CONTEXT_INVALID"):
             continuation.cu445_native_exchange(ctx)
 
+
+    def test_owner_native_caller_recovers_structured_rejection_without_replay(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        goal="a"*64; head="b"*40
+        root=Path(continuation.__file__).resolve().parent.parent
+        source=root/"scripts/servercore_dev_job_host_bootstrap.py"
+        owner=SimpleNamespace(goal_identity=goal, session="req_"+"1"*24, owner_admission=Mock())
+        status={"goal_identity":goal,"snapshot_revision":8,
+                "native_work":{"goal_identity":goal,"snapshot_revision":8,"work":[{"action":"next"}]}}
+        ctx={"goal_identity":goal}
+        cursor={"rev":7}
+        env={**ctx,"cursor":cursor,"work_command":{"action":"actual","stage":"CLAIM_BEFORE_WORK","snapshot_revision":7}}
+        for op,error,recover,exit_code in (
+            ("claim-gpt","STALE_REVISION",True,1),
+            ("resume-existing","CAS_CONFLICT",True,1),
+            ("claim-gpt","OWNER_RUNTIME_ADMISSION_DENIED",False,1),
+            ("submit-current","STALE_REVISION",False,1),
+            ("claim-gpt","STALE_REVISION",False,2),
+        ):
+            with self.subTest(op=op,error=error,exit_code=exit_code):
+                def main(argv, *, owner_context, result_sink):
+                    self.assertEqual(owner_context.work_command,env["work_command"])
+                    result_sink({"exit_code":1,"result":{"operation":op,"error":error,"verified_complete":False}})
+                    return exit_code
+                maintenance=SimpleNamespace(ROOT=root,__file__=str(source),preflight=Mock(),
+                    git=lambda *a,**k:(root/a[1].split(":",1)[1]).read_text(encoding="utf-8"),
+                    compose_registered_owner=Mock(return_value={"session":owner.session}),
+                    launch_registered_owner=Mock(return_value={"exit_code":0,"result":status}),
+                    main=Mock(side_effect=main))
+                with patch.dict(sys.modules,{"servercore_dev_job_host_bootstrap":maintenance}):
+                    if recover:
+                        out=continuation.execute_cu445_native_caller(ctx,env,"resume-existing",
+                            owner_context=owner,owner_expected_head=head)
+                        self.assertEqual(out["snapshot_revision"],8)
+                        self.assertEqual(out["native_recovery"],{"original_error":error,"original_operation":op,"replayed":False})
+                        maintenance.launch_registered_owner.assert_called_once_with(head,session=owner.session,
+                            argv=["--progress-cursor",json.dumps(cursor,allow_nan=False),"status"])
+                    else:
+                        with self.assertRaisesRegex(ValueError,"EXCHANGE_UNRESOLVED"):
+                            continuation.execute_cu445_native_caller(ctx,env,"resume-existing",
+                                owner_context=owner,owner_expected_head=head)
+                        maintenance.launch_registered_owner.assert_not_called()
+                    maintenance.main.assert_called_once()
 
 if __name__ == "__main__":
     unittest.main()

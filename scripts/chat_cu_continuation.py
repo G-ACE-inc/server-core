@@ -9,6 +9,7 @@ import json
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 try:
@@ -344,6 +345,39 @@ def _reconcile_pending_turn(context, continuation, goal=None):
 
 def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id=None,
            recover_private_output=False, *, turn_state=None, goal=None):
+    """Measure the actual bounded receipt recovery, not the entire GPT mission."""
+    started = time.monotonic()
+    api_calls = 0
+    private_calls = 0
+    def observed_api(path):
+        nonlocal api_calls
+        api_calls += 1
+        return api(path)
+    def observed_private_run(argv, *args, **kwargs):
+        nonlocal private_calls
+        if isinstance(argv, (list, tuple)) and list(argv[:2]) == ["gh", "api"]:
+            private_calls += 1
+        return subprocess.run(argv, *args, **kwargs)
+    def observed_private_output(*args):
+        return private_host_output(*args, run=observed_private_run)
+    result = _resume_original(checkpoint, observed_api, host_output_zip,
+        private_output_run_id, recover_private_output, turn_state=turn_state, goal=goal,
+        private_output=observed_private_output)
+    result["receipt_measurement"] = {
+        "scope": "CORRELATED_RESUME_CALL_ONLY",
+        "github_api_calls": api_calls,
+        "elapsed_seconds": time.monotonic() - started,
+        "private_artifact_api_calls": private_calls,
+        "mission_elapsed_seconds": None,
+        "mission_tool_roundtrips": None,
+        "master_interventions": None,
+        "model": None, "load_band": None, "cost": None,
+    }
+    return result
+
+
+def _resume_original(checkpoint, api, host_output_zip, private_output_run_id,
+                     recover_private_output, *, turn_state, goal, private_output):
     if type(recover_private_output) is not bool:
         raise ValueError("PRIVATE_RECOVERY_FLAG_INVALID")
     if sum((host_output_zip is not None, private_output_run_id is not None,
@@ -479,8 +513,8 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
                 checkpoint, host_output_zip, correlated_failure=correlated_failure or late_failure)
         else:
             _validate_output_state(checkpoint, correlated_failure=correlated_failure or late_failure)
-            with private_host_output(private_output_run_id, request_id,
-                                     checkpoint.get("stream_metadata")) as (_, recovered):
+            with private_output(private_output_run_id, request_id,
+                                checkpoint.get("stream_metadata")) as (_, recovered):
                 proof = {key: recovered[key] for key in ("request_id", "streams", "output_complete")}
                 private_artifact = {key: recovered[key] for key in (
                     "repository", "run_id", "artifact_id", "source_sha")}
@@ -615,30 +649,82 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
     """Connect the existing recovery caller to the same native operation."""
     if continuation.get("cu_issue_url") != CU445_CURRENT:
         raise ValueError("CU445_CONTINUATION_SCOPE_MISMATCH")
+    rid = continuation.get("request_id")
+    if not isinstance(rid, str) or not rid.strip():
+        raise ValueError("CU445_ORIGINAL_IDENTITY_MISMATCH")
     status = exchange({"goal_identity": goal_identity}, "status")
     if status.get("goal_identity") != goal_identity:
         raise ValueError("CU445_NATIVE_GOAL_MISMATCH")
     native = status["native_work"]
-    matches = [p for p in native["work"] if
-               p.get("host_request_id") == continuation.get("request_id")
+    matches = [p for p in native["work"] if isinstance(p, dict)
+               and p.get("host_request_id") == rid
                and p.get("stage") == "RECOVER_ORIGINAL_HOST_RESULT"]
-    if len(matches) > 1:
+    saved = [p for p in native.get("reconcile_candidates", []) if isinstance(p, dict)
+             and p.get("stage") == "RECONCILE_EXISTING_CANDIDATE"
+             and status.get("host_progress", {}).get(p.get("action"), {}).get("request_id") == rid]
+    if len(matches) + len(saved) > 1:
         raise ValueError("CU445_AMBIGUOUS_ORIGINAL_OPERATION")
     proof = continuation.get("verified_host_output") or {}
-    if (not matches or not proof.get("output_complete")
-            or proof.get("request_id") != continuation.get("request_id")):
+    if (not (matches or saved) or not proof.get("output_complete")
+            or proof.get("request_id") != rid):
         return {"submitted": False, "native_result": status}
+    if saved:
+        packet = saved[0]
+        identity = packet.get("candidate_identity", {})
+        action = packet.get("action")
+        if (set(packet) != {"action", "stage", "snapshot_revision", "candidate_identity"}
+                or set(identity) != {"goal_identity", "operation_id", "action_digest"}
+                or identity.get("goal_identity") != goal_identity
+                or not isinstance(identity.get("operation_id"), str) or not identity["operation_id"]
+                or not isinstance(identity.get("action_digest"), str) or not identity["action_digest"]
+                or status.get("pending_actions", {}).get(action) != identity["operation_id"]
+                or type(packet.get("snapshot_revision")) is not int
+                or packet["snapshot_revision"] != status.get("snapshot_revision")
+                or native.get("snapshot_revision") != packet["snapshot_revision"]):
+            raise ValueError("CU445_ORIGINAL_IDENTITY_MISMATCH")
+        cursor = native["progress_cursor"]
+        result, _ = _exchange_cu445_with_recovery(
+            exchange, {"goal_identity": goal_identity, "cursor": cursor,
+                       "work_command": packet}, "resume-existing")
+        if result.get("goal_identity") != goal_identity:
+            raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
+        # The active-only CLI may omit a just-completed operation from
+        # evidence_refs while returning its exact terminal event for this
+        # cursor. Both projections use the same durable Runtime observation.
+        originals = [*result.get("evidence_refs", []),
+                     *(row.get("result") for row in result.get("native_work", {}).get("returned_events", [])
+                       if isinstance(row, dict))]
+        terminal = any(isinstance(row, dict) and row.get("action") == action
+                       and row.get("operation_id") == identity["operation_id"]
+                       and row.get("kind") in ("OBSERVED", "FAILED") for row in originals)
+        return {"submitted": False, "reconciled": terminal and
+                result.get("pending_actions", {}).get(action) != identity["operation_id"], "native_result": result}
     packet = matches[0]
     identity = packet["candidate_identity"]
     if identity.get("goal_identity") != goal_identity or identity.get("operation_id") != packet.get("operation_id"):
         raise ValueError("CU445_ORIGINAL_IDENTITY_MISMATCH")
     candidate = {**identity, "result": {"commit_sha": continuation["source_sha"],
                                        "run_id": continuation["run_id"]}}
-    result = exchange({"goal_identity": goal_identity, "cursor": native["progress_cursor"],
-                       "candidates": {packet["action"]: candidate}}, "resume-existing")
+    cursor = native["progress_cursor"]
+    result, lost = _exchange_cu445_with_recovery(
+        exchange, {"goal_identity": goal_identity, "cursor": cursor,
+                   "candidates": {packet["action"]: candidate}}, "resume-existing")
     if result.get("goal_identity") != goal_identity:
         raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
-    return {"submitted": True, "native_result": result}
+    native = result.get("native_work", {})
+    action = packet["action"]
+    records = [r for r in result.get("evidence_refs", []) if isinstance(r, dict)]
+    records.extend(event.get("result") for event in native.get("returned_events", [])
+                   if isinstance(event, dict))
+    verified = any(isinstance(r, dict) and (r.get("action"), r.get("operation_id")) ==
+                   (action, identity["operation_id"]) and r.get("kind") in ("OBSERVED", "FAILED")
+                   for r in records)
+    pending = any(isinstance(r, dict) and r.get("action") == action and
+                  r.get("stage") == "RECONCILE_EXISTING_CANDIDATE" and r.get("candidate_identity") == identity
+                  for r in native.get("reconcile_candidates", []))
+    answer = {"submitted": bool(verified or pending), "native_result": result}
+    return dict(answer, submission_response_lost=True) if lost else answer
+
 
 
 def _cu445_native_return(returned, goal_identity):
@@ -650,6 +736,13 @@ def _cu445_native_return(returned, goal_identity):
             or native.get("snapshot_revision") != status["snapshot_revision"]):
         raise ValueError("CU445_NATIVE_RETURN_SCOPE_INVALID")
     return returned
+
+
+class _OwnerNativeRejection(ValueError):
+    """Actual structured owner CLI result, not a guessed admission outcome."""
+    def __init__(self, result):
+        super().__init__("CU445_OWNER_NATIVE_EXCHANGE_UNRESOLVED")
+        self.result = result
 
 
 def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=None):
@@ -714,9 +807,19 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
                 results = []
                 code = maintenance.main(["--expected-head", owner_expected_head, "--owner-run"],
                                         owner_context=ExistingSession(), result_sink=results.append)
-                if code != 0 or len(results) != 1:
+                if len(results) != 1:
                     raise ValueError("CU445_OWNER_NATIVE_EXCHANGE_UNRESOLVED")
                 delivery = results[0]
+                # Owner main returns the exact result sink and its exit code.
+                # Preserve only a correlated structured rejection, never turn
+                # an admission error without a result into a retryable error.
+                if (code == 1 and isinstance(delivery, dict)
+                        and set(delivery) == {"exit_code", "result"}
+                        and type(delivery["exit_code"]) is int and delivery["exit_code"] == 1
+                        and isinstance(delivery["result"], dict)):
+                    raise _OwnerNativeRejection(delivery["result"])
+                if code != 0:
+                    raise ValueError("CU445_OWNER_NATIVE_EXCHANGE_UNRESOLVED")
             if not isinstance(delivery, dict) or delivery.get("exit_code") != 0:
                 raise ValueError("CU445_OWNER_NATIVE_EXCHANGE_UNRESOLVED")
             return _cu445_native_return(delivery.get("result"), goal)
@@ -724,11 +827,13 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
     if owner_expected_head is not None:
         raise ValueError("CU445_OWNER_NATIVE_CONTEXT_INVALID")
     if (not isinstance(context, dict)
-            or set(context) != {"candidate_root", "candidate_sha", "isolated_dir", "goal_identity"}
+            or set(context) not in ({"candidate_root", "candidate_sha", "isolated_dir", "goal_identity"},
+                                    {"candidate_root", "candidate_sha", "isolated_dir", "goal_identity", "adopted_source_root"})
             or not all(isinstance(v, str) and v for v in context.values())
             or not re.fullmatch(r"[a-f0-9]{40}", context["candidate_sha"])
             or not re.fullmatch(r"[a-f0-9]{64}", context["goal_identity"])):
         raise ValueError("CU445_NATIVE_CONTEXT_INVALID")
+    context = dict(context)
     root = Path(context["candidate_root"])
     state = Path(context["isolated_dir"])
     if (not root.is_absolute() or root.resolve(strict=True) != root
@@ -738,11 +843,17 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
         return subprocess.check_output(["git", "-C", str(directory), *args], text=True, timeout=15).strip()
     provider = Path(__file__).resolve().parent.parent
     common = Path(git(provider, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
-    if (common.parent not in root.parents or
-            Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() != common
-            or Path(git(root, "rev-parse", "--show-toplevel")).resolve() != root
-            or git(root, "rev-parse", "HEAD") != context["candidate_sha"]
-            or git(root, "status", "--porcelain", "--untracked-files=all")):
+    def exact_checkout(path, sha):
+        try:
+            return (path.resolve(strict=True) == path and common.parent in path.parents
+                    and Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() == common
+                    and Path(git(path, "rev-parse", "--show-toplevel")).resolve() == path
+                    and git(path, "rev-parse", "HEAD") == sha
+                    and not git(path, "status", "--porcelain", "--untracked-files=all"))
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    if not exact_checkout(root, context["candidate_sha"]):
         raise ValueError("CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE")
     marker = state/".cu40-next-test-only"
     if ((Path.home()/".local/state").resolve() not in state.parents or
@@ -755,14 +866,27 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
         if path.is_symlink() or not path.is_file():
             raise ValueError("CU445_NATIVE_SOURCE_MISSING")
         git(root, "ls-files", "--error-unmatch", str(path.relative_to(root)))
+    adopted = root
+    pin = None
+    if "adopted_source_root" in context:
+        adopted = Path(context["adopted_source_root"])
+        pin = json.loads(manifest.read_text(encoding="utf-8"))["source_revision"]
+        if not adopted.is_absolute() or not exact_checkout(adopted, pin):
+            raise ValueError("CU445_ADOPTED_SOURCE_NOT_EXACT_CLEAN_WORKTREE")
     def exchange(envelope, operation):
         if (not isinstance(envelope, dict) or envelope.get("goal_identity") != context["goal_identity"]
                 or set(envelope) - {"goal_identity", "cursor", "candidates", "work_command"}
                 or operation not in ("status", "resume-existing")
                 or (operation == "status" and set(envelope) & {"candidates", "work_command"})):
             raise ValueError("CU445_NATIVE_ENVELOPE_INVALID")
+        # Validate the captured revisions at the actual child invocation boundary,
+        # including reuse by original-result delivery and status recovery.
+        if not exact_checkout(root, context["candidate_sha"]):
+            raise ValueError("CU445_CANDIDATE_NOT_EXACT_CLEAN_WORKTREE")
+        if pin is not None and not exact_checkout(adopted, pin):
+            raise ValueError("CU445_ADOPTED_SOURCE_NOT_EXACT_CLEAN_WORKTREE")
         result = subprocess.run([sys.executable, "-B", str(script), "--isolated-dir", str(state),
-                                 "--source-root", str(root), "--manifest", str(manifest),
+                                 "--source-root", str(adopted), "--manifest", str(manifest),
                                  "--live-read-only", "--active-only", "--native-exchange", "-", operation],
                                 input=json.dumps(envelope, allow_nan=False), text=True, capture_output=True,
                                 check=True, timeout=90, cwd=root)
@@ -773,7 +897,53 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
 
 def run_cu445_native_original(context, continuation, *, owner_context=None, owner_expected_head=None):
     exchange = cu445_native_exchange(context, owner_context=owner_context, owner_expected_head=owner_expected_head)
-    return deliver_cu445_native_original(continuation, context["goal_identity"], exchange)
+    started = time.monotonic()
+    calls = {"status": 0, "resume-existing": 0}
+    def observed(envelope, operation):
+        calls[operation] += 1
+        return exchange(envelope, operation)
+    result = deliver_cu445_native_original(continuation, context["goal_identity"], observed)
+    result["receipt_measurement"] = {
+        "scope": "NATIVE_ORIGINAL_DELIVERY_ONLY",
+        "elapsed_seconds": time.monotonic() - started,
+        "native_status_calls": calls["status"],
+        "native_resume_calls": calls["resume-existing"],
+        "mission_elapsed_seconds": None,
+        "mission_tool_roundtrips": None,
+        "master_interventions": None,
+        "model": None, "load_band": None, "cost": None,
+    }
+    return result
+
+
+def _cu445_translated_operation(envelope):
+    """Correlate the translated CLI rejection to the exact requested envelope."""
+    candidates = envelope.get("candidates")
+    command = envelope.get("work_command")
+    if candidates is not None:
+        return "submit-current" if command is None else None
+    if command is None:
+        return "resume-existing"
+    if not isinstance(command, dict):
+        return None
+    if command.get("operation") == "replan":
+        proposal = command.get("proposal")
+        keys = set(proposal) if isinstance(proposal, dict) else set()
+        if keys == {"replaced_action", "replacement_name", "replacement", "reason", "evidence"}:
+            return "replan-dependency"
+        if {"add_actions", "retire_actions", "reason", "evidence"} <= keys:
+            return "replan"
+        return None
+    stage = command.get("stage")
+    if stage == "CLAIM_BEFORE_WORK":
+        return "claim-gpt"
+    if stage == "RECONCILE_EXISTING_CANDIDATE":
+        return "reconcile"
+    if stage == "ADVANCE_AUTHORIZED_HOST":
+        return "advance"
+    if stage in ("PREPARE_HOST_BEFORE_SEND", "REPREPARE_HOST_BEFORE_SEND", "INSPECT_HOST_CONTRACT_BEFORE_REPREPARE"):
+        return "prepare-host"
+    return None
 
 
 def execute_cu445_native_caller(context, envelope, operation, connect=cu445_native_exchange, *,
@@ -794,9 +964,56 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
     if owner_context is not None or owner_expected_head is not None:
         if connect is not cu445_native_exchange:
             raise ValueError("CU445_OWNER_NATIVE_CONNECT_OVERRIDE_DENIED")
-        return cu445_native_exchange(context, owner_context=owner_context,
-                                     owner_expected_head=owner_expected_head)(envelope, operation)
-    return connect(context)(envelope, operation)
+        exchange = cu445_native_exchange(context, owner_context=owner_context,
+                                         owner_expected_head=owner_expected_head)
+    else:
+        exchange = connect(context)
+    return _exchange_cu445_with_recovery(exchange, envelope, operation)[0]
+
+
+def _exchange_cu445_with_recovery(exchange, envelope, operation):
+    """Share the existing no-replay recovery across caller and original delivery.
+
+    A stale original-delivery packet can race with independent Runtime work.
+    Recover the same Goal/cursor once and let the caller inspect exact evidence.
+    """
+    try:
+        return exchange(envelope, operation), False
+    except (TimeoutError, subprocess.TimeoutExpired, subprocess.CalledProcessError, _OwnerNativeRejection) as error:
+        if operation == "status":
+            raise
+        rejection = None
+        if isinstance(error, _OwnerNativeRejection):
+            rejection = error.result
+        elif isinstance(error, subprocess.CalledProcessError):
+            # The real child emits a bounded JSON error on stale/CAS rejection.
+            # Read current state once; never treat a failure as submission or
+            # retry a write. All other safety/admission failures propagate.
+            if error.returncode != 1 or not isinstance(error.stdout, str) or len(error.stdout) > 4096:
+                raise
+            try:
+                rejection = json.loads(error.stdout)
+            except (ValueError, TypeError):
+                rejection = None
+        if isinstance(error, (subprocess.CalledProcessError, _OwnerNativeRejection)):
+            if (not isinstance(rejection, dict)
+                    or set(rejection) != {"operation", "error", "verified_complete"}
+                    or not isinstance(rejection["operation"], str)
+                    or rejection["operation"] not in ("resume-existing", _cu445_translated_operation(envelope))
+                    or rejection["error"] not in ("NATIVE_CONSUMER_COMMAND_STALE", "STALE_REVISION", "CAS_CONFLICT")
+                    or rejection["verified_complete"] is not False):
+                raise
+        # A write may have committed before the reply was lost. Read the
+        # existing Goal with the original display cursor. Do not replay any
+        # candidate, claim, replan or advance.
+        reconnect = {"goal_identity": envelope["goal_identity"]}
+        if envelope.get("cursor") is not None:
+            reconnect["cursor"] = envelope["cursor"]
+        current = exchange(reconnect, "status")
+        if rejection is not None:
+            return {**current, "native_recovery": {"original_error": rejection["error"],
+                    "original_operation": rejection["operation"], "replayed": False}}, False
+        return current, True
 
 
 
@@ -873,6 +1090,8 @@ def cu445_host_delivery_original(result, api=api_read):
 def return_cu445_native(args, result, *, owner_context=None, owner_expected_head=None):
     if args.cu445_native_context is None and owner_context is None:
         return
+    if "pending_reconciliation" in result["continuation"]:
+        raise ValueError("CU445_COMPETING_LEGACY_PLAN")
     if owner_context is not None:
         if args.cu445_native_context is not None:
             raise ValueError("CU445_OWNER_NATIVE_CONTEXT_INVALID")
@@ -893,8 +1112,24 @@ def return_cu445_native(args, result, *, owner_context=None, owner_expected_head
     result["cu445_native_delivery"] = {
         "submitted": delivery["submitted"], "goal_identity": native["goal_identity"],
         "snapshot_revision": native["snapshot_revision"]}
+    if "receipt_measurement" in delivery:
+        result["cu445_native_delivery"]["receipt_measurement"] = delivery["receipt_measurement"]
+    if "reconciled" in delivery:
+        result["cu445_native_delivery"]["reconciled"] = delivery["reconciled"]
+    if "submission_response_lost" in delivery:
+        result["cu445_native_delivery"]["submission_response_lost"] = delivery["submission_response_lost"]
     persist_receipt(args.receipt_json, result)
     result["cu445_native_delivery"]["native_result"] = native
+
+
+def _continuation_exit(result, *, explicit_goal):
+    """A recoverable receipt is not a valid plan; preserve it but fail the CLI."""
+    if not explicit_goal:
+        return 0
+    reconciliation = result.get("continuation", {}).get("pending_reconciliation")
+    if not isinstance(reconciliation, dict) or "goal_plan_error" in reconciliation:
+        return 2
+    return 0
 
 
 def main(argv=None, *, owner_context=None, owner_expected_head=None):
@@ -949,14 +1184,33 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
         return
     if (args.cu445_native_context or owner_context is not None) and (not args.receipt_json or (args.discover_head_sha and not args.request_id)):
         parser.error("native original delivery requires correlated recovery and receipt")
-    turn_state = (json.loads(args.turn_state_json.read_text(encoding="utf-8"))
-                  if args.turn_state_json is not None else None)
-    if args.turn_state_json is not None and turn_state is None:
-        parser.error("turn-state JSON must contain a state object")
-    goal = (json.loads(args.goal_plan_json.read_text(encoding="utf-8"))
-            if args.goal_plan_json is not None else None)
-    if args.goal_plan_json is not None and (goal is None or turn_state is None):
-        parser.error("goal-plan requires goal object and existing turn-state")
+    native_control = args.cu445_native_context is not None or owner_context is not None
+    # Retain compatibility with the old caller's optional file arguments, but
+    # never read or execute its independent plan under a native controller.
+    # The files remain untouched and the native Runtime owns all dispatch.
+    turn_state = goal = None
+    if not native_control:
+        turn_state = (json.loads(args.turn_state_json.read_text(encoding="utf-8"))
+                      if args.turn_state_json is not None else None)
+        if args.turn_state_json is not None and turn_state is None:
+            parser.error("turn-state JSON must contain a state object")
+        goal = (json.loads(args.goal_plan_json.read_text(encoding="utf-8"))
+                if args.goal_plan_json is not None else None)
+        if args.goal_plan_json is not None and (goal is None or turn_state is None):
+            parser.error("goal-plan requires goal object and existing turn-state")
+
+    def recover_original(checkpoint):
+        if native_control and checkpoint.get("cu_issue_url") != CU445_CURRENT:
+            raise ValueError("CU445_CONTINUATION_SCOPE_MISMATCH")
+        record = resume(checkpoint, host_output_zip=args.host_output_zip,
+                        private_output_run_id=args.private_output_run_id,
+                        recover_private_output=args.recover_private_output,
+                        turn_state=turn_state, goal=goal)
+        if native_control:
+            record["work_authority"] = "CU445_NATIVE_RUNTIME"
+            record["legacy_plan_not_used"] = True
+            record["next_action_scope"] = "HOST_RECEIPT_ONLY"
+        return record
     if args.discover_head_sha:
         if args.checkpoint_json or args.run_id or not args.repository:
             parser.error("discovery requires repository and no checkpoint/run-id")
@@ -968,10 +1222,7 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
             if restored["source_sha"] != discovery["source_sha"]:
                 raise ValueError("DISCOVERY_RESTORE_SHA_MISMATCH")
             checkpoint = continuation_checkpoint(restored, args.cu_issue_url)
-            continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
-                                  private_output_run_id=args.private_output_run_id,
-                                  recover_private_output=args.recover_private_output,
-                                  turn_state=turn_state, goal=goal)
+            continuation = recover_original(checkpoint)
             result = {"discovery": discovery, "checkpoint": checkpoint,
                       "continuation": continuation}
             if continuation["verified_host_output"] is not None:
@@ -988,7 +1239,7 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
             parser.error("receipt requires correlated recovery")
         return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
-        return
+        return _continuation_exit(result, explicit_goal=not native_control and args.goal_plan_json is not None)
     if args.checkpoint_json:
         if any([args.repository, args.run_id, args.request_id, args.cu_issue_url]):
             parser.error("--checkpoint-json cannot be combined with discovery flags")
@@ -998,10 +1249,7 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
             parser.error("supply checkpoint file or all exact identifiers")
         checkpoint = continuation_checkpoint(
             restore(args.repository, args.run_id, args.request_id), args.cu_issue_url)
-    continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
-                          private_output_run_id=args.private_output_run_id,
-                          recover_private_output=args.recover_private_output,
-                          turn_state=turn_state, goal=goal)
+    continuation = recover_original(checkpoint)
     result = {"checkpoint": checkpoint, "continuation": continuation}
     if continuation["verified_host_output"] is not None:
         result["verified_host_output"] = continuation["verified_host_output"]
@@ -1062,7 +1310,8 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
         persist_receipt(args.receipt_json, result)
     return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head)
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    return _continuation_exit(result, explicit_goal=not native_control and args.goal_plan_json is not None)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
