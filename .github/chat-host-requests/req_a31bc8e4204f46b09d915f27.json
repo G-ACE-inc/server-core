@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722809127",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-b",
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -eu\nowner=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nb=/home/admin1/projects/ai-core/.worktrees/lord-gpt-b-20261215\ntest \"$(git -C \"$owner\" rev-parse HEAD)\" = 5eb2b782b25648e39ad5b74860069b56209cc2c0\ntest \"$(git -C \"$b\" rev-parse HEAD)\" = 77518ec3244772e7da632f00546fff1f67c22679\ntest \"$(git -C \"$b\" diff --name-only | sort)\" = \"$(printf '%s\\n' runtime/mimo_lsp.py tests/test_mimo_lsp.py | sort)\"\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-native-20261215/source\ntest \"$(git -C \"$root\" rev-parse HEAD)\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\ntest -z \"$(git -C \"$root\" status --porcelain)\"\nasset=/home/admin1/projects/ai-core/artifacts/lord-lsp-existing-assets-20261215\ntest ! -e \"$asset\"\numask 077\nmkdir \"$asset\"\n# Copy only the installed compiler package and its declared optional native dependencies.\ndocker exec lord-dev-sandbox-runner-1 node -e 'const p=require(\"/app/node_modules/typescript/package.json\");console.log(JSON.stringify({version:p.version,bin:p.bin,dependencies:p.dependencies,optionalDependencies:p.optionalDependencies}));if(p.version!==\"7.0.2\")process.exitCode=1;' > \"$asset/typescript.json\"\ncat \"$asset/typescript.json\"\nmkdir \"$asset/node_modules\"\ndocker cp lord-dev-sandbox-runner-1:/app/node_modules/typescript \"$asset/node_modules/typescript\"\npython3 -B - \"$asset\" <<'PY'\nimport json,sys,pathlib,subprocess,re,os\na=pathlib.Path(sys.argv[1]); p=json.loads((a/'typescript.json').read_text())\ndeps={**(p.get('dependencies') or {}),**(p.get('optionalDependencies') or {})}\nfor name in deps:\n assert re.fullmatch(r'(?:@[a-zA-Z0-9_.-]+/)?[a-zA-Z0-9_.-]+',name)\n dest=a/'node_modules'/name; dest.parent.mkdir(parents=True,exist_ok=True)\n r=subprocess.run(['docker','cp','lord-dev-sandbox-runner-1:/app/node_modules/'+name,str(dest)],capture_output=True,text=True)\n if r.returncode and name in (p.get('dependencies') or {}): raise RuntimeError('required dependency missing: '+name)\nbin=p['bin']; rel=bin['tsc'] if isinstance(bin,dict) else bin\nassert (a/'node_modules/typescript'/rel).is_file()\n(a/'node_modules/.bin').mkdir()\n(a/'node_modules/.bin/tsc').symlink_to('../typescript/'+rel)\nPY\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$(stat -c %u:%g \"$root\")\" --tmpfs /tmp:mode=1777,size=768m -v \"$root:/source:ro\" -v \"$b:/repo:ro\" -v \"$asset/node_modules:/deps:ro\" -w /repo --entrypoint sh ai-core-mimo-harness:lord-gpt-5eb2b782 -c 'set -eu; cp -R /source /tmp/lord; ln -s /deps /tmp/lord/node_modules; export PYTHONPATH=/repo HOME=/tmp; python3 -B -' <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.mimo_lsp import lookup_lsp\nroot=Path(\"/tmp/lord\")\nfile=\"server/control/work-graph-execution.js\"\nraw=(root/file).read_text()\nfor sym,decl,expected in [(\"prepareGraphCandidate\",\"async function \",[1530,3100]),(\"executeWorkGraph\",\"async function \",[1243,1773,1854,1916,1970,2067]),(\"graphJobStatus\",\"function \",[2105])]:\n pos=raw.index(decl+sym)+len(decl)\n offset=len(raw[:pos].encode(\"utf-16-le\"))//2\n r=lookup_lsp(root,file_path=file,operation=\"references\",symbol=sym,offset_chars=offset,timeout_seconds=15)\n calls=sorted(x[\"range\"][\"start\"][\"line\"]+1 for x in r[\"results\"] if x[\"path\"]==\"server/workflow.js\" and x[\"reference_kind\"]==\"call_syntax\")\n print(json.dumps({\"symbol\":sym,\"actual\":calls,\"expected\":expected,\"coverage\":r.get(\"reverse_coverage\"),\"truncated\":r.get(\"truncated\")}),flush=True)\n assert calls==expected,(sym,r)\n assert not any(x[\"path\"]==\"server/control/durable-workflow-stage.js\" and x[\"reference_kind\"]==\"call_syntax\" for x in r[\"results\"])\nprint(\"REAL_LORD_SEMANTIC_MATCH_9_OF_9\")\nPY\ngit -C \"$b\" diff --check\ngit -C \"$b\" add runtime/mimo_lsp.py tests/test_mimo_lsp.py\ngit -C \"$b\" -c user.name=seigo-gace -c user.email=info@g-acebot.com commit -m 'fix(mimo): recover cross-file calls by exact LSP reverse definitions'\nprintf 'B_HEAD=%s\\n' \"$(git -C \"$b\" rev-parse HEAD)\"\ngit -C \"$owner\" -c user.name=seigo-gace -c user.email=info@g-acebot.com merge --no-ff --no-edit \"$(git -C \"$b\" rev-parse HEAD)\"\nprintf 'INTEGRATED_HEAD=%s\\n' \"$(git -C \"$owner\" rev-parse HEAD)\"\ngit -C \"$owner\" diff --check 5eb2b782 HEAD\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
