@@ -269,7 +269,7 @@ def native_work_view(result,previous=None,*,reconnect=False):
     refs={(ref.get('action'),ref.get('operation_id')):ref for ref in result.get('evidence_refs',[])}
     changes_with_results=[{'evaluation':row,'result':refs.get((row.get('action'),row.get('operation_id')))}
                           for row in evaluated_changes]
-    return {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
+    view = {**result,'native_work':{'snapshot_revision':rev,'goal_identity':result['goal_identity'],'work':work,
         'returned_events':changes_with_results,
         'continuation_review':deepcopy(result.get('continuation_review')) if result['phase']=='ACTIVE' else None,
         'reconcile_candidates':deepcopy(result.get('reconcile_candidates',[])) if result['phase']=='ACTIVE' else [],
@@ -293,6 +293,15 @@ def native_work_view(result,previous=None,*,reconnect=False):
         'next_step':'EXECUTE_MAPPED_WORK' if work else ('CONTINUE_EXISTING_RUNTIME' if result.get('disposition')=='READY' else result.get('disposition')),
         'batch_submit_cli_args':['--expected-revision',str(rev),'submit-batch'] if sum('submit_cli_args' in x for x in work)>1 else None,
         'completion_is_verified':result.get('verified_complete') is True}}
+    # Presentation only: a rendering failure cannot replay or reject an effect.
+    from cu40_next_parallel import render_chat_progress
+    try:
+        view['native_work']['chat_progress_text'] = render_chat_progress(
+            view['native_work'], goal_identity=result['goal_identity'], snapshot_revision=rev)
+    except Exception:
+        view['native_work']['chat_progress_text'] = render_chat_progress(
+            None, goal_identity=result['goal_identity'], snapshot_revision=rev)
+    return view
 
 
 @contextmanager

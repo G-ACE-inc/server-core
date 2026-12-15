@@ -250,3 +250,60 @@ class CommittedUnittestOriginalTests(unittest.TestCase):
             self.assertFalse(committed_unittest_passed(log,'test_pinned',source.encode()),log)
         self.assertFalse(committed_unittest_passed(header+'\n'+doc+' ... ok','test_pinned'))
         self.assertFalse(committed_unittest_passed(header+'\n'+doc+' ... ok','test_pinned',(source+source).encode()))
+
+
+class ChatProgressPresentationTests(unittest.TestCase):
+    def _native(self):
+        from cu40_next_parallel import LABELS
+        def row(slot, action, state, op, terminal=False):
+            return {'goal_identity':'goal','snapshot_revision':7,'slot':slot,
+                    'action':action,'state':state,'operation_id':op,
+                    'terminal_notification':terminal,'verdict':'VERIFIED',
+                    'evaluation_scope':'ISOLATED','observed_at':'2026-12-15T05:00:00Z',
+                    'locator':'isolated-sha256:'+'a'*64,
+                    'dispatch_verdict':'VERIFIED_RUN_OBSERVED','execution_verdict':'VERIFIED',
+                    'line':f"{LABELS[state][0]} {slot}：{action} — {LABELS[state][1]}"}
+        rows=[row('A','old','COMPLETE','old-op',True),
+              row('A','new','WAITING','new-op'),row('B','blocked','BLOCKED',None),
+              row('C','planned','NOT_STARTED',None)]
+        return {'goal_identity':'goal','snapshot_revision':7,'work':[{'action':'new'}],
+                'external_evaluation':{'rows':rows,'implementation_overlap':{'verdict':'UNKNOWN'},
+                                       'development_overlap':{'verdict':'VERIFIED'}},
+                'dispatch_start_events':[{'slot':'A','action':'new','operation_id':'new-op',
+                                         'locator':rows[1]['locator'],'event':'REFILL_STARTED'}]}
+
+    def test_chat_progress_preserves_original_packet(self):
+        from copy import deepcopy
+        from cu40_next_parallel import render_chat_progress
+        n=self._native(); before=deepcopy(n)
+        text=render_chat_progress(n,goal_identity='goal',snapshot_revision=7)
+        self.assertEqual(n,before)
+        self.assertIn('並列作業状況｜Rev7｜隔離',text)
+        self.assertIn('12/15 14:00:00 JST',text)
+        self.assertIn('A：new',text)
+        self.assertIn('B：blocked',text)
+        self.assertIn('C：planned',text)
+        self.assertIn('実装並列：未確認／開発並列：照合済み',text)
+
+    def test_chat_progress_refill_and_archived(self):
+        from cu40_next_parallel import render_chat_progress
+        n=self._native()
+        t=render_chat_progress(n,goal_identity='goal',snapshot_revision=7)
+        self.assertLess(t.index('前作業：old'),t.index('▶️ 次作業開始'))
+        self.assertLess(t.index('▶️ 次作業開始'),t.index('⏳ 結果待ち'))
+        a=render_chat_progress(n,goal_identity='goal',snapshot_revision=7,archived=True)
+        self.assertIn('保存原本（現在の稼働ではない）',a)
+        self.assertNotIn('▶️',a);self.assertNotIn('⏳ 結果待ち',a)
+        n['dispatch_start_events'][0]['operation_id']='wrong'
+        self.assertNotIn('▶️',render_chat_progress(n,goal_identity='goal',snapshot_revision=7))
+
+    def test_chat_progress_uncertain_evidence(self):
+        from cu40_next_parallel import render_chat_progress
+        n=self._native(); rows=n['external_evaluation']['rows']
+        rows[1]['locator']='invalid'
+        t=render_chat_progress(n,goal_identity='goal',snapshot_revision=7)
+        self.assertIn('❓ 状態未確認',t);self.assertNotIn('▶️',t)
+        self.assertNotIn('⏳ 結果待ち',t)
+        self.assertIn('Rev未確認',render_chat_progress(n,goal_identity='other',snapshot_revision=7))
+        rows.append(dict(rows[1]))
+        self.assertIn('割当又は表示原本未確定',render_chat_progress(n,goal_identity='goal',snapshot_revision=7))

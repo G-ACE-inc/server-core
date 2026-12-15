@@ -6,7 +6,7 @@ model reasoning is never inferred from that operation.
 """
 from copy import deepcopy
 from itertools import groupby
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import re
 
 WORK_KINDS = {'IMPLEMENTATION_TOOL', 'DEBUG_TOOL', 'TEST_TOOL', 'READ_TOOL'}
@@ -427,3 +427,113 @@ def measured_work(snapshot):
     return {'by_kind':result,'all_kinds_by_scope':combined,'unverified_execution_actions':missing,'invalid_actions':rejected,'reused_receipt_ids':sorted(duplicate),
             'scope_counts':{scope:sum(r['scope']==scope for _,r in rows) for scope in ('ISOLATED_TOOL','ADMITTED_TOOL')},
             'basis':'independently read tool receipts, same clock and disjoint resources; not GPT inference or product acceptance'}
+
+
+def render_chat_progress(native, *, goal_identity, snapshot_revision, archived=False):
+    """Render the verified packet as plain text, never infer live execution."""
+    def stamp(value):
+        try:
+            t = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            if t.tzinfo is not None:
+                return t.astimezone(timezone(timedelta(hours=9))).strftime('%m/%d %H:%M:%S JST')
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            pass
+        return '未確認'
+
+    valid = (isinstance(native, dict) and isinstance(goal_identity, str) and bool(goal_identity)
+             and type(snapshot_revision) is int and snapshot_revision >= 0
+             and native.get('goal_identity') == goal_identity
+             and native.get('snapshot_revision') == snapshot_revision)
+    evaluation = native.get('external_evaluation') if valid else None
+    raw = evaluation.get('rows') if isinstance(evaluation, dict) else None
+    valid_rows = isinstance(raw, list) and all(isinstance(r, dict) and
+        r.get('goal_identity') == goal_identity and r.get('snapshot_revision') == snapshot_revision
+        and r.get('slot') in (None, 'A', 'B', 'C', 'D', 'E')
+        and isinstance(r.get('action'), str) and isinstance(r.get('state'), str)
+        and r['state'] in LABELS and type(r.get('terminal_notification')) is bool
+        and r.get('verdict') in ('VERIFIED', 'UNKNOWN', 'MISMATCH')
+        and r.get('evaluation_scope') in ('ISOLATED', 'ADMITTED', 'UNKNOWN')
+        and (r.get('operation_id') is None or isinstance(r['operation_id'], str)) for r in raw)
+    rows = raw if valid_rows else []
+    starts = native.get('dispatch_start_events', []) if valid else []
+    starts = starts if isinstance(starts, list) else []
+    scope = {r.get('evaluation_scope') for r in rows}
+    scope_label = '隔離' if scope == {'ISOLATED'} else '正式認可範囲' if scope == {'ADMITTED'} else '未確認'
+
+    def name(r):
+        glyph = LABELS[r['state']][0]
+        prefix = f"{glyph} {r['slot'] or '回収'}："
+        line = r.get('line')
+        if isinstance(line, str) and line.startswith(prefix) and ' — ' in line:
+            value = line[len(prefix):].split(' — ', 1)[0].strip()
+            if 0 < len(value) <= 80 and not re.search(r'[\x00-\x1f\x7f<>{}]|https?://', value):
+                return value
+        return '作業名未確認'
+
+    def verified(r):
+        locator = r.get('locator')
+        return (r.get('verdict') == 'VERIFIED' and bool(r.get('operation_id'))
+                and r.get('evaluation_scope') in ('ISOLATED', 'ADMITTED')
+                and isinstance(locator, str) and bool(re.fullmatch(
+                    r'(?:isolated-|owner-ledger-)?sha256:[0-9a-f]{64}|https://github\.com/[\w.-]+/[\w.-]+/(?:actions/runs/\d+|issues/\d+(?:#issuecomment-\d+)?)', locator))
+                and stamp(r.get('observed_at')) != '未確認')
+
+    def state_text(r, previous=False):
+        original = r['state']
+        state = original
+        note = ''
+        if original in ('COMPLETE', 'FAILED', 'RUNNING', 'WAITING', 'COLLECTED'):
+            if not verified(r) or (archived and original in ('RUNNING', 'WAITING', 'COLLECTED')):
+                state, note = 'UNKNOWN', '・原本又は現在の稼働未確認'
+            elif original == 'RUNNING' and r.get('dispatch_verdict') != 'VERIFIED':
+                state, note = 'UNKNOWN', '・実投入未確認'
+        if state in ('COMPLETE', 'FAILED') and verified(r):
+            note = '・独立評価済み'
+        if original == 'NOT_STARTED':
+            note = '・実投入未確認'
+        if original == 'BLOCKED':
+            note = '・既存計画の保留'
+        if r.get('verdict') == 'MISMATCH':
+            state, note = 'UNKNOWN', '・照合不一致'
+        glyph, label = LABELS[state]
+        timing = '実働照合済み' if verified(r) and r.get('execution_verdict') == 'VERIFIED' else '実働未確認'
+        prefix = f"前作業：{name(r)} — " if previous else ''
+        return f"{glyph} {prefix}{label}（{timing}{note}／観測 {stamp(r.get('observed_at'))}）"
+
+    rev = str(snapshot_revision) if valid else '未確認'
+    lines = [f"並列作業状況｜Rev{rev}｜{scope_label}" + ('｜保存原本（現在の稼働ではない）' if archived else '')]
+    for slot in 'ABC':
+        current = [r for r in rows if r['slot'] == slot and not r['terminal_notification']]
+        terminal = [r for r in rows if r['slot'] == slot and r['terminal_notification']]
+        if len(current) != 1:
+            lines.append(f'{slot}：作業枠')
+            if len(terminal) == 1:
+                lines.append('　├ ' + state_text(terminal[0], previous=True))
+            lines.append('　└ ❓ 状態未確認（割当又は表示原本未確定）')
+            continue
+        r = current[0]
+        lines.append(f'{slot}：{name(r)}')
+        if len(terminal) == 1 and (terminal[0]['action'], terminal[0].get('operation_id')) != (r['action'], r.get('operation_id')):
+            lines.append('　├ ' + state_text(terminal[0], previous=True))
+        matching = [e for e in starts if isinstance(e, dict) and e.get('slot') == slot
+                    and e.get('action') == r['action'] and e.get('operation_id') == r.get('operation_id')
+                    and bool(r.get('operation_id')) and e.get('locator') == r.get('locator')
+                    and e.get('event') in ('DISPATCH_STARTED', 'REFILL_STARTED')]
+        if (not archived and len(matching) == 1 and verified(r) and not r['terminal_notification']
+                and r['state'] in ('WAITING', 'COLLECTED') and r.get('dispatch_verdict') == 'VERIFIED_RUN_OBSERVED'
+                and (matching[0]['event'] != 'REFILL_STARTED' or (len(terminal) == 1
+                    and terminal[0]['state'] in ('COMPLETE', 'FAILED') and verified(terminal[0])
+                    and terminal[0].get('operation_id') != r.get('operation_id')))):
+            lines.append('　├ ▶️ ' + ('次作業開始' if matching[0]['event'] == 'REFILL_STARTED' else '開始') + '（実投入確認）')
+        lines.append('　└ ' + state_text(r))
+    if valid_rows:
+        extra = sum(r['slot'] not in ('A', 'B', 'C') and not r['terminal_notification'] for r in rows)
+        lines.append(f'回収枠外：{extra}件（元の作業・原本は既存packetに保持）')
+    else:
+        lines.append('回収枠外：未確認')
+    def overlap(key):
+        info = evaluation.get(key) if valid_rows else None
+        v = info.get('verdict') if isinstance(info, dict) else None
+        return '照合済み' if v == 'VERIFIED' else '照合不一致' if v == 'MISMATCH' else '未確認'
+    lines.append('実装並列：'+overlap('implementation_overlap')+'／開発並列：'+overlap('development_overlap')+'（現在の同時稼働とは別）')
+    return '\n'.join(lines)
