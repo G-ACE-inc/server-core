@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722809127",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "receipt:e01"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\np=Path('/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-integrated-20261215/candidate/receipt.json')\nassert hashlib.sha256(p.read_bytes()).hexdigest()=='d35a30275c00fdcd2f31938bb4d0f5b4b652fdb14a9b2d7c95367d91060dd9fe'\nfor m in json.loads(p.read_text())['messages']:\n if m.get('role')=='assistant':\n  print(json.dumps(m.get('tool_calls'),ensure_ascii=False))\n elif m.get('role')=='tool':\n  print(json.dumps({'id':m.get('tool_call_id'),'name':m.get('name'),'keys':list(m),'suffix':str(m.get('content'))[-500:]},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
