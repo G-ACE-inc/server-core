@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7723307423",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ntest \"$(git -C \"$wt\" rev-parse HEAD)\" = f5e9076fb833408b65bb38e36bde8d4973476011\ngit -C \"$wt\" status --short\ngit -C \"$wt\" log -7 --oneline\n# Only actual configuration relevant to cache/CPU. No env dump or credentials.\npython3 -B - <<'PY'\nimport subprocess,json,re\nfor n in ('ai-mimo9b','ai-core-model-gate'):\n d=json.loads(subprocess.check_output(['docker','inspect',n]))[0]\n print(n,'image',d['Image'],'status',d['State']['Status'])\n h=d['HostConfig']\n print(json.dumps({k:h.get(k) for k in ('NanoCpus','CpuQuota','CpuPeriod','CpusetCpus','Memory','MemoryReservation','MemorySwap','CgroupParent')}))\n if n=='ai-mimo9b':\n  args=d['Args']; safe={}; flags={'--ctx-size','-c','--threads','-t','--threads-batch','-tb','--batch-size','-b','--ubatch-size','-ub','--parallel','-np','--cache-type-k','--cache-type-v','--cache-reuse','--cache-prompt','--slot-save-path','--ctx-checkpoints','--flash-attn','--no-mmap','--mlock','--jinja','--n-gpu-layers','-ngl','--no-context-shift','--cont-batching','--no-cont-batching','--model','-m'}\n  for i,x in enumerate(args):\n   if x in flags:safe[x]=args[i+1] if i+1<len(args) and not args[i+1].startswith('-') else True\n  print('RELEVANT_ARGS',json.dumps(safe))\n  r=subprocess.run(['docker','exec',n,'llama-server','--version'],capture_output=True,text=True)\n  print('VERSION',r.returncode,(r.stdout+r.stderr)[:1000])\nPY\nprintf 'B_SOURCE_ASSETS\\n'\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-native-20261215/source\ntest \"$(git -C \"$root\" rev-parse HEAD)\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\npython3 -B - \"$root/scripts/real-debug-corpus.json\" <<'PY'\nimport json,sys\nd=json.load(open(sys.argv[1]));print('CORPUS_STRUCTURE',list(d) if isinstance(d,dict) else type(d).__name__)\nif isinstance(d,dict):\n for k,v in d.items():\n  if isinstance(v,list): print(k,[(x.get('id'),x.get('case_id'),x.get('title'),x.get('level'),x.get('language')) for x in v if isinstance(x,dict)][:60])\nPY\n",
+    "parallel_resources": [
+      "receipt:lord-runtime",
+      "checkout:debug-ai/e01-mimo-native"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
