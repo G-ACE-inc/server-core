@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722236084",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nlord=/home/admin1/projects/debug-ai\nrev=12fc1bb6e76f359a0ac750f0569174caa85fe662\ngit -C \"$lord\" cat-file -e \"$rev^{commit}\"\nfor rel in server/control/work-graph-execution.js server/workflow.js server/control/run-observation-provider.js server/control/durable-workflow-stage.js server/tests/work-graph-execution.test.cjs; do\n printf 'SOURCE %s\\n' \"$rel\"\n git -C \"$lord\" show \"$rev:$rel\" | nl -ba | grep -E 'work-graph-execution|executeWorkGraph|prepareGraphCandidate|graphJobStatus|graphDispatchPolicy|implementations|stableStringify|planningCapability|supportsPlanningGraph|developmentPlanningReviewTarget|developmentDiagnosisReviewTarget' | cut -c1-600 | head -75 || true\ndone\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\np=Path(\"/tmp/mimo-r2-adaptive-20261215/receipt.json\")\nassert hashlib.sha256(p.read_bytes()).hexdigest()==\"242f47bdf0be677e47c4b6140c2a6ea9cecd29dc22b0f01184296110a0d776e5\"\nd=json.loads(p.read_text())\nprint(\"R2_RECEIPT_KEYS\", sorted(d))\nfor k in (\"task\",\"request\",\"task_sha256\",\"run_started_at\",\"run_finished_at\",\"started_at\",\"finished_at\",\"status\",\"wall_seconds\",\"n_model_calls\",\"steps\",\"request_metrics\",\"model_requests\",\"request_observations\"):\n x=d.get(k)\n if isinstance(x,str): print(k,x[:5000])\n elif isinstance(x,(int,float)): print(k,x)\n elif isinstance(x,list):\n  print(k,\"count\",len(x))\n  for v in x:\n   if isinstance(v,dict):\n    z={a:v[a] for a in (\"status\",\"phase\",\"wall_seconds\",\"input_tokens\",\"output_tokens\",\"requested_max_tokens\",\"effective_max_tokens\",\"error_code\",\"failure\",\"correlation_id\") if a in v}\n    if z: print(json.dumps(z,ensure_ascii=False)[:3000])\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
