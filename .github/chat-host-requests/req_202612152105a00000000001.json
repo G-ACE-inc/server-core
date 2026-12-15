@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7734188676",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -eu\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ncd \"$wt\"\ntest \"$(git rev-parse HEAD)\" = ce0dbf97836cb1286fc95b2333d122cb1145de05\ntest -z \"$(git status --porcelain)\"\nimage=ai-core-mimo-harness:lord-gpt-ce0dbf978-ro\ntest \"$(docker image inspect -f '{{.Id}}' \"$image\")\" = sha256:4fbd812a7450539fcddf3f48c7b5a82e1ca3b3b723e2e6f5fdd9fd9b1d9fbfa4\npython3 -B - <<'PY'\nimport ast\nfrom pathlib import Path\np=Path('runtime/mimo_harness.py');s=p.read_text();lines=s.splitlines()\nt=ast.parse(s)\nfor n in ast.walk(t):\n if isinstance(n,ast.ClassDef) and n.name=='BudgetedOpenAIChatModel':\n  print('\\n'.join(lines[n.lineno-1:n.end_lineno]))\nfor n in ast.walk(t):\n if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in ('_page_read_observations','_compaction_read_projection','_historical_tool_results','_admission_details'):\n  print('\\n'.join(lines[n.lineno-1:n.end_lineno]))\nprint('---STREAM CONFIG---')\nfor i,l in enumerate(lines):\n if 'stream' in l or 'max_retries' in l: print(i+1,l)\nPY\ndocker run --rm --network none --read-only --entrypoint python3 \"$image\" -B -c 'import inspect; from mimoagent.models.openai_chat import OpenAIChatModel; print(inspect.getsource(OpenAIChatModel._query)); print(inspect.getsource(OpenAIChatModel._query_streaming)); print(inspect.getsource(OpenAIChatModel.query))'\nprintf '\\n--- GATE IDENTITY ---\\n'\ndocker inspect -f '{{.Image}} {{.State.Health.Status}}' ai-core-model-gate\ndocker exec ai-core-model-gate sh -c 'sha256sum /app/runtime/model_gate.py 2>/dev/null || true'\ndocker logs --since 2026-12-15T06:20:00Z --until 2026-12-15T06:36:00Z ai-core-model-gate 2>&1 | grep -E '89895a5838534308b8ab76d7646174a7|UPSTREAM_UNAVAILABLE|timed out|timeout' | tail -20 | cut -c1-1600 || true\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
