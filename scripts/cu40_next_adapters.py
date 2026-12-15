@@ -812,6 +812,12 @@ def live_read_only_routes(*, include_recovery=False, contabo_writer_read=None, i
     return routes
 
 
+# At most two existing 32-file readback batches per reserved integration.
+# This bounds read-only evidence work; it does not expand mutation authority.
+NATIVE_SOURCE_BATCH = 32
+NATIVE_SOURCE_MAX = 2 * NATIVE_SOURCE_BATCH
+
+
 def canonical_read_routes(api_read):
     """Exact revision/CI check readbacks through existing GitHub read API.
 
@@ -844,7 +850,7 @@ def canonical_read_routes(api_read):
         base=action.get('base_revision');rev=action.get('source_revision');files=action.get('source_files')
         if (not isinstance(base,str) or not SHA.fullmatch(base)
                 or not isinstance(rev,str) or not SHA.fullmatch(rev) or rev==base
-                or not isinstance(files,dict) or not 1<=len(files)<=32):
+                or not isinstance(files,dict) or not 1<=len(files)<=NATIVE_SOURCE_MAX):
             return Observation('UNKNOWN',detail='NATIVE_MUTATION_COMMIT_MAPPING_INVALID')
         record=api_read(f'repos/{REPO}/commits/{rev}?per_page=100',intent)
         changed=record.get('files')
@@ -861,12 +867,37 @@ def canonical_read_routes(api_read):
                 return Observation('UNKNOWN',detail='NATIVE_MUTATION_CHANGED_PATHS_UNVERIFIED')
             actual[path]=row['sha']
         if actual!=files:return Observation('UNKNOWN',detail='NATIVE_MUTATION_CHANGED_PATHS_UNVERIFIED')
-        for path,blob in sorted(files.items()):
-            original=source_blob({'source_revision':rev,'source_path':path,'source_blob':blob},intent)
-            if original.kind!='OBSERVED' or original.revision!=rev:
-                return Observation('UNKNOWN',original.evidence,original.revision,'NATIVE_MUTATION_SOURCE_BYTES_UNVERIFIED')
+        # The complete changed set is bound once, before any batch. Since the
+        # maximum is below per_page=100, an exact set fits one GitHub page.
+        # Never treat a partial batch or an independent subcommit as success.
+        progress={'base_revision':base,'files':actual}
+        if len(files)>NATIVE_SOURCE_BATCH:
+            tree_sha=record.get('commit',{}).get('tree',{}).get('sha')
+            if not isinstance(tree_sha,str) or not SHA.fullmatch(tree_sha):
+                return Observation('UNKNOWN',detail='NATIVE_MUTATION_TREE_UNVERIFIED')
+            tree=api_read(f'repos/{REPO}/git/trees/{tree_sha}?recursive=1',intent)
+            if (tree.get('sha')!=tree_sha or tree.get('truncated') is not False
+                    or not isinstance(tree.get('tree'),list)):
+                return Observation('UNKNOWN',detail='NATIVE_MUTATION_TREE_UNVERIFIED')
+            modes={}
+            for row in tree['tree']:
+                if not isinstance(row,dict):return Observation('UNKNOWN',detail='NATIVE_MUTATION_TREE_UNVERIFIED')
+                path=row.get('path')
+                if path not in files:continue
+                if (path in modes or row.get('type')!='blob' or row.get('sha')!=files[path]
+                        or row.get('mode') not in ('100644','100755')):
+                    return Observation('UNKNOWN',detail='NATIVE_MUTATION_TREE_UNVERIFIED')
+                modes[path]=row['mode']
+            if set(modes)!=set(files):return Observation('UNKNOWN',detail='NATIVE_MUTATION_TREE_UNVERIFIED')
+            progress['source_modes']=modes
+        items=sorted(files.items())
+        for offset in range(0,len(items),NATIVE_SOURCE_BATCH):
+            for path,blob in items[offset:offset+NATIVE_SOURCE_BATCH]:
+                original=source_blob({'source_revision':rev,'source_path':path,'source_blob':blob},intent)
+                if original.kind!='OBSERVED' or original.revision!=rev:
+                    return Observation('UNKNOWN',original.evidence,original.revision,'NATIVE_MUTATION_SOURCE_BYTES_UNVERIFIED')
         return Observation('OBSERVED',f'https://github.com/{REPO}/commit/{rev}',rev,
-                           'MAPPED_COMMIT_PARENT_AND_FILES',progress={'base_revision':base,'files':actual})
+                           'MAPPED_COMMIT_PARENT_AND_FILES',progress=progress)
 
     def ci(action,intent):
         rev=action.get('source_revision');checks=action.get('required_ci')
@@ -1809,7 +1840,7 @@ def native_source_effect_verifier(routes, owner_verifier=None):
         # This evaluator reads effects; it cannot authorize or execute a write.
         paths=action.get('work_paths'); expected=action.get('required_ci');base=action.get('source_revision')
         if (intent.get('payload_digest')!=digest(action) or not isinstance(base,str) or not SHA.fullmatch(base)
-                or not isinstance(paths,list) or not 1<=len(paths)<=32
+                or not isinstance(paths,list) or not 1<=len(paths)<=NATIVE_SOURCE_MAX
                 or any(not isinstance(p,str) or not re.fullmatch(r'[A-Za-z0-9_./-]+',p)
                        or any(x in ('','.','..') for x in p.split('/')) for p in paths)
                 or len(set(paths))!=len(paths) or not isinstance(expected,list) or not expected
@@ -1847,8 +1878,14 @@ def native_source_effect_verifier(routes, owner_verifier=None):
                 return verified_failure(action,intent,result.evidence,rev,result.detail,category='VERIFIED_OBSERVATION_FAILED')
             return Observation('UNKNOWN',result.evidence,result.revision,'NATIVE_MUTATION_CI_ORIGINAL_UNVERIFIED')
         if result.kind!='OBSERVED' or result.revision!=rev:return Observation('UNKNOWN',result.evidence,result.revision,result.detail)
-        return Observation('OBSERVED',original.evidence,rev,'NATIVE_PREMAPPED_MUTATION_AND_CI_READBACK',
-            progress={'base_revision':base,'source_files':files,'ci_evidence':result.evidence,'ci_detail':result.detail})
+        progress={'base_revision':base,'source_files':files,'ci_evidence':result.evidence,'ci_detail':result.detail}
+        if len(paths)>NATIVE_SOURCE_BATCH:
+            modes=original.progress.get('source_modes')
+            if (not isinstance(modes,dict) or set(modes)!=set(files)
+                    or any(v not in ('100644','100755') for v in modes.values())):
+                return Observation('UNKNOWN',detail='NATIVE_MUTATION_TREE_UNVERIFIED')
+            progress['source_modes']=modes
+        return Observation('OBSERVED',original.evidence,rev,'NATIVE_PREMAPPED_MUTATION_AND_CI_READBACK',progress=progress)
 
     def verify(action,intent,candidate):
         if (action.get('effect')=='mutate' and action.get('verification_route')=='native_effect_readback'

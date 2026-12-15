@@ -68,6 +68,50 @@ class NativeVerificationTests(unittest.TestCase):
     def test_new_commit_ci_failure_binds_original_reserved_action(self):
         a,i,c=self.mutation();self.conclusion='failure'
         self.assertEqual(checked_observation(a,i,self.verify(a,i,c)).kind,'FAILED')
+    def test_large_reserved_commit_is_atomic_readback_in_two_bounded_batches(self):
+        a,i,c=self.mutation()
+        paths=[f'scripts/source{n:02}.py' for n in range(47)]
+        a['work_paths']=paths
+        i['payload_digest']=digest(a)
+        c['source_files']={p:self.blob for p in paths}
+        tree_sha='d'*40
+        self.changed=[{'filename':p,'status':'added','sha':self.blob} for p in paths]
+        tree=[{'path':p,'type':'blob','sha':self.blob,'mode':'100755' if n==0 else '100644'} for n,p in enumerate(paths)]
+        invalid=set()
+        def api(path,intent):
+            if '/commits/' in path:
+                self.calls.append(path)
+                return {'sha':self.rev,'parents':[{'sha':self.parent}],'files':deepcopy(self.changed),
+                        'commit':{'tree':{'sha':tree_sha}}}
+            if '/git/trees/' in path:
+                self.calls.append(path)
+                return {'sha':tree_sha,'truncated':'truncated' in invalid,'tree':deepcopy(tree)}
+            if '/contents/' in path:
+                self.calls.append(path)
+                p=path.split('/contents/')[1].split('?')[0]
+                return {'type':'file','path':p,'sha':'0'*40 if p in invalid else self.blob}
+            return self.api(path,intent)
+        verify=native_source_effect_verifier(canonical_read_routes(api))
+        out=verify(a,i,c)
+        self.assertEqual(out.kind,'OBSERVED')
+        self.assertEqual(out.progress['source_modes'][paths[0]],'100755')
+        self.assertEqual(len([p for p in self.calls if '/contents/' in p]),47)
+        self.assertEqual(len([p for p in self.calls if '/commits/' in p]),1)
+        for fail in ('truncated',paths[-1]):
+            invalid.add(fail);self.calls.clear()
+            self.assertEqual(verify(a,i,c).kind,'UNKNOWN')
+            self.assertFalse(any('/actions/' in p for p in self.calls))
+            invalid.clear()
+        self.changed[-1]=deepcopy(self.changed[0])
+        self.assertEqual(verify(a,i,c).kind,'UNKNOWN')
+        self.changed[-1]={'filename':paths[-1],'status':'added','sha':self.blob}
+        self.changed.pop()
+        self.assertEqual(verify(a,i,c).kind,'UNKNOWN')
+        a['work_paths']=[f'scripts/x{n}.py' for n in range(65)]
+        c['source_files']={p:self.blob for p in a['work_paths']}
+        i['payload_digest']=digest(a);self.calls.clear()
+        self.assertEqual(verify(a,i,c).kind,'UNKNOWN');self.assertFalse(self.calls)
+
     def test_claimed_parent_cannot_be_returned_as_new_commit(self):
         a,i,c=self.mutation();c['source_revision']=self.base
         self.assertEqual(self.verify(a,i,c).kind,'UNKNOWN');self.assertFalse(self.calls)

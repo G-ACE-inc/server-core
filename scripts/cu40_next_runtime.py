@@ -1840,6 +1840,13 @@ class Runtime:
                 raise Conflict('REPLAN_SCOPE_INVALID')
             if a.get('effect')=='mutate' and s['turn'].get('mutation_scope')=='read_only':
                 raise Conflict('REPLAN_MUTATION_SCOPE_DENIED')
+            if (a.get('effect')=='mutate' and a.get('verification_route')=='native_effect_readback'
+                    and a.get('work_kind') in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')):
+                from cu40_next_adapters import NATIVE_SOURCE_MAX
+                paths=a.get('work_paths')
+                if (not isinstance(paths,list) or not 1<=len(paths)<=NATIVE_SOURCE_MAX
+                        or any(not isinstance(p,str) or not p for p in paths) or len(set(paths))!=len(paths)):
+                    raise Conflict('NATIVE_MUTATION_WORK_INVENTORY_INVALID')
         for name in retire_actions:
             previous=g['actions'][name]
             replacements=[a for a in add_actions.values() if a.get('effect')==previous.get('effect') and set(previous['requirements'])<=set(a.get('requirements',[]))]

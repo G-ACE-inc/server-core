@@ -136,7 +136,14 @@ jobs:
           GACE_CU445_CANDIDATE_SHA: "dabb140446b9c62d546135b2a09fe70c1a9a94bb"
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$GACE_CU445_CANDIDATE_SHA"
+          # Integrated checkouts exercise their own exact candidate, not the
+          # earlier provider-only pin. The separate provider path stays pinned.
+          if test -f scripts/cu40_next_installed.py; then
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+            export GACE_CU445_CANDIDATE_SHA="$GITHUB_SHA"
+          else
+            git fetch --no-tags --depth=1 origin "$GACE_CU445_CANDIDATE_SHA"
+          fi
           git fetch --no-tags --depth=1 origin 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60
           export GACE_CU445_LEGACY_ROOT="$RUNNER_TEMP/cu445-pinned-legacy"
           git worktree add --detach "$GACE_CU445_LEGACY_ROOT" 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60
