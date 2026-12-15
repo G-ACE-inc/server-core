@@ -47,6 +47,51 @@ class FrozenOriginalTests(unittest.TestCase):
 
 
 class CandidateNativeContractTests(unittest.TestCase):
+    def test_work_routine_native_entry_uses_actual_candidate_cli(self):
+        """Real gate -> caller -> pinned native CLI, with one isolated snapshot."""
+        import tempfile
+        from cu40_next_runtime import Runtime
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_adapters import load_pinned_adopted_components
+        manifest = json.loads((ROOT/'operations/cu40-next-adopted-source-manifest.json').read_text())
+        planner, evaluate, *_ = load_pinned_adopted_components(ADOPTED, manifest['blobs'])
+        owner = manifest['owner_current']; scope = {'current': owner, 'intent': 'actual Work Routine native subprocess regression'}
+        goal = dict(scope=scope, objective=scope['intent'], requirements={'r':{'status':'MISSING','description':'fixture only'}},
+            actions={'read':dict(requirements=['r'],depends_on=[],resources=['isolated:read'],owner_current=owner,
+                intent=scope['intent'],effect='observe',runtime_route=None,source_revision=manifest['source_revision'],verification_route='native_effect_readback')})
+        turn = dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',remaining_actions=['read'],independent_actions=[],completed_actions=[])
+        state_parent=pathlib.Path.home()/'.local/state';state_parent.mkdir(parents=True,exist_ok=True)
+        def git(*args):
+            return subprocess.check_output(['git','-C',str(ROOT),*args],text=True,stderr=subprocess.PIPE,timeout=30).strip()
+        head=git('rev-parse','HEAD')
+        with tempfile.TemporaryDirectory(prefix='cu445-native-entry-',dir=ROOT) as work, tempfile.TemporaryDirectory(prefix='cu445-native-state-',dir=state_parent) as tmp:
+            work=pathlib.Path(work);state=pathlib.Path(tmp)
+            candidate=work/'candidate'; adopted=work/'adopted';added=[]
+            try:
+                for directory,sha in ((candidate,head),(adopted,manifest['source_revision'])):
+                    git('worktree','add','--detach',str(directory),sha);added.append(directory)
+                (state/'.cu40-next-test-only').write_text('TEST ONLY\n')
+                store=IsolatedStore(state); runtime=Runtime(store,owner,planner,{},gate=evaluate)
+                start=runtime.start(goal,turn);identity=start['goal_identity']
+                context=work/'context.json'; envelope=work/'envelope.json'
+                context.write_text(json.dumps(dict(candidate_root=str(candidate),candidate_sha=head,adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=identity)))
+                envelope.write_text(json.dumps({'goal_identity':identity}))
+                def call(operation):
+                    argv=[sys.executable,'-B',str(candidate/'scripts/github_project_chat_turn_gate.py'),'--state',str(work/'absent-state.json'),'--goal-plan',str(work/'absent-plan.json'),'--cu445-native-context',str(context),'--cu445-native-envelope',str(envelope),'--cu445-native-operation',operation]
+                    run=subprocess.run(argv,cwd=candidate,capture_output=True,text=True,timeout=90,check=True)
+                    result=json.loads(run.stdout);self.assertEqual(result['goal_identity'],identity)
+                    self.assertNotIn('CHAT_GOAL_PLAN=',run.stdout)
+                    return result
+                self.assertEqual(call('status')['snapshot_revision'],start['snapshot_revision'])
+                resumed=call('resume-existing')
+                self.assertGreaterEqual(resumed['snapshot_revision'],start['snapshot_revision'])
+                self.assertEqual(store.load()['goal_identity'],identity)
+                self.assertTrue(resumed['native_work']['work'] or resumed.get('continuation_review'))
+                self.assertFalse(resumed['verified_complete'])
+                print('ACTUAL_WORK_ROUTINE_NATIVE_CLI_TEST_ONLY',head,flush=True)
+            finally:
+                for directory in reversed(added):git('worktree','remove',str(directory))
+
     def test_progress_status_labels_match_master_contract(self):
         from cu40_next_parallel import LABELS
         self.assertEqual(LABELS, {
