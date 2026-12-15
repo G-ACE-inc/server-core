@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722809127",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\npython3 -B - \"$base\" <<'PY'\nimport sys,json,pathlib,hashlib\nbase=pathlib.Path(sys.argv[1]); p=base/'r6-e03-2109f3b-20261208'/'result.json'\nraw=p.read_bytes();assert hashlib.sha256(raw).hexdigest()=='0ac2d829ca3c74939e1623fc52e3cf35dd22a2c6a9435912d8be6e953a91d423'\nj=json.loads(raw);g=j['receipt']['run_status']['development_graph'];print(\"ORIGINAL\",json.dumps({\"case\":j[\"case_id\"],\"checks\":j[\"checks\"],\"candidate\":g[\"candidate\"],\"holdout\":j[\"holdout\"]},ensure_ascii=False)[:16000])\nprint(\"ORIGINAL_REVIEW\",json.dumps(next(x['result'] for x in g['graph_results'] if x['task_id']=='review'),ensure_ascii=False)[:10000])\nroot=base/'r7-e03-criteria-72a9fc76-20261212'\nfor name in \"ABCD\":\n p=root/'measurement'/('criterion-'+name)/'criterion-result.json'\n if not p.is_file():print(\"CRITERION\",name,\"MISSING\");continue\n raw=p.read_bytes();d=json.loads(raw);m=d.get('measurement',{})\n print(\"CRITERION\",name,hashlib.sha256(raw).hexdigest(),json.dumps({\"criterion\":d.get(\"criterion\"),\"acceptance_review\":m.get(\"acceptance_review\"),\"validated_output\":m.get(\"validated_output\"),\"work_item\":{k:(m.get(\"role_work_item\") or {}).get(k) for k in (\"run_id\",\"status\",\"state\")}},ensure_ascii=False)[:14000])\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
