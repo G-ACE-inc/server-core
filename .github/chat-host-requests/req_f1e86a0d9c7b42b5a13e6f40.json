@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722236084",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nname=lord-e01-mimo-native-20261215\ndocker inspect --format '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.State.StartedAt}} {{.State.FinishedAt}}' \"$name\"\nif test \"$(docker inspect --format '{{.State.Running}}' \"$name\")\" = true; then\n docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' \"$name\" ai-mimo9b ai-core-model-gate\n docker exec -i \"$name\" python3 -B - <<'PY'\nimport json,os,urllib.request\nbase=os.environ.get(\"AI_CORE_BASE_URL\",\"http://127.0.0.1:18189/v1\").rstrip(\"/\")\nif base.endswith(\"/v1\"):base=base[:-3]\nkey=os.environ.get(\"AI_CORE_API_KEY\",\"\")\nfor suffix in (\"/internal/handoff/status\",\"/internal/metrics/status\"):\n try:\n  with urllib.request.urlopen(urllib.request.Request(base+suffix,headers={\"Authorization\":\"Bearer \"+key,\"X-AI-Core-Client\":\"mimo-harness\"}),timeout=8) as resp: d=json.load(resp)\n  if suffix.endswith(\"handoff/status\"):\n   print(\"LEASE\",json.dumps({k:d.get(k) for k in (\"resident\",\"active\",\"handoff\",\"recovery_pending\")},ensure_ascii=False))\n  else:\n   print(\"METRIC_KEYS\",sorted(d.keys()) if isinstance(d,dict) else type(d).__name__)\n   if isinstance(d,dict):\n    print(\"METRIC\",json.dumps({k:v for k,v in d.items() if k in (\"models\",\"samples\",\"inference\",\"schema\",\"totals\",\"by_model\",\"recent\",\"counts\")},ensure_ascii=False)[:5000])\n except Exception as e: print(\"MONITOR_ERROR\",suffix,type(e).__name__,getattr(e,\"code\",None))\nPY\nfi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
