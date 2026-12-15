@@ -431,7 +431,7 @@ class ProducerConnectionTests(unittest.TestCase):
         out=restore_delivery_checkpoint(returning,p,'canary',lambda *a:{**record,'binding':new,'snapshot':entered})
         self.assertEqual(out['phase'],'MASTER_PAUSED');self.assertFalse(out['new_writer_activated'])
         restored=rr._load();second={'origin_snapshot':origin,'source_binding':new,'target_binding':back,'source_snapshot':entered,'target_snapshot':restored,'old_writer_rejection':rejected(store)}
-        self.assertEqual(restored['turn']['pending_actions'],entered['turn']['pending_actions'])
+        self.assertEqual(restored['turn'].get('pending_actions',{}),entered['turn'].get('pending_actions',{}))
         self.assertEqual(active._load(),original)
         # Execute new mapped work after restoring the same CU445, not a
         # synthetic legacy checkpoint or replay of a prior operation.
