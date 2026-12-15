@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7737017886",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\ncd /home/gace/server-core\npython3 -B - <<'PY'\nimport json,subprocess,hashlib,tempfile\nfrom pathlib import Path\nfrom scripts.servercore_host_output_export import load_record\nfrom scripts.servercore_host_output_private_artifact_publish import publish_writer_output,independently_expected\nfrom scripts.servercore_host_output_artifact_assemble import verify_artifact_zip\nrepo='seigo-gace/TGserver'\ndef api(path):\n    return json.loads(subprocess.check_output(['gh','api',path],text=True,timeout=15))\nmeta=api('repos/'+repo)\nassert meta['private'] is True\nout={}\nfor run,job in [(49550060412,152561574172),(49551389900,152566342198)]:\n    check=api(f'repos/{repo}/check-runs/{job}')\n    annotations=api(f'repos/{repo}/check-runs/{job}/annotations')\n    msg=' '.join([str(check.get('output',{}).get(k) or '') for k in ('title','summary','text')]+[str(v.get('message','')) for v in annotations]).lower()\n    out[str(run)]={'payment_failed_text':'payment' in msg and ('failed' in msg or 'failure' in msg),'spending_limit_text':'spending limit' in msg or 'spend limit' in msg,'billing_text':'billing' in msg,'budget_text':'budget' in msg}\ntry:\n    runner=api('repos/'+repo+'/actions/runners?per_page=100')\n    out['existing_runners']={'total':runner['total_count'],'online':sum(v['status']=='online' for v in runner['runners']),'linux_online':sum(v['status']=='online' and any(l['name'].lower()=='linux' for l in v['labels']) for v in runner['runners'])}\nexcept subprocess.CalledProcessError:\n    out['existing_runners']={'read':'DENIED_OR_UNAVAILABLE'}\nledger=Path.home()/'.local/state/gserver-terminal/results'\nids=['req_20fdf67d7621669906b7c92a','req_e21dda0270337683533f76b2']\nfor rid in ids:\n    result=publish_writer_output(rid,writer_dir=ledger,verify_only=True)\n    out[rid]={'ledger_zip_verified':True,'state':result.get('state'),'zip_bytes':result.get('zip_bytes')}\n    if rid==ids[0]:\n        release=api('repos/'+repo+'/releases/tags/gace-host-output-'+rid)\n        assert release['id']==483274187 and len(release['assets'])==1 and release['assets'][0]['id']==885260371\n        with tempfile.TemporaryDirectory() as tmp:\n            subprocess.run(['gh','release','download','gace-host-output-'+rid,'--repo',repo,'--pattern','output.zip','--dir',tmp],check=True,timeout=20)\n            path=Path(tmp)/'output.zip'\n            verify_artifact_zip(path,rid,expected_streams=independently_expected(rid,writer_dir=ledger))\n            out[rid]['retained_release_zip_verified']=True\nprint(json.dumps(out))\nsubprocess.run(['gh','issue','comment','50','--repo',repo,'--body','CU445 existing delivery recovery preflight (no replay, no raw output): '+json.dumps(out)],check=True,timeout=15)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
