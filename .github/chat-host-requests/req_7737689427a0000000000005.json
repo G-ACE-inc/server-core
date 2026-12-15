@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7737689427",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,sys,time,hashlib,os\nfrom pathlib import Path\nbase=Path('/home/gace/server-core');body=base/'.worktrees/cu445-real-cycle-7737689427';adopted=base/'.worktrees/cu445-adopted-7696898531';state=Path.home()/'.local/state/cu445-real-cycle-7737689427'\nsys.path[:0]=[str(body/'scripts'),str(body)]\nfrom cu40_next_isolated_store import IsolatedStore\nfrom scripts.chat_cu_continuation import execute_cu445_native_caller\nfrom scripts.servercore_host_output_export import load_record\nfrom cu40_next_comparison import trial,compare\nraw=load_record('req_7737689427a0000000000004',Path.home()/'.local/state/gserver-terminal/results')['stdout']\nassert len(raw.encode())==783 and hashlib.sha256(raw.encode()).hexdigest()=='b930ffe177f106babc9eb98ab5c18bd77f36826dfcce781ea0444fbbcc5a9536'\noriginal=json.loads(raw);store=IsolatedStore(state);snap=store.load();goal=snap['goal_identity'];assert original['goal_identity']==goal\nexpected={'claim-independent-packet':'c579de1807bbb10b64c593f72c3560c84a258797','defer-projection-dependent-review':'82a2f8ffc039b04c46145de31636030fed70a75a','protect-projection-release-floor':'76b3226884dbed07fbdfaa72bd1df579d16dbf34'}\nassert set(snap['observations'])==set(expected)\nassert all(v['kind']=='OBSERVED' and v['revision']==expected[k] and v['id']==original['operations'][k]['id'] for k,v in snap['observations'].items())\nassert not snap['turn'].get('pending_actions')\nctx=dict(candidate_root=str(body),candidate_sha='58bb6bb750604e9b0e9df0ae17d1751201c5e7f9',adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=goal)\nif snap['phase']=='ACTIVE':\n    s=execute_cu445_native_caller(ctx,{'goal_identity':goal},'status')\n    if not s['native_work']['work']:\n        execute_cu445_native_caller(ctx,{'goal_identity':goal,'cursor':s['native_work']['progress_cursor']},'resume-existing')\n    snap=store.load()\nassert all(v['id']==original['operations'][k]['id'] for k,v in snap['observations'].items())\nreq=list(snap['goal']['requirements']);accepted=[k for k in req if snap.get('acceptance_status',{}).get(k)=='VERIFIED']\nstart=json.loads((state/'comparison-start.json').read_text())\nrecord=trial(dict(pair_id='cu445-real-cycle-7737689427',engine='next',run_identity=goal,condition=start['condition'],result='NOT_MEASURED',evidence_refs=['https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-'+str(n) for n in [7738241775,7738337366,7738417440,7738572911]],accepted_requirements=accepted,required_requirements=req,cost=None,tool_roundtrips=None,master_interventions=None,master_commands=None,major_regressions=None,elapsed_seconds=round(max(0,time.time()-start['started_unix']),3),active_seconds=None,wait_seconds=None,ai_reconnect_seconds=None,parallel_seconds=None))\ncomparison=compare([record]);os.umask(0o077)\ndest=state/'comparison-next-trial-7737689427.json'\nwith dest.open('x') as f:json.dump({'trial':record,'comparison':comparison},f,sort_keys=True)\nprint(json.dumps({'goal_identity':goal,'phase':snap['phase'],'revision':snap['revision'],'acceptance':snap.get('acceptance_status',{}),'observed':len(snap['observations']),'pending':snap['turn'].get('pending_actions',{}),'trial_result':record['result'],'comparison_complete_equal_pairs':comparison['complete_equal_pairs'],'comparison_classification':comparison['pairs'][0]['classification'],'elapsed_seconds':record['elapsed_seconds'],'comparison_original_sha256':hashlib.sha256(dest.read_bytes()).hexdigest()}),flush=True)\nassert snap['phase']=='ISOLATED_COMPLETE' and set(accepted)==set(req) and not snap['turn'].get('pending_actions')\nprint('THREE_CYCLE_ISOLATED_ACCEPTANCE_PASS; FORMAL_COMPARISON_NOT_MEASURED',flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
