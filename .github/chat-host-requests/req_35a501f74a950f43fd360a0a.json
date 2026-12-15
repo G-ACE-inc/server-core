@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "host_target": "gserver",
+    "command": "set +e\nrc=0\nsystemctl is-active --quiet docker || rc=$((rc+1))\nmountpoint -q /mnt/g || rc=$((rc+2))\ncurl -fsS --max-time 8 http://127.0.0.1:18765/health >/dev/null 2>&1 || rc=$((rc+4))\ndocker inspect --format '{{.State.Health.Status}}' gace-gserver-gserver-1 2>/dev/null | grep -qx healthy || rc=$((rc+8))\nexit \"$rc\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
