@@ -310,6 +310,60 @@ def read_field_value(item_id, field, contract):
     fail("PROJECT_FIELD_READBACK_INVALID")
 
 
+def registered_owner_current_matches(entry, current):
+    """Match the existing Project owner fields; never grant an effect."""
+    return (isinstance(current, dict) and isinstance(current.get("fields"), dict)
+            and current.get("issue_url") == entry.get("owner_current")
+            and current.get("item_id") == entry.get("project_item")
+            and current["fields"].get("Mutation Owner") == entry.get("mutation_owner")
+            and current["fields"].get("Change Unit") == entry.get("change_unit"))
+
+
+def read_registered_owner_project(entry, contract):
+    """Read only the existing registered Project item and owner fields."""
+    validate_contract(contract)
+    verify_project_identity(contract)
+    owner = validate_item_url(entry["owner_current"], contract)
+    item = find_item_id(owner, contract)
+    if item != entry["project_item"]:
+        fail("OWNER_RUNTIME_PROJECT_ITEM_MISMATCH")
+    fields = {field: read_field_value(item, field, contract)
+              for field in ("Mutation Owner", "Change Unit")}
+    current = {"issue_url": owner, "item_id": item, "fields": fields}
+    if not registered_owner_current_matches(entry, current):
+        fail("OWNER_RUNTIME_PROJECT_OWNER_MISMATCH")
+    if find_item_id(owner, contract) != item:
+        fail("OWNER_RUNTIME_PROJECT_ITEM_CHANGED")
+    return current
+
+
+def bind_registered_owner_capabilities(entry, capabilities):
+    """Wire real owner-provided abilities; never manufacture a grant/reader.
+
+    The installed runtime independently validates returned originals, store
+    binding, authority and route/projection decisions. No changes to Project
+    permissions, credential scope or the existing request protocol.
+    """
+    if not isinstance(capabilities, dict):
+        fail("OWNER_RUNTIME_CAPABILITIES_REQUIRED")
+    required = {"store_authority_reader", "route_authorizer", "projection_authorizer",
+                "admission_original_reader", "checkpoint_original_reader",
+                "work_receipt_reader", "owner_host_source_reader", "transfer_authorizer"}
+    if any(not callable(capabilities.get(k)) for k in required):
+        fail("OWNER_RUNTIME_CAPABILITIES_REQUIRED")
+    if (not isinstance(capabilities.get("acceptance_verifiers"), dict)
+            or not capabilities["acceptance_verifiers"]
+            or any(not callable(v) for v in capabilities["acceptance_verifiers"].values())
+            or capabilities.get("owner_current") != entry.get("owner_current")
+            or capabilities.get("mutation_owner") != entry.get("mutation_owner")
+            or capabilities.get("change_unit") != entry.get("change_unit")
+            or "manifest" not in capabilities or "source_root" not in capabilities
+            or any(k in capabilities for k in ("owner_job", "session", "owner_admission",
+                                               "owner_control", "owner_original_reader"))):
+        fail("OWNER_RUNTIME_CAPABILITY_BINDING_MISMATCH")
+    return dict(capabilities)
+
+
 def edit_field(item_id, field, value, contract):
     project = contract["project"]
     field_id, value_kind, encoded_value = resolve_field_mutation(field, value, contract)

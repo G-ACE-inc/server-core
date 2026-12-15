@@ -1464,5 +1464,160 @@ class OrdinaryCiArtifactRecoveryTests(unittest.TestCase):
             self.assertFalse(out.exists())
 
 
+
+class CU445NativeOriginalCallerTests(unittest.TestCase):
+    def test_original_delivery_uses_exact_existing_operation_and_no_replay(self):
+        from scripts import chat_cu_continuation as continuation
+        goal = "g"
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "d"}
+        packet = {"action": "actual", "operation_id": "op", "candidate_identity": identity,
+                  "stage": "RECOVER_ORIGINAL_HOST_RESULT", "host_request_id": "req"}
+        original = {"cu_issue_url": continuation.CU445_CURRENT, "request_id": "req",
+                    "source_sha": "commit", "run_id": 12,
+                    "verified_host_output": {"request_id": "req", "output_complete": True}}
+        calls = []
+        def exchange(envelope, operation):
+            calls.append((operation, envelope))
+            return {"goal_identity": goal, "snapshot_revision": len(calls),
+                    "native_work": {"work": [packet] if len(calls)==1 else [], "progress_cursor": {}}}
+        out = continuation.deliver_cu445_native_original(original, goal, exchange)
+        self.assertTrue(out["submitted"])
+        self.assertEqual(calls[1], ("resume-existing", {"goal_identity": goal, "cursor": {},
+            "candidates": {"actual": {**identity, "result": {"commit_sha": "commit", "run_id": 12}}}}))
+        self.assertFalse(continuation.deliver_cu445_native_original(original, goal, exchange)["submitted"])
+        self.assertEqual(len(calls), 3)
+
+    def test_no_original_does_not_submit(self):
+        from scripts import chat_cu_continuation as continuation
+        def exchange(envelope, operation):
+            self.assertEqual(operation, "status")
+            return {"goal_identity": "g", "native_work": {"work": []}}
+        self.assertFalse(continuation.deliver_cu445_native_original(
+            {"cu_issue_url": continuation.CU445_CURRENT, "request_id": "req"}, "g", exchange)["submitted"])
+
+
+
+    def test_delivery_producer_does_not_infer_original_without_verified_result(self):
+        from scripts import chat_cu_continuation as continuation
+        self.assertIsNone(continuation.cu445_host_delivery_original(
+            {"continuation": {"cu_issue_url": continuation.CU445_CURRENT}, "checkpoint": {}},
+            api=lambda path: self.fail("unverified original must not be read")))
+
+
+    def test_native_caller_returns_actual_review_claim_and_submission_results(self):
+        from scripts import chat_cu_continuation as continuation
+        goal = "c" * 64
+        context = {"goal_identity": goal}
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "digest"}
+        calls = []
+        results = [
+            {"goal_identity": goal, "native_work": {"continuation_review": {"gpt_review_packet": {"operation": "replan"}}}},
+            {"goal_identity": goal, "native_work": {"work": [{"action": "real", "stage": "CLAIM_BEFORE_WORK"}]}},
+            {"goal_identity": goal, "native_work": {"work": [{"action": "real", "stage": "EXECUTE_MAPPED_WORK", "candidate_identity": identity}]}},
+            {"goal_identity": goal, "native_work": {"returned_events": [{"result": {"kind": "OBSERVED"}}], "work": [{"action": "next"}]}}
+        ]
+        def exchange(envelope, operation):
+            calls.append((envelope, operation))
+            return results[len(calls)-1]
+        def connect(value):
+            self.assertEqual(value, context)
+            return exchange
+        envelopes = [
+            {"goal_identity": goal},
+            {"goal_identity": goal, "work_command": {"operation": "replan", "proposal": {}}},
+            {"goal_identity": goal, "work_command": {"action": "real", "stage": "CLAIM_BEFORE_WORK"}},
+            {"goal_identity": goal, "candidates": {"real": {**identity, "result": {"source_revision": "actual"}}}}
+        ]
+        for index, envelope in enumerate(envelopes):
+            result = continuation.execute_cu445_native_caller(context, envelope,
+                "status" if index == 0 else "resume-existing", connect=connect)
+            self.assertIs(result, results[index])
+        self.assertEqual([operation for _, operation in calls],
+                         ["status", "resume-existing", "resume-existing", "resume-existing"])
+        self.assertEqual(result["native_work"]["work"], [{"action": "next"}])
+
+    def test_native_caller_rejects_other_goal_or_status_mutation_before_connection(self):
+        from scripts import chat_cu_continuation as continuation
+        ctx = {"goal_identity": "g"}
+        def connect(_):
+            self.fail("invalid envelope reached existing Runtime")
+        for envelope, operation in (
+            ({"goal_identity": "other"}, "resume-existing"),
+            ({"goal_identity": "g", "candidates": {}}, "status"),
+            ({"goal_identity": "g", "argv": ["start"]}, "resume-existing"),
+            ({"goal_identity": "g"}, "start"),
+        ):
+            with self.assertRaisesRegex(ValueError, "CU445_NATIVE_ENVELOPE_INVALID"):
+                continuation.execute_cu445_native_caller(ctx, envelope, operation, connect=connect)
+
+    def test_native_caller_does_not_replay_lost_tool_response(self):
+        from scripts import chat_cu_continuation as continuation
+        calls = []
+        def exchange(envelope, operation):
+            calls.append((envelope, operation))
+            raise TimeoutError("original response unavailable")
+        with self.assertRaises(TimeoutError):
+            continuation.execute_cu445_native_caller({"goal_identity": "g"},
+                {"goal_identity": "g", "candidates": {"real": {"result": {}}}},
+                "resume-existing", connect=lambda _: exchange)
+        self.assertEqual(len(calls), 1)
+
+    def test_existing_native_caller_routes_owner_envelope_through_maintenance_main(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        goal="a"*64; head="b"*40
+        root=Path(continuation.__file__).resolve().parent.parent
+        source=root/"scripts/servercore_dev_job_host_bootstrap.py"
+        owner=SimpleNamespace(goal_identity=goal, session="req_"+"1"*24, owner_admission=Mock())
+        status={"goal_identity":goal,"snapshot_revision":7,
+                "native_work":{"goal_identity":goal,"snapshot_revision":7,"work":[]}}
+        delivery={"exit_code":0,"result":status}
+        def main(argv, *, owner_context, result_sink):
+            self.assertEqual(argv,["--expected-head",head,"--owner-run"])
+            self.assertIs(owner_context.owner_admission,owner.owner_admission)
+            self.assertEqual(owner_context.session,owner.session)
+            self.assertEqual(owner_context.goal_identity,goal)
+            self.assertEqual(owner_context.cursor,{"rev":7})
+            self.assertEqual(owner_context.candidates,{"actual":{"result":{}}})
+            self.assertIsNone(owner_context.work_command)
+            self.assertIsNone(owner_context.owner_control)
+            self.assertIsNone(owner_context.consume_work)
+            result_sink(delivery)
+            return 0
+        maintenance=SimpleNamespace(ROOT=root,__file__=str(source),preflight=Mock(),
+            git=lambda *a,**k:(root/a[1].split(":",1)[1]).read_text(encoding="utf-8"),
+            compose_registered_owner=Mock(return_value={"session":owner.session}),
+            launch_registered_owner=Mock(return_value=delivery), main=Mock(side_effect=main))
+        ctx={"goal_identity":goal}
+        with patch.dict(sys.modules,{"servercore_dev_job_host_bootstrap":maintenance}):
+            result=continuation.execute_cu445_native_caller(ctx,ctx,"status",
+                owner_context=owner,owner_expected_head=head)
+            self.assertEqual(result,status)
+            maintenance.launch_registered_owner.assert_called_once_with(head,session=owner.session,argv=["status"])
+            maintenance.main.assert_not_called()
+            env={**ctx,"cursor":{"rev":7},"candidates":{"actual":{"result":{}}}}
+            result=continuation.execute_cu445_native_caller(ctx,env,"resume-existing",
+                owner_context=owner,owner_expected_head=head)
+            self.assertEqual(result,status)
+            maintenance.main.assert_called_once()
+            with self.assertRaisesRegex(ValueError,"CONNECT_OVERRIDE"):
+                continuation.execute_cu445_native_caller(ctx,ctx,"status",connect=Mock(),
+                    owner_context=owner,owner_expected_head=head)
+            with self.assertRaisesRegex(ValueError,"CONTEXT_INVALID"):
+                continuation.execute_cu445_native_caller({**ctx,"candidate_root":"/tmp"},
+                    ctx,"status",owner_context=owner,owner_expected_head=head)
+            with self.assertRaisesRegex(ValueError,"ENVELOPE_INVALID"):
+                continuation.execute_cu445_native_caller(ctx,env,"status",
+                    owner_context=owner,owner_expected_head=head)
+            maintenance.main.side_effect=lambda *a,**k:1
+            with self.assertRaisesRegex(ValueError,"EXCHANGE_UNRESOLVED"):
+                continuation.execute_cu445_native_caller(ctx,env,"resume-existing",
+                    owner_context=owner,owner_expected_head=head)
+        # Ordinary caller JSON cannot activate the owner path.
+        with self.assertRaisesRegex(ValueError,"NATIVE_CONTEXT_INVALID"):
+            continuation.cu445_native_exchange(ctx)
+
+
 if __name__ == "__main__":
     unittest.main()

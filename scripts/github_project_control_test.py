@@ -115,6 +115,37 @@ raise SystemExit(2)
 '''
 
 
+class OwnerRuntimeBindingTest(unittest.TestCase):
+    def test_project_readback_and_independent_capabilities(self):
+        import github_project_control as control
+        from unittest.mock import patch
+        contract=json.loads(CONTRACT.read_text())
+        entry={"owner_current":"https://github.com/G-ACE-inc/server-core/issues/445",
+               "project_item":"PVTI_TEST","mutation_owner":"GPT_CHAT","change_unit":"CU445"}
+        fields={"Mutation Owner":"GPT_CHAT","Change Unit":"CU445"}
+        with patch.object(control,"verify_project_identity"), patch.object(control,"find_item_id",return_value="PVTI_TEST"), patch.object(control,"read_field_value",side_effect=lambda item,field,c:fields[field]), patch.object(control,"edit_field") as edit:
+            current=control.read_registered_owner_project(entry,contract)
+            self.assertTrue(control.registered_owner_current_matches(entry,current))
+            fields["Change Unit"]="CU40"
+            with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_PROJECT_OWNER_MISMATCH"):
+                control.read_registered_owner_project(entry,contract)
+            edit.assert_not_called()
+        required=("store_authority_reader","route_authorizer","projection_authorizer","admission_original_reader",
+                  "checkpoint_original_reader","work_receipt_reader","owner_host_source_reader","transfer_authorizer")
+        readers={k:lambda *args:None for k in required}
+        supplied={**readers,"owner_current":entry["owner_current"],"mutation_owner":"GPT_CHAT","change_unit":"CU445",
+                  "manifest":{},"source_root":ROOT,"acceptance_verifiers":{"test":lambda *args:False}}
+        got=control.bind_registered_owner_capabilities(entry,supplied)
+        for key in required:
+            self.assertIs(got[key],supplied[key])
+            with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITIES_REQUIRED"):
+                control.bind_registered_owner_capabilities(entry,{k:v for k,v in supplied.items() if k!=key})
+        with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITY_BINDING_MISMATCH"):
+            control.bind_registered_owner_capabilities(entry,{**supplied,"change_unit":"CU40"})
+        with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITY_BINDING_MISMATCH"):
+            control.bind_registered_owner_capabilities(entry,{**supplied,"owner_original_reader":lambda *args:True})
+
+
 class RunnerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
