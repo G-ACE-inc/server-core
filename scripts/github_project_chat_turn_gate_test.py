@@ -24,6 +24,23 @@ class DecisionTests(unittest.TestCase):
                 native.assert_called_once_with(args)
                 self.assertEqual(output.getvalue(), "")
 
+    def test_owner_native_turn_keeps_context_in_process(self):
+        from unittest.mock import patch
+        import contextlib
+        import io
+        owner = object()
+        args = ["--cu445-native-envelope", "envelope.json", "--cu445-native-operation", "status"]
+        with patch.object(gate, "_native_turn", return_value=0) as native:
+            self.assertEqual(gate.main(["--state", "absent-state.json", *args], owner_context=owner,
+                                       owner_expected_head="a"*40), 0)
+            native.assert_called_once_with(args, owner_context=owner, owner_expected_head="a"*40)
+        with patch.object(gate, "_native_turn") as native, contextlib.redirect_stderr(io.StringIO()):
+            for bad_args, context, head in [(args, owner, None), (args + ["--cu445-native-context", "untrusted.json"], owner, "a"*40)]:
+                with self.assertRaises(SystemExit) as caught:
+                    gate.main(bad_args, owner_context=context, owner_expected_head=head)
+                self.assertEqual(caught.exception.code, 2)
+            native.assert_not_called()
+
     def test_incomplete_native_turn_rejected(self):
         from unittest.mock import patch
         import contextlib

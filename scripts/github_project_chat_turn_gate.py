@@ -1010,19 +1010,24 @@ def plan_goal_actions(state, goal, *, live=None):
             "completion_claim": "REQUIRES_ACTUAL_ACCEPTANCE_AUDIT"}
 
 
-def _native_turn(argv):
+def _native_turn(argv, *, owner_context=None, owner_expected_head=None):
     # Reuse the existing native caller. It owns admission, identity, revision,
     # actual execution and the next work packet; this gate is not a controller.
-    try:
-        from scripts.chat_cu_continuation import main as native_main
-    except ModuleNotFoundError as exc:
-        if exc.name not in ("scripts", "scripts.chat_cu_continuation"):
-            raise
-        from chat_cu_continuation import main as native_main
+    # Resolve the exact candidate sibling, not the adopted legacy package
+    # that may intentionally precede it on PYTHONPATH.
+    source = Path(__file__).resolve().with_name("chat_cu_continuation.py")
+    spec = importlib.util.spec_from_file_location("cu445_work_routine_native_caller", source)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Native caller source unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    native_main = module.main
+    if owner_context is not None:
+        return native_main(argv, owner_context=owner_context, owner_expected_head=owner_expected_head)
     return native_main(argv)
 
 
-def main(argv=None):
+def main(argv=None, *, owner_context=None, owner_expected_head=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--state")
     ap.add_argument("--goal-plan", type=Path, help="Legacy operational advice; receipt-only without it")
@@ -1031,16 +1036,19 @@ def main(argv=None):
     ap.add_argument("--cu445-native-operation", choices=("status", "resume-existing"))
     args = ap.parse_args(argv)
     native = (args.cu445_native_context, args.cu445_native_envelope, args.cu445_native_operation)
-    if any(value is not None for value in native):
-        if not all(value is not None for value in native):
-            ap.error("CU445 native context, envelope and operation must be supplied together")
+    if (owner_context is None) != (owner_expected_head is None):
+        ap.error("CU445 owner context and expected HEAD must be supplied in-process together")
+    if owner_context is not None or any(value is not None for value in native):
+        if (native[1] is None or native[2] is None
+                or (owner_context is None and native[0] is None)
+                or (owner_context is not None and native[0] is not None)):
+            ap.error("CU445 native envelope and operation require exactly one context source")
         # The old state and goal files may remain present during migration.
         # Do not read either or emit legacy advice under the native controller.
-        return _native_turn([
-            "--cu445-native-context", str(native[0]),
-            "--cu445-native-envelope", str(native[1]),
-            "--cu445-native-operation", native[2],
-        ])
+        forwarded = ["--cu445-native-envelope", str(native[1]), "--cu445-native-operation", native[2]]
+        if owner_context is not None:
+            return _native_turn(forwarded, owner_context=owner_context, owner_expected_head=owner_expected_head)
+        return _native_turn(["--cu445-native-context", str(native[0]), *forwarded])
     if args.state is None:
         ap.error("--state is required for legacy receipt or plan evaluation")
     state = None
