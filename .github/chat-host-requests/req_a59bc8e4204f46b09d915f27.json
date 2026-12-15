@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722809127",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-b",
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -eu\nb=/home/admin1/projects/ai-core/.worktrees/lord-gpt-b-20261215\nowner=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ncd \"$b\"\ntest \"$(git rev-parse HEAD)\" = d0c714a221452de7f0505b74aa1f64fdbf35e5b2\ntest \"$(git -C \"$owner\" rev-parse HEAD)\" = ba332c634baf305350791d5d2a3acc498d8f161e\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('runtime/mimo_repository.py');s=p.read_text()\nold='def _symbols(path: Path, relative: str) -> list[dict[str, Any]]:'\nassert s.count(old)==1\ns=s.replace(old,'def _symbols(path: Path, relative: str, query_names: set[str] | None = None) -> list[dict[str, Any]]:')\nstart=s.index('def _symbols(');end=s.index('\\ndef ',start+4)\nf=s[start:end]\nprint('ORIGINAL_SYMBOL_SELECTION',f)\n# Keep the first bounded display set, but do not lose an explicit symbol request.\nf=f.replace('if match:', 'if match and (len(found) < 64 or (query_names and match.group(1).casefold() in query_names)):')\nassert 'if len(found) >= 64:' in f\nf=f.replace('if len(found) >= 64:', 'if len(found) >= 64 and not query_names:')\ns=s[:start]+f+s[end:]\nold='symbols = _symbols(path, relative)'\nassert s.count(old)==1\ns=s.replace(old,'symbols = _symbols(path, relative, query_tokens)')\np.write_text(s)\np=Path('tests/test_mimo_repository.py');s=p.read_text()\nanchor='    def test_output_is_bounded(self):'\nassert s.count(anchor)==1\ns=s.replace(anchor,r'''    def test_explicit_symbol_is_not_lost_to_display_limit(self):\n        from runtime.mimo_repository import _symbols\n        holder, root = self._repo()\n        self.addCleanup(holder.cleanup)\n        f=root/\"src\"/\"late.cjs\"\n        f.write_text(\"\".join(f\"const local{i} = {i};\\n\" for i in range(100))+\"function lateTarget() { return 1; }\\nmodule.exports={lateTarget};\\n\")\n        self.assertFalse(any(x[\"name\"]==\"lateTarget\" for x in _symbols(f,\"src/late.cjs\")))\n        self.assertTrue(any(x[\"name\"]==\"lateTarget\" and x[\"kind\"]==\"callable\" for x in _symbols(f,\"src/late.cjs\",{\"latetarget\"})))\n        (root/\"src\"/\"late-caller.cjs\").write_text('require(\"./late.cjs\").lateTarget();\\n')\n        r=build_repo_map(root,query=\"lateTarget\",max_chars=24000)\n        self.assertTrue(any(x[\"source\"]==\"src/late-caller.cjs\" and x[\"target\"]==\"src/late.cjs\" and x[\"binding_resolution\"]==\"direct_require_member_syntax\" for x in r[\"symbol_references\"]))\n\n'''+anchor)\np.write_text(s)\nPY\ngit diff --check\nfor suite in test_mimo_repository.py test_mimo_lsp.py; do\n docker run --rm --network none --read-only --tmpfs /tmp:mode=1777,size=256m -v \"$b:/repo:ro\" -w /repo --entrypoint python3 ai-core-mimo-harness:lord-gpt-ba332c63 -B -m unittest discover -s tests -p \"$suite\" -v\ndone\nsrc=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-native-20261215/source\nasset=/home/admin1/projects/ai-core/artifacts/lord-lsp-existing-assets-20261215-v2\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$(stat -c %u:%g \"$src\")\" --tmpfs /tmp:mode=1777,size=768m -v \"$src:/source:ro\" -v \"$b:/repo:ro\" -v \"$asset/node_modules:/opt/lord/node_modules:ro\" -w /repo --entrypoint sh ai-core-mimo-harness:lord-gpt-ba332c63 -c 'set -eu; cp -R /source /tmp/lord; ln -s /opt/lord/node_modules /tmp/lord/node_modules; export PYTHONPATH=/repo HOME=/tmp; python3 -B -' <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.mimo_lsp import lookup_lsp\nroot=Path(\"/tmp/lord\"); file=\"server/control/work-graph-execution.js\"\nraw=(root/file).read_text();sym=\"graphDispatchPolicy\"\npos=raw.index(\"function \"+sym)+len(\"function \")\noffset=len(raw[:pos].encode(\"utf-16-le\"))//2\nr=lookup_lsp(root,file_path=file,operation=\"references\",symbol=sym,offset_chars=offset,timeout_seconds=15)\nactual=sorted((x[\"path\"],x[\"range\"][\"start\"][\"line\"]+1) for x in r[\"results\"] if x[\"reference_kind\"] in {\"call_syntax\",\"member_call_syntax\"} and \"/tests/\" not in x[\"path\"])\nexpected=[(\"server/control/run-observation-provider.js\",93),(\"server/workflow.js\",1765)]\nprint(\"R2_DISPATCH_POLICY\",json.dumps({\"actual\":actual,\"expected\":expected,\"coverage\":r.get(\"reverse_coverage\")},ensure_ascii=False),flush=True)\nassert actual==expected,r\nassert not any(x[\"path\"]==\"server/control/durable-workflow-stage.js\" and x[\"reference_kind\"] in {\"call_syntax\",\"member_call_syntax\"} for x in r[\"results\"])\nprint(\"R2_INLINE_REQUIRE_MEMBER_RESOLVED\")\nPY\ngit add runtime/mimo_repository.py runtime/mimo_lsp.py tests/test_mimo_repository.py\ngit -c user.name=seigo-gace -c user.email=info@g-acebot.com commit -m 'fix(mimo): resolve inline CommonJS member calls through exact definition lookup'\nprintf 'B_HEAD=%s\\n' \"$(git rev-parse HEAD)\"\ngit -C \"$owner\" -c user.name=seigo-gace -c user.email=info@g-acebot.com merge --no-ff --no-edit \"$(git rev-parse HEAD)\"\nprintf 'INTEGRATED_HEAD=%s\\n' \"$(git -C \"$owner\" rev-parse HEAD)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
