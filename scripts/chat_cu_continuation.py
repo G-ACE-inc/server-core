@@ -348,17 +348,26 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
     """Measure the actual bounded receipt recovery, not the entire GPT mission."""
     started = time.monotonic()
     api_calls = 0
+    private_calls = 0
     def observed_api(path):
         nonlocal api_calls
         api_calls += 1
         return api(path)
+    def observed_private_run(argv, *args, **kwargs):
+        nonlocal private_calls
+        if isinstance(argv, (list, tuple)) and list(argv[:2]) == ["gh", "api"]:
+            private_calls += 1
+        return subprocess.run(argv, *args, **kwargs)
+    def observed_private_output(*args):
+        return private_host_output(*args, run=observed_private_run)
     result = _resume_original(checkpoint, observed_api, host_output_zip,
-        private_output_run_id, recover_private_output, turn_state=turn_state, goal=goal)
+        private_output_run_id, recover_private_output, turn_state=turn_state, goal=goal,
+        private_output=observed_private_output)
     result["receipt_measurement"] = {
         "scope": "CORRELATED_RESUME_CALL_ONLY",
         "github_api_calls": api_calls,
         "elapsed_seconds": time.monotonic() - started,
-        "private_artifact_api_calls": None,
+        "private_artifact_api_calls": private_calls,
         "mission_elapsed_seconds": None,
         "mission_tool_roundtrips": None,
         "master_interventions": None,
@@ -368,7 +377,7 @@ def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id
 
 
 def _resume_original(checkpoint, api, host_output_zip, private_output_run_id,
-                     recover_private_output, *, turn_state, goal):
+                     recover_private_output, *, turn_state, goal, private_output):
     if type(recover_private_output) is not bool:
         raise ValueError("PRIVATE_RECOVERY_FLAG_INVALID")
     if sum((host_output_zip is not None, private_output_run_id is not None,
@@ -504,8 +513,8 @@ def _resume_original(checkpoint, api, host_output_zip, private_output_run_id,
                 checkpoint, host_output_zip, correlated_failure=correlated_failure or late_failure)
         else:
             _validate_output_state(checkpoint, correlated_failure=correlated_failure or late_failure)
-            with private_host_output(private_output_run_id, request_id,
-                                     checkpoint.get("stream_metadata")) as (_, recovered):
+            with private_output(private_output_run_id, request_id,
+                                checkpoint.get("stream_metadata")) as (_, recovered):
                 proof = {key: recovered[key] for key in ("request_id", "streams", "output_complete")}
                 private_artifact = {key: recovered[key] for key in (
                     "repository", "run_id", "artifact_id", "source_sha")}

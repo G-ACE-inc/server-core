@@ -94,7 +94,7 @@ class ContinuationTests(unittest.TestCase):
         cp = self.private_checkpoint()
         calls = []
         @contextmanager
-        def recover(run_id, request_id, expected):
+        def recover(run_id, request_id, expected, *, run=None):
             self.assertEqual(calls, ["original-run"])
             self.assertEqual((run_id, request_id, expected), (456, cp["request_id"], cp["stream_metadata"]))
             calls.append("private-output")
@@ -116,6 +116,25 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(calls, ["original-run", "private-output", "cleanup"])
         self.assertNotIn("not-returned", json.dumps(result))
         self.assertFalse(cp["output_complete"])
+
+    def test_private_readback_counts_actual_gh_api_invocations_separately(self):
+        cp = self.private_checkpoint()
+        @contextmanager
+        def recover(run_id, request_id, expected, *, run):
+            run(["gh", "api", "repos/seigo-gace/TGserver"], check=True)
+            run(["gh", "api", "repos/seigo-gace/TGserver/actions/artifacts/789/zip"], check=True)
+            yield Path("temporary"), {"request_id": request_id, "streams": expected,
+                "output_complete": True, "repository": "seigo-gace/TGserver",
+                "run_id": 456, "artifact_id": 789, "source_sha": "d" * 40}
+        with patch.object(continuation, "private_host_output", recover), patch.object(continuation.subprocess, "run") as actual:
+            result = resume(cp, api=lambda path: {"head_sha": cp["source_sha"],
+                            "status": "completed", "conclusion": "success"}, private_output_run_id=456)
+        self.assertEqual(actual.call_count, 2)
+        m = result["receipt_measurement"]
+        self.assertEqual(m["github_api_calls"], 1)
+        self.assertEqual(m["private_artifact_api_calls"], 2)
+        self.assertIsNone(m["mission_tool_roundtrips"])
+        self.assertEqual(result["next_action"], "VERIFY_CU_ACCEPTANCE")
 
     def test_private_download_never_precedes_success_and_output_admission(self):
         cp = self.private_checkpoint()
@@ -148,7 +167,7 @@ class ContinuationTests(unittest.TestCase):
     def test_private_auto_lookup_uses_the_original_request_only(self):
         cp = self.private_checkpoint()
         @contextmanager
-        def recovered(run_id, request_id, expected):
+        def recovered(run_id, request_id, expected, *, run=None):
             self.assertIsNone(run_id)
             self.assertEqual(request_id, cp["request_id"])
             self.assertEqual(expected, cp["stream_metadata"])
@@ -430,7 +449,7 @@ class ContinuationTests(unittest.TestCase):
         cp = {**self.private_checkpoint(), "observation": "HOST_OPERATION_FAILED", "exit_code": 1}
         calls = []
         @contextmanager
-        def recover(run_id, request_id, expected):
+        def recover(run_id, request_id, expected, *, run=None):
             self.assertEqual(calls, ["run", "jobs"])
             self.assertEqual((run_id, request_id, expected), (None, cp["request_id"], cp["stream_metadata"]))
             calls.append("private-output")
@@ -738,7 +757,7 @@ class PendingResumeTests(unittest.TestCase):
               "exit_code": 0, "command_id": "host.command", "stream_metadata": expected}
         api, calls = self.readback()
         @contextmanager
-        def recover(run_id, request_id, metadata):
+        def recover(run_id, request_id, metadata, *, run=None):
             self.assertEqual((run_id, request_id, metadata), (456, BASE["request_id"], expected))
             self.assertEqual(len(calls), 1)
             yield Path("test-only"), {"request_id": request_id, "streams": metadata,
