@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722809127",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "service:ai-core-mimo9b",
+      "checkout:debug-ai/e01-mimo-paged"
+    ],
+    "command": "set -eu\nowner=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nsha=$(git -C \"$owner\" rev-parse HEAD)\ngit -C \"$owner\" merge-base --is-ancestor 3dafa0908bf4f267b8ef96f9fc826de00cec14dc \"$sha\"\ngit -C \"$owner\" merge-base --is-ancestor ba332c634baf305350791d5d2a3acc498d8f161e \"$sha\"\nbhead=$(git -C /home/admin1/projects/ai-core/.worktrees/lord-gpt-b-20261215 rev-parse HEAD)\ngit -C \"$owner\" merge-base --is-ancestor \"$bhead\" \"$sha\"\ntest \"$sha\" != ba332c634baf305350791d5d2a3acc498d8f161e\ntest \"$(git -C \"$owner\" rev-parse HEAD)\" = \"$sha\"\ntest -z \"$(git -C \"$owner\" status --porcelain)\"\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nold=\"$base/e01-mimo-native-20261215\"\nsecond=\"$base/e01-mimo-integrated-20261215\"\nroot=\"$base/e01-mimo-paged-20261215\"\nname=lord-e01-mimo-paged-20261215\ntest \"$(docker inspect --format '{{.State.Status}}' lord-e01-mimo-native-20261215)\" = exited\ntest \"$(sha256sum \"$old/candidate/receipt.json\" | cut -d ' ' -f1)\" = 9615a9f483dadfdda98f87a33452fb6fe1bbc83c937063131609a4c83c02babc\ntest ! -s \"$old/candidate/candidate.patch\"\ntest \"$(docker inspect --format '{{.State.Status}}' lord-e01-mimo-integrated-20261215)\" = exited\ntest \"$(sha256sum \"$second/candidate/receipt.json\" | cut -d ' ' -f1)\" = d35a30275c00fdcd2f31938bb4d0f5b4b652fdb14a9b2d7c95367d91060dd9fe\ntest ! -s \"$second/candidate/candidate.patch\"\ntest -z \"$(docker ps --filter label=com.docker.compose.service=mimo-harness --format '{{.ID}}')\"\ntest \"$(docker inspect --format '{{.State.Health.Status}}' ai-mimo9b)\" = healthy\ntest \"$(docker inspect --format '{{.State.Health.Status}}' ai-core-model-gate)\" = healthy\ntest ! -e \"$root\"\ntest -z \"$(git -C \"$old/source\" status --porcelain)\"\nrev=$(git -C \"$old/source\" rev-parse HEAD)\ntest \"$rev\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\nimage=\"ai-core-mimo-harness:lord-gpt-$(printf '%s' \"$sha\" | cut -c1-8)\"\nimageid=$(docker image inspect --format '{{.Id}}' \"$image\")\ntest -n \"$imageid\"\nexpected=$(cd \"$owner\"; sha256sum runtime/mimo_harness.py runtime/mimo_repository.py runtime/mimo_lsp.py runtime/mimo_capabilities.py)\nactual=$(docker run --rm --network none --read-only --entrypoint sh \"$image\" -c 'cd /app; sha256sum runtime/mimo_harness.py runtime/mimo_repository.py runtime/mimo_lsp.py runtime/mimo_capabilities.py')\ntest \"$expected\" = \"$actual\"\numask 077\nmkdir \"$root\" \"$root/candidate\"\nprintf 'services:\\n  mimo-harness:\\n    image: %s\\n' \"$image\" > \"$root/compose.image.yml\"\ngateid=$(docker inspect --format '{{.Image}}' ai-core-model-gate)\nprintf '%s\\n' \"$sha\" \"$imageid\" \"$gateid\" \"$rev\" > \"$root/identity\"\npython3 -B - \"$second/candidate/receipt.json\" \"$root/task.txt\" <<'PY'\nimport json,sys,pathlib\nold=json.load(open(sys.argv[1]))\nassert old[\"status\"]==\"ModelQueryError\" and old[\"candidate\"][\"bytes\"]==0\ntask=old[\"task\"]\nassert \"scripts/lord-e01-cli.cjs\" in task and \"server/tests/lord-e01-cli.test.cjs\" in task\npathlib.Path(sys.argv[2]).write_text(task)\nPY\nMIMO_SOURCE_HOST=\"$old/source\" MIMO_CANDIDATE_HOST=\"$root/candidate\" MIMO_CONTEXT_WINDOW=16384 MIMO_HARNESS_SOURCE_REVISION=\"$sha\" MIMO_HARNESS_IMAGE=\"$image\" MIMO_HARNESS_IMAGE_DIGEST=\"$imageid\" AI_CORE_GATE_IMAGE=\"$(docker inspect --format '{{.Config.Image}}' ai-core-model-gate)\" AI_CORE_GATE_IMAGE_DIGEST=\"$gateid\" docker compose --env-file /home/admin1/projects/ai-core/.env -f \"$owner/compose.mimo-harness.yml\" -f \"$root/compose.image.yml\" --profile mimo-harness run -d --no-deps --name \"$name\" mimo-harness --repo /workspace --context-window 16384 --step-limit 12 --max-tokens 2048 --temperature 0.6 --receipt /candidate/receipt.json --task \"$(cat \"$root/task.txt\")\"\ndocker inspect --format '{{.Id}} {{.State.Status}} {{.Image}} {{.State.StartedAt}}' \"$name\"\nprintf 'PRESERVED_ORIGINAL=%s\\nCHANGED_CONDITION_SOURCE=%s\\n' \"$old\" \"$sha\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
