@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7724746657",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation"
+    ],
+    "command": "set -euo pipefail\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nsrc=\"$base/e01-mimo-native-20261215/source\"\ndest=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nrev=53366ad363a3eafa525790e72d0c61ffb2b46f2d\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = \"$rev\"\ntest -z \"$(git -C \"$src\" status --porcelain)\"\ntest ! -e \"$dest\"\ngit clone --local --no-hardlinks --no-checkout \"$src\" \"$dest\"\ngit -C \"$dest\" checkout --detach \"$rev\"\ncd \"$dest\"\ntest \"$(git hash-object server/control/role-work-item/durable-store.js)\" = 6fc4e2ace5e95161aecc0359327bed5a4cfe615e\ntest \"$(git hash-object server/tests/run-authority-durable.test.cjs)\" = 051de635cf1e6a9eeb5e526225eecb93cc8a8671\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('server/tests/run-authority-durable.test.cjs')\nwith p.open('a') as f:f.write('''\ntest(\"candidate continuation requires the exact current durable checkpoint\",async()=>{\n const {makeRoleWorkItemDurableStore}=require(\"../control/role-work-item-durable-store.js\");\n const {continueWorkItem}=require(\"../control/role-work-item-continuation.js\");\n const root=fs.mkdtempSync(path.join(os.tmpdir(),\"lord-candidate-resume-\"));\n try{\n  const io=new FakeDurableIo(),auth=new RunAuthority({runtimeRoot:root,durableIo:io});\n  const initialized=await auth.initializeDurable(auth.start({rawRequest:\"repair candidate\",repo:root,projectId:\"P\"}));\n  const runId=initialized.state.run_id,role=\"patch_engineer\",workItemId=\"candidate-repair\",inputBinding=\"original-request-and-source\";\n  const key=JSON.stringify([runId,role,workItemId]);\n  const store=makeRoleWorkItemDurableStore({authority:auth,runId});let calls=0;\n  const args={runId,role,workItemId,inputBinding,store,guardStepDispatch:true,\n   validateProgress:async({progress})=>progress.candidate_hash===\"a\".repeat(64),\n   validateCompletion:async({result})=>result?.verified===true&&result.candidate_hash===\"b\".repeat(64),\n   executeStep:async({step,previousProgress})=>{calls++;if(step===1)return {status:\"CONTINUE\",progress:{candidate_hash:\"a\".repeat(64),failure_ref:\"public-red\"}};assert.equal(previousProgress.candidate_hash,\"a\".repeat(64));return {status:\"COMPLETE\",result:{verified:true,candidate_hash:\"b\".repeat(64)}};}};\n  const first=await continueWorkItem(args);\n  assert.equal(await store.canResume(key,first),true);\n  assert.equal(await store.canResume(key,{...first,progress:{...first.progress,candidate_hash:\"c\".repeat(64)}}),false);\n  await assert.rejects(store.commit(key,first.revision,{...first,revision:first.revision+1,input_binding:\"other-request\"}),{code:\"INPUT_BINDING_MISMATCH\"});\n  assert.deepEqual(await store.load(key),first);\n  const recovered=new RunAuthority({runtimeRoot:root,durableIo:io});\n  const nextStore=makeRoleWorkItemDurableStore({authority:recovered,runId});\n  assert.equal(await nextStore.canResume(key,first),true);\n  const done=await continueWorkItem({...args,store:nextStore});assert.equal(done.status,\"COMPLETE\");\n  assert.equal(await nextStore.canResume(key,first),false);\n  assert.deepEqual(await continueWorkItem({...args,store:nextStore}),done);assert.equal(calls,2);\n }finally{fs.rmSync(root,{recursive:true,force:true});}\n});\n''')\nPY\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ntest -n \"$image\"\nrun_tests() {\n docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m -e HOME=/tmp -e NODE_PATH=/app/node_modules -v \"$dest:/candidate:ro\" -w /candidate --entrypoint node \"$image\" --test \"$@\"\n}\nred=$(mktemp /tmp/lord-c-red.XXXXXX)\nif run_tests --test-name-pattern='candidate continuation requires' server/tests/run-authority-durable.test.cjs > \"$red\" 2>&1; then cat \"$red\"; exit 1; fi\ncat \"$red\"\ngrep -q 'true !== false' \"$red\"\nrm \"$red\"\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('server/control/role-work-item/durable-store.js');s=p.read_text()\na='''      const {manifest}=authority.loadDurable(runId);\n      return state?.status===\"CONTINUE\"&&settledStep(stepReceipt(key,manifest),state);'''\nb='''      const {index}=locate(key),{manifest}=authority.loadDurable(runId);\n      const ref=manifest.workflow_input_refs?.[index];\n      if(!ref||state?.status!==\"CONTINUE\")return false;\n      const current=authority.readDurableRecord(ref);\n      if(current?.schema!==\"role-work-item-continuation/v1\"||current?.key!==key||\n         current.status!==\"CONTINUE\"||contentHash(current)!==contentHash(state))return false;\n      return settledStep(stepReceipt(key,manifest),current);'''\nassert s.count(a)==1;s=s.replace(a,b)\na='''      const path=pathPrefix+\"/\"+String(nextState.revision).padStart(6,\"0\")+\".json\";'''\nb='''      if(previous&&nextState.input_binding!==previous.input_binding)\n        throw new ContinuationError(\"INPUT_BINDING_MISMATCH\");\n      const path=pathPrefix+\"/\"+String(nextState.revision).padStart(6,\"0\")+\".json\";'''\nassert s.count(a)==1;p.write_text(s.replace(a,b))\nPY\ngit diff --check\nrun_tests server/tests/run-authority-durable.test.cjs server/tests/role-work-item-durable-store.test.cjs\ngit -c user.name='seigo-gace' -c user.email='info@g-acebot.com' commit -m 'Bind candidate continuation to current authoritative work-item checkpoint' -- server/control/role-work-item/durable-store.js server/tests/run-authority-durable.test.cjs\nprintf 'C_SOURCE=%s\\n' \"$(git rev-parse HEAD)\"\ntest -z \"$(git status --porcelain)\"\ntest -z \"$(git -C \"$src\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
