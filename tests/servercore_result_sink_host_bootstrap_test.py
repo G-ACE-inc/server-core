@@ -83,6 +83,47 @@ class BootstrapTests(unittest.TestCase):
                 m.install(HEAD)
         ctl.assert_not_called()
 
+    def test_devlog_opt_in_preserves_existing_unit_and_rejects_unverified_source(self):
+        unit=Path(self.tmp.name)/"existing.service"
+        unit.write_text(m.UNIT_TEXT)
+        outbox=Path(self.tmp.name)/"outbox.sqlite"
+        with patch.object(m,"UNIT",unit),patch.object(m,"git",side_effect=fake_git()), \
+             patch("servercore_result_sink.bind_existing_devlog_producer") as bind, \
+             patch.object(m,"systemctl_user") as ctl:
+            self.assertEqual(m.preflight(HEAD),m.UNIT_TEXT)
+            bind.assert_not_called()
+            desired=m.preflight(HEAD,devlog_outbox=outbox,devlog_producer_revision=HEAD)
+            self.assertIn("--devlog-outbox "+str(outbox),desired)
+            self.assertIn("--devlog-producer-revision "+HEAD,desired)
+            bind.assert_called_once_with(outbox,HEAD)
+            self.assertEqual(unit.read_text(),m.UNIT_TEXT)
+            ctl.assert_not_called()
+            bind.side_effect=ValueError("fixture invalid")
+            with self.assertRaisesRegex(m.AdmissionError,"DEVLOG_OWNER_BINDING_UNVERIFIED"):
+                m.preflight(HEAD,devlog_outbox=outbox,devlog_producer_revision=HEAD)
+            for path,revision in [(outbox,None),(None,HEAD),(Path("/tmp/x%h"),HEAD)]:
+                with self.assertRaises(m.AdmissionError):
+                    m.preflight(HEAD,devlog_outbox=path,devlog_producer_revision=revision)
+            self.assertEqual(unit.read_text(),m.UNIT_TEXT)
+            ctl.assert_not_called()
+
+    def test_devlog_migration_updates_only_exact_legacy_unit(self):
+        unit=Path(self.tmp.name)/"existing.service"
+        unit.write_text(m.UNIT_TEXT)
+        desired=m.configured_unit(Path(self.tmp.name)/"existing.sqlite",HEAD)
+        with patch.object(m,"UNIT",unit):
+            m.install_unit_file(desired)
+            self.assertEqual(unit.read_text(),desired)
+            m.install_unit_file(desired)
+            for changed in [m.UNIT_TEXT,m.configured_unit(Path(self.tmp.name)/"existing.sqlite","b"*40)]:
+                with self.assertRaisesRegex(m.AdmissionError,"EXISTING_UNIT_CONFLICT"):
+                    m.install_unit_file(changed)
+            self.assertEqual(unit.read_text(),desired)
+            unit.write_text("foreign unit")
+            with self.assertRaisesRegex(m.AdmissionError,"EXISTING_UNIT_CONFLICT"):
+                m.install_unit_file(desired)
+            self.assertEqual(unit.read_text(),"foreign unit")
+
     def test_remount_skips_when_bounded_host_not_running(self):
         with patch.object(m.subprocess, "run") as run:
             run.return_value = type("R", (), {"returncode": 0, "stdout": "false"})()
