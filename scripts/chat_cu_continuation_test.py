@@ -1737,6 +1737,58 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
             self.assertFalse(out["submitted"])
             self.assertEqual(calls, ["status"])
 
+    def test_original_delivery_stale_race_recovers_same_goal_without_replay(self):
+        import subprocess
+        goal = "g"
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "d"}
+        original = {"cu_issue_url": continuation.CU445_CURRENT, "request_id": "req",
+                    "source_sha": "commit", "run_id": 12,
+                    "verified_host_output": {"request_id": "req", "output_complete": True}}
+        cursor = {"snapshot_revision": 7}
+        packet = {"action": "actual", "stage": "RECOVER_ORIGINAL_HOST_RESULT",
+                  "host_request_id": "req", "operation_id": "op", "candidate_identity": identity}
+        saved = {"action": "actual", "stage": "RECONCILE_EXISTING_CANDIDATE",
+                 "snapshot_revision": 7, "candidate_identity": identity}
+        for is_saved in (False, True):
+            initial = {"goal_identity": goal, "snapshot_revision": 7,
+                       "pending_actions": {"actual": "op"},
+                       "host_progress": {"actual": {"request_id": "req"}},
+                       "native_work": {"snapshot_revision": 7, "progress_cursor": cursor,
+                                       "work": [] if is_saved else [packet],
+                                       "reconcile_candidates": [saved] if is_saved else []}}
+            expected = "reconcile" if is_saved else "submit-current"
+            for error, translated, recover in (
+                ("STALE_REVISION", expected, True),
+                ("CAS_CONFLICT", "resume-existing", True),
+                ("OWNER_RUNTIME_ADMISSION_DENIED", expected, False),
+                ("STALE_REVISION", "prepare-host", False),
+            ):
+                for observed in (False, True):
+                    with self.subTest(saved=is_saved, error=error, translated=translated, observed=observed):
+                        calls = []
+                        result = {"goal_identity": goal, "snapshot_revision": 8,
+                                  "pending_actions": {} if observed else {"actual": "op"},
+                                  "native_work": {"work": [{"action": "next"}] if observed else [],
+                                    "returned_events": [{"result": {"action": "actual",
+                                        "operation_id": "op", "kind": "OBSERVED"}}] if observed else []}}
+                        failure = subprocess.CalledProcessError(1, ["cli"], output=json.dumps(
+                            {"operation": translated, "error": error, "verified_complete": False}))
+                        def exchange(envelope, operation):
+                            calls.append((envelope, operation))
+                            if len(calls) == 1: return initial
+                            if operation == "resume-existing": raise failure
+                            return result
+                        if recover:
+                            out = continuation.deliver_cu445_native_original(original, goal, exchange)
+                            self.assertEqual(out["reconciled" if is_saved else "submitted"], observed)
+                            self.assertEqual(out["native_result"]["native_recovery"]["original_error"], error)
+                            self.assertEqual(calls[-1], ({"goal_identity": goal, "cursor": cursor}, "status"))
+                            self.assertEqual([op for _, op in calls], ["status", "resume-existing", "status"])
+                        else:
+                            with self.assertRaises(subprocess.CalledProcessError):
+                                continuation.deliver_cu445_native_original(original, goal, exchange)
+                            self.assertEqual([op for _, op in calls], ["status", "resume-existing"])
+
     def test_no_original_does_not_submit(self):
         from scripts import chat_cu_continuation as continuation
         def exchange(envelope, operation):

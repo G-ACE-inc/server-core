@@ -683,13 +683,9 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
                 or native.get("snapshot_revision") != packet["snapshot_revision"]):
             raise ValueError("CU445_ORIGINAL_IDENTITY_MISMATCH")
         cursor = native["progress_cursor"]
-        try:
-            result = exchange({"goal_identity": goal_identity, "cursor": cursor,
-                               "work_command": packet}, "resume-existing")
-        except (TimeoutError, subprocess.TimeoutExpired):
-            # Read the same operation's durable state. Never repeat a reconcile
-            # command or submit the effect again to repair a lost response.
-            result = exchange({"goal_identity": goal_identity, "cursor": cursor}, "status")
+        result, _ = _exchange_cu445_with_recovery(
+            exchange, {"goal_identity": goal_identity, "cursor": cursor,
+                       "work_command": packet}, "resume-existing")
         if result.get("goal_identity") != goal_identity:
             raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
         # The active-only CLI may omit a just-completed operation from
@@ -710,13 +706,9 @@ def deliver_cu445_native_original(continuation, goal_identity, exchange):
     candidate = {**identity, "result": {"commit_sha": continuation["source_sha"],
                                        "run_id": continuation["run_id"]}}
     cursor = native["progress_cursor"]
-    lost = False
-    try:
-        result = exchange({"goal_identity": goal_identity, "cursor": cursor,
-                           "candidates": {packet["action"]: candidate}}, "resume-existing")
-    except (TimeoutError, subprocess.TimeoutExpired):
-        lost = True
-        result = exchange({"goal_identity": goal_identity, "cursor": cursor}, "status")
+    result, lost = _exchange_cu445_with_recovery(
+        exchange, {"goal_identity": goal_identity, "cursor": cursor,
+                   "candidates": {packet["action"]: candidate}}, "resume-existing")
     if result.get("goal_identity") != goal_identity:
         raise ValueError("CU445_NATIVE_RESULT_GOAL_MISMATCH")
     native = result.get("native_work", {})
@@ -943,8 +935,17 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
                                          owner_expected_head=owner_expected_head)
     else:
         exchange = connect(context)
+    return _exchange_cu445_with_recovery(exchange, envelope, operation)[0]
+
+
+def _exchange_cu445_with_recovery(exchange, envelope, operation):
+    """Share the existing no-replay recovery across caller and original delivery.
+
+    A stale original-delivery packet can race with independent Runtime work.
+    Recover the same Goal/cursor once and let the caller inspect exact evidence.
+    """
     try:
-        return exchange(envelope, operation)
+        return exchange(envelope, operation), False
     except (TimeoutError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
         if operation == "status":
             raise
@@ -969,14 +970,14 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
         # A write may have committed before the reply was lost. Read the
         # existing Goal with the original display cursor. Do not replay any
         # candidate, claim, replan or advance.
-        reconnect = {"goal_identity": context["goal_identity"]}
+        reconnect = {"goal_identity": envelope["goal_identity"]}
         if envelope.get("cursor") is not None:
             reconnect["cursor"] = envelope["cursor"]
         current = exchange(reconnect, "status")
         if rejection is not None:
             return {**current, "native_recovery": {"original_error": rejection["error"],
-                    "original_operation": rejection["operation"], "replayed": False}}
-        return current
+                    "original_operation": rejection["operation"], "replayed": False}}, False
+        return current, True
 
 
 
