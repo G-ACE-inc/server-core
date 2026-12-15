@@ -87,6 +87,10 @@ class ServiceAdmissionTests(unittest.TestCase):
         self.assertEqual(mod.require_registered(registry, e["repository"], SHA, "receiver")["compose_file"], "compose.chat-host.yml")
         with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_DEPLOY_REGISTRATION_INVALID"):
             mod.require_registered(registry, e["repository"], "d"*40, service)
+        e["server_project_path"] = "/home/admin1/projects/server-core"
+        with self.assertRaisesRegex(mod.AdmissionError, "HOST_REPOSITORY_PATH_DENIED"):
+            mod.require_registered(registry, e["repository"], SHA, service)
+        e["server_project_path"] = "/home/admin1/server-core"
         e["project_control_runtime_target"]["deploy_services"].append("server-core-bounded-host")
         with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_DEPLOY_REGISTRATION_INVALID"):
             mod.require_registered(registry, e["repository"], SHA, service)

@@ -84,6 +84,8 @@ def require_registered(registry, repository, target_sha, service, *, permission=
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise AdmissionError("COMPOSE_DIGEST_INVALID")
     path = entry.get("server_project_path")
+    if control and path != "/home/admin1/server-core":
+        raise AdmissionError("HOST_REPOSITORY_PATH_DENIED")
     core_receiver = (repository == "G-ACE-inc/server-core" and path == "/home/admin1/server-core"
                      and service == "receiver" and compose == "compose.chat-host.yml"
                      and runtime.get("compose_project_name") == "server-core-chat-host")
