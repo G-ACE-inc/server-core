@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7722254636",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-T07-contabo-project-control-existing-read-provider-1182"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "service:contabo/project-control"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport json,os,pwd,grp,subprocess,shlex\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core');assert pwd.getpwuid(os.geteuid()).pw_name=='admin1' and root.stat().st_uid==os.geteuid()\ncontainer='server-core-project-control';group=grp.getgrnam('docker').gr_gid;user=pwd.getpwuid(os.geteuid()).pw_name\nassert group in os.getgrouplist(user,pwd.getpwnam(user).pw_gid)\ndef docker(args,timeout=12):\n cmd=['docker',*args];cmd=cmd if group in os.getgroups() else ['sg','docker','-c',shlex.join(cmd)]\n p=subprocess.run(cmd,capture_output=True,text=True,timeout=timeout);return p.returncode,p.stdout.strip()\nrc,placement=docker(['inspect','--format','{{index .Config.Labels \"com.docker.compose.service\"}}|{{.State.Status}}|{{.State.Health.Status}}',container]);print(json.dumps({'project_control_service_read':rc==0,'placement':placement if rc==0 else None}));assert rc==0 and placement=='server-core-project-control|running|healthy'\ncode='''import json,sys\nsys.path.insert(0,\"/app/scripts\")\nimport github_project_control as pc\ncontract=pc.load_json(pc.DEFAULT_CONTRACT,\"CONTRACT_INVALID\");pc.validate_contract(contract)\nq=\"query($id:ID!){node(id:$id){... on ProjectV2Item{id project{id} content{... on Issue{url state}} fieldValues(first:100){nodes{... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}} pageInfo{hasNextPage}}}}}\"\ntry:\n raw=pc.gh_run([\"api\",\"graphql\",\"-f\",\"query=\"+q,\"-f\",\"id=PVTI_lAHODOQFoM4BEJIIzhQLbT4\"],contract);j=json.loads(raw);n=j[\"data\"][\"node\"];v={f[\"field\"][\"name\"]:f.get(\"text\",f.get(\"name\")) for f in n[\"fieldValues\"][\"nodes\"] if f.get(\"field\")};ok=not j.get(\"errors\") and n[\"id\"]==\"PVTI_lAHODOQFoM4BEJIIzhQLbT4\" and n[\"project\"][\"id\"]==contract[\"project\"][\"node_id\"] and n[\"content\"][\"url\"]==\"https://github.com/G-ACE-inc/server-core/issues/445\" and n[\"content\"][\"state\"]==\"OPEN\" and not n[\"fieldValues\"][\"pageInfo\"][\"hasNextPage\"];print(json.dumps({\"verified\":ok,\"fields\":{k:v.get(k) for k in (\"Mutation Owner\",\"Change Unit\",\"Gate\",\"Wave\")} if ok else {},\"write_performed\":False}))\nexcept Exception as exc:print(json.dumps({\"verified\":False,\"error_type\":type(exc).__name__,\"write_performed\":False}))\n'''\nrc,out=docker(['exec',container,'python3','-B','-c',code],18);print(json.dumps({'existing_project_control_read_exit':rc,'result':json.loads(out) if rc==0 and out.startswith('{') else None}));\nrc,out=subprocess.getstatusoutput('git -C /home/admin1/server-core grep -l owner_context= HEAD -- scripts');print(json.dumps({'owner_context_committed_call_sites':out.splitlines() if rc==0 else [],'grep_exit':rc,'write_performed':False}))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
