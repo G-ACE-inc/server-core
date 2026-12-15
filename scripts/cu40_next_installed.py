@@ -455,7 +455,7 @@ class InstalledRuntime:
                     route_authorizer=route_authorizer,resume_authorizer=resume_authorizer,
                     production_admission=admission,formal_audit=formal_audit,
                     trial_verifier=trial_verifier,release_verifier=release_verifier,
-                    installed_revision=revision,evidence_refreshers=refreshers,continuation_planner=continuation_planner,source_hashes_reader=source_hashes_reader,work_receipt_reader=work_receipt_reader,workers=workers,budget_seconds=budget_seconds)
+                    installed_revision=revision,evidence_refreshers=refreshers,continuation_planner=continuation_planner,source_hashes_reader=source_hashes_reader,work_receipt_reader=work_receipt_reader,dependency_projection=project,workers=workers,budget_seconds=budget_seconds)
 
     @staticmethod
     def supports_registered_patch_work_receipts():

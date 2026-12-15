@@ -137,7 +137,7 @@ def prepared_host_action(action):
 
 class Runtime:
     def __init__(self, store: Store, owner_current: str, planner, routes: dict[str, Route],
-                 *, gate, verifiers=None, acceptance_verifiers=None, acceptance_resolver=None, host_recoverers=None, resume_authorizer=None, route_authorizer=None, host_sender=None, host_source_reader=None, current_host_contract_reader=None, production_admission=None, formal_audit=None, release_verifier=None, trial_verifier=None, installed_revision=None, evidence_refreshers=None, continuation_planner=None, source_hashes_reader=None, work_receipt_reader=None, workers=4, budget_seconds=20):
+                 *, gate, verifiers=None, acceptance_verifiers=None, acceptance_resolver=None, host_recoverers=None, resume_authorizer=None, route_authorizer=None, host_sender=None, host_source_reader=None, current_host_contract_reader=None, production_admission=None, formal_audit=None, release_verifier=None, trial_verifier=None, installed_revision=None, evidence_refreshers=None, continuation_planner=None, source_hashes_reader=None, work_receipt_reader=None, dependency_projection=None, workers=4, budget_seconds=20):
         if not isinstance(owner_current, str) or not re.fullmatch(r'https://github\.com/[^/\s]+/[^/\s]+/issues/[1-9][0-9]*', owner_current):
             raise ValueError('OWNER_REQUIRED')
         if type(workers) is not int or not 1 <= workers <= 4 or isinstance(budget_seconds,bool) or not 0 < budget_seconds <= 40:
@@ -190,6 +190,9 @@ class Runtime:
         self.continuation_planner = continuation_planner
         self.source_hashes_reader = source_hashes_reader
         self.work_receipt_reader = work_receipt_reader
+        if dependency_projection is not None and (self.isolated or not callable(dependency_projection)):
+            raise Conflict('DEPENDENCY_PROJECTION_COMPOSITION_INVALID')
+        self.dependency_projection = dependency_projection
         self.resume_authorizer = resume_authorizer
         self.route_authorizer = route_authorizer
         self.host_sender = host_sender
@@ -657,6 +660,43 @@ class Runtime:
                 missing.append({'action':name,'evidence_action':ref,'reason':'CURRENT_EVIDENCE_REVALIDATION_REQUIRED'})
         return missing
 
+    def _dependency_release_binding(self,s,name):
+        """Bind only the exact action and completed dependency closure.
+        
+        A different revision caused by independent work does not invalidate
+        an unchanged dependency, but a changed mapping or observation does.
+        """
+        action=s['goal']['actions'][name]
+        deps=action.get('depends_on',[])
+        if not deps:return None
+        return digest({'goal':s['goal_identity'],'phase':s['phase'],'action':action,
+                       'dependencies':{n:{'mapping':s['goal']['actions'].get(n),
+                           'observation':s['observations'].get(n),
+                           'completed':n in s['turn'].get('completed_actions',[]),
+                           'blocked':s['turn'].get('blocked_actions',{}).get(n)} for n in deps}})
+
+    def _dependency_projected(self,s,name):
+        """Publish/read back the durable predecessor before releasing work.
+
+        No state is rolled back on loss, and no receipt is an admission grant.
+        The callback is provided solely by the existing installed owner.
+        """
+        if self.dependency_projection is None or not s['goal']['actions'][name].get('depends_on'):
+            return True
+        try:
+            self._assert_write_authority()
+            receipt=self.dependency_projection()
+            p=receipt.get('projection',{})
+            return (receipt.get('readback_verified') is True
+                    and p.get('owner_current')==self.owner
+                    and p.get('goal_identity')==s['goal_identity']
+                    and p.get('revision')==s['revision']
+                    and p.get('snapshot_sha256')==digest(s)
+                    and p.get('phase')==s['phase']
+                    and self._dependency_release_binding(self._load(),name)==self._dependency_release_binding(s,name))
+        except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError):
+            return False
+
     def _packet_allowed(self,s,name):
         action=s['goal']['actions'][name]
         if self._current_evidence_gaps(s,name):return False
@@ -726,6 +766,7 @@ class Runtime:
                 if not self._owner_host_auto(a) or not self._packet_allowed(s,name):continue
                 if i and (i['state']!='AI_REQUIRED' or i.get('prepared_host')):continue
                 if ('prepare',name) in attempted:continue
+                if not self._dependency_projected(s,name):continue
                 if self.route_authorizer('host-prepare',deepcopy(a),deepcopy(i),deepcopy(s['turn'])) is not True:continue
                 if i is None or not i.get('mechanical_prepare'):
                     if i is None:i=self._intent(s,name,p,'AI_REQUIRED')
@@ -842,6 +883,7 @@ class Runtime:
             raise Conflict('GPT_CLAIM_CAPACITY_REACHED')
         if not any(x['action']==action and x['claim_required'] for x in self._packets(s,p)):
             raise Conflict('NOT_GPT_ACTION')
+        if not self._dependency_projected(s,action):raise Conflict('DEPENDENCY_CURRENT_PROJECTION_UNVERIFIED')
         self._intent(s,action,p,'AI_REQUIRED')
         s['metrics']['gpt_claims']=s['metrics'].get('gpt_claims',0)+1
         self._save(s,s['revision']); return self.status()
@@ -860,9 +902,16 @@ class Runtime:
             p=self._plan(latest)
             names=[x['action'] for x in self._packets(latest,p) if x['claim_required']]
             if not names:break
-            try:self.claim_gpt(latest['revision'],names[0])
-            except Conflict:break
-            claimed.append(names[0])
+            chosen=None
+            for name in names:
+                if time.monotonic()>=deadline:break
+                try:self.claim_gpt(latest['revision'],name)
+                except Conflict as exc:
+                    if str(exc)=='DEPENDENCY_CURRENT_PROJECTION_UNVERIFIED':continue
+                    break
+                chosen=name;break
+            if chosen is None:break
+            claimed.append(chosen)
         return claimed
 
     def _claim(self, s, limit):
@@ -879,6 +928,7 @@ class Runtime:
             if len(batch) >= limit: break
             if a['owner_current'] != self.owner or a['intent'] != s['goal']['scope']['intent']:
                 continue
+            if not self._dependency_projected(s,name):continue
             intent=self._intent(s,name,p,'DISPATCH_INTENT')
             batch.append((name,route,deepcopy(a),deepcopy(intent)))
         if batch: self._save(s,s['revision'])
@@ -989,6 +1039,8 @@ class Runtime:
             latest=self._load()
             if (latest['intents'].get(action)!=intent or latest['phase']!='ACTIVE'
                     or time.monotonic()>=deadline or not self._mechanical_allowed(latest,action,entry[1],'dispatch')): return False
+            if not self._dependency_projected(latest,action):return False
+            released=self._dependency_release_binding(latest,action)
             latest['intents'][action]['state']='IN_FLIGHT'
             latest['intents'][action]['started_at']=datetime.now(timezone.utc).isoformat()
             latest['metrics']['mechanical_started']=latest['metrics'].get('mechanical_started',0)+1
@@ -999,7 +1051,8 @@ class Runtime:
         else: return False
         saved=self._load()
         if (saved['intents'].get(action)!=running or saved['phase']!='ACTIVE'
-                or time.monotonic()>=deadline or not self._mechanical_allowed(saved,action,entry[1],'dispatch')):return False
+                or time.monotonic()>=deadline or not self._mechanical_allowed(saved,action,entry[1],'dispatch')
+                or (self.dependency_projection is not None and self._dependency_release_binding(saved,action)!=released)):return False
         self._assert_write_authority()
         began=time.monotonic_ns();start=datetime.now(timezone.utc).isoformat()
         self._live_dispatches.add(running['id'])
@@ -1078,6 +1131,8 @@ class Runtime:
                             if (latest['phase']!='ACTIVE' or latest['intents'].get(name)!=intent
                                     or time.monotonic()>=deadline or not self._packet_allowed(latest,name)
                                     or self.route_authorizer('host-dispatch',deepcopy(action),deepcopy(intent),deepcopy(latest['turn'])) is not True):return False
+                            if not self._dependency_projected(latest,name):return False
+                            released=self._dependency_release_binding(latest,name)
                             if current_proof is not None:latest['intents'][name]['current_host_contract']=deepcopy(current_proof)
                             latest['intents'][name].pop('preflight_diagnostic',None)
                             latest['metrics']['host_preflight_verified']=latest['metrics'].get('host_preflight_verified',0)+1
@@ -1089,7 +1144,8 @@ class Runtime:
                             except Conflict:continue
                         else:return False
                         saved=self._load()
-                        if saved['intents'].get(name)!=intent or saved['phase']!='ACTIVE':return False
+                        if (saved['intents'].get(name)!=intent or saved['phase']!='ACTIVE'
+                                or (self.dependency_projection is not None and self._dependency_release_binding(saved,name)!=released)):return False
                         # Check authority again at the actual call boundary. An
                         # intervening pause/denial leaves a conservative unknown.
                         if (time.monotonic()>=deadline or not self._packet_allowed(saved,name) or self.route_authorizer('host-dispatch',deepcopy(action),deepcopy(intent),deepcopy(saved['turn'])) is not True):return False
@@ -1368,6 +1424,7 @@ class Runtime:
                         self._save(latest,expected_revision)
             return {'status':self.status(),'prepared_host':deepcopy(packet)}
         if s['revision']!=expected_revision: raise Conflict('STALE_REVISION')
+        if not self._dependency_projected(s,action):raise Conflict('DEPENDENCY_CURRENT_PROJECTION_UNVERIFIED')
         with self.store.operation_lock(intent['id']) as acquired:
             if not acquired: raise Conflict('HOST_PREPARE_BUSY')
             latest=self._load()

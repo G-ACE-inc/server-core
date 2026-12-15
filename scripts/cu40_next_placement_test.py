@@ -558,6 +558,68 @@ class CandidateNativeContractTests(unittest.TestCase):
         snapshot['observations']['test']['work_execution']['receipt_id']=snapshot['observations']['code']['work_execution']['receipt_id']
         self.assertEqual(measured_work(snapshot)['all_kinds_by_scope']['ISOLATED_TOOL']['observed_count'],3)
 
+    def test_protected_advance_projects_accepted_dependency_before_successor(self):
+        """Actual protected CAS, independent evaluation, lost projection, same-ID recovery."""
+        import tempfile, hashlib
+        from cu40_next_runtime import Runtime,Route,Observation,digest
+        from cu40_next_protected_store import ProtectedStore,local_host_identity
+        from cu40_next_current import read_projection
+        from scripts.github_project_chat_turn_gate import plan_goal_actions,evaluate
+        owner='https://github.com/G-ACE-inc/server-core/issues/445';rev='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60'
+        scope={'current':owner,'intent':'protected dependency release fixture'}
+        def action(name,deps,route=None):
+            return dict(requirements=['r'],depends_on=deps,resources=[name],owner_current=owner,
+                intent=scope['intent'],effect='observe',runtime_route=route,source_revision=rev,verification_route='candidate-test')
+        actions={'first':action('first',[]),'next':action('next',['first'],'read'),'other':action('other',[],'other')}
+        goal=dict(scope=scope,objective=scope['intent'],requirements={'r':{'status':'MISSING','description':'fixture only'}},actions=actions)
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,
+            purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',
+            remaining_actions=list(actions),independent_actions=[],completed_actions=[])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);st=root.stat()
+            binding=dict(owner_current=owner,project_item_id='fixture',mutation_owner='GPT_CHAT',change_unit='CU445',root=tmp,
+                root_device=st.st_dev,root_inode=st.st_ino,host_identity=local_host_identity(),namespace='a'*64,writer_epoch=1,authority_evidence=owner)
+            store=ProtectedStore(owner,lambda _:binding)
+            current={'body':'fixture'};lost=[True];effects=[];verified=[]
+            def read_current(_):
+                body=current['body']
+                return dict(issue_url=owner,item_id='fixture',current_body=body,current_body_sha256=hashlib.sha256(body.encode()).hexdigest())
+            def write_current(_,item,expected,body):
+                assert item=='fixture' and expected==hashlib.sha256(current['body'].encode()).hexdigest()
+                if lost[0]:raise OSError('fixture lost projection')
+                current['body']=body
+            def project():
+                return store.reconcile_current(read_current,write_current,lambda *a:True)
+            def verify(a,i,c):
+                verified.append(i['id']);return Observation('OBSERVED',owner,rev)
+            def dependent(a,i):
+                p=read_projection(current['body']);s=store.load()
+                assert p is not None and p['goal_identity']==s['goal_identity']
+                assert {'revision':p['revision'],'sha256':p['snapshot_sha256']} in s['revision_lineage']
+                assert s['observations']['first']['kind']=='OBSERVED'
+                effects.append(('next',i['id']));return Observation('OBSERVED',owner,rev)
+            def other(a,i):
+                effects.append(('other',i['id']));return Observation('OBSERVED',owner,rev)
+            rt=Runtime(store,owner,plan_goal_actions,{'read':Route(dependent),'other':Route(other)},gate=evaluate,
+                production_admission=lambda *a:True,dependency_projection=project,verifiers={'candidate-test':verify},workers=1)
+            s=rt.start(goal,turn);s=rt.claim_gpt(s['snapshot_revision'],'first')
+            op=store.load()['intents']['first']['id']
+            payload={'operation_id':op,'goal_identity':s['goal_identity'],'action_digest':digest(actions['first']),'result':{'fixture':'actual'}}
+            s=rt.submit_current({'first':payload})
+            for _ in range(3):s=rt.advance(store.load()['revision'])
+            saved=store.load()
+            self.assertEqual(saved['observations']['first']['id'],op)
+            self.assertEqual(verified,[op]);self.assertNotIn('next',saved['intents'])
+            self.assertEqual([a for a,i in effects],['other'])
+            lost[0]=False
+            for _ in range(3):s=rt.advance(store.load()['revision'])
+            saved=store.load()
+            self.assertEqual(verified,[op]);self.assertEqual(saved['observations']['first']['id'],op)
+            self.assertEqual([a for a,i in effects],['other','next'])
+            self.assertEqual(saved['observations']['next']['id'],effects[-1][1])
+            self.assertFalse(saved['turn']['pending_actions'])
+            print('ACTUAL_PROTECTED_DEPENDENCY_PROJECTION_TEST_ONLY',op,flush=True)
+
     def test_gpt_submit_runs_next_actual_runtime_operation(self):
         import tempfile, threading, time
         from types import SimpleNamespace

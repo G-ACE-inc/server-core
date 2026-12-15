@@ -801,6 +801,40 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
 
         if not protected and (args.operation=='resume-master' or (args.operation=='refresh-evidence' and args.action not in result.get('pending_actions',{}))):
             result=runtime.advance(result['snapshot_revision'])
+        if protected and isinstance(result,dict):
+            # A read-only status never publishes. A dependent GPT packet may
+            # leave the owner boundary only with exact Current readback.
+            # Keep independent work and existing candidate reconciliation.
+            def bound_packets(status):
+                if not isinstance(status,dict) or status.get('schema_version')!='cu40-next.status.v1':return status
+                packets=status.get('next_packet',[])
+                if not any(p.get('dependencies') for p in packets):return status
+                proof=status.get('current_projection')
+                try:
+                    saved=runtime.store.load()
+                    if not isinstance(proof,dict) and callable(installed_readback):
+                        raw=installed_readback()
+                        proof={'revision':raw.get('revision'),'snapshot_sha256':raw.get('snapshot_sha256'),
+                               'readback_verified':raw.get('protected_store_readback_verified'),'refresh_required':False}
+                    from cu40_next_runtime import digest
+                    verified=(isinstance(proof,dict) and proof.get('readback_verified') is True
+                              and proof.get('refresh_required') is False
+                              and proof.get('revision')==saved['revision']==status['snapshot_revision']
+                              and saved['goal_identity']==status['goal_identity']
+                              and proof.get('snapshot_sha256')==digest(saved))
+                except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError):
+                    verified=False
+                if verified:return status
+                blocked=[p['action'] for p in packets if p.get('dependencies')]
+                safe={**status,'next_packet':[p for p in packets if not p.get('dependencies')],
+                      'dependency_projection_pending':blocked}
+                if not safe['next_packet'] and safe.get('disposition')=='AI_REQUIRED':
+                    safe['disposition']='WAIT_OR_RECONCILE'
+                safe['execution_contract']={**status.get('execution_contract',{}),
+                    'next_operation':'resume_existing_to_verify_dependency_current'}
+                return safe
+            if result.get('schema_version')=='cu40-next.status.v1':result=bound_packets(result)
+            elif isinstance(result.get('status'),dict):result={**result,'status':bound_packets(result['status'])}
         if prepared is not None:result['bootstrap']=prepared
         # An explicit entry/resume is a delivery boundary even when the
         # saved Goal and cursor are unchanged. Cursor history still filters
