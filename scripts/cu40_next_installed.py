@@ -1339,29 +1339,11 @@ def run_registered_owner_operation(argv,*,owner_job,session,owner_admission,owne
         if installed.runtime._load()!=snapshot or installed._read_current_snapshot()!=original:raise Conflict('OWNER_EVALUATION_STATE_CHANGED')
         return result
     if kind=='rollback-delivery-canary':
-        from cu40_next_current import deliver_legacy_handoff
-        from cu40_next_adapters import _delivery_checkpoint,_delivery_pending_preserved,owner_product_pair_role
-        from cu40_next_runtime import digest
-        required={'operation','expected_revision','action_name','original_reader','legacy_reader','legacy_writer','fence_authorizer'}
-        if set(owner_control)!=required or not all(callable(owner_control[k]) for k in ('original_reader','legacy_reader','legacy_writer','fence_authorizer')):raise Conflict('OWNER_CANARY_ROLLBACK_CAPABILITIES_REQUIRED')
-        runtime=installed.runtime;runtime._assert_write_authority();saved=runtime._load();binding=runtime.store.binding
-        if saved['revision']!=owner_control['expected_revision']:raise Conflict('STALE_REVISION')
-        record=owner_control['original_reader'](installed.owner,runtime.installed_revision,'canary')
-        if not isinstance(record,dict) or set(record)!={'active_binding','active_snapshot','origin_snapshot'}:raise Conflict('OWNER_CANARY_ORIGINAL_UNAVAILABLE')
-        active=record['active_binding'];origin=record['origin_snapshot'];active_snapshot=record['active_snapshot']
-        runtime._validate_snapshot(origin);runtime._validate_snapshot(active_snapshot)
-        role=owner_product_pair_role(active_snapshot,owner_control['action_name']);i=active_snapshot['intents'].get(owner_control['action_name'],{})
-        if (role is None or role[0]!='canary' or role[2]!='execution' or i.get('owner_delivery_source_revision')!=runtime.installed_revision
-                or i.get('owner_delivery_readback_only') is not True or active_snapshot['turn']['pending_actions'].get(owner_control['action_name'])!=i.get('id')
-                or saved['phase']!='MASTER_PAUSED' or active.get('namespace')==binding.get('namespace') or active.get('root')==binding.get('root')
-                or not _delivery_checkpoint(active_snapshot,origin) or not _delivery_checkpoint(saved,origin) or not _delivery_pending_preserved(origin,saved)):
-            raise Conflict('OWNER_CANARY_ROLLBACK_SCOPE_UNVERIFIED')
-        # Only original pending readback is eligible while paused. A remaining
-        # unknown effect is not transferred or resent.
-        status=runtime.advance(saved['revision'],paused_only=True)
-        if status['pending_actions']:return {'status':status,'handoff':None,'dispatch_authorized':False}
-        handoff=deliver_legacy_handoff(runtime,status['snapshot_revision'],**{k:owner_control[k] for k in ('legacy_reader','legacy_writer','fence_authorizer')})
-        return {'status':runtime.status(),'handoff':handoff,'dispatch_authorized':False}
+        # The old operation handed control to CU40. Keep historical evidence
+        # and the standalone compatibility helper, but no new T25 handoff.
+        # Same-CU return uses restore-delivery-checkpoint with the original
+        # canary binding and the next writer epoch, then normal resume.
+        raise Conflict('OWNER_CANARY_SAME_CU_RESTORE_REQUIRED')
     if kind=='legacy-handoff':
         from cu40_next_current import deliver_legacy_handoff
         if set(owner_control)!={'operation','expected_revision','legacy_reader','legacy_writer','fence_authorizer'}:raise Conflict('REGISTERED_OWNER_CONTROL_INVALID')

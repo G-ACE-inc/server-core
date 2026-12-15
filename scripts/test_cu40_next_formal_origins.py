@@ -383,7 +383,7 @@ class ProducerConnectionTests(unittest.TestCase):
         result=obj.native_consumer_exchange(goal_identity=before['goal_identity']);self.assertEqual(result['exit_code'],0,result)
         packet=result['result']['native_work']['work'];self.assertTrue(packet);self.assertTrue(all(x['owner_trial']['engine'] in ('baseline','next') for x in packet));self.assertFalse(rt.status()['verified_complete']);self.assertNotIn(p,rt._load()['turn']['completed_actions'])
 
-    def test_canary_restore_and_actual_legacy_rollback_without_active_writer_change(self):
+    def test_canary_same_cu_restore_and_next_actual_work(self):
         import json
         from unittest.mock import patch
         from cu40_next_adapters import adopted_components
@@ -398,23 +398,69 @@ class ProducerConnectionTests(unittest.TestCase):
         def binding(path,epoch):
             path.mkdir(mode=0o700);st=path.stat()
             return {**a_binding,'root':str(path),'root_device':st.st_dev,'root_inode':st.st_ino,'namespace':namespace,'writer_epoch':epoch}
-        old=binding(root/'old-canary',1);new=binding(root/'new-canary',2);frozen=[False]
+        old=binding(root/'old-canary',1);new=binding(root/'new-canary',2);frozen=[False];second_frozen=[False]
         source_store=ProtectedStore(OWNER,lambda _:old if not frozen[0] else {**old,'writer_epoch':0})
         source_runtime=Runtime(source_store,OWNER,planner,{},gate=gate,production_admission=lambda *a:True,resume_authorizer=lambda *a:True,installed_revision=REV)
         source_store.restore_initial_checkpoint(origin,authorize=lambda proposal:proposal['source_sha256']==digest(origin),validate_snapshot=source_runtime._validate_snapshot)
         source_runtime.resume_master(origin['revision'],{},advance=False);source_runtime.pause(source_runtime._load()['revision']);source=source_runtime._load();frozen[0]=True
-        store=ProtectedStore(OWNER,lambda _:new);runtime=Runtime(store,OWNER,planner,{},gate=gate,production_admission=lambda *a:True,installed_revision=REV)
+        store=ProtectedStore(OWNER,lambda _:new if not second_frozen[0] else {**new,'writer_epoch':0});runtime=Runtime(store,OWNER,planner,{},gate=gate,production_admission=lambda *a:True,installed_revision=REV)
         dest=object.__new__(InstalledRuntime);dest.runtime=runtime;dest.owner=OWNER
         dest._transfer_authorizer=lambda proposal:frozen[0] and proposal['source_sha256']==digest(source) and proposal['new_binding']==new and proposal['old_binding']==old
         record={'binding':old,'snapshot':source,'active_binding':a_binding,'origin_snapshot':origin,'active_snapshot':original}
         restored=restore_delivery_checkpoint(dest,p,'canary',lambda *a:record)
         self.assertEqual(restored['phase'],'MASTER_PAUSED');self.assertFalse(restored['new_writer_activated']);self.assertEqual(active._load(),original)
-        path=root/'legacy.json';writes=[]
-        def read(_):return json.loads(path.read_text()) if path.exists() else None
-        def write(_,checkpoint,proposal):path.write_text(json.dumps(checkpoint));writes.append(proposal)
-        control={'operation':'rollback-delivery-canary','expected_revision':restored['snapshot_revision'],'action_name':p,'original_reader':lambda *a:{k:record[k] for k in ('active_binding','active_snapshot','origin_snapshot')},'legacy_reader':read,'legacy_writer':write,'fence_authorizer':lambda proposal:proposal['owner_current']==OWNER and proposal['goal_identity']==origin['goal_identity']}
-        with patch.object(InstalledRuntime,'from_registered_dev_job',return_value=dest):out=run_registered_owner_operation([],owner_job=object(),session='fixture',owner_admission=lambda *a:False,owner_control=control)
-        self.assertTrue(out['handoff']['legacy_checkpoint_readback_verified']);self.assertFalse(out['handoff']['new_writer_activated']);self.assertEqual(len(writes),1);self.assertEqual(active._load(),original)
+        # The previous T25 control must not dispatch the legacy writer.
+        with patch.object(InstalledRuntime,'from_registered_dev_job',return_value=dest):
+            with self.assertRaisesRegex(Conflict,'OWNER_CANARY_SAME_CU_RESTORE_REQUIRED'):
+                run_registered_owner_operation([],owner_job=object(),session='fixture',owner_admission=lambda *a:False,owner_control={'operation':'rollback-delivery-canary'})
+        entered=runtime._load()
+        def rejected(store):
+            try:store.assert_authority()
+            except Conflict as exc:return str(exc)
+            self.fail('old writer still admitted')
+        first={'origin_snapshot':origin,'source_binding':old,'target_binding':new,'source_snapshot':source,'target_snapshot':entered,'old_writer_rejection':rejected(source_store)}
+        second_frozen[0]=True
+        back={**old,'writer_epoch':3};back_store=ProtectedStore(OWNER,lambda _:back)
+        receipts={}
+        def verify(a,i,c):
+            actual=hashlib.sha256((root/a['work_paths'][0]).read_bytes()).hexdigest()
+            return Observation('OBSERVED',OWNER,REV,'test-only actual file readback') if c=={'sha256':actual} else Observation('UNKNOWN')
+        rr=Runtime(back_store,OWNER,planner,{},gate=gate,production_admission=lambda *a:True,resume_authorizer=lambda *a:True,installed_revision=REV,verifiers={'native_effect_readback':verify},work_receipt_reader=lambda a,i,o:receipts[i['id']])
+        returning=object.__new__(InstalledRuntime);returning.runtime=rr;returning.owner=OWNER
+        returning._transfer_authorizer=lambda proposal:second_frozen[0] and proposal['source_sha256']==digest(entered) and proposal['new_binding']==back and proposal['old_binding']==new
+        out=restore_delivery_checkpoint(returning,p,'canary',lambda *a:{**record,'binding':new,'snapshot':entered})
+        self.assertEqual(out['phase'],'MASTER_PAUSED');self.assertFalse(out['new_writer_activated'])
+        restored=rr._load();second={'origin_snapshot':origin,'source_binding':new,'target_binding':back,'source_snapshot':entered,'target_snapshot':restored,'old_writer_rejection':rejected(store)}
+        self.assertEqual(restored['turn']['pending_actions'],entered['turn']['pending_actions'])
+        self.assertEqual(active._load(),original)
+        # Execute new mapped work after restoring the same CU445, not a
+        # synthetic legacy checkpoint or replay of a prior operation.
+        rr.resume_master(restored['revision'],{},advance=False)
+        import time
+        names=['restored-work-1','restored-work-2'];actions={}
+        for j,n in enumerate(names):
+            actions[n]=dict(owner_current=OWNER,intent=restored['goal']['scope']['intent'],requirements=['T25'],depends_on=names[:j],effect='mutate',runtime_route=None,verification_route='native_effect_readback',source_revision=REV,source_path=n+'.py',resources=['file:'+n],work_paths=[n+'.py'],work_kind='IMPLEMENTATION_TOOL',expected_tests=['actual-content-read'],description='Test-only same-CU restored work')
+        rr.replan(rr._load()['revision'],add_actions=actions,retire_actions=[],reason='test-only next work after restored checkpoint',evidence=OWNER)
+        packets=[]
+        for n in names:
+            rr.claim_gpt(rr._load()['revision'],n);s=rr._load();i=s['intents'][n];a=s['goal']['actions'][n]
+            path=root/a['work_paths'][0];started=time.monotonic_ns();path.write_text('restored actual work '+n);ended=time.monotonic_ns()
+            value=hashlib.sha256(path.read_bytes()).hexdigest();receipt=dict(operation_id=i['id'],action_digest=i['payload_digest'],kind=a['work_kind'],clock_id='test-only-local',started_ns=started,ended_ns=ended,resources=a['resources'],before={},after={a['work_paths'][0]:value},scope='ADMITTED_TOOL',exit_code=0)
+            receipt['receipt_id']=digest(receipt);receipts[i['id']]=receipt
+            packets.append(dict(action=n,operation_id=i['id'],goal_identity=s['goal_identity'],action_digest=i['payload_digest'],snapshot_revision=s['revision']))
+            result=rr.submit(s['revision'],n,{'goal_identity':s['goal_identity'],'operation_id':i['id'],'action_digest':i['payload_digest'],'result':{'sha256':value}})
+            rr.reconcile(result['snapshot_revision'],n)
+        resumed=rr._load();self.assertEqual(resumed['goal_identity'],origin['goal_identity']);self.assertTrue(set(names)<=set(resumed['turn']['completed_actions']))
+        cycle=dict(surface='GPT_CHAT',session='test-only-restored',turn='same',packet=packets[0],next_packet=packets[1],receipt_id=receipts[packets[0]['operation_id']]['receipt_id'],advance_actions=[])
+        from cu40_next_adapters import owner_delivery_original_observation
+        i=original['intents'][p];original_record=dict(operation_id=i['id'],action_digest=i['payload_digest'],goal_identity=original['goal_identity'],owner_current=OWNER,source_revision=REV,kind='canary',evidence=OWNER+'#issuecomment-123',original=dict(transfer=first,rollback=second,runtime_snapshot=resumed,new_entry_cycle=cycle))
+        def observe(r):return owner_delivery_original_observation(original,original['goal']['actions'][p],i,{},installed_revision=REV,original_reader=lambda *_:deepcopy(r),original_authorizer=lambda *_:True,routes={},source_api=lambda *_:{},active_binding=a_binding)
+        self.assertEqual(observe(original_record).kind,'OBSERVED')
+        bad=deepcopy(original_record);bad['original']['rollback']['target_binding']['root']=a_binding['root'];self.assertEqual(observe(bad).kind,'UNKNOWN')
+        bad=deepcopy(original_record);bad['original']['new_entry_cycle']['next_packet']=packets[0];self.assertEqual(observe(bad).kind,'UNKNOWN')
+        bad=deepcopy(original_record);bad['original']['runtime_snapshot']['observations'][names[0]].pop('work_execution');self.assertEqual(observe(bad).kind,'UNKNOWN')
+        bad=deepcopy(original_record);bad['original']={'transfer':first,'drained_snapshot':entered,'legacy_handoff':{},'legacy_checkpoint':{},'legacy_tool':{}};self.assertEqual(observe(bad).detail,'OWNER_CANARY_SAME_CU_ORIGINALS_REQUIRED')
+        self.assertEqual(active._load(),original)
 
 
 class AdoptedInventoryTests(unittest.TestCase):

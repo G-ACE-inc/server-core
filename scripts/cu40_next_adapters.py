@@ -2113,26 +2113,34 @@ def owner_delivery_original_observation(snapshot,action,intent,candidate,*,insta
                 if before['minimum_candidate'] and (any(b[k] is None or a[k] is None or a[k]<b[k] for k in metrics) or not any(a[k]>b[k] for k in metrics)):return unknown('OWNER_CORRECTION_IMPROVEMENT_UNVERIFIED')
                 proof={'before_sha256':digest(before),'after_sha256':digest(after),'correction_receipt':w[3]['receipt_id']}
         elif kind=='canary':
-            from cu40_next_current import audit_legacy_handoff
-            from cu40_next_parallel import validate_receipt
-            from scripts.github_project_chat_turn_gate import plan_goal_actions,pending_binding
-            if set(p)!={'transfer','drained_snapshot','legacy_handoff','legacy_checkpoint','legacy_tool'}:return unknown('OWNER_CANARY_ORIGINALS_MISSING')
-            event=_delivery_transfer(snapshot,p['transfer'],active_binding=active_binding,canary=True);drained=p['drained_snapshot'];h=p['legacy_handoff']
-            checkpoint=p['legacy_checkpoint'];tool=p['legacy_tool']
-            goal=deepcopy(drained['goal'])
-            for k,v in drained.get('acceptance_evidence',{}).items():goal['requirements'][k].update(status='VERIFIED',evidence=v['evidence'],revision=v['revision'])
-            if (not event or not _delivery_checkpoint(drained,p['transfer']['target_snapshot']) or drained.get('phase')!='MASTER_PAUSED' or drained['turn']['pending_actions']
-                    or not _delivery_pending_preserved(p['transfer']['target_snapshot'],drained) or checkpoint!={'goal':goal,'turn':drained['turn']}
-                    or h.get('owner_current')!=snapshot['owner_current'] or h.get('goal_identity')!=snapshot['goal_identity']
-                    or h.get('source_revision')!=drained['revision'] or h.get('source_sha256')!=digest(drained) or h.get('pending_sha256')!=digest({}) or h.get('destination_checkpoint_sha256')!=digest(checkpoint)
-                    or h.get('legacy_checkpoint_readback_verified') is not True or h.get('dispatch_authorized') is not False or h.get('new_writer_activated') is not False):return unknown('OWNER_CANARY_ROLLBACK_UNVERIFIED')
-            audit=audit_legacy_handoff(goal,checkpoint['turn'],snapshot['owner_current'])
-            plan=plan_goal_actions(checkpoint['turn'],goal)
-            if audit['goal_identity']!=snapshot['goal_identity'] or set(tool)!={'action','intent','receipt'} or tool['action'] not in plan['ready_actions']:return unknown('OWNER_CANARY_LEGACY_NEXT_ACTION_UNVERIFIED')
-            a=goal['actions'][tool['action']];i=tool['intent'];r=validate_receipt(tool['receipt'],a,i,isolated=False)
-            if (not r or i.get('payload_digest')!=digest(a) or i.get('binding')!=pending_binding(goal,tool['action'],i.get('id'))
-                    or i.get('binding',{}).get('goal_identity')!=snapshot['goal_identity']):return unknown('OWNER_CANARY_LEGACY_TOOL_UNVERIFIED')
-            proof={'transfer_sha256':digest(event),'handoff_sha256':digest(h),'legacy_receipt':r['receipt_id']}
+            # Master #7719578903: retain old handoff originals as history,
+            # not as success of the integrated CU445. Both legs use the
+            # existing fenced transfer event and same-CU checkpoint format.
+            if set(p)!={'transfer','rollback','runtime_snapshot','new_entry_cycle'}:return unknown('OWNER_CANARY_SAME_CU_ORIGINALS_REQUIRED')
+            transfer=p['transfer'];rollback=p['rollback'];resumed=p['runtime_snapshot']
+            first=_delivery_transfer(snapshot,transfer,active_binding=active_binding,canary=True)
+            second=_delivery_transfer(snapshot,rollback,active_binding=active_binding,canary=True)
+            entered=transfer['target_snapshot'];frozen=rollback['source_snapshot'];restored=rollback['target_snapshot']
+            old=transfer['source_binding'];new=transfer['target_binding'];back=rollback['target_binding']
+            root_fields=('root','root_device','root_inode','host_identity','namespace')
+            if (not first or not second or old['root']==new['root']
+                    or rollback['origin_snapshot']!=transfer['origin_snapshot']
+                    or rollback['source_binding']!=new
+                    or any(back[k]!=old[k] for k in root_fields)
+                    or (frozen!=entered and not _delivery_checkpoint(frozen,entered))
+                    or not _delivery_pending_preserved(entered,frozen)
+                    or resumed.get('phase')!='ACTIVE' or not _delivery_checkpoint(resumed,restored)
+                    or not _delivery_pending_preserved(transfer['origin_snapshot'],resumed)
+                    or not _delivery_pending_preserved(restored,resumed)
+                    or resumed.get('writer_transfers')!=restored.get('writer_transfers')):
+                return unknown('OWNER_CANARY_SAME_CU_ROLLBACK_UNVERIFIED')
+            cycle=p['new_entry_cycle'];v=_delivery_consumer_cycle(resumed,cycle)
+            if (not v or cycle['surface']!='GPT_CHAT'
+                    or cycle['packet']['snapshot_revision']<=restored['revision']
+                    or any(cycle[k]['action'] in restored['intents'] for k in ('packet','next_packet'))):
+                return unknown('OWNER_CANARY_RESTORED_NEXT_WORK_UNVERIFIED')
+            proof={'transfer_sha256':digest(first),'rollback_sha256':digest(second),
+                   'runtime_sha256':digest(resumed),'new_entry_sha256':digest(cycle)}
         else: # cutover: readback only, never use this to authorize a switch
             if set(p)!={'transfer','adoption_action','new_entry_cycle','runtime_snapshot'}:return unknown('OWNER_CUTOVER_ORIGINALS_MISSING')
             event=_delivery_transfer(snapshot,p['transfer'],active_binding=active_binding);ad=p['adoption_action'];a=snapshot['goal']['actions'].get(ad,{});i=snapshot['intents'].get(ad,{});o=snapshot['observations'].get(ad,{})
