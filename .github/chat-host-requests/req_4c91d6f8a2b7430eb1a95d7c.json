@@ -1,0 +1,22 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7721880380",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nd=/home/admin1/projects/ai-core/.worktrees/source-import-20261013\nprintf 'WORKTREE OWNER\\n'\ngit -C \"$d\" worktree list --porcelain | grep -E '^(worktree|HEAD|branch|locked)' | head -150\nprintf 'LATEST BRANCH\\n'\ngit -C \"$d\" branch -a --contains d8d574735\nprintf 'LATEST DIFF STAT\\n'\ngit -C \"$d\" log -5 --oneline d8d574735\ngit -C \"$d\" show --format=short --stat d8d574735 e0dad8957\nprintf 'LATEST HARNESS PROGRESS CHANGE\\n'\ngit -C \"$d\" show --format=short e0dad8957 -- runtime/mimo_harness.py tests/test_mimo_harness.py | head -400\nprintf 'LATEST REPOMAP CHANGE\\n'\ngit -C \"$d\" show --format=short d8d574735 -- runtime/mimo_repository.py runtime/mimo_lsp.py | head -350\nprintf 'E01 SAVED RECORD FIELD INVENTORY\\n'\ndocker exec lord-dev-debug-ai-1 python3 -c 'import json; from pathlib import Path\nfor rid in (\"run_mxkomnpt_63cd96314d\",\"run_mxl51ctj_06c57064e6\",\"run_mxkwoih9_795bdda1cf\"):\n p=Path(\"/app/runtime/durable/durable/run-state-v2\")/(rid+\".json\")\n x=json.loads(p.read_text()); print(rid, sorted(x.keys())); print(json.dumps({k:v for k,v in x.items() if k in (\"run_id\",\"status\",\"state\",\"candidate_id\",\"candidate_hash\",\"phase\")},ensure_ascii=False)[:2000])'\n"
+  }
+}
