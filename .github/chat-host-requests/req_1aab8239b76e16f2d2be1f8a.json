@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7738988587",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "fixture:debug-ai/e07-bound"
+    ],
+    "command": "set -euo pipefail\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e07-mimo-bound-20261215\nname=lord-e07-bound-repair-successor-20261215\ntest -s \"$root/repair-evidence-readback-20261215.json\"\ndocker inspect -f '{{.State.Status}} {{.State.ExitCode}}' \"$name\"\nif test \"$(docker inspect -f '{{.State.Status}}' \"$name\")\" != exited;then exit 75;fi\nif ! test -s \"$root/production-repair-successor-result.json\";then exit 41;fi\npython3 -B - \"$root\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nroot=Path(sys.argv[1]); r=json.loads((root/'production-repair-successor-result.json').read_text())\nassert r['runId']=='run_mxonn5tb_3f9a2eadb4'\nassert r['invocations']==1\nif r['child']['status']!='COMPLETE':sys.exit(42)\nif r['parent']['status']!='RESULT':sys.exit(43)\nprint('E07_EXISTING_CHILD_PARENT_COMPLETE')\nPY\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 666237e44fb782068c52cc6f6f5f519fac1041a9\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\nif test -s \"$root/independent-successor-holdout-receipt-20261215.json\";then\n python3 -B - \"$root\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nr=json.loads((Path(sys.argv[1])/'independent-successor-holdout-receipt-20261215.json').read_text())\nassert r['runId']=='run_mxonn5tb_3f9a2eadb4' and r['child_status']=='COMPLETE' and r['parent_status']=='RESULT' and r['holdout']['pass'] is True and r['model_replayed'] is False\nPY\n exit 0\nfi\n# A previous verification failed. Preserve its saved result and never replay it.\nif test -e \"$root/independent-successor-reconciliation-20261215.json\";then exit 44;fi\nexit 45\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
