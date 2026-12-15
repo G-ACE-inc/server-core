@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7733237981",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -euo pipefail\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ncd \"$wt\"\ntest \"$(git rev-parse HEAD)\" = 1642a72e5d86e0900032b8d785b03fe2d9cbb929\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('tests/test_mimo_lsp.py');s=p.read_text()\na=s.index('        script = helper +',s.index('class BridgeLanguageIdRegression'))\nb=s.index('\\n',a)\ns=s[:a]+'''        script = helper + chr(10) + \"console.log(JSON.stringify(\" + json.dumps(extensions) + \".map(ext=>languageId('sample'+ext))));\"'''+s[b:]\ncompile(s,str(p),'exec');p.write_text(s)\nPY\ngit diff --check\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/.config -v \"$PWD/runtime/mimo_lsp.py:/app/runtime/mimo_lsp.py:ro\" -v \"$PWD/tests/test_mimo_lsp.py:/app/tests/test_mimo_lsp.py:ro\" -w /app --entrypoint python3 ai-core-mimo-harness:lord-gpt-03e351bb7-ro -B -m unittest discover -s tests -p test_mimo_lsp.py\ngit commit -m 'Use shared MiMo-Code language IDs for direct and reverse LSP documents' -- runtime/mimo_lsp.py tests/test_mimo_lsp.py\nrev=$(git rev-parse HEAD)\ntest -z \"$(git status --porcelain)\"\nprintf 'CORE_REV=%s\\n' \"$rev\"\nbaseimage=ai-core-mimo-harness:lord-gpt-03e351bb7-ro\nimage=\"ai-core-mimo-harness:lord-gpt-${rev:0:8}-ro\"\ncontext=\"$wt/artifacts/lord-integrated-image-${rev:0:8}\"\ntest ! -e \"$context\"\ngit check-ignore \"$context\" >/dev/null\numask 077\nmkdir -p \"$context\"\nfor f in mimo_harness.py mimo_repository.py mimo_lsp.py mimo_capabilities.py; do cp \"$wt/runtime/$f\" \"$context/$f\"; done\nprintf 'FROM %s\\nCOPY mimo_harness.py mimo_repository.py mimo_lsp.py mimo_capabilities.py /app/runtime/\\n' \"$baseimage\" > \"$context/Dockerfile\"\ndocker build --network none --pull=false -t \"$image\" \"$context\"\nexpected=$(sha256sum runtime/mimo_harness.py runtime/mimo_repository.py runtime/mimo_lsp.py runtime/mimo_capabilities.py)\nactual=$(docker run --rm --network none --read-only --entrypoint sh \"$image\" -c 'cd /app; sha256sum runtime/mimo_harness.py runtime/mimo_repository.py runtime/mimo_lsp.py runtime/mimo_capabilities.py')\ntest \"$expected\" = \"$actual\"\nprintf 'INTEGRATED_IMAGE=%s\\n' \"$image\"\ndocker image inspect --format '{{.Id}}' \"$image\"\nprintf '%s\\n' \"$actual\"\ntest -z \"$(git status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
