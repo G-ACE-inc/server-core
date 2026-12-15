@@ -119,7 +119,7 @@ class DeployTests(unittest.TestCase):
             if args[:3] == ["docker", "image", "inspect"]:
                 return SHA if "revision" in " ".join(args) else image
             raise AssertionError(args)
-        with patch.object(m, "inspect_host", return_value=a), patch.object(m, "command", side_effect=answer) as run:
+        with patch.object(m, "inspect_host", return_value=a), patch.object(m, "command", side_effect=answer) as run, patch.object(m,"verify_project_control_config"):
             result = m.deploy({}, "G-ACE-inc/server-core", SHA, service)
             self.assertEqual(result["placement"], "INITIAL")
             self.assertEqual(result["image_id"], image)
@@ -127,12 +127,34 @@ class DeployTests(unittest.TestCase):
         with patch.object(m, "inspect_host", return_value={**a, "allow_initial_placement":False}), patch.object(m,"command",side_effect=answer):
             with self.assertRaisesRegex(m.AdmissionError,"EXISTING_COMPOSE_SERVICE_REQUIRED"):
                 m.deploy({}, "G-ACE-inc/server-core", SHA, service)
-        with patch.object(m,"inspect_host",return_value={**a,"approved_image_id":"sha256:"+"c"*64}), patch.object(m,"command",side_effect=answer):
+        with patch.object(m,"inspect_host",return_value={**a,"approved_image_id":"sha256:"+"c"*64}), patch.object(m,"command",side_effect=answer), patch.object(m,"verify_project_control_config"):
             with self.assertRaisesRegex(m.AdmissionError,"SERVICE_IMAGE_SOURCE_MISMATCH"):
                 m.deploy({}, "G-ACE-inc/server-core", SHA, service)
         with patch.object(m, "command", side_effect=["", "d"*64]):
             with self.assertRaisesRegex(m.AdmissionError, "PROJECT_CONTROL_INITIAL_NAME_CONFLICT"):
                 m.verify_existing_project(["docker","compose"],a,service)
+
+    def test_control_resolved_config_checks_mounts_network_and_no_public_ports(self):
+        import json, os, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve(); gh=root/"gh";gh.mkdir(); secret=root/"secret";secret.write_text("fixture")
+            a={"target_sha":SHA}
+            service={"container_name":"server-core-project-control","image":"server-core-project-control:hostsha-"+SHA,
+                "user":f"{os.getuid()}:{os.getgid()}","read_only":True,
+                "networks":{"default":None,"gace-internal":None},
+                "volumes":[{"type":"bind","source":str(gh),"target":"/run/gh","read_only":True},
+                           {"type":"bind","source":str(secret),"target":"/run/secrets/project-control-delivery","read_only":True}]}
+            config={"services":{"server-core-project-control":service},"networks":{"gace-internal":{"name":"gace-internal","external":True}}}
+            with patch.object(m,"command",side_effect=[json.dumps(config),"gace-internal"]):
+                m.verify_project_control_config(["docker","compose"],a)
+            service["ports"]=[{"published":"8788"}]
+            with patch.object(m,"command",return_value=json.dumps(config)):
+                with self.assertRaisesRegex(m.AdmissionError,"PROJECT_CONTROL_COMPOSE_TOPOLOGY_MISMATCH"):
+                    m.verify_project_control_config(["docker","compose"],a)
+            service.pop("ports");secret.unlink()
+            with patch.object(m,"command",return_value=json.dumps(config)):
+                with self.assertRaisesRegex(m.AdmissionError,"PROJECT_CONTROL_CONFIG_UNVERIFIED|PROJECT_CONTROL_MOUNT_UNAVAILABLE"):
+                    m.verify_project_control_config(["docker","compose"],a)
 
     def test_existing_project_workdir_mismatch_blocks_apply(self):
         a = {**A, "compose_project_name": "debug-ai"}

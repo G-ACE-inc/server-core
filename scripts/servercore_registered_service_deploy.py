@@ -7,6 +7,7 @@ Requires separately approved Host service permission and explicit --apply.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -75,6 +76,45 @@ def verify_existing_project(prefix, admission, service):
     return ids[0]
 
 
+def verify_project_control_config(prefix, admission):
+    """Read resolved Compose without returning credential paths or values."""
+    try:
+        config = json.loads(command([*prefix, "config", "--format", "json"], timeout=45))
+        service = config["services"]["server-core-project-control"]
+        networks = config["networks"]
+        if (service.get("container_name") != "server-core-project-control"
+                or service.get("image") != "server-core-project-control:hostsha-" + admission["target_sha"]
+                or service.get("user") != f"{os.getuid()}:{os.getgid()}"
+                or service.get("ports") or service.get("privileged")
+                or service.get("read_only") is not True
+                or service.get("depends_on")
+                or set(service.get("networks", {})) != {"default", "gace-internal"}
+                or networks["gace-internal"].get("external") is not True
+                or networks["gace-internal"].get("name") != "gace-internal"):
+            raise AdmissionError("PROJECT_CONTROL_COMPOSE_TOPOLOGY_MISMATCH")
+        mounts = service.get("volumes", [])
+        expected = {"/run/gh": "directory", "/run/secrets/project-control-delivery": "file"}
+        if len(mounts) != len(expected):
+            raise AdmissionError("PROJECT_CONTROL_MOUNT_MISMATCH")
+        for mount in mounts:
+            kind = expected.pop(mount.get("target"), None)
+            if (kind is None or mount.get("type") != "bind" or mount.get("read_only") is not True
+                    or not isinstance(mount.get("source"), str)):
+                raise AdmissionError("PROJECT_CONTROL_MOUNT_MISMATCH")
+            path = Path(mount["source"])
+            if (not path.is_absolute() or path.resolve(strict=True) != path
+                    or (kind == "directory" and not path.is_dir())
+                    or (kind == "file" and not path.is_file())
+                    or not os.access(path, os.R_OK | (os.X_OK if kind == "directory" else 0))):
+                raise AdmissionError("PROJECT_CONTROL_MOUNT_UNAVAILABLE")
+        if command(["docker", "network", "inspect", "--format", "{{.Name}}", "gace-internal"], timeout=15) != "gace-internal":
+            raise AdmissionError("PROJECT_CONTROL_INTERNAL_NETWORK_UNAVAILABLE")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        if isinstance(exc, AdmissionError):
+            raise
+        raise AdmissionError("PROJECT_CONTROL_CONFIG_UNVERIFIED") from None
+
+
 def deploy(registry, repository, target_sha, service, *, apply=False):
     a = inspect_host(registry, repository, target_sha, service)
     prefix = compose_prefix(a)
@@ -83,6 +123,8 @@ def deploy(registry, repository, target_sha, service, *, apply=False):
     if service not in services:
         raise AdmissionError("COMPOSE_SERVICE_MISMATCH")
     before_id = verify_existing_project(prefix, a, service)
+    if a.get("project_control") is True:
+        verify_project_control_config(prefix, a)
     core = repository == "G-ACE-inc/server-core"
     image = None
     if core:
@@ -106,6 +148,7 @@ def deploy(registry, repository, target_sha, service, *, apply=False):
     if verify_existing_project(prefix, a, service) != before_id:
         raise AdmissionError("COMPOSE_SERVICE_CHANGED_DURING_PREFLIGHT")
     if a.get("project_control") is True:
+        verify_project_control_config(prefix, a)
         # Recheck the exact approved image tag immediately before Compose up.
         if command(["docker", "image", "inspect", "--format", "{{.Id}}", tag], timeout=15) != image:
             raise AdmissionError("SERVICE_IMAGE_SOURCE_MISMATCH")
