@@ -2093,6 +2093,57 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 continuation.execute_cu445_native_caller(ctx, env, "resume-existing", connect=lambda _: exchange)
 
+    def test_native_caller_recovers_projection_without_replaying_submission(self):
+        import subprocess
+        from scripts import chat_cu_continuation as continuation
+        ctx = {"goal_identity": "g"}
+        cursor = {"snapshot_revision": 4}
+        env = {**ctx, "cursor": cursor, "candidates": {"actual": {"result": {}}}}
+        reconnect = {**ctx, "cursor": cursor}
+        failure = {"operation": "submit-current", "error": "CURRENT_PROJECTION_UNRESOLVED",
+                   "owner_current": continuation.CU445_CURRENT, "snapshot_revision": 5,
+                   "pending_actions": {"actual": "op"}, "phase": "ACTIVE",
+                   "local_operation_applied": True, "verified_complete": False,
+                   "refresh_before_retry": True}
+        status = {**ctx, "owner_current": continuation.CU445_CURRENT,
+                  "snapshot_revision": 5, "pending_actions": {"actual": "op"}, "phase": "ACTIVE",
+                  "native_work": {**ctx, "snapshot_revision": 5, "work": []}}
+        advanced = {**status, "snapshot_revision": 6, "pending_actions": {},
+                    "native_work": {**ctx, "snapshot_revision": 6, "work": [{"action": "next"}]}}
+        for change, expected, accepted in (
+                ({}, [("status"), ("resume-existing")], True),
+                ({"owner_current": "other"}, ["status"], False),
+                ({"snapshot_revision": 4, "native_work": {**ctx, "snapshot_revision": 4}}, ["status"], False),
+                ({"pending_actions": {}}, ["status"], False),
+                ({"phase": "MASTER_PAUSED", "snapshot_revision": 6,
+                  "native_work": {**ctx, "snapshot_revision": 6}}, ["status"], True)):
+            with self.subTest(change=change):
+                calls = []
+                err = subprocess.CalledProcessError(1, ["cli"], output=json.dumps(failure))
+                def exchange(value, op):
+                    calls.append((value, op))
+                    if len(calls) == 1:
+                        raise err
+                    return {**status, **change} if op == "status" else advanced
+                if accepted:
+                    result = continuation.execute_cu445_native_caller(ctx, env, "resume-existing", connect=lambda _: exchange)
+                    self.assertEqual(result["native_recovery"], {"original_error": failure["error"],
+                                     "original_operation": "submit-current", "replayed": False})
+                else:
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        continuation.execute_cu445_native_caller(ctx, env, "resume-existing", connect=lambda _: exchange)
+                self.assertEqual(calls, [(env, "resume-existing")] + [(reconnect, op) for op in expected])
+        calls = []
+        err = subprocess.CalledProcessError(1, ["cli"], output=json.dumps(failure))
+        def second_failure(value, op):
+            calls.append((value, op))
+            if op == "status":
+                return status
+            raise err
+        with self.assertRaises(subprocess.CalledProcessError):
+            continuation.execute_cu445_native_caller(ctx, env, "resume-existing", connect=lambda _: second_failure)
+        self.assertEqual(calls, [(env, "resume-existing"), (reconnect, "status"), (reconnect, "resume-existing")])
+
     def test_native_caller_stale_reply_matches_requested_operation(self):
         import subprocess
         ctx={"goal_identity":"g"}
