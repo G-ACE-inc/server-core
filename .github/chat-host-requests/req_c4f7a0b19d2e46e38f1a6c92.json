@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722236084",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,glob,pathlib,hashlib\npaths=sorted(set(glob.glob('/tmp/mimo-*/receipt.json')+glob.glob('/tmp/mimo-*/*/receipt.json')))\nfor fn in paths:\n p=pathlib.Path(fn)\n if not p.is_file() or p.is_symlink(): continue\n try: d=json.loads(p.read_text())\n except (OSError,ValueError): continue\n wall=d.get(\"wall_seconds\")\n if not isinstance(wall,(float,int)) or not 2100 <= wall <= 2180: continue\n print(\"R2_RECEIPT\",str(p),hashlib.sha256(p.read_bytes()).hexdigest(),flush=True)\n print(json.dumps({k:v for k,v in d.items() if k in (\"status\",\"source_revision\",\"wall_seconds\",\"started_at\",\"finished_at\",\"steps\",\"candidate\",\"execution_identity\",\"adaptive_step_events\",\"generation\")},ensure_ascii=False),flush=True)\n msgs=d.get(\"messages\") or []\n for m in msgs:\n  if isinstance(m,dict) and m.get(\"role\")==\"user\":\n   t=m.get(\"content\")\n   if isinstance(t,str): print(\"REQUEST\",t[:7000]);break\n final=[m.get(\"content\") for m in msgs if isinstance(m,dict) and m.get(\"role\")==\"assistant\" and isinstance(m.get(\"content\"),str) and not m.get(\"tool_calls\")]\n if final: print(\"FINAL\",final[-1][:18000])\n for key in (\"request_metrics\",\"failure\"):\n  val=d.get(key)\n  if isinstance(val,list):\n   for m in val:\n    if isinstance(m,dict) and m.get(\"status\")!=\"ok\":\n     print(\"FAILURE\",json.dumps(m,ensure_ascii=False)[:4000])\n  elif isinstance(val,dict): print(\"FAILURE\",json.dumps(val,ensure_ascii=False)[:4000])\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
