@@ -32,6 +32,40 @@ class PublisherLookupTest(unittest.TestCase):
 
 
 class DevlogPublicationTests(unittest.TestCase):
+    def test_existing_producer_receipt_export_preserves_identity_and_pending(self):
+        from types import SimpleNamespace
+        event_id="a"*64
+        receipt={"event_id":event_id,"gateway_event_id":"01234567-89ab-4cde-8fab-0123456789ab",
+                 "source_id":"server-core","deliveries":1,"duplicate":False}
+        database=object()  # adapter must not access the provider's private SQL
+        calls=[]
+        def attach(db,identity,path):
+            self.assertIs(db,database)
+            self.assertEqual(identity,"identity")
+            self.assertEqual(path.stat().st_mode&0o777,0o600)
+            self.assertEqual(json.loads(path.read_text()),{"event_id":event_id})
+            calls.append(path)
+            path.write_text(json.dumps({"event_id":event_id,"gateway_receipt":receipt}))
+        producer=SimpleNamespace(attach_receipt_meta=attach)
+        self.assertEqual(sink.read_existing_devlog_receipt(producer,database,"identity",event_id),receipt)
+        self.assertFalse(calls[0].exists())
+        def pending(*args):
+            raise RuntimeError("GATEWAY_RECEIPT_UNAVAILABLE")
+        producer.attach_receipt_meta=pending
+        self.assertIsNone(sink.read_existing_devlog_receipt(producer,database,"identity",event_id))
+        def mismatch(*args):
+            raise RuntimeError("GATEWAY_RECEIPT_EVENT_MISMATCH")
+        producer.attach_receipt_meta=mismatch
+        with self.assertRaisesRegex(sink.SinkError,"DEVLOG_GATEWAY_RECEIPT_UNVERIFIED"):
+            sink.read_existing_devlog_receipt(producer,database,"identity",event_id)
+
+    def test_existing_producer_receipt_export_rejects_wrong_event(self):
+        from types import SimpleNamespace
+        def attach(db,identity,path):
+            path.write_text(json.dumps({"event_id":"b"*64,"gateway_receipt":{}}))
+        with self.assertRaisesRegex(sink.SinkError,"DEVLOG_GATEWAY_RECEIPT_UNVERIFIED"):
+            sink.read_existing_devlog_receipt(SimpleNamespace(attach_receipt_meta=attach),object(),"identity","a"*64)
+
     def test_only_enrolled_new_receipt_retries_existing_comment(self):
         rid="req_"+"f"*24
         with tempfile.TemporaryDirectory() as directory:

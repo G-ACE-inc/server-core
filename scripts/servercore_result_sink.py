@@ -721,6 +721,31 @@ def serve(path=SOCKET_PATH, *, producer=None):
             path.unlink()
 
 
+def read_existing_devlog_receipt(module, database, identity, event_id):
+    """Use the producer's existing same-event receipt export, not its private SQL schema."""
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="gace-devlog-receipt-") as directory:
+        meta=Path(directory)/"receipt.json"
+        fd=os.open(meta,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,"w",encoding="utf-8") as stream:
+            json.dump({"event_id":event_id},stream)
+        try:
+            module.attach_receipt_meta(database,identity,meta)
+        except RuntimeError as error:
+            if str(error)=="GATEWAY_RECEIPT_UNAVAILABLE":
+                return None
+            raise SinkError("DEVLOG_GATEWAY_RECEIPT_UNVERIFIED") from None
+        try:
+            exported=json.loads(meta.read_text(encoding="utf-8"))
+        except (OSError,ValueError):
+            raise SinkError("DEVLOG_GATEWAY_RECEIPT_UNVERIFIED") from None
+        if (not isinstance(exported,dict) or set(exported)!={"event_id","gateway_receipt"}
+                or exported.get("event_id")!=event_id
+                or not isinstance(exported["gateway_receipt"],dict)):
+            raise SinkError("DEVLOG_GATEWAY_RECEIPT_UNVERIFIED")
+        return exported["gateway_receipt"]
+
+
 def bind_existing_devlog_producer(outbox, approved_revision):
     """Owner-local opt-in: reuse the already adopted TGserver source/outbox.
     The existing delivery owner flushes it; no new sender, credential or DB.
@@ -746,9 +771,6 @@ def bind_existing_devlog_producer(outbox, approved_revision):
             raise SinkError("DEVLOG_EXISTING_OUTBOX_REQUIRED")
         db=sqlite3.connect(path.as_uri()+"?mode=rw",uri=True)
         try:
-            columns={row[1] for row in db.execute("PRAGMA table_info(devlog_outbox)")}
-            if not {"identity","event_id","payload","gateway_accepted","gateway_receipt"}<=columns:
-                raise SinkError("DEVLOG_EXISTING_OUTBOX_REQUIRED")
             db.execute("PRAGMA synchronous=FULL")
             return db
         except Exception:
@@ -758,7 +780,7 @@ def bind_existing_devlog_producer(outbox, approved_revision):
     spec=importlib.util.spec_from_file_location("approved_tgserver_devlog_producer",source)
     module=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    if not all(callable(getattr(module,k,None)) for k in ("host_receipt_event","enqueue","validate_source_id")):
+    if not all(callable(getattr(module,k,None)) for k in ("host_receipt_event","enqueue","attach_receipt_meta","validate_source_id")):
         raise SinkError("DEVLOG_PRODUCER_CONTRACT_UNVERIFIED")
     def submit(body,url):
         if (git("rev-parse","HEAD").decode().strip()!=approved_revision
@@ -768,10 +790,9 @@ def bind_existing_devlog_producer(outbox, approved_revision):
         db=existing_db()
         try:
             identity=module.enqueue(db,event)
-            row=db.execute("SELECT event_id,gateway_accepted,gateway_receipt FROM devlog_outbox WHERE identity=?",(identity,)).fetchone()
-            if not row or row[0]!=event["event_id"] or row[1]!=1 or not row[2]:
+            receipt=read_existing_devlog_receipt(module,db,identity,event["event_id"])
+            if receipt is None:
                 return {"accepted":False,"event_id":event["event_id"]}
-            receipt=json.loads(row[2])
             if (not isinstance(receipt,dict)
                     or set(receipt)!={"event_id","gateway_event_id","source_id","deliveries","duplicate"}
                     or receipt.get("event_id")!=event["event_id"]
