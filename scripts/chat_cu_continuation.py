@@ -1036,13 +1036,18 @@ def _exchange_cu445_with_recovery(exchange, envelope, operation):
             # The real child emits a bounded JSON error on stale/CAS rejection.
             # Read current state once; never treat a failure as submission or
             # retry a write. All other safety/admission failures propagate.
-            if error.returncode != 1 or not isinstance(error.stdout, str) or len(error.stdout) > 4096:
+            # The existing full pending-action map can legitimately exceed
+            # the old 4KiB stale-error limit. Only the exact projection-loss
+            # contract may use the larger bounded response.
+            if error.returncode != 1 or not isinstance(error.stdout, str) or len(error.stdout.encode("utf-8")) > 65536:
                 raise
             try:
                 rejection = json.loads(error.stdout)
             except (ValueError, TypeError):
                 rejection = None
         projection_pending = _projection_rejection(rejection, _cu445_translated_operation(envelope), CU445_CURRENT)
+        if isinstance(error, subprocess.CalledProcessError) and len(error.stdout.encode("utf-8")) > 4096 and not projection_pending:
+            raise
         if isinstance(error, (subprocess.CalledProcessError, _OwnerNativeRejection)) and not projection_pending:
             if (not isinstance(rejection, dict)
                     or set(rejection) != {"operation", "error", "verified_complete"}

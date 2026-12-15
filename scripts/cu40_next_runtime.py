@@ -819,7 +819,7 @@ class Runtime:
             except Conflict:continue
         return False
 
-    def _packets(self, s, p):
+    def _packets(self, s, p, *, skip_unclaimed=(), exclude_dependent=False):
         packets=[]
         remaining=max(0,CHAT_LANE_LIMIT-sum(i['state']=='AI_REQUIRED' and not i.get('mechanical_prepare') for i in s['intents'].values()))
         names=list(dict.fromkeys([name for name,i in s['intents'].items() if i['state']=='AI_REQUIRED']+p['ready_actions']))
@@ -828,6 +828,8 @@ class Runtime:
             action=s['goal']['actions'][name]
             route=self.routes.get(action.get('runtime_route'))
             intent=s['intents'].get(name)
+            if exclude_dependent and action.get('depends_on'):continue
+            if intent is None and name in skip_unclaimed:continue
             if intent and intent['state']!='AI_REQUIRED': continue
             if self._owner_host_auto(action) or self._machine_gap(s,name):continue
             if intent and intent.get('prepared_host') and action.get('verification_route') in self.host_recoverers and not intent.get('preflight_diagnostic'): continue
@@ -861,7 +863,7 @@ class Runtime:
         s['turn'].setdefault('pending_bindings',{})[name]=binding
         return intent
 
-    def claim_gpt(self,expected_revision,action):
+    def claim_gpt(self,expected_revision,action,*,_projection_skipped=()):
         s=self._load()
         if s['revision']!=expected_revision: raise Conflict('STALE_REVISION')
         p=self._plan(s)
@@ -881,7 +883,7 @@ class Runtime:
         # candidates retain resources but no longer occupy GPT slots.
         if sum(i['state']=='AI_REQUIRED' and not i.get('mechanical_prepare') for i in s['intents'].values())>=CHAT_LANE_LIMIT:
             raise Conflict('GPT_CLAIM_CAPACITY_REACHED')
-        if not any(x['action']==action and x['claim_required'] for x in self._packets(s,p)):
+        if not any(x['action']==action and x['claim_required'] for x in self._packets(s,p,skip_unclaimed=_projection_skipped)):
             raise Conflict('NOT_GPT_ACTION')
         if not self._dependency_projected(s,action):raise Conflict('DEPENDENCY_CURRENT_PROJECTION_UNVERIFIED')
         self._intent(s,action,p,'AI_REQUIRED')
@@ -900,14 +902,20 @@ class Runtime:
             latest=self._load()
             if latest['phase']!='ACTIVE':break
             p=self._plan(latest)
-            names=[x['action'] for x in self._packets(latest,p) if x['claim_required']]
-            if not names:break
-            chosen=None
-            for name in names:
-                if time.monotonic()>=deadline:break
-                try:self.claim_gpt(latest['revision'],name)
+            # Projection-blocked ready rows must not occupy all visible GPT
+            # slots ahead of genuinely independent work. Retain planner order,
+            # reservation capacity and the exact revision for every attempt.
+            skipped=set();chosen=None
+            while time.monotonic()<deadline:
+                names=[x['action'] for x in self._packets(latest,p,skip_unclaimed=skipped) if x['claim_required']]
+                if not names:break
+                name=names[0]
+                try:
+                    if skipped:self.claim_gpt(latest['revision'],name,_projection_skipped=skipped)
+                    else:self.claim_gpt(latest['revision'],name)
                 except Conflict as exc:
-                    if str(exc)=='DEPENDENCY_CURRENT_PROJECTION_UNVERIFIED':continue
+                    if str(exc)=='DEPENDENCY_CURRENT_PROJECTION_UNVERIFIED':
+                        skipped.add(name);continue
                     break
                 chosen=name;break
             if chosen is None:break

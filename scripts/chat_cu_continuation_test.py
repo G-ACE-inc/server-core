@@ -2144,6 +2144,35 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
             continuation.execute_cu445_native_caller(ctx, env, "resume-existing", connect=lambda _: second_failure)
         self.assertEqual(calls, [(env, "resume-existing"), (reconnect, "status"), (reconnect, "resume-existing")])
 
+    def test_native_projection_recovery_accepts_bounded_full_pending_map(self):
+        import subprocess
+        from scripts import chat_cu_continuation as c
+        pending={'action-'+str(i)+'x'*50:'next-'+str(i).zfill(32) for i in range(139)}
+        ctx={'goal_identity':'g'}
+        env={**ctx,'candidates':{'actual':{'result':{}}}}
+        failure={'operation':'submit-current','error':'CURRENT_PROJECTION_UNRESOLVED',
+                 'owner_current':c.CU445_CURRENT,'snapshot_revision':5,'pending_actions':pending,
+                 'phase':'ACTIVE','local_operation_applied':True,'verified_complete':False,'refresh_before_retry':True}
+        raw=json.dumps(failure)
+        self.assertGreater(len(raw),4096);self.assertLess(len(raw),65536)
+        state={**ctx,'owner_current':c.CU445_CURRENT,'snapshot_revision':5,'pending_actions':pending,
+               'phase':'ACTIVE','native_work':{**ctx,'snapshot_revision':5,'work':[]}}
+        calls=[]
+        def exchange(value,op):
+            calls.append((value,op))
+            if len(calls)==1:raise subprocess.CalledProcessError(1,['cli'],output=raw)
+            return state
+        result=c.execute_cu445_native_caller(ctx,env,'resume-existing',connect=lambda _:exchange)
+        self.assertFalse(result['native_recovery']['replayed'])
+        self.assertEqual(calls,[(env,'resume-existing'),(ctx,'status'),(ctx,'resume-existing')])
+        for invalid in (raw+' '*65536,json.dumps({**failure,'error':'OWNER_ADMISSION_DENIED'})):
+            calls.clear()
+            def denied(value,op):
+                calls.append((value,op));raise subprocess.CalledProcessError(1,['cli'],output=invalid)
+            with self.assertRaises(subprocess.CalledProcessError):
+                c.execute_cu445_native_caller(ctx,env,'resume-existing',connect=lambda _:denied)
+            self.assertEqual(calls,[(env,'resume-existing')])
+
     def test_native_caller_stale_reply_matches_requested_operation(self):
         import subprocess
         ctx={"goal_identity":"g"}

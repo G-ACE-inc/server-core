@@ -580,7 +580,7 @@ class CandidateNativeContractTests(unittest.TestCase):
             binding=dict(owner_current=owner,project_item_id='fixture',mutation_owner='GPT_CHAT',change_unit='CU445',root=tmp,
                 root_device=st.st_dev,root_inode=st.st_ino,host_identity=local_host_identity(),namespace='a'*64,writer_epoch=1,authority_evidence=owner)
             store=ProtectedStore(owner,lambda _:binding)
-            current={'body':'fixture'};lost=[True];effects=[];verified=[]
+            current={'body':'fixture'};lost=[False];effects=[];verified=[]
             def read_current(_):
                 body=current['body']
                 return dict(issue_url=owner,item_id='fixture',current_body=body,current_body_sha256=hashlib.sha256(body.encode()).hexdigest())
@@ -591,7 +591,8 @@ class CandidateNativeContractTests(unittest.TestCase):
             def project():
                 return store.reconcile_current(read_current,write_current,lambda *a:True)
             def verify(a,i,c):
-                verified.append(i['id']);return Observation('OBSERVED',owner,rev)
+                verified.append(i['id']);lost[0]=True
+                return Observation('OBSERVED',owner,rev)
             def dependent(a,i):
                 p=read_projection(current['body']);s=store.load()
                 assert p is not None and p['goal_identity']==s['goal_identity']
@@ -605,14 +606,39 @@ class CandidateNativeContractTests(unittest.TestCase):
             s=rt.start(goal,turn);s=rt.claim_gpt(s['snapshot_revision'],'first')
             op=store.load()['intents']['first']['id']
             payload={'operation_id':op,'goal_identity':s['goal_identity'],'action_digest':digest(actions['first']),'result':{'fixture':'actual'}}
-            s=rt.submit_current({'first':payload})
+            from cu40_next_cli import main
+            from cu40_next_current import host_projection
+            manifest=json.loads((ROOT/'operations/cu40-next-adopted-source-manifest.json').read_text())
+            def readback():
+                saved=store.load();p=read_projection(current['body'])
+                if p!=host_projection(saved,store.locator(saved)):raise OSError('fixture stale projection')
+                return {'revision':saved['revision'],'snapshot_sha256':digest(saved),'protected_store_readback_verified':True}
+            def cli(args):
+                out=[]
+                code=main(args,installed_runtime=rt,installed_manifest=manifest,installed_projection=project,
+                          installed_readback=readback,result_sink=out.append)
+                self.assertEqual(len(out),1)
+                return code,out[0]
+            input_path=root/'candidate.json'
+            input_path.write_text(json.dumps({'first':payload}))
+            code,rejection=cli(['--input',str(input_path),'submit-current'])
+            self.assertEqual(code,1)
+            self.assertEqual(rejection['error'],'CURRENT_PROJECTION_UNRESOLVED')
+            self.assertTrue(rejection['local_operation_applied'])
             for _ in range(3):s=rt.advance(store.load()['revision'])
             saved=store.load()
             self.assertEqual(saved['observations']['first']['id'],op)
             self.assertEqual(verified,[op]);self.assertNotIn('next',saved['intents'])
             self.assertEqual([a for a,i in effects],['other'])
+            before=digest(saved)
+            code,status=cli(['status'])
+            self.assertEqual(code,0);self.assertEqual(digest(store.load()),before)
+            self.assertFalse(any(p['action']=='next' for p in status['native_work']['work']))
             lost[0]=False
-            for _ in range(3):s=rt.advance(store.load()['revision'])
+            for _ in range(3):
+                code,status=cli(['resume-existing'])
+                self.assertEqual(code,0)
+                if store.load()['observations'].get('next',{}).get('kind')=='OBSERVED':break
             saved=store.load()
             self.assertEqual(verified,[op]);self.assertEqual(saved['observations']['first']['id'],op)
             self.assertEqual([a for a,i in effects],['other','next'])

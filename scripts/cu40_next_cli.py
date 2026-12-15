@@ -729,10 +729,10 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         def project_or_pending(*,local_applied=False,expected_revision=None):
             try:
                 projected=installed_projection()
-                if expected_revision is not None and (not isinstance(projected,dict)
+                if (not isinstance(projected,dict)
                         or projected.get('readback_verified') is not True
                         or not isinstance(projected.get('projection'),dict)
-                        or projected['projection'].get('revision')!=expected_revision):
+                        or (expected_revision is not None and projected['projection'].get('revision')!=expected_revision)):
                     raise Conflict('CURRENT_PROJECTION_READBACK_MISMATCH')
                 return projected
             except (RuntimeError,ValueError,OSError,KeyError,TypeError):
@@ -826,8 +826,15 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                     verified=False
                 if verified:return status
                 blocked=[p['action'] for p in packets if p.get('dependencies')]
-                safe={**status,'next_packet':[p for p in packets if not p.get('dependencies')],
-                      'dependency_projection_pending':blocked}
+                independent=[p for p in packets if not p.get('dependencies')]
+                # The visible packet list is capacity-limited. Re-evaluate its
+                # independent rows on the identical snapshot, not a newer Goal.
+                try:
+                    if (saved['revision']==status['snapshot_revision'] and saved['goal_identity']==status['goal_identity']):
+                        independent=runtime._packets(saved,runtime._plan(saved),exclude_dependent=True)
+                except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError,UnboundLocalError):
+                    pass
+                safe={**status,'next_packet':independent,'dependency_projection_pending':blocked}
                 if not safe['next_packet'] and safe.get('disposition')=='AI_REQUIRED':
                     safe['disposition']='WAIT_OR_RECONCILE'
                 safe['execution_contract']={**status.get('execution_contract',{}),
