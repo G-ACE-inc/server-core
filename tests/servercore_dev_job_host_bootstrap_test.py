@@ -277,6 +277,36 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual(exchange.call_count,2)
                 read.assert_not_called()
 
+    def test_native_consumer_projection_recovery_uses_status_then_clean_resume(self):
+        from unittest.mock import Mock
+        owner="https://github.com/G-ACE-inc/server-core/issues/445"
+        def status(rev,phase="ACTIVE",goal="goal"):
+            return {"exit_code":0,"result":{"goal_identity":goal,"owner_current":owner,
+                "snapshot_revision":rev,"phase":phase,"pending_actions":{},
+                "native_work":{"goal_identity":goal,"snapshot_revision":rev,
+                    "progress_cursor":{"rev":rev},"work":[],"next_step":"WAIT"}}}
+        rejection={"exit_code":1,"result":{"operation":"resume-existing","error":"CURRENT_PROJECTION_UNRESOLVED",
+            "owner_current":owner,"snapshot_revision":7,"pending_actions":{},"phase":"ACTIVE",
+            "local_operation_applied":True,"verified_complete":False,"refresh_before_retry":True}}
+        opts=dict(session="req_"+"a"*24,expected_sha="b"*40,candidate_module=object(),
+                  owner_admission=Mock(),capabilities={},goal_identity="goal")
+        for readback,expected_calls in ((status(7),2),(status(6),1),(status(8,goal="other"),1),
+                                        (status(8,phase="MASTER_PAUSED"),1)):
+            consumer=Mock()
+            with patch.object(m,"exchange_registered_owner_work",side_effect=[rejection,status(8,phase="MASTER_PAUSED")]) as exchange, \
+                    patch.object(m,"launch_registered_owner",return_value=readback) as read:
+                result=m.consume_registered_owner_session(HEAD,**opts,consume_work=consumer,progress_sink=Mock())
+                self.assertEqual(exchange.call_count,expected_calls)
+                read.assert_called_once()
+                self.assertEqual(read.call_args.kwargs["argv"][-1],"status")
+                consumer.assert_not_called()
+                if expected_calls==2:
+                    self.assertNotIn("work_command",exchange.call_args.kwargs)
+                    self.assertNotIn("candidates",exchange.call_args.kwargs)
+                    self.assertEqual(result["result"]["snapshot_revision"],8)
+                elif readback["result"]["phase"]=="ACTIVE":
+                    self.assertEqual(result,rejection)
+
     def test_native_consumer_delivers_trial_original_before_candidate_and_keeps_failed_attempt(self):
         import hashlib
         import json

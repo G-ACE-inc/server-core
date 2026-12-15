@@ -991,6 +991,33 @@ def _deliver_cu445_native_progress(returned, goal_identity, progress_sink):
     return returned
 
 
+def _projection_rejection(rejection, operation, owner_current):
+    """Recognize only the existing CLI's bounded durable-projection result."""
+    return (isinstance(rejection, dict)
+            and set(rejection) == {"operation", "error", "owner_current", "snapshot_revision",
+                                   "pending_actions", "phase", "local_operation_applied",
+                                   "verified_complete", "refresh_before_retry"}
+            and operation is not None and rejection["operation"] in ("resume-existing", operation)
+            and rejection["error"] == "CURRENT_PROJECTION_UNRESOLVED"
+            and rejection["owner_current"] == owner_current
+            and type(rejection["snapshot_revision"]) is int and rejection["snapshot_revision"] >= 0
+            and isinstance(rejection["pending_actions"], dict)
+            and rejection["phase"] in ("ACTIVE", "MASTER_PAUSED", "VERIFIED_COMPLETE", "ISOLATED_COMPLETE")
+            and type(rejection["local_operation_applied"]) is bool
+            and rejection["verified_complete"] is False and rejection["refresh_before_retry"] is True)
+
+
+def _projection_readback_matches(status, rejection, goal):
+    """Do not use an unrelated or older readback as recovery authority."""
+    return (isinstance(status, dict) and status.get("goal_identity") == goal
+            and status.get("owner_current") == rejection["owner_current"]
+            and type(status.get("snapshot_revision")) is int
+            and status["snapshot_revision"] >= rejection["snapshot_revision"]
+            and (status["snapshot_revision"] != rejection["snapshot_revision"]
+                 or (status.get("pending_actions") == rejection["pending_actions"]
+                     and status.get("phase") == rejection["phase"])))
+
+
 def _exchange_cu445_with_recovery(exchange, envelope, operation):
     """Share the existing no-replay recovery across caller and original delivery.
 
@@ -1015,7 +1042,8 @@ def _exchange_cu445_with_recovery(exchange, envelope, operation):
                 rejection = json.loads(error.stdout)
             except (ValueError, TypeError):
                 rejection = None
-        if isinstance(error, (subprocess.CalledProcessError, _OwnerNativeRejection)):
+        projection_pending = _projection_rejection(rejection, _cu445_translated_operation(envelope), CU445_CURRENT)
+        if isinstance(error, (subprocess.CalledProcessError, _OwnerNativeRejection)) and not projection_pending:
             if (not isinstance(rejection, dict)
                     or set(rejection) != {"operation", "error", "verified_complete"}
                     or not isinstance(rejection["operation"], str)
@@ -1030,6 +1058,20 @@ def _exchange_cu445_with_recovery(exchange, envelope, operation):
         if envelope.get("cursor") is not None:
             reconnect["cursor"] = envelope["cursor"]
         current = exchange(reconnect, "status")
+        if projection_pending:
+            _cu445_native_return(current, envelope["goal_identity"])
+            if not _projection_readback_matches(current, rejection, envelope["goal_identity"]):
+                raise error
+            # Repair using the existing admitted resume entry, never replay
+            # the failed claim, submitted candidate or original Tool effect.
+            # A stopped Goal is not automatically resumed.
+            if current.get("phase") == "ACTIVE":
+                current = exchange(reconnect, "resume-existing")
+                _cu445_native_return(current, envelope["goal_identity"])
+                if not _projection_readback_matches(current, rejection, envelope["goal_identity"]):
+                    raise error
+            return {**current, "native_recovery": {"original_error": rejection["error"],
+                    "original_operation": rejection["operation"], "replayed": False}}, False
         if rejection is not None:
             return {**current, "native_recovery": {"original_error": rejection["error"],
                     "original_operation": rejection["operation"], "replayed": False}}, False

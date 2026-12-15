@@ -632,8 +632,21 @@ class InstalledRuntime:
         if candidates is not None and work_command is not None:raise Conflict('NATIVE_CONSUMER_COMMAND_CONFLICT')
         if saved['phase']=='MASTER_PAUSED' and (candidates is not None or work_command is not None):raise Conflict('MASTER_PAUSED')
         if saved['phase']!='MASTER_PAUSED':
-            if self._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
-            if self._read_current_snapshot().get('snapshot_sha256')!=digest(saved):raise Conflict('CURRENT_SNAPSHOT_READBACK_MISMATCH')
+            try:
+                if self._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
+                if self._read_current_snapshot().get('snapshot_sha256')!=digest(saved):raise Conflict('CURRENT_SNAPSHOT_READBACK_MISMATCH')
+            except Conflict as exc:
+                # A concurrent or interrupted projection can precede CLI
+                # translation. Keep the same structured recovery boundary.
+                # Admission, fencing and all other conflicts still propagate.
+                if str(exc) not in ('CURRENT_PROJECTION_UNRESOLVED','CURRENT_SNAPSHOT_READBACK_MISMATCH','CURRENT_PROJECTION_READBACK_MISMATCH','CURRENT_PROJECTION_IN_PROGRESS'):
+                    raise
+                current=runtime._load()
+                if current['goal_identity']!=goal_identity:raise Conflict('NATIVE_CONSUMER_GOAL_MISMATCH')
+                return {'exit_code':1,'result':{'operation':'resume-existing','error':'CURRENT_PROJECTION_UNRESOLVED',
+                    'owner_current':self.owner,'snapshot_revision':current['revision'],
+                    'pending_actions':current['turn']['pending_actions'],'phase':current['phase'],
+                    'local_operation_applied':False,'verified_complete':False,'refresh_before_retry':True}}
         from cu40_next_cli import native_operation_args
         if ((delivery_original_reader is not None or delivery_original_authorizer is not None)
                 and not all(callable(x) for x in (delivery_original_reader,delivery_original_authorizer))):

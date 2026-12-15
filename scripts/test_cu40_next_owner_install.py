@@ -616,7 +616,8 @@ with tempfile.TemporaryDirectory() as tmp:
         from unittest.mock import Mock
         from cu40_next_runtime import digest
         obj=object.__new__(InstalledRuntime)
-        obj.runtime=Mock();saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE'}
+        obj.owner='https://github.com/G-ACE-inc/server-core/issues/445'
+        obj.runtime=Mock();saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE','turn':{'pending_actions':{}}}
         obj.runtime._load.return_value=saved
         obj.runtime.status.return_value={'goal_identity':'goal','snapshot_revision':8,'phase':'ACTIVE'}
         obj._project=Mock(return_value={'revision':7})
@@ -631,8 +632,10 @@ with tempfile.TemporaryDirectory() as tmp:
             obj.native_consumer_exchange(goal_identity='goal',work_command=cmd)
         obj.runtime._assert_write_authority.side_effect=None
         obj._read_current_snapshot.return_value={'snapshot_sha256':'different'}
-        with self.assertRaisesRegex(Conflict,'CURRENT_SNAPSHOT_READBACK_MISMATCH'):
-            obj.native_consumer_exchange(goal_identity='goal',work_command=cmd)
+        rejection=obj.native_consumer_exchange(goal_identity='goal',work_command=cmd)
+        self.assertEqual(rejection,{'exit_code':1,'result':{'operation':'resume-existing','error':'CURRENT_PROJECTION_UNRESOLVED',
+            'owner_current':obj.owner,'snapshot_revision':7,'pending_actions':{},'phase':'ACTIVE',
+            'local_operation_applied':False,'verified_complete':False,'refresh_before_retry':True}})
         obj.native_result.assert_not_called()
 
     def test_native_consumer_claim_prepare_and_advance_use_exact_packet(self):

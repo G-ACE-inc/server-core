@@ -290,6 +290,40 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
                 and type(delivery["exit_code"]) is int and delivery["exit_code"]==1):
             rejection=delivery["result"]
             operation=translated_operation(kw)
+            # The provider and candidate may have different revisions; import
+            # neither a caller-selected module nor any new authority here.
+            if (isinstance(rejection, dict)
+                    and set(rejection)=={"operation","error","owner_current","snapshot_revision",
+                                        "pending_actions","phase","local_operation_applied",
+                                        "verified_complete","refresh_before_retry"}
+                    and operation is not None and rejection["operation"] in ("resume-existing",operation)
+                    and rejection["error"]=="CURRENT_PROJECTION_UNRESOLVED"
+                    and rejection["owner_current"]=="https://github.com/G-ACE-inc/server-core/issues/445"
+                    and type(rejection["snapshot_revision"]) is int and rejection["snapshot_revision"]>=0
+                    and isinstance(rejection["pending_actions"],dict)
+                    and rejection["phase"] in ("ACTIVE","MASTER_PAUSED","VERIFIED_COMPLETE","ISOLATED_COMPLETE")
+                    and type(rejection["local_operation_applied"]) is bool
+                    and rejection["verified_complete"] is False and rejection["refresh_before_retry"] is True):
+                def matches(response):
+                    s=response.get("result",{}) if isinstance(response,dict) and response.get("exit_code")==0 else {}
+                    return (isinstance(s,dict) and s.get("goal_identity")==goal_identity
+                            and s.get("owner_current")==rejection["owner_current"]
+                            and type(s.get("snapshot_revision")) is int
+                            and s["snapshot_revision"]>=rejection["snapshot_revision"]
+                            and (s["snapshot_revision"]!=rejection["snapshot_revision"]
+                                 or (s.get("pending_actions")==rejection["pending_actions"]
+                                     and s.get("phase")==rejection["phase"])))
+                status=read_status(kw.get("cursor"))
+                if not matches(status):
+                    return delivery
+                if status["result"].get("phase")!="ACTIVE":
+                    return status
+                # A single admitted repair/resume, with no original candidate
+                # or work command. Do not recurse on another projection failure.
+                repaired=exchange_registered_owner_work(expected_head,**context,cursor=kw.get("cursor"))
+                if repaired.get("exit_code")!=0:
+                    return repaired
+                return repaired if matches(repaired) else delivery
             if (operation is not None and isinstance(rejection,dict)
                     and set(rejection)=={"operation","error","verified_complete"}
                     and rejection["operation"] in ("resume-existing",operation)
