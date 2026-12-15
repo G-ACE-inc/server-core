@@ -143,5 +143,45 @@
         }
       ]
     }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Verify normal GPT caller resumes after durable projection loss using only exact same Goal status and a clean resume, refuses stale or mismatched readback, preserves pause and never repeats a failed repair."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 actual GPT projection recovery caller proof for newly repaired candidate",
+      "effects": [
+        {
+          "action": "prove-gpt-projection-recovery",
+          "base_revision": "4ff7c5aec91bbfd68ac086f64f20ace2c24185b6",
+          "work_paths": [
+            "scripts/chat_cu_continuation_test.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "Agent continuation diagnostic regression",
+              "test_path": "scripts/chat_cu_continuation_test.py",
+              "test_blob": "dac808022b38af53b4c3105e2abfb4a4bf90e669",
+              "workflow_blob": "bc2f776a74ea099834cfcd96fdd16288e365d7ba",
+              "test_name": "test_native_caller_recovers_projection_without_replaying_submission"
+            }
+          ]
+        }
+      ]
+    }
   }
 ]
