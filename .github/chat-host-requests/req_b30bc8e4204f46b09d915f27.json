@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7723307423",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -eu\nowner=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\na=/home/admin1/projects/ai-core/.worktrees/lord-gpt-a-20261215\nb=/home/admin1/projects/ai-core/.worktrees/lord-gpt-b-20261215\nbase=8c88d63c5a63f7a89f4e1f23d0be2ef7800ed288\nar=$(git -C \"$a\" rev-parse HEAD)\ntest \"$ar\" != 97b422fe0924e6439a7181257f5e853f889cd568\ngit -C \"$a\" merge-base --is-ancestor 97b422fe0924e6439a7181257f5e853f889cd568 \"$ar\"\ntest \"$(git -C \"$a\" rev-parse HEAD)\" = \"$ar\"\nbr=$(git -C \"$b\" rev-parse HEAD)\nprev=$(git -C \"$owner\" rev-parse HEAD)\ngit -C \"$owner\" merge-base --is-ancestor \"$base\" \"$prev\"\ngit -C \"$owner\" merge-base --is-ancestor \"$br\" \"$prev\"\ntest -z \"$(git -C \"$owner\" status --porcelain)\"\ntest -z \"$(git -C \"$a\" status --porcelain)\"\ntest -z \"$(git -C \"$b\" status --porcelain)\"\ngit -C \"$owner\" -c user.name=seigo-gace -c user.email=info@g-acebot.com merge --no-ff --no-edit \"$ar\"\nrev=$(git -C \"$owner\" rev-parse HEAD)\ngit -C \"$owner\" diff --check \"$base\" \"$rev\"\ntest \"$(git -C \"$owner\" diff --name-only \"$base\" \"$rev\" | sort)\" = \"$(printf '%s\\n' runtime/mimo_harness.py tests/test_mimo_harness.py | sort)\"\ndocker run --rm -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config --network none --read-only --tmpfs /tmp:mode=1777,size=256m -v \"$owner:/repo:ro\" -w /repo --entrypoint python3 ai-core-mimo-harness:lord-gpt-8c88d63c -B -m unittest discover -s tests -p 'test_mimo*.py' -v\nprintf 'A_HEAD=%s\\nB_HEAD=%s\\nB_INTEGRATED_HEAD=%s\\nINTEGRATED_HEAD=%s\\n' \"$ar\" \"$br\" \"$prev\" \"$rev\"\ngit -C \"$owner\" log --oneline \"$base..$rev\"\ngit -C \"$owner\" diff --stat \"$base\" \"$rev\"\n# Build a new isolated image. Do not change the running E01 image or base tag.\nimage=\"ai-core-mimo-harness:lord-gpt-$(printf '%s' \"$rev\" | cut -c1-8)\"\ncontext=/home/admin1/projects/ai-core/artifacts/lord-gpt-integrated-image-20261215-v6\ntest ! -e \"$context\"\numask 077\nmkdir \"$context\"\nfor f in mimo_harness.py mimo_repository.py mimo_lsp.py mimo_capabilities.py; do cp \"$owner/runtime/$f\" \"$context/$f\"; done\nprintf 'FROM ai-core-mimo-harness:lord-gpt-8c88d63c\\nCOPY mimo_harness.py mimo_repository.py mimo_lsp.py mimo_capabilities.py /app/runtime/\\n' > \"$context/Dockerfile\"\ndocker build --network none --pull=false -t \"$image\" \"$context\"\nexpected=$(cd \"$owner\"; sha256sum runtime/mimo_harness.py runtime/mimo_repository.py runtime/mimo_lsp.py runtime/mimo_capabilities.py)\nactual=$(docker run --rm --network none --read-only --entrypoint sh \"$image\" -c 'cd /app; sha256sum runtime/mimo_harness.py runtime/mimo_repository.py runtime/mimo_lsp.py runtime/mimo_capabilities.py')\ntest \"$expected\" = \"$actual\"\nprintf 'INTEGRATED_IMAGE=%s\\n' \"$image\"\ndocker image inspect --format '{{.Id}}' \"$image\"\nprintf '%s\\n' \"$actual\"\ntest -z \"$(git -C \"$owner\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
