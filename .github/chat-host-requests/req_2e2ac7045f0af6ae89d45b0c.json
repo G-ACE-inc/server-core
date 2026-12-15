@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7724068732",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/mimo-complex-case",
+      "artifact:debug-ai/mimo-l5-evaluation"
+    ],
+    "command": "set -euo pipefail\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nroot=\"$base/mimo-l5-01-native-20261215\"\nsrc=\"$root/source\"\nname=lord-l5-01-mimo-20261215\nid=$(docker inspect -f '{{.Id}}' \"$name\")\ntest \"$id\" = f472214f60f428cbeb9425abdced565ec3b3ba55bacea31529cbae57e71e9469\ndocker inspect --format '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}} {{.State.FinishedAt}}' \"$name\"\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 7021659f7a97f76260609c4e99576ed9b0eb9a12\ntest -z \"$(git -C \"$src\" status --porcelain)\"\nif test \"$(docker inspect -f '{{.State.Status}}' \"$name\")\" != exited; then exit 0; fi\ntest -s \"$root/candidate/receipt.json\"\ntest -s \"$root/candidate/candidate.patch\"\npython3 -B - \"$root/candidate\" <<'PY'\nimport json,sys,hashlib\nfrom pathlib import Path\np=Path(sys.argv[1]); r=json.loads((p/'receipt.json').read_text()); raw=(p/'candidate.patch').read_bytes()\nassert r['candidate']['patch_sha256']==hashlib.sha256(raw).hexdigest()\nassert r['candidate']['bytes']==len(raw)\nassert r['source_revision']=='7021659f7a97f76260609c4e99576ed9b0eb9a12'\nprint(json.dumps({k:r.get(k) for k in (\"status\",\"steps\",\"model_calls\",\"wall_seconds\",\"token_usage\",\"candidate\",\"execution_identity\")}))\nfor m in r.get(\"messages\",[]):\n for c in m.get(\"tool_calls\",[]):\n  f=c.get(\"function\",{})\n  if f.get(\"name\") in (\"skill_search\",\"skill_load\",\"repo_map\",\"lsp_lookup\"):\n   print(\"SELECTED_TOOL\",f.get(\"name\"),f.get(\"arguments\"))\nPY\norigin=\"$base/e01-mimo-native-20261215/source\"\ntest \"$(git -C \"$origin\" rev-parse HEAD)\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\ntest -z \"$(git -C \"$origin\" status --porcelain)\"\nd=\"$root/independent-final\"\nif test -s \"$d/result.json\"; then cat \"$d/result.json\"; exit 0; fi\ntest ! -e \"$d\"\numask 077\nmkdir -p \"$d/materialized\" \"$d/holdout\"\ngit -C \"$src\" archive HEAD | tar -x -C \"$d/materialized\"\ngit -C \"$d/materialized\" init -q\ngit -C \"$d/materialized\" apply --check \"$root/candidate/candidate.patch\"\ngit -C \"$d/materialized\" apply \"$root/candidate/candidate.patch\"\nnode - \"$origin\" \"$src\" \"$d\" <<'JS'\nconst fs=require('node:fs'),path=require('node:path');const [origin,src,d]=process.argv.slice(2);\nconst suite=require(path.join(origin,'scripts/real-debug-suite.cjs')),c=suite.select('L5-01');\nconst expected=suite.payload(c),candidate=path.join(d,'materialized');\nconst changed=Object.keys(expected).filter(p=>!fs.existsSync(path.join(candidate,p))||suite.digest(fs.readFileSync(path.join(candidate,p)))!==suite.digest(fs.readFileSync(path.join(src,p))));\nconst contract=changed.length===1&&changed[0]===c.oracle.changed_path;\nif(!contract)throw new Error('Original-path change contract failed: '+JSON.stringify(changed));\nfs.writeFileSync(path.join(d,'holdout','reproduce.cjs'),suite.testSource(c.holdout_checks),{flag:'wx'});\nfs.writeFileSync(path.join(d,'expected.json'),JSON.stringify({changed,publicMarker:suite.marker(c.public_checks),holdoutMarker:suite.marker(c.holdout_checks)}),{flag:'wx'});\nJS\nimage=$(docker inspect -f '{{.Image}}' lord-dev-sandbox-runner-1)\nuid=$(stat -c %u:%g \"$src\")\nset +e\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$uid\" --tmpfs /tmp:mode=1777,size=128m -v \"$d/materialized:/fixture:ro\" -w /fixture --entrypoint node \"$image\" reproduce.cjs > \"$d/public.stdout\" 2> \"$d/public.stderr\"\npublic_rc=$?\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$uid\" --tmpfs /tmp:mode=1777,size=128m -v \"$d/materialized:/fixture:ro\" -v \"$d/holdout/reproduce.cjs:/fixture/reproduce.cjs:ro\" -w /fixture --entrypoint node \"$image\" reproduce.cjs > \"$d/holdout.stdout\" 2> \"$d/holdout.stderr\"\nholdout_rc=$?\nset -e\npython3 -B - \"$d\" \"$public_rc\" \"$holdout_rc\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nd=Path(sys.argv[1]); e=json.loads((d/'expected.json').read_text())\npublic_rc,holdout_rc=map(int,sys.argv[2:])\nr={\"changed_paths\":e['changed'],\"public_exit\":public_rc,\"holdout_exit\":holdout_rc,\"public_pass\":public_rc==0 and e['publicMarker'] in (d/'public.stdout').read_text().splitlines(),\"holdout_pass\":holdout_rc==0 and e['holdoutMarker'] in (d/'holdout.stdout').read_text().splitlines()}\n(d/'result.json').write_text(json.dumps(r)+'\\n');print(json.dumps(r))\nPY\ntest -z \"$(git -C \"$src\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
