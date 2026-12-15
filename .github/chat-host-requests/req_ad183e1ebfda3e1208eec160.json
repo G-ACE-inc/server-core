@@ -1,0 +1,33 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7724068732",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail\ncd /home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ntest -z \"$(git status --porcelain)\"\ntest \"$(sha256sum runtime/mimo_harness.py | cut -d' ' -f1)\" = 4cb15258a4b1933436bceda57ab064a30ac4606ff392051a1c68efaa94c81316\ntest \"$(sha256sum tests/test_mimo_harness.py | cut -d' ' -f1)\" = 305e7fe959e21c991611cabdd858869c938efb355f394b2f1a0bceb54582c1a0\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport hashlib\np=Path('runtime/mimo_harness.py');t=Path('tests/test_mimo_harness.py');s=p.read_text();z=t.read_text()\na='''        if (prior.get(\"source_revision\")!=revision or prior.get(\"task\")!=task\n                or (prior.get(\"candidate\") or {}).get(\"revision\")!=revision\n                or (prior.get(\"candidate\") or {}).get(\"bytes\")!=len(patch) or not patch):'''\nb='''        if (prior.get(\"schema\")!=\"ai-core.mimo-harness-receipt/v1\"\n                or prior.get(\"source_revision\")!=revision or prior.get(\"task\")!=task\n                or (prior.get(\"candidate\") or {}).get(\"revision\")!=revision\n                or (prior.get(\"candidate\") or {}).get(\"patch_sha256\")!=binding[\"patch_sha256\"]\n                or (prior.get(\"candidate\") or {}).get(\"bytes\")!=len(patch) or not patch):'''\nassert s.count(a)==1;s=s.replace(a,b)\na='''        for flags in ([\"--check\"],[]):\n            subprocess.run([\"git\",\"apply\",*flags,\"--whitespace=nowarn\",\"-\"],'''\nb='''        actual_revision=subprocess.check_output([\"git\",\"rev-parse\",\"HEAD\"],cwd=work_repo,text=True).strip()\n        dirty=subprocess.check_output([\"git\",\"status\",\"--porcelain\"],cwd=work_repo,text=True).strip()\n        if actual_revision!=revision or dirty:\n            raise HarnessError(\"MIMO_RESUME_WORKSPACE_NOT_PRISTINE\")\n        for flags in ([\"--check\"],[]):\n            subprocess.run([\"git\",\"apply\",*flags,\"--whitespace=nowarn\",\"-\"],'''\nassert s.count(a)==1;s=s.replace(a,b)\na='receipt={\"source_revision\":rev,\"task\":\"original task\",\"candidate\":{\"revision\":rev,\"bytes\":len(patch)}}'\nb='receipt={\"schema\":\"ai-core.mimo-harness-receipt/v1\",\"source_revision\":rev,\"task\":\"original task\",\"candidate\":{\"revision\":rev,\"bytes\":len(patch),\"patch_sha256\":sha(patch)}}'\nassert z.count(a)==1;z=z.replace(a,b)\na='''            context,evidence=_restore_native_candidate(work,rev,\"original task\",str(m),digest)'''\nb='''            # A coherent manifest can still splice a different same-size patch\n            # into a receipt. Reject before applying either patch.\n            bad_receipt={**receipt,\"candidate\":{**receipt[\"candidate\"],\"patch_sha256\":\"0\"*64}}\n            bad_raw=json.dumps(bad_receipt).encode()\n            (prior/\"receipt.json\").write_bytes(bad_raw)\n            m.write_text(json.dumps({**binding,\"receipt_sha256\":sha(bad_raw)}))\n            with self.assertRaisesRegex(HarnessError,\"MIMO_RESUME_CANDIDATE_BINDING_MISMATCH\"):\n                _restore_native_candidate(work,rev,\"original task\",str(m),sha(m.read_bytes()))\n            self.assertEqual((work/\"a\").read_text(),\"original\\\\n\")\n            (prior/\"receipt.json\").write_bytes(contents[\"receipt.json\"])\n            m.write_text(json.dumps(binding))\n            context,evidence=_restore_native_candidate(work,rev,\"original task\",str(m),digest)\n            with self.assertRaisesRegex(HarnessError,\"MIMO_RESUME_WORKSPACE_NOT_PRISTINE\"):\n                _restore_native_candidate(work,rev,\"original task\",str(m),digest)'''\nassert z.count(a)==1;z=z.replace(a,b)\ncompile(s,str(p),'exec');compile(z,str(t),'exec')\nassert hashlib.sha256(s.encode()).hexdigest()==\"d477644b4b0275c148548b193f7e101eb3468b26606c836704c419974ace0891\"\nassert hashlib.sha256(z.encode()).hexdigest()==\"6db1ab97d727681c984ed5c7fecdf7ec38d5211e23ad99962f4936ea929882c6\"\np.write_text(s);t.write_text(z)\nPY\ngit diff --check\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/.config -v \"$PWD/runtime/mimo_harness.py:/app/runtime/mimo_harness.py:ro\" -v \"$PWD/tests/test_mimo_harness.py:/app/tests/test_mimo_harness.py:ro\" -w /app --entrypoint python3 ai-core-mimo-harness:lord-gpt-70d6efe9 -B -m unittest discover -s tests -p test_mimo_harness.py -k native_resume\ngit commit -m 'Bind resumed candidate to prior receipt digest and pristine workspace' -- runtime/mimo_harness.py tests/test_mimo_harness.py\ngit rev-parse HEAD\ngit status --porcelain\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
