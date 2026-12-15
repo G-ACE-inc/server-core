@@ -642,8 +642,23 @@ class InstalledRuntime:
                 or set(comparison_capabilities)!={'inventory_reader','original_reader','inventory_authorizer'}
                 or not all(callable(v) for v in comparison_capabilities.values())):
             raise Conflict('OWNER_COMPARISON_ORIGINAL_CAPABILITY_REQUIRED')
-        with native_operation_args(runtime,saved,goal_identity=goal_identity,cursor=cursor,
-                                   candidates=candidates,work_command=work_command) as args:
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            try:
+                args=stack.enter_context(native_operation_args(runtime,saved,goal_identity=goal_identity,cursor=cursor,
+                                         candidates=candidates,work_command=work_command))
+            except Conflict as exc:
+                # Translation precedes the existing CLI result sink. Preserve
+                # the same bounded stale rejection as the isolated CLI so an
+                # admitted caller can read the current Goal without replay.
+                # Do not convert a different Goal or any admission, projection,
+                # malformed-packet or identity error into a recovery signal.
+                if (str(exc)!='NATIVE_CONSUMER_COMMAND_STALE'
+                        or not isinstance(work_command,dict)
+                        or work_command.get('goal_identity',goal_identity)!=goal_identity):
+                    raise
+                return {'exit_code':1,'result':{'operation':'resume-existing',
+                    'error':'NATIVE_CONSUMER_COMMAND_STALE','verified_complete':False}}
             returned=self.native_result(args)
         # Keep explicit prepared packets and all failed or unprojected results
         # intact. Only a successful full native status can trigger readback.

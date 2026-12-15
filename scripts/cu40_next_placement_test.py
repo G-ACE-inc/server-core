@@ -955,7 +955,7 @@ OWNER_TEST_MODULES=('test_cu40_next_owner_readback','test_cu40_next_owner_instal
                     'test_cu40_next_owner_ledger','test_cu40_next_formal_origins')
 DELIVERY_TEST_MODULES=('test_cu40_next_delivery_runtime','test_cu40_next_delivery_cli',
                        'test_cu40_next_delivery_event','test_cu40_next_native_verification',
-                       'test_cu40_next_comparison_original_artifact')
+                       'test_cu40_next_comparison_original_artifact','test_cu40_next_runtime')
 
 def load_tests(loader,standard_tests,pattern):
     for name in OWNER_TEST_MODULES+DELIVERY_TEST_MODULES:

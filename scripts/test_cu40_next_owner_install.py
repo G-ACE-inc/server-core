@@ -566,6 +566,29 @@ with tempfile.TemporaryDirectory() as tmp:
                 run_registered_owner_operation(['advance'],owner_job=object(),session='fixture',
                     owner_admission=lambda *args:False,owner_control={'operation':'native-cli','args':['advance']})
 
+    def test_native_translation_stale_returns_exact_rejection(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import digest
+        obj=object.__new__(InstalledRuntime)
+        obj.runtime=Mock();saved={'goal_identity':'goal','revision':7,'phase':'ACTIVE'}
+        obj.runtime._load.return_value=saved
+        obj.runtime.status.return_value={'goal_identity':'goal','snapshot_revision':8,'phase':'ACTIVE'}
+        obj._project=Mock(return_value={'revision':7})
+        obj._read_current_snapshot=Mock(return_value={'snapshot_sha256':digest(saved)})
+        obj.native_result=Mock()
+        cmd={'action':'a','stage':'CLAIM_BEFORE_WORK','snapshot_revision':7}
+        self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',work_command=cmd),
+            {'exit_code':1,'result':{'operation':'resume-existing','error':'NATIVE_CONSUMER_COMMAND_STALE','verified_complete':False}})
+        obj.native_result.assert_not_called()
+        obj.runtime._assert_write_authority.side_effect=Conflict('OWNER_ADMISSION_DENIED')
+        with self.assertRaisesRegex(Conflict,'OWNER_ADMISSION_DENIED'):
+            obj.native_consumer_exchange(goal_identity='goal',work_command=cmd)
+        obj.runtime._assert_write_authority.side_effect=None
+        obj._read_current_snapshot.return_value={'snapshot_sha256':'different'}
+        with self.assertRaisesRegex(Conflict,'CURRENT_SNAPSHOT_READBACK_MISMATCH'):
+            obj.native_consumer_exchange(goal_identity='goal',work_command=cmd)
+        obj.native_result.assert_not_called()
+
     def test_native_consumer_claim_prepare_and_advance_use_exact_packet(self):
         from unittest.mock import Mock
         from cu40_next_runtime import digest
@@ -582,8 +605,8 @@ with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',work_command=command),obj.native_result.return_value)
             obj.native_result.assert_called_once_with(packet['cli_args'])
             obj.native_result.reset_mock()
-            with self.assertRaisesRegex(Conflict,'COMMAND_STALE'):
-                obj.native_consumer_exchange(goal_identity='goal',work_command={**command,'snapshot_revision':6})
+            self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',work_command={**command,'snapshot_revision':6}),
+                {'exit_code':1,'result':{'operation':'resume-existing','error':'NATIVE_CONSUMER_COMMAND_STALE','verified_complete':False}})
             with self.assertRaisesRegex(Conflict,'PACKET_CHANGED'):
                 obj.native_consumer_exchange(goal_identity='goal',work_command={**command,'stage':'ADVANCE_AUTHORIZED_HOST'})
             with self.assertRaisesRegex(Conflict,'COMMAND_CONFLICT'):
@@ -631,9 +654,10 @@ with tempfile.TemporaryDirectory() as tmp:
         obj.native_result=Mock(side_effect=execute)
         self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',work_command=cmd)['result']['snapshot_revision'],8)
         obj.native_result.reset_mock()
-        for wrong in ({**cmd,'expected_revision':6},{**cmd,'goal_identity':'other'}):
-            with self.assertRaisesRegex(Conflict,'COMMAND_STALE'):
-                obj.native_consumer_exchange(goal_identity='goal',work_command=wrong)
+        self.assertEqual(obj.native_consumer_exchange(goal_identity='goal',work_command={**cmd,'expected_revision':6}),
+            {'exit_code':1,'result':{'operation':'resume-existing','error':'NATIVE_CONSUMER_COMMAND_STALE','verified_complete':False}})
+        with self.assertRaisesRegex(Conflict,'COMMAND_STALE'):
+            obj.native_consumer_exchange(goal_identity='goal',work_command={**cmd,'goal_identity':'other'})
         with self.assertRaisesRegex(Conflict,'COMMAND_INVALID'):
             obj.native_consumer_exchange(goal_identity='goal',work_command={**cmd,'proposal':{**proposal,'_dependency_rebind':['a','b']}})
         obj.runtime.status.return_value={**status,'continuation_review':None}
