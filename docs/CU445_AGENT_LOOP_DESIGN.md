@@ -1,6 +1,6 @@
 # CU40次世代版｜外部実行型Agent Loop 統合開発設計 v1.0
 
-> CU445 #445 / 2026-12-11 JST Master-directed relocation. On adoption of this documents-only PR and the corresponding CU445-scoped Rule #17 exception, this repository document is the adopted specification/plan for CU445; the Notion source below is historical. The original content is retained verbatim below, including historical statements about authority, proposals, and non-implementation. Only the authority location changes; all original requirements, IDs, dependencies, tests, old 12 missing-original condition, historical decisions and production cutover gates remain. No change to CU40 or other CUs. This document is not runtime evidence or adoption of the product.
+> CU445 #445 / 2026-12-11 JST Master-directed relocation. On adoption of this documents-only PR and the corresponding CU445-scoped Rule #17 exception, this repository document is the adopted specification/plan for CU445; the Notion source below is historical. The original content was retained verbatim at relocation; the scoped 2026-12-15 corrections are marked below, including historical statements about authority, proposals, and non-implementation. Only the authority location changes; all original requirements, IDs, dependencies, tests, old 12 missing-original condition, historical decisions and production cutover gates remain. No change to CU40 or other CUs. This document is not runtime evidence or adoption of the product.
 
 - Owning Current: [CU445 #445](https://github.com/G-ACE-inc/server-core/issues/445)
 - Corresponding canonical document: [Development plan](CU445_AGENT_LOOP_DEVELOPMENT_PLAN.md)
@@ -8,14 +8,17 @@
 - Original last-edited timestamp: 2026-12-10T01:04:39.753Z
 - Original page content: 143 lines; exact Notion-flavored Markdown, no summary or requirement substitutions. Notion mentions retain their original URLs in the preserved content.
 
-<!-- BEGIN ORIGINAL NOTION CONTENT -->
+
+> 2026-12-15 JST Master確定訂正（[#7719578903](https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7719578903)、[#7719840902](https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7719840902)）：旧方式復帰・旧独立運用維持を目的とする条件を、同一CU445の安全な継続・復元・暫定依存解消へ変更。旧文言は[改訂前原本](https://github.com/G-ACE-inc/server-core/blob/aa04445c7ebe73e94b5c10acd63ed28a72ae82ac/docs/CU445_AGENT_LOOP_DESIGN.md)および元Notion履歴に保全。D10/A14→T25/T26/T27/V14のID・依存・保護境界は維持。A01/V01の旧資産保護、139要求、42残存、6 pending、旧12原文MISSING、9規則、8残存、正式0/15・比較0/3を変更しない。本改訂自体は実装・受入・正式採用ではない。
+
+<!-- BEGIN ORIGINAL NOTION CONTENT (2026-12-15 scoped operative corrections applied; exact historical original linked above) -->
 対応する計画正本：<mention url="https://app.notion.com/p/432cdcf128e48178a1a7c6a354d8b50b">CU40次世代版｜超時短・実装並列開発計画 v1.0（正本）</mention>。両文書を一体の設計・計画として使用する。
 
 版：v1.0／2026-12-10 JST／Masterの独立開発方針決定に基づく新規設計正本。作業名「CU40次世代版（外部実行型Agent Loop）」は識別用であり正式製品名・新CU番号ではない。現行CU40の採用規則、Source、Current、配備、稼働経路は変更しない。本書は新方式の設計正本であり実装・切替・受入済みを意味しない。
 
 # 1. 固定目的・対象
 
-通常ChatGPTがMasterの依頼した製品を全要求・必要機能・品質・安全・所有権を維持して、最短の実用完成経路で自律的に開発する。Masterによる通常コマンド、繰り返し指示、技術判断を減らす。Agent Loop、Rule Plane、GitHub、ServerTerminal、Notion、マッピング、CI、証拠、並列化は手段である。現行CU40を資産として扱い、次世代を隔離開発し、実CHAT比較で優位性を立証した後にのみ切替する。GPTが主開発者・運用者であり、外部AIを主役にしない。GitHubでコード・Current・証拠を管理し、既存ServerTerminalから決定的なプログラムを実行する。新AI/API/有料経路・新DB・常駐scheduler・新MCP・新トップレベルProject・認証拡張を前提にしない。Lord等の製品は無断編集・Run起動しない。今回の設計承認は既存保護の緩和や本番切替の実行許可ではない。
+通常ChatGPTがMasterの依頼した製品を全要求・必要機能・品質・安全・所有権を維持して、最短の実用完成経路で自律的に開発する。Masterによる通常コマンド、繰り返し指示、技術判断を減らす。Agent Loop、Rule Plane、GitHub、ServerTerminal、Notion、マッピング、CI、証拠、並列化は手段である。現行CU40とWork Routineを既存資産として扱い、CU445の不足能力のみ暫定補完する。通常GPT内部の判断・実装・Tool操作とContabo外部Runtimeの実行・評価・再計画・次作業を同一Goal・単一制御で双方向に統合し、実CHAT比較で優位性を立証した後にのみ正式切替する。GPTが主開発者・運用者であり、外部AIを主役にしない。GitHubでコード・Current・証拠を管理し、既存ServerTerminalから決定的なプログラムを実行する。新AI/API/有料経路・新DB・常駐scheduler・新MCP・新トップレベルProject・認証拡張を前提にしない。Lord等の製品は無断編集・Run起動しない。今回の設計承認は既存保護の緩和や本番切替の実行許可ではない。
 
 # 2. 実確認済み現状と未達
 
@@ -30,7 +33,7 @@
 
 # 3. 権限・規則・正本
 
-GPT\_CHATを維持し、SERVER\_AI #16へ切替えない。Rule #17の9必須規則を全文継承：①確実なマッピング②過剰な再確認禁止③可能な限り並列④過剰検証禁止⑤障害対応効率化⑥開発目的と作業目的混同禁止⑦未完成中断禁止⑧過剰細分化禁止⑨合格検証の繰返し禁止。各規則は機械判定可能な部分と意味判断部分を分け、原文を弱めない。Workspace §6は唯一のCHAT実行手順。ManifestのGPT_CHAT development_entryで実開発開始時にCU445優先・不足機能だけCU40補完・並列表示を必須選択する（2026-12-11 Master決定）。CU445の使用は実認可済み能力・明示許可済み候補scopeに限り、正式本番切替は従来の全受入・Master承認後。二重規則・二重Writer・別Goal・無認可実行を作らない。GitHub owning Currentが実行状態正本、Notionは設計・計画・意思決定正本、Source/CI/Hostが実証正本。新しい独立DBや第二Currentを作らない。新規独立CUの登録とowner、既存Project内の隔離場所はWorkspace §4.1/4.2で確認し、未確定なら読取・ローカル設計のみ。作業名による無断トップレベル作成禁止。Master判断は目的・要件・重大な設計・保護操作・公開・費用・権限・採用切替。通常実装・試験・復旧・コマンド選択はGPT。外部AI起動禁止（個別明示許可以外）。提供元の内部状態・保護ゲートを迂回しない。
+GPT\_CHATを維持し、SERVER\_AI #16へ切替えない。Rule #17の9必須規則を全文継承：①確実なマッピング②過剰な再確認禁止③可能な限り並列④過剰検証禁止⑤障害対応効率化⑥開発目的と作業目的混同禁止⑦未完成中断禁止⑧過剰細分化禁止⑨合格検証の繰返し禁止。各規則は機械判定可能な部分と意味判断部分を分け、原文を弱めない。Workspace §6は唯一のCHAT実行手順。ManifestのGPT_CHAT development_entryで実開発開始時にCU445優先・不足機能だけCU40補完・並列表示を必須選択する（2026-12-11 Master決定）。CU445の使用は実認可済み能力・明示許可済み候補scopeに限り、正式本番切替は従来の全受入・Master承認後。二重規則・二重Writer・別Goal・無認可実行を作らない。GitHub owning Currentが実行状態正本、CU445の設計・計画は本Repo mainの本書・対応計画が唯一の正本、Notionは意思決定・履歴の正本、Source/CI/Hostが実証正本。新しい独立DBや第二Currentを作らない。新規独立CUの登録とowner、既存Project内の隔離場所はWorkspace §4.1/4.2で確認し、未確定なら読取・ローカル設計のみ。作業名による無断トップレベル作成禁止。Master判断は目的・要件・重大な設計・保護操作・公開・費用・権限・採用切替。通常実装・試験・復旧・コマンド選択はGPT。外部AI起動禁止（個別明示許可以外）。提供元の内部状態・保護ゲートを迂回しない。
 
 # 4. 公開資産の選定・取り込み
 
@@ -53,7 +56,7 @@ GPT\_CHATを維持し、SERVER\_AI #16へ切替えない。Rule #17の9必須規
 
 # 5. アーキテクチャと責務
 
-Master→通常GPT→GitHub/既存ServerTerminal→独立制御ランタイム（Python CLI）→既存Planner/Generator/Evaluator/Continuation/Mapping/Rule Plane・実行adapter→既存GitHub/Host/CI/ZERO。GPTは目的の解釈、企画・設計・計画、意味的評価、公開資産選択、実装・Debug、未定型技術判断を実施。ランタイムは状態遷移、要求と証拠の照合、次作業の選択、実行可能な決定的処理の反復、競合/重複防止、チェックポイント、結果集約を行う。GPTのTool操作を代替する実際の許可済みadapterがある処理に限定して自動実行。無い場合はGPT用の具体的なaction packetを返す。GPTを呼び出す新しいモデルAPIや同一CHATの強制継続を設計しない。機械的な範囲でのみ強制する（システム上の完成遷移拒否）。GPTが入口を迂回して直接Toolを使う/応答終了することは外部システムで完全強制できない。運用・実CHAT試験で改善を測る。
+Master→通常GPT内部Agent Loop ↔ GitHub/既存ServerTerminal ↔ Contabo外部Runtime（Python CLI）→既存Planner/Generator/Evaluator/Continuation/Mapping/Rule Plane・実行adapter→既存GitHub/Host/CI/ZERO。通常GPTが主開発者、CU445外部Runtimeが単一主制御であり、実結果・独立評価・次作業を同一Goalへ返す双方向循環を一製品として完成させる。GPTは目的の解釈、企画・設計・計画、意味的評価、公開資産選択、実装・Debug、未定型技術判断を実施。ランタイムは状態遷移、要求と証拠の照合、次作業の選択、実行可能な決定的処理の反復、競合/重複防止、チェックポイント、結果集約を行う。GPTのTool操作を代替する実際の許可済みadapterがある処理に限定して自動実行。無い場合はGPT用の具体的なaction packetを返す。GPTを呼び出す新しいモデルAPIや同一CHATの強制継続を設計しない。機械的な範囲でのみ強制する（システム上の完成遷移拒否）。GPTが入口を迂回して直接Toolを使う/応答終了することは外部システムで完全強制できない。運用・実CHAT試験で改善を測る。
 
 | ID | モジュール | 入力→出力・実装境界 |
 | --- | --- | --- |
@@ -66,7 +69,7 @@ Master→通常GPT→GitHub/既存ServerTerminal→独立制御ランタイム�
 | D07 | Evaluator | 原本receipt/Artifact/CI/Source/実利用→証拠適用性・意味判断要求。既存verifierを再利用 |
 | D08 | Continuation | pendingと結果→resume/reconcile/再計画・独立ready。86回帰、PR443/444の否定結果誤混入防止 |
 | D09 | Runtime Controller | 一回の操作内で状態をadvance→安全な機械工程を連続処理しWAIT/AI\_REQUIRED/完了候補。新規薄い接続コード |
-| D10 | Isolation/Cutover | 現行版とのstate/branch/ID/owner分離、read-only shadow、比較、限定切替と復帰 |
+| D10 | Isolation/Cutover | 現行版とのstate/branch/ID/owner分離、read-only shadow、比較、限定切替と同一CU445内の安全復元・旧独立制御への暫定依存解消 |
 | D11 | Observation | 既存CI/Current/Artifact/ZEROへ最小証拠を返す。通信・時間・介入・並列実働の計測 |
 | D12 | Native GPT integration | 既存入口から短い実行契約と結果packet。説明のみで終わらずGPTが実作業、次回は未達を復元 |
 
@@ -105,13 +108,13 @@ Mission状態：NEW→ACTIVE→COMPLETE\_CANDIDATE→VERIFIED\_COMPLETE。ACTIVE
 | A11 | Cross-CHAT | 旧会話の再貼付なしで別CHATが同Goal/nextを実行、二重実行なし |
 | A12 | 実製品完成 | 認可済み同等課題で全元受入、PR/CI以外の実用確認 |
 | A13 | 超時短・介入削減 | 同条件比較（計画の指標・閾値）、要求や検証削減なし |
-| A14 | 切替・復帰 | 影響範囲限定、pending drain/handoff/readback、異常で旧版へ戻れる |
+| A14 | 切替・安全復元・統合 | 影響範囲限定、pending drain/handoff/readback、異常時に同一CU445内で安全な復元・未決ID維持・単一Writerを実証し、復元後の実操作と旧独立制御への暫定依存解消を確認 |
 | A15 | 既存回帰 | Planner98・Continuation86相当（最新増分含む）、既存guard/Host安全試験に退行なし |
 | 8残存要求の引継ぎ：original-twelve-source→A02、chat-attribution→A03/A11、product-delivery→A12、native-parallel→A07、continuation→A04/A05/A09/A11、comparable-time→A13、master-interventions→A13、canonical-downstream→A10/A12。現在0/8を維持。native platform CHAT IDの独立取得が不能なら証拠レベルを分離し未達を明記。新方式が技術的に運用できても旧正式条件を勝手に閉じない。 |  |  |
 
 # 10. 移行安全・非機能
 
-開発は既存親Repoの所有確認済みbranch/nested worktree・分離namespaceで実施。現行main、Rule #17、Workspace §6、既存Hostのサービスや設定・旧Currentを変更しない。別CU登録の実施は次の実装依頼内で既存手続きに従う。テストはfake/fixture→既存dev.jobの隔離実機→認可された同等ミッションshadow（read-only比較、同じ製品への二重実行禁止）→限定canary（単一writer）→正式切替。全旧受入・追加A01–15・比較合格・Master承認が前提。切替は旧版新規投入停止→pending確定/保全→同一Goal/要求/証拠の互換移行→readback→入口最小変更→実利用確認。rollbackは新規投入停止・未決ID照合・単一writer復帰・元証拠保存・入口復元。戻せないeffectの実行を切替に混ぜない。新規秘密、ネットワーク公開、provider変更、追加費用なし。将来外部API/MCP化はadapter交換可能にするのみ、実装対象外。ログには個人情報・秘密を含めず既存保護Artifactへの参照。CLI版・入力契約・テストを固定し、版更新で再利用証拠の適用範囲を明示。
+開発は既存親Repoの所有確認済みbranch/nested worktree・分離namespaceで実施。現行main、Rule #17、Workspace §6、既存Hostのサービスや設定・旧Currentを変更しない。別CU登録の実施は次の実装依頼内で既存手続きに従う。テストはfake/fixture→既存dev.jobの隔離実機→認可された同等ミッションshadow（read-only比較、同じ製品への二重実行禁止）→限定canary（単一writer）→正式切替。全旧受入・追加A01–15・比較合格・Master承認が前提。切替は旧版新規投入停止→pending確定/保全→同一Goal/要求/証拠の互換移行→readback→入口最小変更→実利用確認。rollbackは新規投入停止・未決ID照合・元証拠保存・同一CU445の検証済みcheckpoint/source/入口の安全復元・単一writer復帰・復元後の実操作。旧CU40への復帰や二重制御は製品の完成要件にしない。既存の旧Source・履歴・証拠は保全し、不足能力の暫定利用はCU445の同一Goal・単一制御下の機能単位で行い、統合後に解消する。戻せないeffectの実行を切替に混ぜない。新規秘密、ネットワーク公開、provider変更、追加費用なし。将来外部API/MCP化はadapter交換可能にするのみ、実装対象外。ログには個人情報・秘密を含めず既存保護Artifactへの参照。CLI版・入力契約・テストを固定し、版更新で再利用証拠の適用範囲を明示。
 
 # 11. 暫定案からの再レビューと統合差分
 
