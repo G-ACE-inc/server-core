@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\ncd /home/gace/server-core/.worktrees/cu445-adopted-7696898531\ntest \"$(git rev-parse HEAD)\" = 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60\ntest -z \"$(git status --porcelain --untracked-files=all)\"\nif ! git cat-file -e 7bebb89bdc1d8ec4a2bcfe5fddaeb4bb090278c4^{commit}; then git fetch --no-tags origin 7bebb89bdc1d8ec4a2bcfe5fddaeb4bb090278c4 >&2; fi\ntest \"$(git rev-parse 7bebb89bdc1d8ec4a2bcfe5fddaeb4bb090278c4^{commit})\" = 7bebb89bdc1d8ec4a2bcfe5fddaeb4bb090278c4\ngit archive --format=zip 7bebb89bdc1d8ec4a2bcfe5fddaeb4bb090278c4 -- scripts/cu40_next_adapters.py scripts/cu40_next_bootstrap.py scripts/cu40_next_cli.py scripts/cu40_next_comparison.py scripts/cu40_next_current.py scripts/cu40_next_formal.py scripts/cu40_next_host_packet.py scripts/cu40_next_installed.py scripts/cu40_next_isolated_store.py scripts/cu40_next_parallel.py scripts/cu40_next_preflight.py scripts/cu40_next_protected_store.py scripts/cu40_next_runtime.py scripts/cu40_next_placement_test.py scripts/chat_cu_continuation.py operations/cu40-next-adopted-source-manifest.json | base64 -w0\nprintf '\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
