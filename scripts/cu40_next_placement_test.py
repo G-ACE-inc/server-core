@@ -47,6 +47,14 @@ class FrozenOriginalTests(unittest.TestCase):
 
 
 class CandidateNativeContractTests(unittest.TestCase):
+    def test_progress_status_labels_match_master_contract(self):
+        from cu40_next_parallel import LABELS
+        self.assertEqual(LABELS, {
+            'RUNNING': ('🛠️', '実行中'), 'WAITING': ('⏳', '結果待ち'),
+            'COLLECTED': ('📥', '結果回収済み（評価待ち）'), 'COMPLETE': ('✅', '完了'),
+            'FAILED': ('❌', '失敗'), 'BLOCKED': ('⏸️', '保留'),
+            'UNKNOWN': ('❓', '状態未確認'), 'NOT_STARTED': ('⬜', '未着手')})
+
     def test_native_zero_original_candidate_recovery_is_read_only(self):
         from cu40_next_adapters import native_source_effect_verifier
         from cu40_next_runtime import Route,Observation,digest
@@ -139,7 +147,7 @@ class CandidateNativeContractTests(unittest.TestCase):
         s['intents']['f']={'id':'id-f','state':'AI_REQUIRED'};s['turn']['pending_actions']['f']='id-f'
         update_progress_slots(previous,s)
         after=status(s);native=native_work_view(after,before)['native_work']
-        self.assertEqual(native['progress_update_lines'],['✅ A：実装試験 — 完了','⚪ A：実装試験 — 未着手'])
+        self.assertEqual(native['progress_update_lines'],['✅ A：実装試験 — 完了','⬜ A：実装試験 — 未着手'])
         self.assertEqual([x['action'] for x in native['progress_updates']],['a','f'])
         self.assertEqual(native_work_view(after,after)['native_work']['progress_update_lines'],[])
         self.assertEqual(s['progress_terminal']['A']['operation_id'],'id-a')
@@ -164,7 +172,7 @@ class CandidateNativeContractTests(unittest.TestCase):
         p={'ready_actions':[],'missing_requirements':[]}
         update_progress_slots({},s)
         first=plan_view(s,p,[],[],4,live_dispatches={'id-b'})
-        self.assertEqual(first['progress_lines'],['⚪ A：実装試験 — 未着手','🟢 B：実装試験 — 実行中'])
+        self.assertEqual(first['progress_lines'],['⬜ A：実装試験 — 未着手','🛠️ B：実装試験 — 実行中'])
         self.assertEqual(plan_view(s,p,[],[],4)['progress'][1]['state'],'WAITING')
         s['revision']=2;s['intents']['a']['state']='OBSERVED';s['observations']['a']={'kind':'OBSERVED','id':'id-a'}
         s['turn']['completed_actions']=['a'];s['turn']['pending_actions'].pop('a')
@@ -597,7 +605,7 @@ raise SystemExit(main(sys.argv[6:],isolated_runtime=r))
         p={'ready_actions':[],'missing_requirements':[]}
         self.assertEqual(plan_view(s,p,[],[],4)['progress'][0]['state'],'WAITING')
         s['intents']['a'].update(host_stage='ORIGINAL_OUTPUT_VERIFIED',host_progress={'streams_sha256':'a'*64})
-        self.assertEqual(plan_view(s,p,[],[],4)['progress_lines'],['📥 A：原本確認 — 回収済み'])
+        self.assertEqual(plan_view(s,p,[],[],4)['progress_lines'],['📥 A：原本確認 — 結果回収済み（評価待ち）'])
         self.assertNotIn('a',s['turn']['completed_actions'])
 
     def test_owner_preparation_workers_overlap_with_distinct_operation_ids(self):

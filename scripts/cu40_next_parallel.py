@@ -16,9 +16,9 @@ CHAT_LANE_LIMIT=3
 SLOTS='ABC'
 LEGACY_SLOTS='ABCDE'
 TERMINAL={'COMPLETE','FAILED'}
-LABELS={'FAILED':('❌','失敗'),'COMPLETE':('✅','完了'),'COLLECTED':('📥','回収済み'),
-        'RUNNING':('🟢','実行中'),'WAITING':('🔵','結果待ち'),'UNKNOWN':('🟡','保留'),
-        'BLOCKED':('🟡','保留'),'NOT_STARTED':('⚪','未着手')}
+LABELS={'FAILED':('❌','失敗'),'COMPLETE':('✅','完了'),'COLLECTED':('📥','結果回収済み（評価待ち）'),
+        'RUNNING':('🛠️','実行中'),'WAITING':('⏳','結果待ち'),'UNKNOWN':('❓','状態未確認'),
+        'BLOCKED':('⏸️','保留'),'NOT_STARTED':('⬜','未着手')}
 TASK_NAMES={'T02':'正式起動認可','T06':'状態保存接続','T07':'所有者制御接続','T10':'コマンド自動実行',
             'T11':'実行原本評価','T14':'連続実行','T15':'中断復旧','T16':'並列実行',
             'T17':'実機・CI検証','T19':'実開発接続','T20':'別CHAT復元','T21':'実案件比較',
