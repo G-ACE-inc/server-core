@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7738536491",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation",
+      "fixture:debug-ai/deepseek-p2-preflight"
+    ],
+    "command": "set -euo pipefail\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nout=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/deepseek-p2-preflight-20261215\ntest -s \"$out/entry-binding-20261215.json\"\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\numask 077\nset -o noclobber\ncat > \"$out/personal-causal-fixture-adapter.cjs\" <<'JS'\n\"use strict\";\nconst assert=require(\"node:assert/strict\");\nconst {PERSONAL_MODEL_IDS,PERSONAL_PLANNER,executionModelForRole}=require(\"/app/server/roles.js\");\nconst modules={causal_scout:require(\"/app/server/control/causal-scout-skill-effect-benchmark.js\"),diagnoser:require(\"/app/server/control/diagnoser-skill-effect-benchmark.js\")};\n// Adapt the existing fixture input to the existing production adapter API.\n// Independent assessment stays in the existing scorer, outside this dispatch.\nfunction prepare(input,role,id){\n const m=modules[role];assert(m,\"P2_ROLE_INVALID\");\n const c=input.cases.find(c=>c.role===role&&c.id===id),original=m.CASES.find(c=>c.id===id);\n assert(c&&original);assert.deepEqual(c.input,original.input);assert.equal(c.output_policy,m.OUTPUT_POLICY);\n assert.equal(executionModelForRole(role,\"PERSONAL_DEVELOPMENT\"),PERSONAL_PLANNER);\n return {model:PERSONAL_PLANNER,role,case_id:id,binding:c.binding,options:{system:m.OUTPUT_POLICY,user:JSON.stringify({benchmark_case:id,...c.input}),selectedSkillIds:[...original.skills],maxTokens:m.MAX_TOKENS,responseFormat:\"json_object\"}};\n}\nasync function dispatch(input,adapter,role,id){\n assert.equal(adapter.active_role_profile,\"PERSONAL_DEVELOPMENT\");assert.equal(adapter.planning_model,PERSONAL_PLANNER);\n const p=prepare(input,role,id);\n const r=await adapter.callRoleModel(p.role,p.model,p.options);\n assert.equal(r.model,PERSONAL_MODEL_IDS[p.model]);assert.equal(r.role,p.role);assert.equal(typeof r.content,\"string\");\n return {authority:\"MEASUREMENT_ONLY\",role:p.role,case_id:id,binding:p.binding,model:r.model,content:r.content,telemetry:r.telemetry??null,control_plane:r.control_plane??null};\n}\nmodule.exports={prepare,dispatch};\nJS\ncat > \"$out/personal-causal-fixture-adapter.test.cjs\" <<'JS'\n\"use strict\";\nconst {test}=require(\"node:test\"),assert=require(\"node:assert/strict\"),fs=require(\"node:fs\");\nconst {prepare,dispatch}=require(\"./personal-causal-fixture-adapter.cjs\");\nconst {PERSONAL_MODEL_IDS,PERSONAL_PLANNER}=require(\"/app/server/roles.js\");\nconst input=JSON.parse(fs.readFileSync(\"/output/inputs.json\"));\nfor(const c of input.cases)test(c.role+\":\"+c.id,async()=>{\n const p=prepare(input,c.role,c.id);let calls=0;\n const fake={active_role_profile:\"PERSONAL_DEVELOPMENT\",planning_model:PERSONAL_PLANNER,callRoleModel:async(role,model,opts)=>{\n  calls++;assert.equal(role,c.role);assert.equal(model,PERSONAL_PLANNER);\n  assert.deepEqual(JSON.parse(opts.user),{benchmark_case:c.id,...c.input});assert.equal(opts.system,c.output_policy);\n  assert.equal(Object.hasOwn(opts,\"expected\"),false);\n  assert.deepEqual(opts.selectedSkillIds,p.options.selectedSkillIds);\n  return {role,model:PERSONAL_MODEL_IDS[model],content:\"{}\"};\n }};\n const result=await dispatch(input,fake,c.role,c.id);assert.equal(result.binding,c.binding);assert.equal(calls,1);\n});\ntest(\"reject legacy profile before dispatch\",async()=>{\n const c=input.cases[0];await assert.rejects(dispatch(input,{active_role_profile:\"legacy\",callRoleModel:()=>assert.fail(\"NO_DISPATCH\")},c.role,c.id));\n});\nJS\nset +o noclobber\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e NODE_PATH=/app/node_modules -v \"$lord/orchestrator:/app/orchestrator:ro\" -v \"$lord/server:/app/server:ro\" -v \"$out:/output:ro\" -w /app --entrypoint node \"$image\" --test /output/personal-causal-fixture-adapter.test.cjs\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
