@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722236084",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nsrc=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-native-20261215/source\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\ntest -z \"$(git -C \"$wt\" status --porcelain)\"\nimage=$(docker inspect --format '{{.Image}}' lord-dev-sandbox-runner-1)\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$(stat -c %u:%g \"$src\")\" --tmpfs /tmp:mode=1777,size=768m -v \"$src:/source:ro\" -v \"$wt:/repo:ro\" -w /repo --entrypoint sh \"$image\" -c 'set -eu; cp -R /source /tmp/lord; ln -s /app/node_modules /tmp/lord/node_modules; export PYTHONPATH=/repo HOME=/tmp; python3 -B -' <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.mimo_lsp import lookup_lsp\nroot=Path(\"/tmp/lord\")\nv=json.loads(Path(\"/app/node_modules/typescript/package.json\").read_text())[\"version\"]\nassert v==\"7.0.2\",v\nprint(\"TYPESCRIPT_VERSION\",v,flush=True)\nimport subprocess\nscript=r\"\"\"\nconst {TypeScript7LspClient}=require('/tmp/lord/server/adapters/typescript-lsp.js');\nconst fs=require('node:fs');const root='/tmp/lord',target=root+'/server/control/work-graph-execution.js',caller=root+'/server/workflow.js';\n(async()=>{const client=new TypeScript7LspClient({rootDir:root,command:root+'/node_modules/.bin/tsc'});await client.start();try{\nclient.open(target,'javascript');client.open(caller,'javascript');\nconst symbol='prepareGraphCandidate',raw=fs.readFileSync(target,'utf8'),pos=raw.indexOf('async function '+symbol)+'async function '.length;\nconst rows=await client.references(target,symbol,pos);\nconsole.log(JSON.stringify(rows));const calls=rows.filter(x=>x.path===caller).map(x=>x.range.start.line+1);if(!calls.includes(1530)||!calls.includes(3100))process.exitCode=1;\n}finally{await client.stop()}})().catch(e=>{console.error(String(e));process.exitCode=1});\n\"\"\"\np=subprocess.run([\"node\",\"-e\",script],capture_output=True,text=True,timeout=30)\nprint(\"OPEN_CALLERS_PROBE\",p.returncode,p.stdout,p.stderr,flush=True)\nprint(\"LSP_SOURCE_BEGIN\",flush=True)\nprint(Path(\"/repo/runtime/mimo_lsp.py\").read_text(),flush=True)\nprint(\"REPO_ENTRYPOINTS\",flush=True)\nprint(\"\\n\".join(l for l in Path(\"/repo/runtime/mimo_repository.py\").read_text().splitlines() if l.startswith(\"def \")),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
