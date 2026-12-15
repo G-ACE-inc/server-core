@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722236084",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-native-20261215\nname=lord-e01-mimo-native-20261215\ndocker inspect --format '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.Image}} {{.State.StartedAt}} {{.State.FinishedAt}}' \"$name\"\ntest -f \"$root/identity\"\ncat \"$root/identity\"\nif test -f \"$root/candidate/receipt.json\"; then\n  python3 -B - \"$root/candidate/receipt.json\" <<'PY'\nimport json,sys\nx=json.load(open(sys.argv[1]))\nprint(json.dumps({k:v for k,v in x.items() if k in (\"status\",\"source_revision\",\"execution_identity\",\"wall_seconds\",\"candidate\",\"steps\",\"failure\",\"token_stats\",\"n_model_calls\",\"adaptive_step_events\")},ensure_ascii=False))\nPY\n  test ! -f \"$root/candidate/candidate.patch\" || sha256sum \"$root/candidate/candidate.patch\"\nelse\n  printf 'E01_RECEIPT_NOT_TERMINAL\\n'\nfi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
