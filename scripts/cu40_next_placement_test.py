@@ -78,7 +78,8 @@ class CandidateNativeContractTests(unittest.TestCase):
                 envelope.write_text(json.dumps({'goal_identity':identity}))
                 def call(operation):
                     argv=[sys.executable,'-B',str(candidate/'scripts/github_project_chat_turn_gate.py'),'--state',str(work/'absent-state.json'),'--goal-plan',str(work/'absent-plan.json'),'--cu445-native-context',str(context),'--cu445-native-envelope',str(envelope),'--cu445-native-operation',operation]
-                    run=subprocess.run(argv,cwd=candidate,capture_output=True,text=True,timeout=90,check=True)
+                    run=subprocess.run(argv,cwd=candidate,capture_output=True,text=True,timeout=90,check=False)
+                    self.assertEqual(run.returncode,0,run.stderr[-4000:])
                     result=json.loads(run.stdout);self.assertEqual(result['goal_identity'],identity)
                     self.assertNotIn('CHAT_GOAL_PLAN=',run.stdout)
                     return result

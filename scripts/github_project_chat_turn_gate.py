@@ -1013,12 +1013,15 @@ def plan_goal_actions(state, goal, *, live=None):
 def _native_turn(argv, *, owner_context=None, owner_expected_head=None):
     # Reuse the existing native caller. It owns admission, identity, revision,
     # actual execution and the next work packet; this gate is not a controller.
-    try:
-        from scripts.chat_cu_continuation import main as native_main
-    except ModuleNotFoundError as exc:
-        if exc.name not in ("scripts", "scripts.chat_cu_continuation"):
-            raise
-        from chat_cu_continuation import main as native_main
+    # Resolve the exact candidate sibling, not the adopted legacy package
+    # that may intentionally precede it on PYTHONPATH.
+    source = Path(__file__).resolve().with_name("chat_cu_continuation.py")
+    spec = importlib.util.spec_from_file_location("cu445_work_routine_native_caller", source)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Native caller source unavailable")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    native_main = module.main
     if owner_context is not None:
         return native_main(argv, owner_context=owner_context, owner_expected_head=owner_expected_head)
     return native_main(argv)
