@@ -1,0 +1,22 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7721880380",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nprintf 'REGISTERED AI CORE ROOT\\n'\nif test -d /home/admin1/projects/ai-core; then\n ls -ld /home/admin1/projects/ai-core\n find /home/admin1/projects/ai-core -maxdepth 3 \\( -name .git -o -name mimo_harness.py \\) -print 2>/dev/null | head -50\nfi\nprintf 'REPO CANDIDATES\\n'\nfind /home/admin1/projects -maxdepth 3 -type d \\( -name ai-core -o -name mimo-harness \\) -print 2>/dev/null | head -50\nprintf 'RUNTIME SOURCE MOUNTS\\n'\ndocker ps -a --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E 'lord-dev|ai-core|mimo' | head -40 || true\nfor name in $(docker ps -a --format '{{.Names}}' | grep -E 'lord-dev.*debug-ai|mimo-harness|ai-core.*mimo' | head -15); do\n docker inspect --format '{{.Name}} {{range .Mounts}}{{.Source}} -> {{.Destination}}; {{end}}' \"$name\"\ndone\nprintf 'SAVED E01 RUNS\\n'\nfind /home/admin1/projects/debug-ai -maxdepth 9 -type f \\( -name 'run_mxkomnpt_63cd96314d.json' -o -name 'run_mxl51ctj_06c57064e6.json' -o -name 'run_mxkwoih9_795bdda1cf.json' \\) -print 2>/dev/null | head -30\n"
+  }
+}
