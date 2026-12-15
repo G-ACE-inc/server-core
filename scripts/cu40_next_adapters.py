@@ -1013,7 +1013,7 @@ def zero_search_route(api_read, download_archive):
             expected_key='event_id' if event is not None else 'request_id'
             typed=bool(present)
             exact_query=(present=={expected_key} and body[expected_key]==query
-                         and body.get('query','') in ('',None)) if typed else body.get('query')==query
+                         and body.get('query','')=='') if typed else body.get('query')==query
             if (req.get('number')!=issue or req.get('user',{}).get('login')!='seigo-gace' or not req.get('title','').startswith('[TGZERO]')
                 or body.get('kind')!='tgserver-zero-search' or body.get('repo')!=REPO or body.get('stream')!='default'
                 or not exact_query or body.get('mode')!='search' or not body.get('purpose')
@@ -1062,6 +1062,27 @@ def zero_search_route(api_read, download_archive):
                 return Observation('UNKNOWN',url,rev,'ZERO_SEARCH_INCOMPLETE')
             if not result['hits']:
                 return Observation('UNKNOWN',url,rev,'ZERO_NO_HITS:'+str(result.get('NEGATIVE_EVIDENCE_STATE','UNVERIFIED')))
+            # Independently enforce the same event-time window used by PR159.
+            # Do not substitute ingest time or assume an unspecified timezone.
+            from datetime import datetime, timezone
+            def instant(value):
+                if not isinstance(value,str) or not value:return None
+                try:
+                    dt=datetime.fromisoformat(value.replace('Z','+00:00'))
+                    if dt.tzinfo is None:
+                        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):return None
+                        dt=dt.replace(tzinfo=timezone.utc)
+                    return dt
+                except (ValueError,OverflowError):return None
+            lower,upper=(instant(body.get(k)) for k in ('from','to'))
+            if ((body.get('from') and lower is None) or (body.get('to') and upper is None)
+                    or (lower is not None and upper is not None and lower>upper)):
+                return Observation('UNKNOWN',url,rev,'ZERO_REQUEST_TIME_WINDOW_INVALID')
+            if lower is not None or upper is not None:
+                for hit in result['hits']:
+                    stamp=instant(hit.get('event_timestamp') or hit.get('timestamp')) if isinstance(hit,dict) else None
+                    if stamp is None or (lower is not None and stamp<lower) or (upper is not None and stamp>upper):
+                        return Observation('UNKNOWN',url,rev,'ZERO_RESULT_TIME_WINDOW_UNVERIFIED')
             if event is not None:
                 # Development event correlation is a different original kind
                 # from a Host request. Read exact embedded event and Telegram
@@ -1092,12 +1113,19 @@ def zero_search_route(api_read, download_archive):
                         'workflow_run_id':event['workflow_run_id'],'telegram_message_id':event['telegram_message_id'],
                         'archive_sha256':expected.removeprefix('sha256:'),'canonical_source_delivery_verified':False,
                         'formal_acceptance':False})
-            # Only explicit exact request identifiers count, not substring matches.
-            exact=[h for h in result['hits'] if isinstance(h,dict) and h.get('project_id')=='P008'
-                   and (h.get('request_id')==rid or
-                        (isinstance(h.get('request_ids'),list) and rid in h['request_ids']
-                         and all(isinstance(v,str) and re.fullmatch(r'req_[0-9a-f]{24}',v)
-                                 for v in h['request_ids'])))]
+            # Match the provider's exact-token legacy scan, not keyword substring
+            # matches. A historical message without identity metadata is valid
+            # index evidence only; it is never a canonical delivery receipt.
+            def request_match(hit):
+                if not isinstance(hit,dict) or hit.get('project_id')!='P008':return False
+                ids=hit.get('request_ids')
+                if 'request_ids' in hit and (not isinstance(ids,list) or any(
+                        not isinstance(v,str) or not re.fullmatch(r'req_[0-9a-f]{24}',v) for v in ids)):
+                    return False
+                if hit.get('request_id')==rid or (isinstance(ids,list) and rid in ids):return True
+                message=hit.get('message')
+                return isinstance(message,str) and rid in re.findall(r'\breq_[a-f0-9]{24}\b',message,flags=re.ASCII)
+            exact=[h for h in result['hits'] if request_match(h)]
             if not exact:return Observation('UNKNOWN',url,rev,'ZERO_EXACT_REQUEST_NOT_INDEXED')
             return Observation('OBSERVED',url,rev,'ZERO_INDEX_HIT_ONLY:'+expected)
         except Exception:
