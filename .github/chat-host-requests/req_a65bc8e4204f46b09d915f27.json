@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722809127",
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-a",
+      "receipt:e01"
+    ],
+    "command": "set -eu\na=/home/admin1/projects/ai-core/.worktrees/lord-gpt-a-20261215\ntest \"$(git -C \"$a\" rev-parse HEAD)\" = 3dafa0908bf4f267b8ef96f9fc826de00cec14dc\npython3 -B - \"$a\" <<'PY'\nfrom pathlib import Path\nimport sys,json,ast,hashlib\nroot=Path('/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-integrated-20261215/candidate')\nf=root/'receipt.json'\nassert hashlib.sha256(f.read_bytes()).hexdigest()=='d35a30275c00fdcd2f31938bb4d0f5b4b652fdb14a9b2d7c95367d91060dd9fe'\nd=json.loads(f.read_text())\nfor i,m in enumerate(d[\"messages\"]):\n c=m.get(\"content\")\n print(json.dumps({\"i\":i,\"role\":m.get(\"role\"),\"name\":m.get(\"name\"),\"bytes\":len(json.dumps(c,ensure_ascii=False).encode()),\"tool_call_names\":[x.get(\"function\",{}).get(\"name\") for x in m.get(\"tool_calls\",[]) or []],\"tool_id\":m.get(\"tool_call_id\"),\"content_prefix\":str(c)[:400] if m.get(\"role\")==\"tool\" else None},ensure_ascii=False))\ns=(Path(sys.argv[1])/'runtime/mimo_harness.py').read_text()\nt=ast.parse(s)\nfor n in ast.walk(t):\n if isinstance(n,ast.FunctionDef) and n.name in {'_page_read_observations','_request_body','query','_call_model_with_context_recovery'}:\n  print(ast.get_source_segment(s,n))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
