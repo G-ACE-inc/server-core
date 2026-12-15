@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-7722453845",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-T07-contabo-project-control-service-placement-1195"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "service:contabo/project-control"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY2'\nimport json,os,pwd,grp,subprocess,shlex,shutil\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core');assert pwd.getpwuid(os.geteuid()).pw_name=='admin1' and root.stat().st_uid==os.geteuid()\nuser=pwd.getpwuid(os.geteuid()).pw_name;g=grp.getgrnam('docker').gr_gid;member=g in os.getgrouplist(user,pwd.getpwnam(user).pw_gid);active=g in os.getgroups();binary=shutil.which('docker')\ndef run(args):\n p=subprocess.run(args,capture_output=True,text=True,timeout=10);e=p.stderr.lower();return p.returncode,p.stdout.strip(),('PERMISSION_DENIED' if 'permission denied' in e else 'MISSING_CONTAINER' if 'no such' in e else 'OTHER_ERROR' if p.returncode else 'NONE')\ndef docker(args):\n if not binary or not member:return -1,'','DOCKER_PATH_OR_GROUP_UNAVAILABLE'\n cmd=[binary,*args];return run(cmd if active else ['sg','docker','-c',shlex.join(cmd)])\nrc,out,err=docker(['ps','-a','--filter','label=com.docker.compose.service=server-core-project-control','--format','{{.Names}}|{{.Status}}']);print(json.dumps({'docker_member':member,'docker_process_group':active,'docker_resolved':bool(binary),'service_list_exit':rc,'service_list_error':err,'service_rows':out.splitlines() if rc==0 else []}))\nrc2,out2,err2=docker(['inspect','--format','{{.Name}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}NONE{{end}}','server-core-project-control']);print(json.dumps({'exact_container_exit':rc2,'exact_container_error':err2,'exact_container_state':out2 if rc2==0 else None,'write_performed':False}))\nPY2\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
