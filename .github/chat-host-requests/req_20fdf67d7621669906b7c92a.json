@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7736283963",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os,json,subprocess,sys,tempfile,time\nfrom pathlib import Path\nbase=Path('/home/gace/server-core');pin='ce0cb7ec3b8e72983247813dec6f1759dfab4f01';old='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60';start='4ff7c5aec91bbfd68ac086f64f20ace2c24185b6';branch='feat/cu445-integrated-review-1257'\ndef git(p,*a):return subprocess.check_output(['git','-C',str(p),*a],text=True,timeout=20).strip()\nif git(base,'remote','get-url','origin') not in ('https://github.com/G-ACE-inc/server-core','https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git'):raise SystemExit('ORIGIN_MISMATCH')\ndef checkout(name,sha):\n    p=base/'.worktrees'/name\n    if not p.exists():\n        git(base,'fetch','--no-tags','origin',sha)\n        if git(base,'rev-parse','FETCH_HEAD')!=sha:raise SystemExit('FETCH_PIN_MISMATCH')\n        git(base,'worktree','add','--detach',str(p),sha)\n    if p.resolve(strict=True)!=p or git(p,'rev-parse','HEAD')!=sha or git(p,'status','--porcelain','--untracked-files=all'):raise SystemExit('EXACT_CLEAN_WORKTREE_REQUIRED')\n    return p\nbody=checkout('cu445-runtime-projection-7736283963',pin);adopted=checkout('cu445-adopted-7696898531',old)\nrow=json.loads((body/'operations/cu40-next-isolated-criteria.json').read_text())[-1];c=row['condition'];e=c['effects'][0];owner=c['owner_current'];scope={'current':owner,'intent':c['intent']};key='gpt-projection-recovery-proof';name=e['action']\ndef read(path,blob):return dict(requirements=[key],depends_on=[],resources=['source:'+path],owner_current=owner,intent=c['intent'],effect='observe',runtime_route='source_blob_read',source_revision=start,source_path=path,source_blob=blob,verification_route=None)\nactions={}\nactions[name]=dict(requirements=[key],depends_on=list(actions),resources=['repo:g-ace-inc/server-core'],owner_current=owner,intent=c['intent'],effect='mutate',runtime_route=None,verification_route='native_effect_readback',source_revision=start,work_paths=e['work_paths'],required_ci=e['required_ci'],work_kind='IMPLEMENTATION_TOOL',expected_tests=[x['test_name'] for x in e['tests']])\ngoal=dict(scope=scope,objective='Prove the newly repaired real GPT projection recovery caller without replay',requirements={key:row['requirement']},actions=actions)\nturn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner+'#issuecomment-7736283963',mutation_scope='routine_fix',design_status='DESIGN_VERIFIED',design_adoption='ADOPTED_MAIN',implementation_context='proposed_pr_staging',source_design_aligned=True,remaining_actions=list(actions),independent_actions=[],completed_actions=[])\npayload={'goal':goal,'turn':turn};os.umask(0o077);state=Path.home()/'.local/state/cu445-t19-projection-proof-7736283963';state.mkdir(mode=0o700);(state/'.cu40-next-test-only').write_text('TEST ONLY\\n')\nargs=[sys.executable,'-B',str(body/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(adopted),'--manifest',str(body/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only']\nt0=time.monotonic()\nwith tempfile.TemporaryDirectory() as tmp:\n    p=Path(tmp)/'goal.json';p.write_text(json.dumps(payload));run=subprocess.run(args+['--input',str(p),'start'],cwd=body,text=True,capture_output=True,timeout=80)\nif run.returncode!=0:raise SystemExit('START_FAILED:'+run.stdout[-1500:]+run.stderr[-500:])\nstatus=json.loads(run.stdout.strip().splitlines()[-1]);goalid=status['goal_identity'];sys.path.insert(0,str(body));from scripts.chat_cu_continuation import execute_cu445_native_caller\nctx=dict(candidate_root=str(body),candidate_sha=pin,adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=goalid)\nreceived=execute_cu445_native_caller(ctx,{'goal_identity':goalid},'status');packet=next(w for w in received['native_work']['work'] if w['action']==name)\nif packet['stage'] not in ('CLAIM_BEFORE_WORK','EXECUTE_MAPPED_WORK') or packet['source_revision']!=start or packet['work_paths']!=e['work_paths']:raise SystemExit('PACKET_SCOPE_MISMATCH')\nclaimed=received if packet['stage']=='EXECUTE_MAPPED_WORK' else execute_cu445_native_caller(ctx,{'goal_identity':goalid,'work_command':{'action':name,'stage':packet['stage'],'snapshot_revision':received['snapshot_revision']}},'resume-existing');packet=next(w for w in claimed['native_work']['work'] if w['action']==name)\nif packet['stage']!='EXECUTE_MAPPED_WORK' or packet['source_revision']!=start or packet['work_paths']!=e['work_paths']:raise SystemExit('CLAIMED_SCOPE_MISMATCH')\nidentity=packet['candidate_identity'];print(json.dumps({'goal_identity':goalid,'claimed':identity,'revision':claimed['snapshot_revision'],'stage':packet['stage'],'action':name,'source_revision':packet['source_revision'],'work_paths':packet['work_paths'],'start_to_claim_seconds':time.monotonic()-t0}),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
