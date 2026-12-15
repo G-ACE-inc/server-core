@@ -191,7 +191,21 @@ def deploy(registry, repository, target_sha, service, *, apply=False,
             except (OSError, RuntimeError, ValueError, TypeError, KeyError):
                 raise AdmissionError("PROJECT_CONTROL_INITIAL_CONSUMPTION_UNVERIFIED") from None
     flags = ["--no-build", "--pull", "never"] if core else ["--build"]
-    command([*prefix, "up", "--detach", "--no-deps", *flags, service], timeout=900)
+    initial = a.get("project_control") is True and before_id is None
+    recovered = False
+    try:
+        command([*prefix, "up", "--detach", "--no-deps", *flags, service], timeout=900)
+    except AdmissionError:
+        if not initial:
+            raise
+        # Initial permission was already consumed. Compose may have placed
+        # the service before losing its response. Inspect the same admitted
+        # project once; never call up or consume the decision again.
+        if verify_project_control_config(prefix, a) != config_identity:
+            raise AdmissionError("PROJECT_CONTROL_INITIAL_RESULT_UNRESOLVED") from None
+        if verify_existing_project(prefix, a, service) is None:
+            raise AdmissionError("PROJECT_CONTROL_INITIAL_RESULT_UNRESOLVED") from None
+        recovered = True
     # Docker Compose ps ID must correspond to the registered service (not arbitrary docker ps).
     ids = command([*prefix, "ps", "--quiet", service], timeout=30).splitlines()
     if len(ids) != 1 or not re.fullmatch(r"[a-f0-9]{12,64}", ids[0]):
@@ -210,7 +224,8 @@ def deploy(registry, repository, target_sha, service, *, apply=False,
         raise AdmissionError("SERVICE_IMAGE_SOURCE_MISMATCH")
     return {"state": "SERVICE_DEPLOY_RUNTIME_RUNNING", "repository": repository,
             "service": service, "source_sha": target_sha, "container_id": container_id,
-            "health": health, "mutation_performed": True}
+            "health": health, "mutation_performed": True,
+            **({"initial_placement_response_recovered": True} if recovered else {})}
 
 
 def main(argv=None, *, decision_reader=None, initial_consumer=None):

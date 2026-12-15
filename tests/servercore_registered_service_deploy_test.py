@@ -143,6 +143,45 @@ class DeployTests(unittest.TestCase):
             with self.assertRaisesRegex(m.AdmissionError, "PROJECT_CONTROL_INITIAL_NAME_CONFLICT"):
                 m.verify_existing_project(["docker","compose"],a,service)
 
+    def test_control_initial_lost_response_only_recovers_exact_running_container(self):
+        service="server-core-project-control"; image="sha256:"+"b"*64; container="c"*64
+        a={**A,"root":"/home/admin1/server-core","compose_file":"docker-compose.project-control.yml",
+           "compose_project_name":service,"service":service,"target_sha":SHA,
+           "project_control":True,"allow_initial_placement":True,"approved_image_id":image,
+           "owner_decision":{"decision_evidence":"https://example.invalid/test-only"}}
+        from unittest.mock import Mock
+        for scenario in ("exact","absent","wrong_image","changed_config"):
+            with self.subTest(scenario=scenario):
+                consumed=Mock(return_value=True); placed=[False]
+                def answer(args,timeout=120):
+                    if args[-2:]==["config","--services"]:return service
+                    if args[:3]==["docker","image","inspect"]:return SHA if "revision" in " ".join(args) else image
+                    if "up" in args:
+                        placed[0]=True
+                        raise m.AdmissionError("HOST_EXECUTION_FAILED")
+                    if args[-3:]==["ps","--quiet",service]:return container
+                    if "{{.State.Status}}" in args:return "running"
+                    if any(".State.Health" in arg for arg in args):return "healthy"
+                    if "{{.Image}}" in args:return "sha256:"+"d"*64 if scenario=="wrong_image" else image
+                    if any("com.docker.compose.service" in arg for arg in args):return service
+                    raise AssertionError(args)
+                def existing(*args):
+                    return container if placed[0] and scenario!="absent" else None
+                def config(*args):
+                    return ("changed",) if placed[0] and scenario=="changed_config" else ("exact",)
+                with patch.object(m,"inspect_host",return_value=a),patch.object(m,"command",side_effect=answer) as run, \
+                     patch.object(m,"verify_existing_project",side_effect=existing),patch.object(m,"verify_project_control_config",side_effect=config):
+                    if scenario=="exact":
+                        result=m.deploy({},"G-ACE-inc/server-core",SHA,service,apply=True,initial_consumer=consumed)
+                        self.assertTrue(result["initial_placement_response_recovered"])
+                        self.assertEqual(result["container_id"],container)
+                        self.assertEqual(result["state"],"SERVICE_DEPLOY_RUNTIME_RUNNING")
+                    else:
+                        with self.assertRaises(m.AdmissionError):
+                            m.deploy({},"G-ACE-inc/server-core",SHA,service,apply=True,initial_consumer=consumed)
+                    consumed.assert_called_once_with(a["owner_decision"])
+                    self.assertEqual(sum("up" in call.args[0] for call in run.call_args_list),1)
+
     def test_control_resolved_config_checks_mounts_network_and_no_public_ports(self):
         import json, os, tempfile
         with tempfile.TemporaryDirectory() as tmp:
