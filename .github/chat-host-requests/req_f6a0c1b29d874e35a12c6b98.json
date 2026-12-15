@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722236084",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/r6-e03-2109f3b-20261208\nimage=$(docker inspect --format '{{.Image}}' lord-dev-sandbox-runner-1)\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$(stat -c %u:%g \"$base\")\" --tmpfs /tmp:mode=1777,size=128m -v \"$base:/evidence:ro\" --entrypoint node \"$image\" - <<'JS'\nconst fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');\nconst raw=fs.readFileSync('/evidence/result.json');const sha=b=>crypto.createHash('sha256').update(b).digest('hex');\nassert.equal(sha(raw),'0ac2d829ca3c74939e1623fc52e3cf35dd22a2c6a9435912d8be6e953a91d423');\nconst result=JSON.parse(raw);assert.equal(result.receipt.run_status.development_graph.candidate.candidate_hash,'728b0f075ee601bc2e2aac4fad017b89b541b65e8def22c12e7ca9b0757510d9');\nassert.equal(result.operations.length,1);const op=result.operations[0];assert.equal(op.path,'src/core.cjs');\nconst base='/evidence/target';const original=fs.readFileSync(path.join(base,op.path));assert.equal(sha(original),op.expected_sha256);\nconst dir=fs.mkdtempSync('/tmp/e03-');fs.mkdirSync(path.join(dir,'src'));fs.writeFileSync(path.join(dir,op.path),op.content_utf8);\nconst invoke=fs.readFileSync(path.join(base,'src/invoke.cjs'));fs.writeFileSync(path.join(dir,'src/invoke.cjs'),invoke);\nconst api=require(path.join(dir,op.path));(async()=>{let calls=0;const error=new Error('x');await assert.rejects(()=>api(()=>{calls++;throw error},0),e=>e===error);assert.equal(calls,1);assert.equal(sha(fs.readFileSync(path.join(base,op.path))),op.expected_sha256);console.log(JSON.stringify({case:'E03 missing B',calls,rejected_same_error:true,candidate_hash:result.receipt.run_status.development_graph.candidate.candidate_hash,candidate_content_sha:sha(op.content_utf8),source_unchanged:true}));})().catch(e=>{console.error(String(e));process.exitCode=1});\nJS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
