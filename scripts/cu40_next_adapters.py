@@ -1985,7 +1985,7 @@ def _delivery_transfer(snapshot,proof,*,active_binding,canary=False):
             or any(old.get(k)!=new.get(k) for k in ('owner_current','project_item_id','mutation_owner','change_unit','namespace'))
             or old.get('owner_current')!=snapshot['owner_current'] or new.get('writer_epoch')!=old.get('writer_epoch',-1)+1):return None
     event={'from_epoch':old['writer_epoch'],'to_epoch':new['writer_epoch'],'from_binding_sha256':digest(old),'to_binding_sha256':digest(new),
-           'source_revision':before['revision'],'source_sha256':digest(before),'pending_sha256':digest(before['turn']['pending_actions'])}
+           'source_revision':before['revision'],'source_sha256':digest(before),'pending_sha256':digest(before['turn'].get('pending_actions',{}))}
     from copy import deepcopy
     expected=deepcopy(before);expected['revision']+=1;expected['revision_lineage'].append({'revision':before['revision'],'sha256':digest(before)})
     expected.setdefault('writer_transfers',[]).append(event)

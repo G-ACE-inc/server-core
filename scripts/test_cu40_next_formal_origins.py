@@ -455,7 +455,7 @@ class ProducerConnectionTests(unittest.TestCase):
         from cu40_next_adapters import owner_delivery_original_observation
         i=original['intents'][p];original_record=dict(operation_id=i['id'],action_digest=i['payload_digest'],goal_identity=original['goal_identity'],owner_current=OWNER,source_revision=REV,kind='canary',evidence=OWNER+'#issuecomment-123',original=dict(transfer=first,rollback=second,runtime_snapshot=resumed,new_entry_cycle=cycle))
         def observe(r):return owner_delivery_original_observation(original,original['goal']['actions'][p],i,{},installed_revision=REV,original_reader=lambda *_:deepcopy(r),original_authorizer=lambda *_:True,routes={},source_api=lambda *_:{},active_binding=a_binding)
-        self.assertEqual(observe(original_record).kind,'OBSERVED')
+        observed=observe(original_record);self.assertEqual(observed.kind,'OBSERVED',observed.detail)
         bad=deepcopy(original_record);bad['original']['rollback']['target_binding']['root']=a_binding['root'];self.assertEqual(observe(bad).kind,'UNKNOWN')
         bad=deepcopy(original_record);bad['original']['new_entry_cycle']['next_packet']=packets[0];self.assertEqual(observe(bad).kind,'UNKNOWN')
         bad=deepcopy(original_record);bad['original']['runtime_snapshot']['observations'][names[0]].pop('work_execution');self.assertEqual(observe(bad).kind,'UNKNOWN')
