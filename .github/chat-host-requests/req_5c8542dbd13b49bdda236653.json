@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7723905276",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-T07-project-control-missing-ref-original-1246"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "service:contabo/project-control"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY4'\nimport json,os,pwd,grp,subprocess,shlex\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core'); assert pwd.getpwuid(os.geteuid()).pw_name=='admin1' and root.stat().st_uid==os.geteuid()\nkeys=('GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE','GACE_BOUNDED_HOST_CANONICAL_ROOT','GACE_BOUNDED_HOST_HMAC_KEY_FILE')\ndef safe_ref(value):\n if not isinstance(value,str) or not value.startswith('/') or '\\n' in value or len(value)>512 or '$' in value:return {'state':'UNRESOLVED'}\n p=Path(value)\n return {'state':'PRESENT_READABLE' if p.exists() and os.access(p,os.R_OK) else 'MISSING_OR_UNREADABLE','ref':str(p),'kind':'directory' if p.is_dir() else 'file' if p.is_file() else 'other'}\ndef refs(path):\n out={}\n if path.is_file():\n  for line in path.read_text().splitlines():\n   k,sep,v=line.partition('=')\n   if sep and k.strip() in keys:out[k.strip()]=safe_ref(v.strip().strip('\"\\''))\n return out\nout={'existing_core_config_refs':refs(root/'.env'),'existing_gateway_config_refs':refs(Path('/home/admin1/projects/webhook-gateway/.env')),'existing_process_refs':{k:safe_ref(os.environ[k]) for k in keys if k in os.environ},'receiver_mount_refs':{},'write_performed':False,'secret_values_exposed':False}\ngid=grp.getgrnam('docker').gr_gid\ndef docker(args):\n cmd=['docker',*args];cmd=cmd if gid in os.getgroups() else ['sg','docker','-c',shlex.join(cmd)]\n p=subprocess.run(cmd,cwd=root,capture_output=True,text=True,timeout=12)\n return p.returncode,p.stdout\nfor service,targets in [('server-core-project-control',{'/run/secrets/project-control-delivery'}),('server-core-bounded-host',{'/run/secrets/bounded-host-delivery','/home/admin1/server-core'})]:\n rc,ids=docker(['ps','-a','--filter','label=com.docker.compose.service='+service,'--format','{{.ID}}'])\n found=ids.splitlines() if rc==0 else []\n if not found:\n  rc,ids=docker(['ps','-a','--filter','name=^/'+service+'$','--format','{{.ID}}']);found=ids.splitlines() if rc==0 else []\n if len(found)!=1:out['receiver_mount_refs'][service]={'state':'NO_UNIQUE_EXISTING_CONTAINER','count':len(found)};continue\n rc,raw=docker(['inspect','--format','{{json .Mounts}}',found[0]])\n if rc!=0:out['receiver_mount_refs'][service]={'state':'INSPECT_UNAVAILABLE'};continue\n out['receiver_mount_refs'][service]={m['Destination']:{**safe_ref(m.get('Source')),'read_only':m.get('RW') is False,'type':m.get('Type')} for m in json.loads(raw) if m.get('Destination') in targets}\nprint(json.dumps(out))\nPY4\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
