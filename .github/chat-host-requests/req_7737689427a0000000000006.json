@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7737689427",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,sys,subprocess,hashlib,os\nfrom pathlib import Path\nbase=Path('/home/gace/server-core');body=base/'.worktrees/cu445-real-cycle-7737689427';adopted=base/'.worktrees/cu445-adopted-7696898531';state=Path.home()/'.local/state/cu445-real-cycle-7737689427'\nsys.path[:0]=[str(body/'scripts'),str(body)]\nfrom cu40_next_isolated_store import IsolatedStore\nfrom scripts.servercore_host_output_export import load_record\nfrom cu40_next_comparison import trial,compare\nrecord=load_record('req_7737689427a0000000000005',Path.home()/'.local/state/gserver-terminal/results')\nraw=record['stdout'];assert len(raw.encode())==472 and hashlib.sha256(raw.encode()).hexdigest()=='6e3058a0c199ae6e3c75a1f5998ff87ddf70f40c4ed17d717574847fee285e8b'\nprevious=json.loads(raw);store=IsolatedStore(state);snap=store.load();assert previous['goal_identity']==snap['goal_identity'] and previous['revision']==snap['revision'] and previous['observed']==3\nassert not snap['turn'].get('pending_actions')\noldobs=snap['observations'];oldintents=snap['intents']\npath=state/'comparison-next-trial-7737689427.json';data=path.read_bytes();assert hashlib.sha256(data).hexdigest()==previous['comparison_original_sha256']\nif snap['phase']=='ACTIVE':\n    args=[sys.executable,'-B',str(body/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(adopted),'--manifest',str(body/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only','--expected-revision',str(snap['revision']),'finish']\n    run=subprocess.run(args,cwd=body,text=True,capture_output=True,timeout=80)\n    if run.returncode: \n        print(json.dumps({'finish_returncode':run.returncode,'output_sha256':hashlib.sha256(run.stdout.encode()).hexdigest(),'stderr_sha256':hashlib.sha256(run.stderr.encode()).hexdigest()}),flush=True)\nsnap=store.load();assert oldobs==snap['observations'] and oldintents==snap['intents'] and path.read_bytes()==data\naccepted=[k for k in snap['goal']['requirements'] if snap.get('acceptance_status',{}).get(k)=='VERIFIED']\ncomparison=json.loads(data);assert comparison['trial']['result']=='NOT_MEASURED' and comparison['comparison']['complete_equal_pairs']==0\nprint(json.dumps({'phase':snap['phase'],'revision':snap['revision'],'verified_count':len(accepted),'required_count':len(snap['goal']['requirements']),'acceptance_status':snap.get('acceptance_status',{}),'original_effects_unchanged':True,'comparison_preserved':True}),flush=True)\nif snap['phase']!='ISOLATED_COMPLETE' or set(accepted)!=set(snap['goal']['requirements']):\n    # Safe aggregate classification only; no original data is published.\n    sys.exit(40+len(accepted))\nprint('THREE_ACTUAL_EFFECTS_AND_INDEPENDENT_ACCEPTANCE_PASS',flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
