@@ -1,5 +1,5 @@
 """Exact native original readback, including a commit planned before execution."""
-import base64,hashlib,unittest
+import base64,hashlib,unittest,os
 from copy import deepcopy
 from cu40_next_runtime import digest,Observation,Route,checked_observation
 from cu40_next_adapters import canonical_read_routes,native_source_effect_verifier
@@ -115,6 +115,54 @@ class NativeVerificationTests(unittest.TestCase):
     def test_claimed_parent_cannot_be_returned_as_new_commit(self):
         a,i,c=self.mutation();c['source_revision']=self.base
         self.assertEqual(self.verify(a,i,c).kind,'UNKNOWN');self.assertFalse(self.calls)
+
+
+class HistoricalIntegrationReadbackTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get('CU445_RECOVER_ORIGINAL')=='1',
+                         'explicit one-time historical integration original readback')
+    def test_actual_original_47_files_and_ci(self):
+        import json,time,zipfile
+        from pathlib import Path
+        from cu40_next_adapters import bounded_gh_runner
+        from scripts.chat_cu_continuation import api_read
+        rev='d49b8f3bc8e8df61c94ffbc08835fdf9330e1aea'
+        base='b041c2a65910630d1e0d4b2acafa4283fc1a4988'
+        prefix='repos/G-ACE-inc/server-core/'
+        deadline=time.monotonic()+180
+        records={}
+        def read(path,intent):
+            if path not in records:
+                records[path]=api_read(path,run=bounded_gh_runner(deadline))
+            return deepcopy(records[path])
+        original=read(prefix+'commits/'+rev+'?per_page=100',{})
+        files={row['filename']:row['sha'] for row in original['files']}
+        self.assertEqual(len(files),47)
+        self.assertEqual(digest(files),'2318d19c9247f766285afc4ec80a2047ea1bda5327e08d20d167d54442ba1d54')
+        checks=[{'workflow_path':'.github/workflows/'+path,'event':'push','required_jobs':[job],
+                 'run_id':rid,'run_attempt':1} for path,job,rid in [
+            ('github-project-control-verify.yml','verify',49470100718),
+            ('project-control-runtime-readback-command-verify.yml','windows-parser',49470100701),
+            ('server-core-guard.yml','guard',49470100675)]]
+        candidate={'source_revision':rev,'source_files':files,'required_ci':checks}
+        self.assertEqual(digest(candidate),'188e13a3d5dc930b4e0afb6b539e5dcb2251d00be4f21cc9c0e5243c577e0669')
+        action={'effect':'mutate','source_revision':base,'work_paths':sorted(files),
+                'work_kind':'IMPLEMENTATION_TOOL','runtime_route':None,
+                'verification_route':'native_effect_readback',
+                'required_ci':[{k:v for k,v in c.items() if k not in ('run_id','run_attempt')} for c in checks]}
+        intent={'id':'next-73a90c2cf2a54f48b17cbd5ea93b27ea','payload_digest':digest(action)}
+        out=native_source_effect_verifier(canonical_read_routes(read))(action,intent,candidate)
+        self.assertEqual(out.kind,'OBSERVED',out.detail)
+        self.assertEqual(out.progress['source_modes']['scripts/servercore_dev_job_host_bootstrap.py'],'100755')
+        self.assertEqual(len([p for p in records if '/contents/' in p]),47)
+        # Public GitHub source and original CI metadata only; no private state.
+        destination=Path(os.environ['RUNNER_TEMP'])/'cu445-original-readback.zip'
+        with zipfile.ZipFile(destination,'w',compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr('original-api.json',json.dumps(records,ensure_ascii=False))
+            for name in ('cu40_next_adapters.py','cu40_next_runtime.py'):
+                z.write(Path(__file__).parent/name,name)
+            z.writestr('result.json',json.dumps({'historical_candidate':candidate,'observation':out.__dict__,
+                        'verifier_revision':os.environ['GITHUB_SHA'],'read_count':len(records)}))
+        print('CU445_HISTORICAL_ORIGINAL_READBACK',rev,47,out.kind,len(records))
 
 
 class ScopedNativeAcceptanceTests(unittest.TestCase):

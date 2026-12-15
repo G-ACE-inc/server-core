@@ -826,6 +826,16 @@ class Runtime:
         p=self._plan(s)
         if s['phase']!='ACTIVE' or action not in p['ready_actions'] or action in s['intents'] or not self._packet_allowed(s,action):
             raise Conflict('ACTION_NOT_READY')
+        mapping=s['goal']['actions'][action]
+        if (mapping.get('effect')=='mutate' and mapping.get('verification_route')=='native_effect_readback'
+                and mapping.get('work_kind') in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')
+                and mapping.get('runtime_route') is None and mapping.get('host_request') is None
+                and mapping.get('owner_readback') is None and isinstance(mapping.get('required_ci'),list)):
+            from cu40_next_adapters import NATIVE_SOURCE_MAX
+            paths=mapping.get('work_paths')
+            if (not isinstance(paths,list) or not 1<=len(paths)<=NATIVE_SOURCE_MAX
+                    or any(not isinstance(p,str) or not p for p in paths) or len(set(paths))!=len(paths)):
+                raise Conflict('NATIVE_MUTATION_WORK_INVENTORY_INVALID')
         # Legacy reservations drain with their original IDs; submitted
         # candidates retain resources but no longer occupy GPT slots.
         if sum(i['state']=='AI_REQUIRED' and not i.get('mechanical_prepare') for i in s['intents'].values())>=CHAT_LANE_LIMIT:
@@ -1841,7 +1851,9 @@ class Runtime:
             if a.get('effect')=='mutate' and s['turn'].get('mutation_scope')=='read_only':
                 raise Conflict('REPLAN_MUTATION_SCOPE_DENIED')
             if (a.get('effect')=='mutate' and a.get('verification_route')=='native_effect_readback'
-                    and a.get('work_kind') in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')):
+                    and a.get('work_kind') in ('IMPLEMENTATION_TOOL','DEBUG_TOOL')
+                    and a.get('runtime_route') is None and a.get('host_request') is None
+                    and a.get('owner_readback') is None and isinstance(a.get('required_ci'),list)):
                 from cu40_next_adapters import NATIVE_SOURCE_MAX
                 paths=a.get('work_paths')
                 if (not isinstance(paths,list) or not 1<=len(paths)<=NATIVE_SOURCE_MAX

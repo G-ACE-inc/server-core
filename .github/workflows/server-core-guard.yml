@@ -648,3 +648,20 @@ jobs:
           print("CU445_INTEGRATED_SOURCE_IMPORT=PASS")
           PY
           CU445_TEST_ADOPTED_ROOT="$adopted" PYTHONPATH="$adopted:$PWD/scripts" python3 -B scripts/cu40_next_placement_test.py -v
+
+      - name: CU445 recover exact original integration without mutation
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/cu445-integrated-review-1257' && github.event.before == '55d6df9c190736dcf45d55ba8a3713c20a375815'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CU445_RECOVER_ORIGINAL: "1"
+        shell: bash
+        run: PYTHONPATH="$PWD/scripts:$PWD" python3 -B -m unittest test_cu40_next_native_verification.HistoricalIntegrationReadbackTests -v
+
+      - name: Retain exact historical source readback
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/cu445-integrated-review-1257' && github.event.before == '55d6df9c190736dcf45d55ba8a3713c20a375815'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cu445-original-integration-readback
+          path: ${{ runner.temp }}/cu445-original-readback.zip
+          if-no-files-found: error
+          retention-days: 1
