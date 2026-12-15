@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7736977004",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "fixture:debug-ai/e07-bound"
+    ],
+    "command": "set -euo pipefail\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e07-mimo-bound-20261215\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nname=lord-e07-bound-repair-recovered-20261215\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 666237e44fb782068c52cc6f6f5f519fac1041a9\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\nif test \"$(docker inspect -f '{{.State.Status}}' \"$name\")\" = running; then exit 20; fi\nimage=$(docker inspect -f '{{.Image}}' \"$name\")\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e NODE_PATH=/app/node_modules -v \"$lord/orchestrator:/app/orchestrator:ro\" -v \"$lord/server:/app/server:ro\" -v \"$root:/case:ro\" -w /app --entrypoint node \"$image\" - <<'JS'\nconst fs=require(\"node:fs\"),assert=require(\"node:assert/strict\");\nconst req=p=>require(\"/app/\"+p);\nconst {RunAuthority}=req(\"server/run-authority.js\"),{RepoPolicy}=req(\"server/repo-policy.js\");\nconst {makeRoleWorkItemDurableStore}=req(\"server/control/role-work-item/durable-store.js\");\nconst {loadDurableWorkflowStage}=req(\"server/control/durable-workflow-stage.js\");\nconst proof=JSON.parse(fs.readFileSync(\"/case/binding.json\"));\n(async()=>{\n const authority=new RunAuthority({runtimeRoot:\"/case/runtime\",repoPolicy:new RepoPolicy({workspaceRoot:\"/case\",allowlist:\"source\"})});\n const {manifest}=authority.loadDurable(proof.runId);\n const store=makeRoleWorkItemDurableStore({authority,runId:proof.runId});\n const key=JSON.stringify([proof.runId,\"patch_engineer\",proof.identity.workItemId]),child=await store.load(key);\n const parent=loadDurableWorkflowStage({authority,recordPath:manifest.workflow_input_refs.e07_parent_verification,expectedKey:\"e07_parent_verification\"}).payload;\n if(child?.status===\"COMPLETE\"){process.exitCode=parent.status===\"RESULT\"?0:22;return;}\n if(child?.status===\"CONTINUE\"){process.exitCode=await store.canResume(key,child)?23:24;return;}\n process.exitCode=child?.status===\"BLOCKED\"?25:26;\n})().catch(e=>{console.error(e.stack);process.exitCode=27});\nJS\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
