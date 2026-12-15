@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7736376616",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation"
+    ],
+    "command": "set -euo pipefail\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\ncd \"$lord\"\ntest \"$(git log -1 --format=%s)\" = 'Validate graph repair repository and packet before durable dispatch marker'\ntest \"$(git diff --name-only | LC_ALL=C sort)\" = \"$(printf '%s\\n' server/control/role-work-item/adapters/patch-engineer-work-item-adapter.js server/control/role-work-item/durable-store.js server/workflow.js)\"\ntest \"$(git ls-files --others --exclude-standard)\" = server/tests/role-step-pre-dispatch-rejection.test.cjs\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('server/control/role-work-item/durable-store.js')\ns=p.read_text()\nassert s.count('key_digest')==2\n# Use the existing non-secret work_item_digest field, not key_digest which\n# the shared evidence scrubber correctly redacts.\np.write_text(s.replace('key_digest','work_item_digest'))\nPY\ngit diff --check\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e NODE_PATH=/app/node_modules -v \"$lord/orchestrator:/app/orchestrator:ro\" -v \"$lord/server:/app/server:ro\" -w /app --entrypoint node \"$image\" --test server/tests/role-step-pre-dispatch-rejection.test.cjs\ngit add server/control/role-work-item/durable-store.js server/control/role-work-item/adapters/patch-engineer-work-item-adapter.js server/workflow.js server/tests/role-step-pre-dispatch-rejection.test.cjs\ngit -c user.name=seigo-gace -c user.email=info@g-acebot.com commit -m 'Settle proven pre-dispatch rejection without replaying unknown role steps'\ngit rev-parse HEAD\ngit show --stat --oneline HEAD\ngit status --porcelain\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
