@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722236084",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-a-20261215\ncd \"$wt\"\ntest \"$(git rev-parse HEAD)\" = 906625a9f6334f54cb9901fbf03cc70bb798a89c\ntest -z \"$(git status --porcelain)\"\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('runtime/mimo_harness.py')\ns=p.read_text()\nanchor='def _context_window('\nassert s.count(anchor)==1\ns=s.replace(anchor,'''def _preflight_and_wire_kwargs(model_kwargs: dict[str, Any], query_kwargs: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:\n    \"\"\"Use identical requested generation capacity at admission and dispatch.\n\n    Native compaction is a model query too. Do not silently substitute a\n    smaller summary budget or admit a request different from its actual wire.\n    \"\"\"\n    request = _request_kwargs(model_kwargs, query_kwargs)\n    wire = dict(query_kwargs)\n    if \"max_tokens\" in request:\n        wire[\"max_tokens\"] = request[\"max_tokens\"]\n    return request, wire\n\n\n'''+anchor)\nold='''            call_kwargs = _request_kwargs(self.config.model_kwargs, kwargs)\n            is_compaction = not kwargs'''\nnew='''            call_kwargs, wire_kwargs = _preflight_and_wire_kwargs(self.config.model_kwargs, kwargs)\n            is_compaction = not kwargs'''\nassert s.count(old)==1\ns=s.replace(old,new)\nold='''            if is_compaction:\n                # The pinned public agent uses a plain model query for its\n                # summary turn. Reserve a bounded summary budget so the\n                # native preflight can admit compaction near the window edge.\n                call_kwargs[\"max_tokens\"] = min(int(call_kwargs[\"max_tokens\"]), 512)\n'''\nassert s.count(old)==1\ns=s.replace(old,'')\nold='response = super().query(messages, **kwargs)'\nassert s.count(old)==1\ns=s.replace(old,'response = super().query(messages, **wire_kwargs)')\np.write_text(s)\np=Path('tests/test_mimo_harness.py')\ns=p.read_text()\nanchor='    def test_context_window_is_explicit_and_bounded(self):'\nassert s.count(anchor)==1\ns=s.replace(anchor,'''    def test_native_compaction_admission_uses_actual_generation_budget(self):\n        from runtime.mimo_harness import _preflight_and_wire_kwargs\n        defaults = {\"max_tokens\": 2048, \"api_key\": \"not-on-wire\", \"temperature\": 0.6}\n        measured, wire = _preflight_and_wire_kwargs(defaults, {})\n        self.assertEqual(measured[\"max_tokens\"], 2048)\n        self.assertEqual(wire[\"max_tokens\"], 2048)\n        self.assertNotIn(\"api_key\", measured)\n        measured, wire = _preflight_and_wire_kwargs(defaults, {\"max_tokens\": 3072, \"tools\": []})\n        self.assertEqual(measured[\"max_tokens\"], wire[\"max_tokens\"])\n        self.assertEqual(wire[\"max_tokens\"], 3072)\n        self.assertEqual(wire[\"tools\"], [])\n\n'''+anchor)\np.write_text(s)\nPY\ngit diff --check\ndocker run --rm --network none --read-only --tmpfs /tmp:mode=1777,size=256m -v \"$wt:/repo:ro\" -w /repo --entrypoint python3 ai-core-mimo-harness:local -B -m unittest discover -s tests -p 'test_mimo_harness.py' -v\ngit add runtime/mimo_harness.py tests/test_mimo_harness.py\ngit -c user.name='seigo-gace' -c user.email='info@g-acebot.com' commit -m 'fix(mimo): align native compaction preflight with actual generation budget'\nprintf 'A_HEAD=%s\\n' \"$(git rev-parse HEAD)\"\ngit show --stat --oneline HEAD\n",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-a"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
