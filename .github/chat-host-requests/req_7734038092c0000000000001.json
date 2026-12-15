@@ -1,0 +1,48 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 C: read only existing Contabo result sink unit and actual approved TGserver producer supply metadata, no deployment, no replay, no DB data access"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7734038092",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T22-remote-owner-readback-zero",
+      "T22-pr450-live-operation-zero"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "service:contabo/servercore-result-sink",
+      "repo:seigo-gace/tgserver"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport json,os,stat,subprocess,shlex\nfrom pathlib import Path\nroot=Path('/home/admin1/projects/TGserver')\nunit=Path('/home/admin1/.config/systemd/user/gace-servercore-result-sink.service')\ndef git(*a):\n p=subprocess.run(['git','-C',str(root),*a],capture_output=True,text=True,timeout=8)\n return p.stdout.strip() if p.returncode==0 else None\nout={'scope':'C_EXISTING_SOURCE_AND_OUTBOX_SUPPLY_READ_ONLY','host_root_present':root.is_dir(),'root_canonical':root.exists() and root.resolve()==root,'source_head':None,'source_blob':None,'source_file_present':(root/'collector/devlog_producer.py').is_file(),'unit_present':unit.is_file(),'unit_canonical':unit.exists() and unit.resolve()==unit,'outbox_configured':False,'revision_configured':False,'write_performed':False,'db_contents_read':False}\nif root.is_dir():\n out['source_head']=git('rev-parse','HEAD')\n out['source_blob']=git('rev-parse','HEAD:collector/devlog_producer.py')\n out['origin_expected']=git('remote','get-url','origin') in ('https://github.com/seigo-gace/TGserver.git','git@github.com:seigo-gace/TGserver.git')\nif unit.is_file() and not unit.is_symlink():\n lines=[l.partition('=')[2] for l in unit.read_text().splitlines() if l.startswith('ExecStart=')]\n if len(lines)==1:\n  a=shlex.split(lines[0])\n  for key,flag in [('outbox_configured','--devlog-outbox'),('revision_configured','--devlog-producer-revision')]:\n   out[key]=a.count(flag)==1 and a.index(flag)+1<len(a)\n  if out['revision_configured']:\n   rev=a[a.index('--devlog-producer-revision')+1]\n   out['revision_matches_head']=rev==out['source_head']\n  if out['outbox_configured']:\n   p=Path(a[a.index('--devlog-outbox')+1])\n   out['outbox_path_absolute']=p.is_absolute()\n   out['outbox_file_present']=p.is_file()\n   out['outbox_path_canonical']=p.exists() and p.resolve()==p\n   if p.is_file():\n    out['outbox_owner_matches']=p.stat().st_uid==os.geteuid()\n    out['outbox_private_mode']=stat.S_IMODE(p.stat().st_mode)&0o077==0\ntry:\n p=subprocess.run(['systemctl','--user','is-active','gace-servercore-result-sink.service'],capture_output=True,text=True,timeout=8)\n out['unit_active']=p.stdout.strip()=='active'\nexcept (OSError,subprocess.TimeoutExpired):out['unit_active']=None\nprint(json.dumps(out,sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
