@@ -166,3 +166,53 @@ jobs:
           test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' gace-server-core-project-control:ci)" = "$GITHUB_SHA"
           docker run --rm --entrypoint python3 gace-server-core-project-control:ci -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
           GACE_SERVER_UID=10001 GACE_SERVER_GID=10001 GACE_PROJECT_CONTROL_GH_CONFIG_DIR=/tmp/gace-gh-config GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE=/tmp/gace-pc-hmac-key GACE_BOUNDED_HOST_CANONICAL_ROOT=/tmp/gace-server-core-canonical GACE_BOUNDED_HOST_HMAC_KEY_FILE=/tmp/gace-bh-hmac-key docker compose -f docker-compose.project-control.yml config --quiet
+
+      - name: Project Control actual initial placement (disposable CI only)
+        if: steps.scope.outputs.remote_chat == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d "$RUNNER_TEMP/pc-placement.XXXXXXXX")"
+          export GACE_SERVER_UID="$(id -u)" GACE_SERVER_GID="$(id -g)"
+          export GACE_PROJECT_CONTROL_GH_CONFIG_DIR="$fixture/gh" GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE="$fixture/pc-test-key"
+          export GACE_BOUNDED_HOST_CANONICAL_ROOT="$PWD" GACE_BOUNDED_HOST_HMAC_KEY_FILE="$fixture/bh-test-key"
+          export GACE_PROJECT_CONTROL_IMAGE="server-core-project-control:hostsha-$GITHUB_SHA"
+          mkdir "$fixture/gh"
+          printf 'disposable-ci-fixture-not-production-key\n' > "$fixture/pc-test-key"
+          printf 'disposable-ci-fixture-not-production-key\n' > "$fixture/bh-test-key"
+          chmod 600 "$fixture/"*-test-key
+          docker tag gace-server-core-project-control:ci "$GACE_PROJECT_CONTROL_IMAGE"
+          test -z "$(docker ps --all --quiet --filter 'name=^/server-core-project-control
+)"
+          if docker network inspect gace-internal >/dev/null 2>&1; then
+            echo "Unexpected existing CI network"; exit 1
+          fi
+          docker network create gace-internal >/dev/null
+          cleanup() {
+            docker compose --project-name server-core-project-control -f docker-compose.project-control.yml rm --stop --force server-core-project-control || true
+            docker compose --project-name server-core-project-control -f docker-compose.project-control.yml down || true
+            docker network rm gace-internal >/dev/null || true
+            rm -rf "$fixture"
+          }
+          trap cleanup EXIT
+          PYTHONPATH="$PWD/scripts" python3 -B - <<'PY'
+          import os, pathlib, hashlib
+          from unittest.mock import patch
+          import servercore_registered_service_deploy as d
+          root=str(pathlib.Path.cwd().resolve()); sha=os.environ['GITHUB_SHA']; service='server-core-project-control'
+          image=d.command(['docker','image','inspect','--format','{{.Id}}',os.environ['GACE_PROJECT_CONTROL_IMAGE']])
+          admission=dict(root=root,compose_file='docker-compose.project-control.yml',compose_digest=hashlib.sha256(pathlib.Path('docker-compose.project-control.yml').read_bytes()).hexdigest(),
+              compose_project_name=service,service=service,target_sha=sha,project_control=True,allow_initial_placement=True,approved_image_id=image)
+          # The admission is a CI-only fixture; all Compose, image and health
+          # operations use the actual existing deploy implementation and Docker.
+          with patch.object(d,'inspect_host',return_value=admission):
+              pre=d.deploy({},'G-ACE-inc/server-core',sha,service)
+              assert pre['placement']=='INITIAL' and not pre['mutation_performed']
+              placed=d.deploy({},'G-ACE-inc/server-core',sha,service,apply=True)
+              assert placed['health']=='healthy' and placed['mutation_performed']
+              update=d.deploy({},'G-ACE-inc/server-core',sha,service)
+              assert update['placement']=='UPDATE' and update['image_id']==image
+          assert d.command(['docker','ps','--all','--quiet','--filter','label=com.docker.compose.service=server-core-bounded-host'])==''
+          print('ACTUAL_PROJECT_CONTROL_INITIAL_PLACEMENT_TEST_ONLY',sha,image)
+          PY
+
