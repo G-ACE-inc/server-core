@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7738536491",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation",
+      "fixture:debug-ai/deepseek-p2-preflight"
+    ],
+    "command": "set -euo pipefail\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nout=\"$base/deepseek-p2-preflight-20261215\"\nprior=\"$base/delivery-d9de875-20261212/r1-structured-revision\"\ntest -s \"$out/entry-binding-20261215.json\"\ntest -s \"$out/personal-causal-fixture-adapter.cjs\"\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\numask 077\nset -o noclobber\ncat > \"$out/personal-planning-existing-input.test.cjs\" <<'JS'\n\"use strict\";\nconst fs=require(\"node:fs\"),assert=require(\"node:assert/strict\"),{test}=require(\"node:test\");\nconst m=require(\"/app/server/command-module/index.js\"),{PERSONAL_PLANNER}=require(\"/app/server/roles.js\");\nconst packets=fs.readFileSync(\"/prior/input.jsonl\",\"utf8\").split(/\\r?\\n/).filter(x=>x.trim()).map(JSON.parse).map(m.localTaskPacket);\nconst design=packets.find(x=>x.case_id===\"r1_w3_design\");\nconst revision=JSON.parse(fs.readFileSync(\"/prior/revision.json\",\"utf8\"));\nasync function checkDispatch(packet,capability,feedback){\n let attempted=0,invalid=null;\n const core={planning_model:PERSONAL_PLANNER,commandModelStatus:()=>({configured_models:[PERSONAL_PLANNER]}),callCommandModel:async(model,opts)=>{\n  attempted++;\n  try{\n   assert.equal(model,PERSONAL_PLANNER);assert.equal(opts.dataClass,\"LOCAL_ONLY\");\n   assert.equal(opts.outputEnvelope,capability===\"design\"?m.PERSONAL_DESIGN_DELIVERABLE_ENVELOPE:m.PERSONAL_PLAN_DELIVERABLE_ENVELOPE);\n   const user=JSON.parse(opts.user);assert.equal(user.task.case_id,packet.case_id);assert.equal(user.task.instruction,packet.instruction);\n   if(feedback){assert(user.planning_revision_data_only);assert(user.planning_revision_data_only.prior_deliverable);assert(user.planning_revision_data_only.independent_reviews.length);}\n   else assert.equal(Object.hasOwn(user,\"planning_revision_data_only\"),false);\n  }catch(e){invalid=e;}\n  throw Object.assign(Error(\"NON_INFERENCE_FIXTURE_BOUNDARY\"),{code:\"NON_INFERENCE_FIXTURE_BOUNDARY\"});\n }};\n const result=await m.createCommandModule({aiCore:core,allowExternalQualification:false}).evaluate({packet,mode:\"QWEN_ONLY\",deadlineAt:Date.now()+10000,maxTokensByModel:{[PERSONAL_PLANNER]:2048},planningDeliverable:true,planningRevision:feedback});\n if(invalid)throw invalid;\n assert(attempted>=1,\"EXISTING_ENTRY_NOT_REACHED\");assert.equal(result.quality_status,\"NOT_VERIFIED\");assert.equal(result.selected_candidate,null);\n}\ntest(\"original requirement/design reaches existing local command model entry\",async()=>{assert(design);await checkDispatch(design,\"design\",null);});\ntest(\"original rejected design and independent feedback reach existing scoped revision entry\",async()=>{assert(design);await checkDispatch(design,\"design\",revision);});\ntest(\"existing planning input only, never invented from unaccepted design\",async t=>{\n const rows=packets.filter(p=>JSON.parse(p.instruction).capability===\"planning\");\n if(rows.length===0){t.skip(\"ORIGINAL_PLAN_INPUT_NOT_IN_THIS_BOUND_FIXTURE\");return;}\n assert.equal(rows.length,1,\"AMBIGUOUS_ORIGINAL_PLAN_INPUT\");await checkDispatch(rows[0],\"planning\",null);\n});\nJS\nset +o noclobber\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e NODE_PATH=/app/node_modules -v \"$lord/orchestrator:/app/orchestrator:ro\" -v \"$lord/server:/app/server:ro\" -v \"$prior:/prior:ro\" -v \"$out:/output:ro\" -w /app --entrypoint node \"$image\" --test /output/personal-planning-existing-input.test.cjs\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
