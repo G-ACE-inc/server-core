@@ -13,6 +13,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -617,6 +618,9 @@ jobs:
 
       - name: CU445 integrated candidate and exact adopted Source
         if: ${{ hashFiles('scripts/cu40_next_installed.py') != '' }}
+        env:
+          CU445_TEST_LIVE_READBACK: "1"
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail

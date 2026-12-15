@@ -93,6 +93,78 @@ class CandidateNativeContractTests(unittest.TestCase):
             finally:
                 for directory in reversed(added):git('worktree','remove',str(directory))
 
+    @unittest.skipUnless(os.environ.get('CU445_TEST_LIVE_READBACK') == '1', 'explicit CI read-only live integration')
+    def test_work_routine_native_entry_live_readback_and_refill(self):
+        """Actual Work Routine subprocess, authenticated read-only Tool and independent native readback."""
+        import tempfile, hashlib
+        from cu40_next_runtime import Runtime
+        from cu40_next_isolated_store import IsolatedStore
+        from cu40_next_adapters import load_pinned_adopted_components
+        manifest=json.loads((ROOT/'operations/cu40-next-adopted-source-manifest.json').read_text())
+        planner,evaluate,*_=load_pinned_adopted_components(ADOPTED,manifest['blobs'])
+        owner=manifest['owner_current'];scope={'current':owner,'intent':'actual two-work read-only native caller integration'}
+        revision='549ee9b85b7916c284326b110056dd72438d7d03'
+        checks=[dict(workflow_path='.github/workflows/server-core-guard.yml',event='push',
+                     required_jobs=['guard'],run_id=49459586114,run_attempt=1)]
+        sources={'first':('scripts/cu40_next_cli.py','84de9c5a524d51ce55573a73d705f8cdaa41292f'),
+                 'second':('scripts/cu40_next_placement_test.py','82df77c46c643a8a5ba71c3a582661d701721f51')}
+        actions={}
+        for name,(path,blob) in sources.items():
+            actions[name]=dict(requirements=[name],depends_on=[] if name=='first' else ['first'],
+                resources=['source:'+path],owner_current=owner,intent=scope['intent'],effect='observe',
+                runtime_route=None,source_revision=revision,source_path=path,source_blob=blob,
+                required_ci=checks,verification_route='native_effect_readback',work_kind='READ_TOOL')
+        goal=dict(scope=scope,objective=scope['intent'],requirements={n:{'status':'MISSING','description':n} for n in actions},actions=actions)
+        turn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,
+                  purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,mutation_scope='read_only',
+                  remaining_actions=list(actions),independent_actions=[],completed_actions=[])
+        state_parent=pathlib.Path.home()/'.local/state';state_parent.mkdir(parents=True,exist_ok=True)
+        def git(*args):
+            return subprocess.check_output(['git','-C',str(ROOT),*args],text=True,stderr=subprocess.PIPE,timeout=30).strip()
+        head=git('rev-parse','HEAD')
+        with tempfile.TemporaryDirectory(prefix='cu445-native-live-',dir=ROOT) as work, tempfile.TemporaryDirectory(prefix='cu445-native-state-',dir=state_parent) as tmp:
+            work=pathlib.Path(work);state=pathlib.Path(tmp);candidate=work/'candidate';adopted=work/'adopted';added=[]
+            try:
+                for directory,sha in ((candidate,head),(adopted,manifest['source_revision'])):
+                    git('worktree','add','--detach',str(directory),sha);added.append(directory)
+                (state/'.cu40-next-test-only').write_text('TEST ONLY\n')
+                store=IsolatedStore(state);runtime=Runtime(store,owner,planner,{},gate=evaluate)
+                identity=runtime.start(goal,turn)['goal_identity']
+                context=work/'context.json';envelope=work/'envelope.json'
+                context.write_text(json.dumps(dict(candidate_root=str(candidate),candidate_sha=head,adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=identity)))
+                def call(operation='resume-existing',**extra):
+                    envelope.write_text(json.dumps({'goal_identity':identity,**extra}))
+                    argv=[sys.executable,'-B',str(candidate/'scripts/github_project_chat_turn_gate.py'),'--state',str(work/'absent.json'),'--cu445-native-context',str(context),'--cu445-native-envelope',str(envelope),'--cu445-native-operation',operation]
+                    run=subprocess.run(argv,cwd=candidate,capture_output=True,text=True,timeout=90)
+                    self.assertEqual(run.returncode,0,run.stderr[-2000:]+run.stdout[-2000:])
+                    result=json.loads(run.stdout);self.assertEqual(result['goal_identity'],identity)
+                    self.assertNotIn('CHAT_GOAL_PLAN=',run.stdout)
+                    return result
+                status=call()
+                operation_ids=[]
+                for name,(path,blob) in sources.items():
+                    packet=next(p for p in status['native_work']['work'] if p['action']==name)
+                    if packet['stage']=='CLAIM_BEFORE_WORK':
+                        status=call(work_command=dict(action=name,stage=packet['stage'],snapshot_revision=status['snapshot_revision']))
+                        packet=next(p for p in status['native_work']['work'] if p['action']==name)
+                    self.assertEqual(packet['stage'],'EXECUTE_MAPPED_WORK')
+                    # Actual caller tool read; Runtime independently reads path,
+                    # blob bytes and exact completed CI, never trusts this result alone.
+                    raw=subprocess.check_output(['gh','api',f'repos/G-ACE-inc/server-core/contents/{path}?ref={revision}'],text=True,stderr=subprocess.PIPE,timeout=20)
+                    original=json.loads(raw);self.assertEqual(original['sha'],blob)
+                    import base64
+                    content=base64.b64decode(''.join(original['content'].split()),validate=True)
+                    self.assertEqual(hashlib.sha1(b'blob '+str(len(content)).encode()+b'\0'+content).hexdigest(),blob)
+                    ident=packet['candidate_identity'];operation_ids.append(ident['operation_id'])
+                    status=call(cursor=status['native_work']['progress_cursor'],candidates={name:{**ident,'result':{k:packet[k] for k in ('source_revision','source_path','source_blob','required_ci')}}})
+                    actual=store.load()['observations'][name]
+                    self.assertEqual((actual['kind'],actual['id'],actual['revision']),('OBSERVED',ident['operation_id'],revision),actual)
+                self.assertEqual(len(set(operation_ids)),2)
+                self.assertFalse(status['product_acceptance_verified'])
+                print('ACTUAL_WORK_ROUTINE_LIVE_TOOL_SUBMIT_REFILL_TEST_ONLY',head,*operation_ids,flush=True)
+            finally:
+                for directory in reversed(added):git('worktree','remove',str(directory))
+
     def test_progress_status_labels_match_master_contract(self):
         from cu40_next_parallel import LABELS
         self.assertEqual(LABELS, {
