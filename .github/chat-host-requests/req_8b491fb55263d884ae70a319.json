@@ -1,0 +1,38 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7738536491",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "fixture:debug-ai/r2-focused",
+      "fixture:debug-ai/e07-bound",
+      "checkout:debug-ai/lord-c-continuation"
+    ],
+    "command": "set -euo pipefail\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nroot=\"$base/mimo-r2-focused-20261215\"\nout=\"$root/candidate-harness-residual-20261215\"\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\ne=\"$base/e07-mimo-bound-20261215\"\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\ntest \"$(git -C \"$e/source\" rev-parse HEAD)\" = 666237e44fb782068c52cc6f6f5f519fac1041a9\ntest -z \"$(git -C \"$e/source\" status --porcelain)\"\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\ngit -C \"$lord\" log -1 --format='%H %s'\ndocker inspect -f '{{.State.Status}} {{.State.ExitCode}}' lord-r2-residual-mimo-20261215\nif docker inspect lord-e07-bound-repair-successor-20261215 >/dev/null 2>&1; then docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' lord-e07-bound-repair-successor-20261215; fi\nif test \"$(docker inspect -f '{{.State.Status}}' lord-r2-residual-mimo-20261215)\" = exited && test -s \"$out/receipt.json\" && test ! -e \"$out/independent-source-review.json\";then\n python3 -B \"$out/independent-source-review.py\" \"$root\" || echo R2_REVIEW_RECORDED_OR_REJECTED\nfi\npython3 -B - \"$out\" \"$e\" <<'PY'\nimport json,sys\nfrom pathlib import Path\nout,e=map(Path,sys.argv[1:])\nfor p in (out/'receipt.json',out/'independent-source-review.json',e/'independent-reconciliation-20261215.json'):\n if not p.is_file(): print(p.name,'NOT_PRESENT');continue\n d=json.loads(p.read_text())\n print(p.name,'keys',list(d))\n if p.name=='receipt.json':\n  print(json.dumps({k:d.get(k) for k in ('status','failure','message','wall_seconds','token_usage','performance','generation','source_revision')},ensure_ascii=False))\n else: print(json.dumps(d,ensure_ascii=False))\nPY\ngrep -nE 'repairIsolatedSyntax|caller_evidence|previous_candidate|failed_checks' \"$lord/server/workflow.js\" | head -100\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
