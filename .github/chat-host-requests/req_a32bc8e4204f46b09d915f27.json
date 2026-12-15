@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722809127",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nold=\"$root/e01-mimo-native-20261215/candidate/receipt.json\"\nsha256sum \"$old\"\ndocker inspect --format '{{.Name}} {{.Image}} {{.State.Status}} {{.State.StartedAt}} {{.State.FinishedAt}} {{.State.ExitCode}} {{.State.OOMKilled}}' lord-e01-mimo-integrated-20261215 ai-core-model-gate ai-mimo9b\n# Exact gate source fingerprint; do not export config or credentials.\ndocker exec ai-core-model-gate python3 -B -c 'import hashlib, pathlib; p=pathlib.Path(\"/app/runtime/model_gate.py\"); print(\"GATE_SOURCE\",hashlib.sha256(p.read_bytes()).hexdigest())' || true\npython3 -B - <<'PY'\nimport subprocess,re\nfor name in (\"ai-core-model-gate\",\"ai-mimo9b\"):\n p=subprocess.run([\"docker\",\"logs\",\"--timestamps\",\"--since\",\"2026-12-15T03:36:40Z\",\"--until\",\"2026-12-15T03:47:00Z\",name],capture_output=True,text=True)\n lines=(p.stdout+\"\\n\"+p.stderr).splitlines()\n print(\"LOG_WINDOW\",name,len(lines),p.returncode)\n # Retain only operational counters, phases and exception names, not request contents.\n for x in lines:\n  if re.search(r\"(?i)8a516b644d1d48719b3c49147d65c5f9|timed?\\\\s*out|timeout|prefill|prompt eval|eval time|n_past|kv cache|slot.*(?:task|prompt|processing|release)|503|queue|error|exception|cancel\",x) and not re.search(r'(?i)authorization|bearer|api.key|messages|content|prompt[\"=:]\\s*[\"\\x27]',x):\n   print(x[:700])\nPY\nprintf 'SECOND_RUN\\n'\nroot=\"$root/e01-mimo-integrated-20261215\"\nif test -f \"$root/candidate/receipt.json\"; then\n python3 -B - \"$root/candidate/receipt.json\" <<'PY'\nimport json,sys,hashlib,pathlib\np=pathlib.Path(sys.argv[1]);d=json.loads(p.read_text())\nprint(\"RECEIPT_SHA\",hashlib.sha256(p.read_bytes()).hexdigest())\nprint(json.dumps({k:d.get(k) for k in (\"status\",\"message\",\"candidate\",\"wall_seconds\",\"model_calls\",\"performance\",\"token_usage\",\"source_revision\",\"execution_identity\")},ensure_ascii=False))\nPY\nelse printf 'NOT_TERMINAL\\n'; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
