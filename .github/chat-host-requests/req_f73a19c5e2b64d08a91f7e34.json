@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722236084",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nsrc=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-native-20261215/source\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\ntest -z \"$(git -C \"$wt\" status --porcelain)\"\nimage=$(docker inspect --format '{{.Image}}' lord-dev-sandbox-runner-1)\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 0:0 --tmpfs /tmp:mode=1777,size=768m -v \"$src:/source:ro\" -v \"$wt:/repo:ro\" -w /repo --entrypoint sh \"$image\" -c 'cp -a /source /tmp/lord; ln -s /app/node_modules /tmp/lord/node_modules; export PYTHONPATH=/repo HOME=/tmp; python3 -B -' <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.mimo_lsp import lookup_lsp\nroot=Path(\"/tmp/lord\")\nv=json.loads(Path(\"/app/node_modules/typescript/package.json\").read_text())[\"version\"]\nassert v==\"7.0.2\",v\nprint(\"TYPESCRIPT_VERSION\",v,flush=True)\nsym=\"prepareGraphCandidate\"\nfile=\"server/control/work-graph-execution.js\"\nraw=(root/file).read_text()\npos=raw.index(\"async function \"+sym)+len(\"async function \")\noffset=len(raw[:pos].encode(\"utf-16-le\"))//2\nr=lookup_lsp(root,file_path=file,operation=\"references\",symbol=sym,offset_chars=offset,timeout_seconds=15)\nprint(json.dumps(r,ensure_ascii=False),flush=True)\nassert r[\"available\"],r\ncalls=sorted(x[\"range\"][\"start\"][\"line\"]+1 for x in r[\"results\"] if x[\"path\"]==\"server/workflow.js\" and x[\"reference_kind\"]==\"call_syntax\")\nassert calls==[1530,3100],calls\nassert not any(x[\"path\"]==\"server/control/durable-workflow-stage.js\" and x[\"reference_kind\"]==\"call_syntax\" for x in r[\"results\"])\nprint(\"REAL_LSP_PREPARE_GRAPH_CANDIDATE_MATCH_2_OF_2\")\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
