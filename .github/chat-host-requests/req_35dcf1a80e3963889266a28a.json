@@ -1,0 +1,20 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "command": "set +e\ncd /home/gace/Project/Gserver/repository || exit 32\nrc=0\nsystemctl --user is-active --quiet gserver-terminal-cloudflared.service || rc=$((rc+1))\nsystemctl --user is-active --quiet gserver-terminal-host.service || rc=$((rc+2))\npython3 -B -c 'from scripts.gserver_terminal_operational_check import health, LOCAL_HEALTH; raise SystemExit(0 if health(LOCAL_HEALTH) else 1)' || rc=$((rc+4))\npython3 -B -c 'from scripts.gserver_terminal_operational_check import health, PUBLIC_HEALTH; raise SystemExit(0 if health(PUBLIC_HEALTH) else 1)' || rc=$((rc+8))\nexit \"$rc\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
