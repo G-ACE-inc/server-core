@@ -1579,6 +1579,40 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
             self.assertEqual(turn.read_text(), "legacy state must not be loaded")
             self.assertEqual(plan.read_text(), "legacy plan must not be loaded")
 
+    def test_native_original_progress_sink_preserves_receipt_on_failure(self):
+        goal = "g"
+        cp = {**BASE, "cu_issue_url": continuation.CU445_CURRENT}
+        native = {"goal_identity": goal, "snapshot_revision": 9,
+                  "native_work": {"goal_identity": goal, "snapshot_revision": 9,
+                                  "work": [{"action": "next"}], "returned_events": []}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkpoint, context, receipt = (root / n for n in ("checkpoint.json", "context.json", "receipt.json"))
+            checkpoint.write_text(json.dumps(cp))
+            context.write_text(json.dumps({"goal_identity": goal}))
+            args = ["--checkpoint-json", str(checkpoint), "--cu445-native-context", str(context),
+                    "--receipt-json", str(receipt)]
+            displayed = []
+            def sink(work):
+                self.assertTrue(json.loads(receipt.read_text())["cu445_native_delivery"]["submitted"])
+                displayed.append(work["snapshot_revision"])
+                work["work"].clear()
+                raise TimeoutError("display unavailable")
+            with patch.object(continuation, "resume", return_value={"cu_issue_url": continuation.CU445_CURRENT,
+                    "verified_host_output": None, "next_action": "RECOVER_HOST_LEDGER_PAYLOAD"}), \
+                 patch.object(continuation, "run_cu445_native_original",
+                              return_value={"submitted": True, "native_result": native}) as execute, \
+                 patch.object(continuation, "cu445_host_delivery_original", return_value=None), \
+                 redirect_stdout(io.StringIO()) as printed:
+                self.assertEqual(continuation.main(args, progress_sink=sink), 0)
+                execute.assert_called_once()
+            self.assertEqual(displayed, [9])
+            returned = json.loads(printed.getvalue())["cu445_native_delivery"]["native_result"]
+            self.assertEqual(returned["native_work"]["work"], [{"action": "next"}])
+            self.assertEqual(returned["native_progress_delivery"],
+                             {"state": "FAILED", "replayed": False, "snapshot_revision": 9})
+            self.assertEqual(native["native_work"]["work"], [{"action": "next"}])
+
     def test_native_delivery_failure_keeps_original_without_legacy_plan(self):
         cp = {**BASE, "cu_issue_url": continuation.CU445_CURRENT}
         with tempfile.TemporaryDirectory() as tmp:

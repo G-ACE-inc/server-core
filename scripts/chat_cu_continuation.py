@@ -972,21 +972,22 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
     else:
         exchange = connect(context)
     returned = _exchange_cu445_with_recovery(exchange, envelope, operation)[0]
-    if progress_sink is not None:
-        # Reuse the existing native progress contract, including verified start
-        # events and terminal/refill ordering. Do not synthesize Tool receipts.
-        # Deliver only after exchange/recovery: a display failure must never
-        # re-enter the mutation or the no-replay recovery path.
-        _cu445_native_return(returned, context["goal_identity"])
-        status = returned.get("status", returned)
-        try:
-            progress_sink(deepcopy(status["native_work"]))
-        except Exception:
-            # The operation may already be durable. Preserve its actual return
-            # and cursor; a presentation failure is not a failed mutation.
-            returned = {**returned, "native_progress_delivery": {
-                "state": "FAILED", "replayed": False,
-                "snapshot_revision": status["native_work"]["snapshot_revision"]}}
+    return _deliver_cu445_native_progress(returned, context["goal_identity"], progress_sink)
+
+
+def _deliver_cu445_native_progress(returned, goal_identity, progress_sink):
+    """Deliver the verified existing native work without replaying its effect."""
+    if progress_sink is None:
+        return returned
+    _cu445_native_return(returned, goal_identity)
+    status = returned.get("status", returned)
+    try:
+        progress_sink(deepcopy(status["native_work"]))
+    except Exception:
+        # A presentation failure must not erase a durable operation or cursor.
+        return {**returned, "native_progress_delivery": {
+            "state": "FAILED", "replayed": False,
+            "snapshot_revision": status["native_work"]["snapshot_revision"]}}
     return returned
 
 
@@ -1106,9 +1107,11 @@ def cu445_host_delivery_original(result, api=api_read):
             "run_attempt": attempt, "job_id": job["id"]}}
 
 
-def return_cu445_native(args, result, *, owner_context=None, owner_expected_head=None):
+def return_cu445_native(args, result, *, owner_context=None, owner_expected_head=None, progress_sink=None):
     if args.cu445_native_context is None and owner_context is None:
         return
+    if progress_sink is not None and not callable(progress_sink):
+        raise ValueError("CU445_NATIVE_PROGRESS_SINK_INVALID")
     if "pending_reconciliation" in result["continuation"]:
         raise ValueError("CU445_COMPETING_LEGACY_PLAN")
     if owner_context is not None:
@@ -1138,7 +1141,9 @@ def return_cu445_native(args, result, *, owner_context=None, owner_expected_head
     if "submission_response_lost" in delivery:
         result["cu445_native_delivery"]["submission_response_lost"] = delivery["submission_response_lost"]
     persist_receipt(args.receipt_json, result)
-    result["cu445_native_delivery"]["native_result"] = native
+    # Preserve the correlated Host receipt before invoking presentation code.
+    result["cu445_native_delivery"]["native_result"] = _deliver_cu445_native_progress(
+        native, context["goal_identity"], progress_sink)
 
 
 def _continuation_exit(result, *, explicit_goal):
@@ -1180,6 +1185,9 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None, progress_si
     parser.add_argument("--goal-plan-json", type=Path,
                         help="Optional projection of owning Current for goal advice")
     args = parser.parse_args(argv)
+    sink = progress_sink if progress_sink is not None else getattr(owner_context, "progress_sink", None)
+    if sink is not None and not callable(sink):
+        raise ValueError("CU445_NATIVE_PROGRESS_SINK_INVALID")
     if ((owner_context is None) != (owner_expected_head is None)
             or (owner_context is not None and args.cu445_native_context is not None)):
         parser.error("owner maintenance context is in-process only, never native context JSON")
@@ -1196,7 +1204,6 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None, progress_si
         envelope = json.loads(args.cu445_native_envelope.read_text(encoding="utf-8"))
         # The in-process caller may supply the existing progress consumer.
         # The CLI still emits the complete result on stdout, including on sink failure.
-        sink = progress_sink if progress_sink is not None else getattr(owner_context, "progress_sink", None)
         kwargs = {"progress_sink": sink} if sink is not None else {}
         if owner_context is None:
             result = execute_cu445_native_caller(context, envelope, args.cu445_native_operation, **kwargs)
@@ -1260,7 +1267,7 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None, progress_si
             persist_receipt(args.receipt_json, result)
         elif args.receipt_json:
             parser.error("receipt requires correlated recovery")
-        return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head)
+        return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head, progress_sink=sink)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         return _continuation_exit(result, explicit_goal=not native_control and args.goal_plan_json is not None)
     if args.checkpoint_json:
@@ -1331,7 +1338,7 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None, progress_si
         result["development_evidence"]["acceptance"] = "SOURCE_ONLY_NOT_LIVE"
     if args.receipt_json:
         persist_receipt(args.receipt_json, result)
-    return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head)
+    return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head, progress_sink=sink)
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
     return _continuation_exit(result, explicit_goal=not native_control and args.goal_plan_json is not None)
 
