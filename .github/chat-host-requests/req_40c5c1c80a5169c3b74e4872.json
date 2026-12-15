@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7735059381",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -euo pipefail\ncd /home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ntest \"$(git rev-parse HEAD)\" = 2b58af43b111779c2d128827e03dccedcfaf1ba0\ntest -z \"$(git status --porcelain)\"\ntest ! -e tests/test_mimo_lsp_reverse_coverage.py\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('runtime/mimo_lsp.py')\ns=p.read_text()\nchanges=[\n('def _reverse_candidates(root: Path, target: Path, symbol: str | None) -> list[dict[str, Any]]:', 'def _reverse_candidates(root: Path, target: Path, symbol: str | None, coverage: dict[str, Any] | None = None) -> list[dict[str, Any]]:'),\n('    if not symbol or not re.fullmatch(r\"[A-Za-z_$][\\\\w$]*\", symbol):\\n        return []', '    if not symbol or not re.fullmatch(r\"[A-Za-z_$][\\\\w$]*\", symbol):\\n        if coverage is not None:\\n            coverage.update(incomplete=True, unknown=True, reason=\"REVERSE_SYMBOL_UNAVAILABLE\")\\n        return []'),\n('    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):\\n        return []\\n    relative = target.relative_to(root).as_posix()', '    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):\\n        if coverage is not None:\\n            coverage.update(incomplete=True, unknown=True, reason=\"REVERSE_REPO_MAP_UNAVAILABLE\")\\n        return []\\n    relative = target.relative_to(root).as_posix()'),\n('    if operation == \"references\":\\n        request[\"reverseCandidates\"] = _reverse_candidates(root, target, symbol)', '    reverse_supply: dict[str, Any] = {}\\n    if operation == \"references\":\\n        request[\"reverseCandidates\"] = _reverse_candidates(root, target, symbol, reverse_supply)'),\n('        payload[\"reverse_coverage\"] = response.get(\"reverse\") or {\"checked\":0,\"matched\":0,\"incomplete\":True,\"candidates\":0}', '        payload[\"reverse_coverage\"] = response.get(\"reverse\") or {\"checked\":0,\"matched\":0,\"incomplete\":True,\"candidates\":0}\\n        if reverse_supply:\\n            payload[\"reverse_coverage\"].update(reverse_supply)')]\nfor old,new in changes:\n    assert s.count(old)==1, old\n    s=s.replace(old,new)\ncompile(s,str(p),'exec')\nt=Path('tests/test_mimo_lsp_reverse_coverage.py')\ntest='''import importlib\nimport json\nimport tempfile\nimport unittest\nfrom pathlib import Path\nfrom types import SimpleNamespace\nfrom unittest.mock import patch\nfrom runtime import mimo_lsp as m\n\nclass ReverseCoverageTest(unittest.TestCase):\n    def test_missing_git_not_complete(self):\n        with tempfile.TemporaryDirectory() as d:\n            root=Path(d)\n            target=root/\"target.js\"\n            target.write_text(\"function test() {}\")\n            coverage={}\n            self.assertEqual(m._reverse_candidates(root,target,\"test\",coverage),[])\n            self.assertTrue(coverage[\"incomplete\"])\n            self.assertTrue(coverage[\"unknown\"])\n\n    def test_lookup_projection_distinguishes_failure_and_empty(self):\n        try:\n            repo=importlib.import_module(\"mimo_repository\")\n        except ModuleNotFoundError:\n            repo=importlib.import_module(\"runtime.mimo_repository\")\n        with tempfile.TemporaryDirectory() as d:\n            root=Path(d)\n            (root/\"server/adapters\").mkdir(parents=True)\n            (root/\"server/adapters/typescript-lsp.js\").touch()\n            (root/\"node_modules/.bin\").mkdir(parents=True)\n            (root/\"node_modules/.bin/tsc\").touch()\n            (root/\"target.js\").write_text(\"function test() {}\")\n            bridge=SimpleNamespace(returncode=0,stdout=json.dumps({\"ok\":True,\"result\":[],\"definitions\":[],\"reverse\":{\"checked\":0,\"matched\":0,\"incomplete\":False,\"candidates\":0}}))\n            with patch.object(m.subprocess,\"run\",return_value=bridge):\n                with patch.object(repo,\"build_repo_map\",side_effect=RuntimeError(\"no git\")):\n                    x=m.lookup_lsp(root,file_path=\"target.js\",operation=\"references\",symbol=\"test\")\n                self.assertTrue(x[\"reverse_coverage\"][\"incomplete\"])\n                self.assertTrue(x[\"reverse_coverage\"][\"unknown\"])\n                with patch.object(repo,\"build_repo_map\",return_value={\"symbol_references\":[]}):\n                    y=m.lookup_lsp(root,file_path=\"target.js\",operation=\"references\",symbol=\"test\")\n                self.assertFalse(y[\"reverse_coverage\"][\"incomplete\"])\n                self.assertNotIn(\"unknown\",y[\"reverse_coverage\"])\n'''\ncompile(test,str(t),'exec')\np.write_text(s)\nt.write_text(test)\nPY\ngit diff --check\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config -v \"$PWD:/repo:ro\" -w /repo --entrypoint python3 ai-core-mimo-harness:lord-gpt-2b58af43b-ro -B -m unittest discover -s tests -p test_mimo_lsp_reverse_coverage.py -v\ngit add -- runtime/mimo_lsp.py tests/test_mimo_lsp_reverse_coverage.py\ngit -c user.name=seigo-gace -c user.email=info@g-acebot.com commit -m 'Distinguish unavailable reverse candidate supply from verified empty results' -- runtime/mimo_lsp.py tests/test_mimo_lsp_reverse_coverage.py\ngit rev-parse HEAD\ngit diff --stat HEAD^ HEAD\ngit status --short\nsrc=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215/source\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest -z \"$(git -C \"$src\" status --porcelain)\"\nprintf 'FIXTURE_METADATA '\nif test -d \"$src/.git\"; then printf 'standalone\\n'; elif test -f \"$src/.git\"; then printf 'linked\\n'; else printf 'unknown\\n'; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
