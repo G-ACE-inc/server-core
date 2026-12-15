@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7724744330",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T22-existing-sink-startup-owner-opt-in-1266"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "candidate:cu445-integrated-review"
+    ],
+    "host_target": "gserver",
+    "command": "python3 -B - <<'PY3'\nimport base64,json,subprocess,zlib\nr=\"G-ACE-inc/server-core\";rev=\"d5fe91159c6630de1b63bb09d9f8c365ffe661af\";raw={}\ndef read(path):\n    if path not in raw:\n        raw[path]=json.loads(subprocess.run([\"gh\",\"api\",path],capture_output=True,text=True,timeout=25,check=True).stdout)\n    return raw[path]\nc=read(f\"repos/{r}/commits/{rev}?per_page=100\")\nassert c[\"sha\"]==rev and len(c[\"files\"])==2\nfor f in c[\"files\"]:\n    read(f\"repos/{r}/contents/{f['filename']}?ref={rev}\")\n    read(f\"repos/{r}/git/blobs/{f['sha']}\")\nfor n in (49475440873,49475440850,49475440907):\n    read(f\"repos/{r}/actions/runs/{n}\")\n    read(f\"repos/{r}/actions/runs/{n}/attempts/1/jobs?per_page=100\")\nprint(\"CU445_PUBLIC_SOURCE_ORIGINALS=\"+base64.b64encode(zlib.compress(json.dumps(raw,separators=(\",\",\":\")).encode())).decode())\nPY3\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
