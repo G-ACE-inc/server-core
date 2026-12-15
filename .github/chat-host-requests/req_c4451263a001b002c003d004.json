@@ -1,0 +1,47 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7724744330",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-T07-T19-T20-T22-combined-review-1261"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "candidate:cu445-integrated-review",
+      "fixture:tgserver-devlog-producer"
+    ],
+    "host_target": "gserver",
+    "command": "python3 -B - <<'PY3'\nimport base64,hashlib,json,os,sys,tempfile,subprocess,importlib.util\nfrom pathlib import Path\nfrom unittest.mock import patch\nrev=\"ed406ca641d6f312283eef9626d5e6e86f8814e0\"\ntg=\"9afd4d9da348f062d7c6ac1f6796f860b6af5464\"\nr=\"G-ACE-inc/server-core\"\nraw={}\ndef read(endpoint):\n    if endpoint not in raw:\n        result=subprocess.run([\"gh\",\"api\",endpoint],capture_output=True,text=True,timeout=30,check=True)\n        raw[endpoint]=json.loads(result.stdout)\n    return raw[endpoint]\ndef fetch_source(repo,ref,path):\n    data=read(f\"repos/{repo}/contents/{path}?ref={ref}\")\n    b=base64.b64decode(data[\"content\"])\n    assert hashlib.sha1(f\"blob {len(b)}\\0\".encode()+b).hexdigest()==data[\"sha\"]\n    return b\nrecord=read(f\"repos/{r}/commits/{rev}?per_page=100\")\nassert record[\"sha\"]==rev and len(record[\"files\"])==4\nfor f in record[\"files\"]:\n    fetch_source(r,rev,f[\"filename\"])\n    read(f\"repos/{r}/git/blobs/{f['sha']}\")\nfor i in (49474291586,49474291531,49474291530):\n    read(f\"repos/{r}/actions/runs/{i}\")\n    read(f\"repos/{r}/actions/runs/{i}/attempts/1/jobs?per_page=100\")\n# Separate public original readback from the private producer fixture.\nprint(\"CU445_PUBLIC_SOURCE_ORIGINALS=\"+base64.b64encode(__import__(\"zlib\").compress(json.dumps(raw,separators=(\",\",\":\")).encode())).decode(),flush=True)\nraw.clear()\ntry:\n    with tempfile.TemporaryDirectory(prefix=\"cu445-receipt-fixture-\") as tmp:\n        root=Path(tmp); core=root/\"core\"; private=root/\"tg\"\n        for p in (\"scripts/servercore_result_sink.py\",\"scripts/servercore_result_target.py\",\"scripts/servercore_host_output_cipher_inbox.py\",\"operations/github-project-bounded-host.json\"):\n            target=core/p;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(fetch_source(r,rev,p))\n        p=private/\"collector/devlog_producer.py\";p.parent.mkdir(parents=True)\n        b=fetch_source(\"seigo-gace/TGserver\",tg,\"collector/devlog_producer.py\")\n        assert hashlib.sha1(f\"blob {len(b)}\\0\".encode()+b).hexdigest()==\"1340cc57cb3089a60e80977d5acc8d483c1433da\"\n        p.write_bytes(b)\n        sys.path.insert(0,str(core/\"scripts\"));import servercore_result_sink as sink\n        spec=importlib.util.spec_from_file_location(\"real_tg_producer\",p);prod=importlib.util.module_from_spec(spec);spec.loader.exec_module(prod)\n        dbpath=root/\"fixture-outbox.sqlite\";db=prod.open_outbox(dbpath);db.close()\n        def fixture_path(value,*a):\n            return private if str(value)==\"/home/admin1/projects/TGserver\" else Path(value,*a)\n        def fixture_git(argv,**kw):\n            cmd=argv[3:]\n            if cmd==[\"rev-parse\",\"HEAD\"]:return (tg+\"\\n\").encode()\n            if cmd==[\"remote\",\"get-url\",\"origin\"]:return b\"https://github.com/seigo-gace/TGserver.git\\n\"\n            if cmd==[\"show\",tg+\":collector/devlog_producer.py\"]:return b\n            raise AssertionError(\"unexpected fixture git\")\n        rd=root/\"results\";writer=root/\"empty-writer\";writer.mkdir()\n        request=\"req_\"+\"c\"*24;target={\"repository\":r,\"issue_number\":376}\n        url=f\"https://github.com/{r}/issues/376#issuecomment-42\"\n        receipt={\"request_id\":request,\"command_id\":\"host.command\",\"state\":\"PASS\",\"exit_code\":0,\"host_sha\":rev,\"expected_sha\":rev,\"stdout\":\"fixture-output\",\"stderr\":\"\",\"duration_ms\":1,\"recorded_at\":\"2026-12-15T05:35:10Z\",\"attempts\":1,\"published\":None}\n        sink._write(rd/(request+\".json\"),receipt)\n        posted=[]\n        def runner(args,stdin=None):\n            if \"-X\" in args:\n                posted.append(json.loads(stdin)[\"body\"]);return json.dumps({\"id\":42,\"html_url\":url})\n            return json.dumps({\"id\":42,\"html_url\":url,\"body\":posted[0]})\n        class Response:\n            status=202\n            def __enter__(self):return self\n            def __exit__(self,*a):pass\n            def read(self,n):return json.dumps({\"ok\":True,\"duplicate\":False,\"deliveries\":1,\"eventId\":\"01234567-89ab-4cde-8fab-0123456789ab\"}).encode()\n        class FixtureGateway:\n            def open(self,req,timeout):\n                e=json.loads(req.data);assert e[\"data\"][\"request_id\"]==request;return Response()\n        with patch.object(sink,\"Path\",side_effect=fixture_path),patch.object(sink.subprocess,\"check_output\",side_effect=fixture_git),patch.object(sink,\"current_publish_target\",return_value=target),patch.object(sink,\"candidate_targets\",return_value=[target]),patch.object(sink,\"find_published\",return_value=None):\n            submit=sink.bind_existing_devlog_producer(dbpath,tg)\n            try:sink.publish_record(request,result_dir=rd,writer_dir=writer,runner=runner,producer=submit)\n            except sink.SinkError as e:assert str(e)==\"DEVLOG_PRODUCER_PENDING\"\n            else:raise AssertionError(\"missing pending\")\n            event=prod.host_receipt_event(posted[0],url)\n            db=prod.open_outbox(dbpath)\n            assert db.execute(\"SELECT COUNT(*) FROM devlog_outbox\").fetchone()[0]==1\n            assert prod.flush(db,\"https://fixture.invalid/internal/events\",\"fixture-only\",\"fixture-source\",opener=FixtureGateway())==1\n            db.close()\n            sink.publish_record(request,result_dir=rd,writer_dir=writer,runner=runner,producer=submit)\n            final=sink.read_record(request,rd)\n            assert final[\"devlog_delivery\"][\"event_id\"]==event[\"event_id\"] and len(posted)==1\n            assert \"devlog_pending\" not in final\n            sink.publish_record(request,result_dir=rd,writer_dir=writer,runner=runner,producer=submit)\n            old=\"req_\"+\"d\"*24;sink._write(rd/(old+\".json\"),{**receipt,\"request_id\":old,\"published\":{\"comment_id\":41,\"url\":url}})\n            sink.publish_record(old,result_dir=rd,writer_dir=writer,runner=runner,producer=submit)\n            db=prod.open_outbox(dbpath);assert db.execute(\"SELECT COUNT(*) FROM devlog_outbox\").fetchone()[0]==1;db.close()\n        print(json.dumps({\"fixture\":\"PASS\",\"source\":rev,\"producer\":tg,\"same_event_id\":True,\"single_post\":True,\"single_outbox\":True,\"old_receipt_replay\":False,\"gateway\":\"fixture_only\",\"production_write\":False}),flush=True)\nexcept Exception as e:\n    print(json.dumps({\"fixture\":\"FAIL\",\"exception\":type(e).__name__,\"production_write\":False}),flush=True)\n    raise SystemExit(2)\nPY3\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
