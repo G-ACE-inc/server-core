@@ -1010,7 +1010,7 @@ def plan_goal_actions(state, goal, *, live=None):
             "completion_claim": "REQUIRES_ACTUAL_ACCEPTANCE_AUDIT"}
 
 
-def _native_turn(argv, *, owner_context=None, owner_expected_head=None):
+def _native_turn(argv, *, owner_context=None, owner_expected_head=None, progress_sink=None):
     # Reuse the existing native caller. It owns admission, identity, revision,
     # actual execution and the next work packet; this gate is not a controller.
     # Resolve the exact candidate sibling, not the adopted legacy package
@@ -1022,12 +1022,13 @@ def _native_turn(argv, *, owner_context=None, owner_expected_head=None):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     native_main = module.main
+    kwargs = {"progress_sink": progress_sink} if progress_sink is not None else {}
     if owner_context is not None:
-        return native_main(argv, owner_context=owner_context, owner_expected_head=owner_expected_head)
-    return native_main(argv)
+        return native_main(argv, owner_context=owner_context, owner_expected_head=owner_expected_head, **kwargs)
+    return native_main(argv, **kwargs)
 
 
-def main(argv=None, *, owner_context=None, owner_expected_head=None):
+def main(argv=None, *, owner_context=None, owner_expected_head=None, progress_sink=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--state")
     ap.add_argument("--goal-plan", type=Path, help="Legacy operational advice; receipt-only without it")
@@ -1046,9 +1047,10 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
         # The old state and goal files may remain present during migration.
         # Do not read either or emit legacy advice under the native controller.
         forwarded = ["--cu445-native-envelope", str(native[1]), "--cu445-native-operation", native[2]]
+        kwargs = {"progress_sink": progress_sink} if progress_sink is not None else {}
         if owner_context is not None:
-            return _native_turn(forwarded, owner_context=owner_context, owner_expected_head=owner_expected_head)
-        return _native_turn(["--cu445-native-context", str(native[0]), *forwarded])
+            return _native_turn(forwarded, owner_context=owner_context, owner_expected_head=owner_expected_head, **kwargs)
+        return _native_turn(["--cu445-native-context", str(native[0]), *forwarded], **kwargs)
     if args.state is None:
         ap.error("--state is required for legacy receipt or plan evaluation")
     state = None

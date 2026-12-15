@@ -979,7 +979,14 @@ def execute_cu445_native_caller(context, envelope, operation, connect=cu445_nati
         # re-enter the mutation or the no-replay recovery path.
         _cu445_native_return(returned, context["goal_identity"])
         status = returned.get("status", returned)
-        progress_sink(deepcopy(status["native_work"]))
+        try:
+            progress_sink(deepcopy(status["native_work"]))
+        except Exception:
+            # The operation may already be durable. Preserve its actual return
+            # and cursor; a presentation failure is not a failed mutation.
+            returned = {**returned, "native_progress_delivery": {
+                "state": "FAILED", "replayed": False,
+                "snapshot_revision": status["native_work"]["snapshot_revision"]}}
     return returned
 
 
@@ -1144,7 +1151,7 @@ def _continuation_exit(result, *, explicit_goal):
     return 0
 
 
-def main(argv=None, *, owner_context=None, owner_expected_head=None):
+def main(argv=None, *, owner_context=None, owner_expected_head=None, progress_sink=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint-json", type=Path, default=None)
     parser.add_argument("--repository")
@@ -1187,11 +1194,15 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
         context = ({"goal_identity": getattr(owner_context, "goal_identity", None)} if owner_context is not None
                    else json.loads(args.cu445_native_context.read_text(encoding="utf-8")))
         envelope = json.loads(args.cu445_native_envelope.read_text(encoding="utf-8"))
+        # The in-process caller may supply the existing progress consumer.
+        # The CLI still emits the complete result on stdout, including on sink failure.
+        sink = progress_sink if progress_sink is not None else getattr(owner_context, "progress_sink", None)
+        kwargs = {"progress_sink": sink} if sink is not None else {}
         if owner_context is None:
-            result = execute_cu445_native_caller(context, envelope, args.cu445_native_operation)
+            result = execute_cu445_native_caller(context, envelope, args.cu445_native_operation, **kwargs)
         else:
             result = execute_cu445_native_caller(context, envelope, args.cu445_native_operation,
-                owner_context=owner_context, owner_expected_head=owner_expected_head)
+                owner_context=owner_context, owner_expected_head=owner_expected_head, **kwargs)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         return
     if (args.cu445_native_context or owner_context is not None) and (not args.receipt_json or (args.discover_head_sha and not args.request_id)):

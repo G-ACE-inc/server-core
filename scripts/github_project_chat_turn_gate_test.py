@@ -41,6 +41,15 @@ class DecisionTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, 2)
             native.assert_not_called()
 
+    def test_native_turn_forwards_actual_progress_consumer(self):
+        from unittest.mock import patch
+        sink = lambda packet: None
+        args = ["--cu445-native-context", "context.json", "--cu445-native-envelope",
+                "envelope.json", "--cu445-native-operation", "status"]
+        with patch.object(gate, "_native_turn", return_value=0) as native:
+            self.assertEqual(gate.main(args, progress_sink=sink), 0)
+            native.assert_called_once_with(args, progress_sink=sink)
+
     def test_incomplete_native_turn_rejected(self):
         from unittest.mock import patch
         import contextlib

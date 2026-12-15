@@ -1962,9 +1962,11 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
         def sink(packet):
             seen.append(packet)
             raise TimeoutError("display failed")
-        with self.assertRaisesRegex(TimeoutError, "display failed"):
-            continuation.execute_cu445_native_caller(ctx, {**ctx, "candidates": {}},
-                "resume-existing", connect=lambda _: exchange, progress_sink=sink)
+        returned = continuation.execute_cu445_native_caller(ctx, {**ctx, "candidates": {}},
+            "resume-existing", connect=lambda _: exchange, progress_sink=sink)
+        self.assertEqual(returned["native_work"], native)
+        self.assertEqual(returned["native_progress_delivery"], {
+            "state": "FAILED", "replayed": False, "snapshot_revision": 8})
         self.assertEqual(calls, ["resume-existing", "status"])
         self.assertEqual(seen, [native])
 
