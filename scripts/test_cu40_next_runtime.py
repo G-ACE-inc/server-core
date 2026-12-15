@@ -64,6 +64,33 @@ class MappingHistoryValidationTests(unittest.TestCase):
             self.runtime._validate_snapshot(deepcopy(self.snapshot))
             self.assertEqual(replay.call_count,4)
 
+    def test_projection_filtered_independent_claim_uses_actual_prior_admission(self):
+        from unittest.mock import Mock
+        from cu40_next_runtime import Conflict
+        rt=self.runtime
+        snapshot=deepcopy(self.snapshot)
+        snapshot.update(phase='ACTIVE',intents={},metrics={'gpt_claims':0})
+        snapshot['turn']['pending_actions']={}
+        action=snapshot['goal']['actions']['b']
+        action.update(effect='observe',depends_on=[],resources=['independent'])
+        rt._load=Mock(return_value=snapshot)
+        rt._plan=Mock(return_value={'ready_actions':['b']})
+        rt._packet_allowed=Mock(return_value=True)
+        rt._packets=Mock(side_effect=lambda s,p,**kw:[{'action':'b','claim_required':True}] if kw.get('exclude_dependent') else [])
+        rt._intent=Mock();rt._save=Mock();rt.status=Mock(return_value={'snapshot_revision':5})
+        rt.dependency_projection=Mock(side_effect=OSError('projection unavailable'))
+        rt._projection_continuation_admitted=Mock(return_value=True)
+        self.assertEqual(rt.claim_gpt(4,'b'),{'snapshot_revision':5})
+        rt._intent.assert_called_once()
+        rt._intent.reset_mock()
+        rt._projection_continuation_admitted.return_value=False
+        with self.assertRaisesRegex(Conflict,'NOT_GPT_ACTION'):rt.claim_gpt(4,'b')
+        rt._intent.assert_not_called()
+        rt._projection_continuation_admitted.return_value=True
+        action['effect']='mutate'
+        with self.assertRaisesRegex(Conflict,'NOT_GPT_ACTION'):rt.claim_gpt(4,'b')
+        rt._intent.assert_not_called()
+
     def test_changed_original_definition_replays_even_same_mapping(self):
         self.runtime._validate_snapshot(deepcopy(self.snapshot))
         s=deepcopy(self.snapshot);s['goal_definition']['actions_digest']='f'*64

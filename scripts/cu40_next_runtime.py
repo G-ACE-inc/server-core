@@ -920,7 +920,23 @@ class Runtime:
         if sum(i['state']=='AI_REQUIRED' and not i.get('mechanical_prepare') for i in s['intents'].values())>=CHAT_LANE_LIMIT:
             raise Conflict('GPT_CLAIM_CAPACITY_REACHED')
         if not any(x['action']==action and x['claim_required'] for x in self._packets(s,p,skip_unclaimed=_projection_skipped)):
-            raise Conflict('NOT_GPT_ACTION')
+            # The installed CLI may have returned an independent packet from
+            # outside the normal capacity-limited prefix during publication
+            # loss. Re-establish the outage and the same prior admission here,
+            # never trust a caller-selected skip list or release a write.
+            eligible=False
+            if self.dependency_projection is not None and self._projection_independent(mapping):
+                try:
+                    receipt=self.dependency_projection()
+                    projected=receipt.get('projection',{}) if isinstance(receipt,dict) else {}
+                    if (not isinstance(projected,dict) or receipt.get('readback_verified') is not True
+                            or projected.get('revision')!=s['revision'] or projected.get('snapshot_sha256')!=digest(s)):
+                        raise Conflict('CURRENT_PROJECTION_READBACK_MISMATCH')
+                except (Conflict,OSError) as exc:
+                    if self._projection_continuation_admitted(s,exc) is True:
+                        eligible=any(x['action']==action and x['claim_required'] for x in
+                            self._packets(s,p,skip_unclaimed=_projection_skipped,exclude_dependent=True))
+            if not eligible:raise Conflict('NOT_GPT_ACTION')
         if not self._dependency_projected(s,action):raise Conflict('DEPENDENCY_CURRENT_PROJECTION_UNVERIFIED')
         self._intent(s,action,p,'AI_REQUIRED')
         s['metrics']['gpt_claims']=s['metrics'].get('gpt_claims',0)+1
