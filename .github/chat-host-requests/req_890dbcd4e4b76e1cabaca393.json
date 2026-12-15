@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7736283963",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os,json,subprocess,sys,base64,hashlib\nfrom pathlib import Path\nbase=Path('/home/gace/server-core')\nbody=base/'.worktrees/cu445-runtime-projection-7736283963'\nadopted=base/'.worktrees/cu445-adopted-7696898531'\nstate=Path.home()/'.local/state/cu445-t19-projection-proof-7736283963'\npin='ce0cb7ec3b8e72983247813dec6f1759dfab4f01'\nstart='4ff7c5aec91bbfd68ac086f64f20ace2c24185b6'\nbranch='feat/cu445-integrated-review-1257'\nblob='dac808022b38af53b4c3105e2abfb4a4bf90e669'\nname='prove-gpt-projection-recovery'\npath='scripts/chat_cu_continuation_test.py'\ndef git(p,*a):return subprocess.check_output(['git','-C',str(p),*a],text=True,timeout=25).strip()\nif git(base,'remote','get-url','origin') not in ('https://github.com/G-ACE-inc/server-core','https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git'):raise SystemExit('ORIGIN_MISMATCH')\nfor root,sha in ((body,pin),(adopted,'2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60')):\n    if root.resolve(strict=True)!=root or git(root,'rev-parse','HEAD')!=sha or git(root,'status','--porcelain','--untracked-files=all'):raise SystemExit('EXACT_CLEAN_WORKTREE_REQUIRED')\nsys.path[:0]=[str(body/'scripts'),str(body)]\nfrom cu40_next_isolated_store import IsolatedStore\nfrom scripts.chat_cu_continuation import execute_cu445_native_caller\nsaved=IsolatedStore(str(state)).load()\ngoalid=saved['goal_identity']\nctx=dict(candidate_root=str(body),candidate_sha=pin,adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=goalid)\nstatus=execute_cu445_native_caller(ctx,{'goal_identity':goalid},'status')\npacket=next(w for w in status['native_work']['work'] if w['action']==name)\nif status['phase']!='ACTIVE' or packet['stage']!='EXECUTE_MAPPED_WORK' or packet['source_revision']!=start or packet['work_paths']!=[path]:raise SystemExit('CLAIMED_SCOPE_MISMATCH')\nidentity=packet['candidate_identity']\nif identity['goal_identity']!=goalid or identity['operation_id']!=saved['intents'][name]['id']:raise SystemExit('CLAIM_ID_MISMATCH')\nrow=json.loads((body/'operations/cu40-next-isolated-criteria.json').read_text())[-1]\nif row['condition']['effects'][0]['tests'][0]['test_blob']!=blob or row['condition']['effects'][0]['action']!=name:raise SystemExit('CRITERION_MISMATCH')\nraw=json.loads(subprocess.check_output(['gh','api','repos/G-ACE-inc/server-core/git/blobs/'+blob],text=True,timeout=20))\nif raw.get('sha')!=blob or raw.get('encoding')!='base64':raise SystemExit('TEST_BLOB_MISMATCH')\ndata=base64.b64decode(''.join(raw['content'].split()),validate=True)\nif hashlib.sha1(b'blob '+str(len(data)).encode()+b'\\\\0'+data).hexdigest()!=blob:raise SystemExit('TEST_BLOB_DIGEST_MISMATCH')\ncompile(data,str(path),'exec')\nwork=base/'.worktrees/cu445-t19-projection-proof-work-7736283963'\nif work.exists():raise SystemExit('WORKTREE_ALREADY_EXISTS_NO_REPLAY')\ngit(base,'fetch','--no-tags','origin','refs/heads/'+branch)\nif git(base,'rev-parse','FETCH_HEAD')!=start:raise SystemExit('START_PIN_MISMATCH')\ngit(base,'worktree','add','--detach',str(work),start)\n(work/path).write_bytes(data)\ngit(work,'diff','--check')\nif git(work,'diff','--name-only')!=path:raise SystemExit('WORK_PATH_MISMATCH')\ngit(work,'add','--',path)\ngit(work,'commit','-m','T19: test exact GPT projection recovery and no replay')\nrev=git(work,'rev-parse','HEAD')\nif git(work,'rev-parse',rev+':'+path)!=blob:raise SystemExit('COMMIT_BLOB_MISMATCH')\ngit(work,'push','origin','HEAD:refs/heads/'+branch)\nprint(json.dumps({'goal_identity':goalid,'action':name,'candidate_identity':identity,'source_revision':rev,'source_files':{path:blob},'parent':start,'claim_revision':status['snapshot_revision'],'formal_acceptance':False}),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
