@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7724068732",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail\npython3 -B - <<'PY'\nimport subprocess,json,re\nn=\"lord-l5-01-mimo-20261215\"\ns=json.loads(subprocess.check_output([\"docker\",\"inspect\",\"--format\",\"{{json .State}}\",n],text=True))\nprint(json.dumps({k:s.get(k) for k in (\"Status\",\"ExitCode\",\"OOMKilled\",\"StartedAt\",\"FinishedAt\")}))\np=subprocess.run([\"docker\",\"logs\",\"--tail\",\"400\",n],capture_output=True,text=True,errors=\"replace\")\nfor line in (p.stdout+\"\\n\"+p.stderr).splitlines():\n    try:\n        v=json.loads(line)\n        if isinstance(v,dict):\n            out={k:v[k] for k in (\"status\",\"error_code\",\"error_type\",\"steps\",\"model_calls\",\"wall_seconds\") if k in v and isinstance(v[k],(str,int,float))}\n            if out: print(json.dumps(out))\n    except ValueError: pass\n    for code in sorted(set(re.findall(r'\\bMIMO_[A-Z0-9_]+\\b|\\b(?:MemoryError|PermissionError|FileNotFoundError|ModelQueryError|TimeoutError|JSONDecodeError|UnicodeDecodeError|CalledProcessError|AssertionError|RuntimeError)\\b',line))):\n        print(\"ERROR_SYMBOL\",code)\n    if re.match(r'^\\s*File \"[^\"]+\", line \\d+, in \\w+\\s*$',line): print(line.strip())\nPY"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
