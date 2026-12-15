@@ -128,6 +128,22 @@ class ProtectedStore(_AtomicFileStore):
             raise Conflict('PROTECTED_STATE_LINEAGE_INVALID')
         if not previous and value.get('revision_lineage')!=[]:raise Conflict('PROTECTED_STATE_INITIAL_LINEAGE_INVALID')
         if value.get('writer_transfers',[])!=previous.get('writer_transfers',[]):raise Conflict('PROTECTED_TRANSFER_HISTORY_IMMUTABLE')
+        # The release floor is part of the durable fence, not caller metadata.
+        # Legacy states without a floor cannot use degraded continuation.
+        key='projection_release_floor'
+        floor=value.get(key)
+        if key in value and (type(floor) is not int or not 0<=floor<=value['revision']):
+            raise Conflict('PROTECTED_PROJECTION_RELEASE_FLOOR_INVALID')
+        if not previous:
+            if key in value and (floor!=0 or value.get('phase')!='ACTIVE'):
+                raise Conflict('PROTECTED_PROJECTION_RELEASE_FLOOR_INVALID')
+        elif key in previous or key in value:
+            if value.get('phase')=='ACTIVE' and previous.get('phase')!='ACTIVE':
+                if floor!=value['revision']:
+                    raise Conflict('PROTECTED_PROJECTION_RELEASE_FLOOR_INVALID')
+            elif key not in value or floor!=previous.get(key):
+                raise Conflict('PROTECTED_PROJECTION_RELEASE_FLOOR_INVALID')
+
 
     def _before_replace(self):
         self.assert_authority()
@@ -237,6 +253,7 @@ class ProtectedStore(_AtomicFileStore):
         self.assert_authority()
         if (self.load()!=snapshot or snapshot.get('phase')!='ACTIVE'
                 or type(snapshot.get('projection_release_floor')) is not int
+                or not 0<=snapshot['projection_release_floor']<=snapshot['revision']
                 or not isinstance(current,dict) or current.get('issue_url')!=self.owner_current
                 or current.get('item_id')!=self.binding['project_item_id']
                 or not isinstance(current.get('current_body'),str)
