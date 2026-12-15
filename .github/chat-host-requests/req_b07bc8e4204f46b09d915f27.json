@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7723307423",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/mimo-complex-case"
+    ],
+    "command": "set -eu\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nsource=\"$base/e01-mimo-native-20261215/source\"\ntest \"$(git -C \"$source\" rev-parse HEAD)\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\nroot=\"$base/mimo-l5-01-native-20261215\"\ntest -d \"$root\"\ntest -z \"$(ls -A \"$root\")\"\numask 077\n# Use the existing corpus and generation function. Only defective source and\n# public reproducer enter model workspace. The oracle is never copied.\nimage=$(docker inspect --format '{{.Image}}' lord-dev-sandbox-runner-1)\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$(stat -c %u:%g \"$root\")\" --tmpfs /tmp:mode=1777,size=128m -v \"$source:/original:ro\" -v \"$root:/case:rw\" --entrypoint node \"$image\" - /original /case <<'JS'\nconst fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');\nconst [source,root]=process.argv.slice(2);\nconst suite=require(path.join(source,'scripts/real-debug-suite.cjs'));\nconst c=suite.select('L5-01');\nconst files=suite.payload(c);\nsuite.writeNew(path.join(root,'source'),files);\nfs.writeFileSync(path.join(root,'task.txt'),'Investigate the existing multi-file repository defect, understand the design and reproduce the failure using its public test. Correct the root cause in production source while preserving the documented behavior and existing public test. Use the repository and available knowledge/tools as needed. Add a focused regression test if useful, and execute the public test. Deliver an isolated candidate only. No source application.\\n\\nOriginal contract:\\n'+c.contract,{flag:'wx',mode:0o600});\nfs.writeFileSync(path.join(root,'fixture.json'),JSON.stringify({case_id:c.id,level:c.level,contract:c.contract,files:Object.keys(files).map(p=>({path:p,sha256:suite.digest(files[p])})),source_commit:'53366ad363a3eafa525790e72d0c61ffb2b46f2d'})+'\\n',{flag:'wx',mode:0o600});\nconsole.log(JSON.stringify({case_id:c.id,level:c.level,paths:Object.keys(files),contract:c.contract}));\nJS\ngit -C \"$root/source\" init -q\ngit -C \"$root/source\" add .\ngit -C \"$root/source\" -c user.name=seigo-gace -c user.email=info@g-acebot.com commit -qm 'Original L5-01 public fixture only'\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\nimage=$(docker inspect --format '{{.Image}}' lord-dev-sandbox-runner-1)\nset +e\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$(stat -c %u:%g \"$root/source\")\" --tmpfs /tmp:mode=1777,size=128m -v \"$root/source:/fixture:ro\" -w /fixture --entrypoint node \"$image\" reproduce.cjs > \"$root/baseline.stdout\" 2> \"$root/baseline.stderr\"\nrc=$?\nset -e\ntest \"$rc\" -ne 0\ngrep -q AssertionError \"$root/baseline.stderr\"\nprintf '%s\\n' \"$rc\" > \"$root/baseline.exit\"\nprintf 'ORIGINAL_PUBLIC_FAILURE_EXIT=%s\\n' \"$rc\"\nsha256sum \"$root/fixture.json\" \"$root/task.txt\" \"$root/baseline.stdout\" \"$root/baseline.stderr\"\ngit -C \"$root/source\" rev-parse HEAD\nprintf 'BASELINE_SOURCE_UNCHANGED\\n'\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
