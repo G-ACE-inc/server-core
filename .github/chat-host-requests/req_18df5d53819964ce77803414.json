@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7724068732",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/e01-final",
+      "artifact:debug-ai/e01-resume"
+    ],
+    "command": "set -euo pipefail\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nroot=\"$base/e01-mimo-resume-20261215\"\nsrc=\"$base/e01-mimo-native-20261215/source\"\nold=\"$base/e01-mimo-paged-20261215/independent-inflight/verify-e01.cjs\"\nname=lord-e01-mimo-resume-20261215\nid=$(docker inspect -f '{{.Id}}' \"$name\")\ntest \"$id\" = daa889b0612ebbc3272a3ea6cbe17ba30605fd2ee61b2cfd4502ddeb44ffcb57\ndocker inspect --format '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}} {{.State.FinishedAt}}' \"$name\"\nif test \"$(docker inspect -f '{{.State.Status}}' \"$name\")\" != exited; then echo ORIGINAL_RUN_STILL_ACTIVE; exit 0; fi\ntest -s \"$root/candidate/receipt.json\"\ntest -s \"$root/candidate/candidate.patch\"\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\ntest -z \"$(git -C \"$src\" status --porcelain)\"\ntest \"$(sha256sum \"$old\" | cut -d' ' -f1)\" = 461502dc5d1101e307d30ade81d45e673267c0b8bd330c573947bafd2975247c\nd=\"$root/independent-final\"\nif test -s \"$d/result.json\"; then cat \"$d/result.json\"; exit 0; fi\ntest ! -e \"$d\"\nmkdir -p \"$d/materialized\"\ngit -C \"$src\" archive HEAD | tar -x -C \"$d/materialized\"\ngit -C \"$d/materialized\" init -q\ngit -C \"$d/materialized\" apply --check \"$root/candidate/candidate.patch\"\ngit -C \"$d/materialized\" apply \"$root/candidate/candidate.patch\"\nsha256sum \"$root/candidate/receipt.json\" \"$root/candidate/candidate.patch\"\npython3 -B - \"$root/candidate/receipt.json\" <<'PY'\nimport json,sys\nj=json.load(open(sys.argv[1]));print(json.dumps({k:j.get(k) for k in ('status','message','candidate','resume_binding','model_calls','wall_seconds','token_usage','execution_identity')},ensure_ascii=False))\nPY\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --user \"$(stat -c %u:%g \"$src\")\" --tmpfs /tmp:mode=1777,size=128m -v \"$src:/baseline:ro\" -v \"$d/materialized:/candidate:ro\" -v \"$old:/verify-e01.cjs:ro\" --entrypoint node \"$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\" /verify-e01.cjs candidate > \"$d/result.json\" || test -s \"$d/result.json\"\ncat \"$d/result.json\"\ntest -z \"$(git -C \"$src\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
