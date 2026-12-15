@@ -645,6 +645,19 @@ class CandidateNativeContractTests(unittest.TestCase):
                           installed_readback=readback,result_sink=out.append)
                 self.assertEqual(len(out),1)
                 return code,out[0]
+            # The local ACTIVE snapshot is not sufficient before its first
+            # publication. Status must not advertise an executable packet.
+            before=digest(store.load())
+            code,unpublished=cli(['status'])
+            self.assertEqual(code,0)
+            self.assertEqual(digest(store.load()),before)
+            self.assertEqual(unpublished['native_work']['work'],[])
+            self.assertNotEqual(unpublished['disposition'],'AI_REQUIRED')
+            self.assertNotEqual(unpublished['disposition'],'READY')
+            project()
+            code,published=cli(['status'])
+            self.assertEqual(code,0)
+            self.assertTrue(any(p['action']=='first' for p in published['native_work']['work']))
             input_path=root/'candidate.json'
             input_path.write_text(json.dumps({'first':payload}))
             code,returned=cli(['--input',str(input_path),'submit-current'])

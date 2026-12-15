@@ -856,8 +856,11 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 if not isinstance(status,dict) or status.get('schema_version')!='cu40-next.status.v1':return status
                 packets=status.get('next_packet',[])
                 def independent_packet(p):return runtime._projection_independent(p.get('mapping',{})) is True
-                if not projection_pending and not any(not independent_packet(p) for p in packets) and not status.get('continuation_review') and status.get('disposition')!='READY':return status
+                if status.get('phase')!='ACTIVE':return status
+                if not packets and not status.get('continuation_review') and not status.get('reconcile_candidates') and status.get('disposition')!='READY':return status
                 proof=status.get('current_projection')
+                saved=None
+                failure=None
                 try:
                     saved=runtime.store.load()
                     if not isinstance(proof,dict) and callable(installed_readback):
@@ -870,27 +873,39 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                               and proof.get('revision')==saved['revision']==status['snapshot_revision']
                               and saved['goal_identity']==status['goal_identity']
                               and proof.get('snapshot_sha256')==digest(saved))
-                except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError):
-                    verified=False
+                    if not verified:failure=Conflict('CURRENT_PROJECTION_READBACK_MISMATCH')
+                except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError) as exc:
+                    verified=False;failure=exc
                 if verified:return status
-                blocked=[p['action'] for p in packets if not independent_packet(p)]
-                independent=[p for p in packets if independent_packet(p)]
-                # The visible packet list is capacity-limited. Re-evaluate its
-                # independent rows on the identical snapshot, not a newer Goal.
+                # A status read must not advertise fresh work that the next
+                # protected call would reject: initial publication, a new
+                # resume floor, changed owner or unverified lineage still
+                # require the existing projection boundary.
+                admitted=False
                 try:
-                    if (saved['revision']==status['snapshot_revision'] and saved['goal_identity']==status['goal_identity']):
-                        independent=runtime._packets(saved,runtime._plan(saved),exclude_dependent=True)
-                except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError,UnboundLocalError):
+                    if (saved is not None and saved['revision']==status['snapshot_revision']
+                            and saved['goal_identity']==status['goal_identity']):
+                        admitted=runtime._projection_continuation_admitted(saved,failure) is True
+                except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError):
                     pass
+                blocked=[p['action'] for p in packets if not admitted or not independent_packet(p)]
+                independent=[]
                 mechanical=[]
-                try:
-                    if (saved['revision']==status['snapshot_revision'] and saved['goal_identity']==status['goal_identity']):
+                if admitted:
+                    # Re-evaluate capacity-limited independent rows only on
+                    # the exact admitted snapshot, never a newer Goal.
+                    try:
+                        independent=runtime._packets(saved,runtime._plan(saved),exclude_dependent=True)
                         actions=saved['goal']['actions']
                         mechanical=[n for n in status.get('parallel_plan',{}).get('mechanical_actions',[])
                                     if runtime._projection_independent(actions.get(n,{})) is True]
-                except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError,UnboundLocalError):
-                    pass
-                return projection_limited_status(status,independent,blocked,mechanical)
+                    except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError):
+                        independent=[];mechanical=[]
+                limited=projection_limited_status(status,independent,blocked,mechanical)
+                if not admitted and limited.get('reconcile_candidates'):
+                    limited['projection_deferred_reconcile']=limited['reconcile_candidates']
+                    limited['reconcile_candidates']=[]
+                return limited
             if result.get('schema_version')=='cu40-next.status.v1':result=bound_packets(result)
             elif isinstance(result.get('status'),dict):result={**result,'status':bound_packets(result['status'])}
         if prepared is not None:result['bootstrap']=prepared
