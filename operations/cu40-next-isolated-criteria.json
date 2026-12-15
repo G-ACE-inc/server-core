@@ -143,5 +143,128 @@
         }
       ]
     }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Deliver and claim an independent packet outside the normal capacity-limited prefix only after verified existing projection outage; do not allow protected effects."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 three successive native implementation cycles after projection outage",
+      "effects": [
+        {
+          "action": "claim-independent-packet",
+          "base_revision": "e470c6719c2f93694eb40963e9f5f39965522159",
+          "work_paths": [
+            "scripts/cu40_next_runtime.py",
+            "scripts/test_cu40_next_runtime.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "CU445 integrated candidate and exact adopted Source",
+              "test_path": "scripts/test_cu40_next_runtime.py",
+              "test_blob": "e652b5a2c5fb16abc5f02170064b82b65caad87d",
+              "workflow_blob": "bc2f776a74ea099834cfcd96fdd16288e365d7ba",
+              "test_name": "test_projection_filtered_independent_claim_uses_actual_prior_admission"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Suppress an unexecutable replan during projection loss, preserve the real review and return the exact safe independent packet or recovery disposition."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 three successive native implementation cycles after projection outage",
+      "effects": [
+        {
+          "action": "defer-projection-dependent-review",
+          "base_revision": "e470c6719c2f93694eb40963e9f5f39965522159",
+          "work_paths": [
+            "scripts/cu40_next_cli.py",
+            "scripts/test_cu40_next_owner_install.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "CU445 integrated candidate and exact adopted Source",
+              "test_path": "scripts/test_cu40_next_owner_install.py",
+              "test_blob": "14af65f0f9d0d9e41800c18151a79a98248b24e1",
+              "workflow_blob": "bc2f776a74ea099834cfcd96fdd16288e365d7ba",
+              "test_name": "test_status_projection_loss_defers_review_without_false_ready"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Enforce the durable active projection floor at the existing ProtectedStore CAS boundary so pause/resume cannot release work from a pre-resume publication."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 three successive native implementation cycles after projection outage",
+      "effects": [
+        {
+          "action": "protect-projection-release-floor",
+          "base_revision": "e470c6719c2f93694eb40963e9f5f39965522159",
+          "work_paths": [
+            "scripts/cu40_next_protected_store.py",
+            "scripts/cu40_next_placement_test.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "CU445 integrated candidate and exact adopted Source",
+              "test_path": "scripts/cu40_next_placement_test.py",
+              "test_blob": "463ed588044a070cdbe280c373e150c45de09ae7",
+              "workflow_blob": "bc2f776a74ea099834cfcd96fdd16288e365d7ba",
+              "test_name": "test_protected_projection_floor_cannot_be_lowered_by_cas"
+            }
+          ]
+        }
+      ]
+    }
   }
 ]
