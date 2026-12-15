@@ -72,6 +72,13 @@ README.md
 - `STRUCTURE.md`
   - 本ファイル。server-core Project Tree
 
+### CU445 — adopted design and candidate native runtime
+- `CU445_AGENT_LOOP_DESIGN.md` / `CU445_AGENT_LOOP_DEVELOPMENT_PLAN.md`: adopted design, plan and acceptance authorities; mutable progress remains in Current #445.
+- `operations/cu40-next-adopted-source-manifest.json` / `cu40-next-isolated-criteria.json`: pinned adopted dependency inventory and isolated acceptance conditions; not Owner admission.
+- `scripts/cu40_next_cli.py`, `cu40_next_installed.py`, `cu40_next_runtime.py`: existing candidate entrypoints and controller; `cu40_next_protected_store.py` / `cu40_next_current.py`: durable fence and Current projection.
+- `scripts/cu40_next_adapters.py`, `cu40_next_formal.py`, `cu40_next_comparison.py`: independent verification, formal acceptance and paired measurements; existing Host/Owner routes retain their authority.
+- `scripts/chat_cu_continuation.py`, `scripts/github_project_chat_turn_gate.py`: existing CHAT caller integration. Candidate deployment requires existing Owner adoption; this navigation is not a release or grant.
+
 ### Development / repository governance
 - `PROJECT_TEMPLATE.md`
   - Project構成、README/Design/Tree/Delta/System Document作成条件、Documentation Gate
