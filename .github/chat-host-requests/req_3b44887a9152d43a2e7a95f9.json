@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7738536491",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation",
+      "fixture:debug-ai/deepseek-p2-preflight"
+    ],
+    "command": "set -euo pipefail\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nout=\"$base/deepseek-p2-preflight-20261215\"\nprior=\"$base/delivery-d9de875-20261212/r1-structured-revision\"\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\ntest \"$(sha256sum \"$prior/input.jsonl\"|cut -d' ' -f1)\" = 9231666429372f10e1b524351d982c28dd342167ca21fd4d5867c900e9b03349\ntest \"$(sha256sum \"$prior/revision.json\"|cut -d' ' -f1)\" = 5b92201a771c647b84584d4cd9831a49930d875f3e45d99879dc79aa698a66b6\ntest -s \"$out/inputs.json\"\ntest -s \"$out/oracle.private.json\"\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\numask 077\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e NODE_PATH=/app/node_modules -e \"LORD_SOURCE_REVISION=$(git -C \"$lord\" rev-parse HEAD)\" -v \"$lord/orchestrator:/app/orchestrator:ro\" -v \"$lord/server:/app/server:ro\" -v \"$lord/scripts:/app/scripts:ro\" -v \"$prior:/prior:ro\" -v \"$out:/output:rw\" -w /app --entrypoint node \"$image\" - <<'JS'\n\"use strict\";\nconst fs=require(\"node:fs\"),assert=require(\"node:assert/strict\"),crypto=require(\"node:crypto\");\nconst cmd=require(\"/app/server/command-module/index.js\"),roles=require(\"/app/server/roles.js\");\nconst digest=v=>crypto.createHash(\"sha256\").update(v).digest(\"hex\");\nconst raw=fs.readFileSync(\"/prior/input.jsonl\"),feedback=fs.readFileSync(\"/prior/revision.json\");\nconst rows=raw.toString(\"utf8\").split(/\\r?\\n/).filter(x=>x.trim()).map(JSON.parse);\nconst packet=cmd.localTaskPacket(rows.find(x=>x.case_id===\"r1_w3_design\"));\nconst request=JSON.parse(packet.instruction);\nassert.equal(request.capability,\"design\");assert.equal(typeof request.task,\"string\");assert(request.task.trim());\nassert.equal(roles.PERSONAL_PLANNER,\"deepseek4b\");\nassert.equal(cmd.PLANNING_DELIVERABLE_FIELDS.design.length,8);assert.equal(cmd.PLANNING_DELIVERABLE_FIELDS.planning.length,9);\nconst old=JSON.parse(feedback);assert(old&&typeof old===\"object\"&&!Array.isArray(old));\nassert.equal(typeof cmd.createCommandModule,\"function\");\nconst modules={causal_scout:require(\"/app/server/control/causal-scout-skill-effect-benchmark.js\"),diagnoser:require(\"/app/server/control/diagnoser-skill-effect-benchmark.js\")};\nconst input=JSON.parse(fs.readFileSync(\"/output/inputs.json\")),oracle=JSON.parse(fs.readFileSync(\"/output/oracle.private.json\"));\nfor(const c of input.cases){const m=modules[c.role],original=m.CASES.find(x=>x.id===c.id);assert(original);assert.deepEqual(c.input,original.input);assert.equal(c.output_policy,m.OUTPUT_POLICY);const expected=oracle.cases.find(x=>x.role===c.role&&x.id===c.id);assert(expected);assert.equal(expected.binding,c.binding);assert.deepEqual(expected.expected,original.expected);assert.equal(typeof m.defaultClient,\"function\");}\nconst check=cmd.planningDeliverableResponseFormat(\"design\");assert(check.schema);\nconst plan=cmd.planningDeliverableResponseFormat(\"planning\");assert(plan.schema);\nconst receipt={revision:process.env.LORD_SOURCE_REVISION,model:roles.PERSONAL_PLANNER,classification:\"P2_ENTRY_PREFLIGHT_NO_INFERENCE\",design:{case_id:packet.case_id,input_sha256:digest(raw),revision_feedback_sha256:digest(feedback),fields:cmd.PLANNING_DELIVERABLE_FIELDS.design,cli:\"scripts/qualify-command-module.cjs --personal --deliverable --revision-file\"},planning:{fields:cmd.PLANNING_DELIVERABLE_FIELDS.planning,cli:\"scripts/qualify-command-module.cjs --personal --deliverable\",dependency:\"independently assessed original design and admitted planning input\"},causal:{modules:Object.keys(modules),cases:input.cases.map(c=>({role:c.role,id:c.id,binding:c.binding})),entry:\"existing defaultClient and benchmark runner\"},replanning:{entry:\"existing --revision-file\",feedback_sha256:digest(feedback)},execution:\"P1 acceptance required before any P2 inference\"};\nfs.writeFileSync(\"/output/entry-binding-20261215.json\",JSON.stringify(receipt,null,2)+\"\\n\",{flag:\"wx\",mode:0o600});\nconsole.log(\"P2_EXISTING_ENTRY_BINDINGS_VALIDATED_NO_INFERENCE\");\nJS\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
