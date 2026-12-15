@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\ncd /home/gace/server-core/.worktrees/cu445-adopted-7696898531\ntest \"$(git rev-parse HEAD)\" = 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60\ntest -z \"$(git status --porcelain --untracked-files=all)\"\ngit fetch --no-tags origin 09d68d865cb67af1f46a5027a3e3dc6d384f9639\ngit cat-file -e 09d68d865cb67af1f46a5027a3e3dc6d384f9639^{commit}\numask 077\nd=\"$(mktemp -d)\"\ntrap 'rm -rf \"$d\"' EXIT\ngit archive 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60 scripts operations tests | tar -xf - -C \"$d\"\ngit show 09d68d865cb67af1f46a5027a3e3dc6d384f9639:scripts/chat_cu_continuation.py > \"$d/scripts/chat_cu_continuation.py\"\ncd \"$d\"\npython3 -B -m scripts.chat_cu_continuation --repository G-ACE-inc/server-core --run-id 49435402272 --request-id req_c77181776030000000000003 --cu-issue-url https://github.com/G-ACE-inc/server-core/issues/445 --private-output-run-id 49435635242 --receipt-json \"$d/receipt.json\" > \"$d/output.json\"\npython3 - \"$d\" <<'PY'\nimport json,sys,pathlib,hashlib\np=pathlib.Path(sys.argv[1]); b=(p/'receipt.json').read_bytes(); r=json.loads(b); out=json.loads((p/'output.json').read_bytes()); assert r==out\nc=r['continuation']; m=c['receipt_measurement']; assert m['scope']=='CORRELATED_RESUME_CALL_ONLY' and m['private_artifact_api_calls']>=4\nassert c['verified_host_output']['output_complete'] is True\nprint(json.dumps({'source_sha':'09d68d865cb67af1f46a5027a3e3dc6d384f9639','original_run':49435402272,'original_request':'req_c77181776030000000000003','receipt_sha256':hashlib.sha256(b).hexdigest(),'measurement':m,'next_action':c.get('next_action'),'original_verified':True,'formal_comparison':False},sort_keys=True))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
