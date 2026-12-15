@@ -1,0 +1,22 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7721880380",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nprintf 'AI CORE WORKTREES\\n'\nfor d in /home/admin1/projects/ai-core/.worktrees/*; do\n test -e \"$d/.git\" || continue\n printf 'PATH=%s\\n' \"$d\"\n git -C \"$d\" rev-parse HEAD --git-common-dir\n git -C \"$d\" status --porcelain | wc -l\n for rev in d8d574735 e0dad8957 f5b21d9d5 af3840ad1 85dc4faa36e8ac265ede7ae5d2ed5ff9ab8ef958; do\n  if git -C \"$d\" cat-file -e \"$rev^{commit}\" 2>/dev/null; then printf 'FOUND %s ' \"$rev\"; git -C \"$d\" rev-parse \"$rev\"; fi\n done\ndone\nprintf 'LORD RUNTIME SAVED RUN PATHS\\n'\ndocker exec lord-dev-debug-ai-1 sh -c 'find /app/runtime -maxdepth 9 -type f \\( -name \"run_mxkomnpt_63cd96314d.json\" -o -name \"run_mxl51ctj_06c57064e6.json\" -o -name \"run_mxkwoih9_795bdda1cf.json\" \\) -print 2>/dev/null | head -30'\n"
+  }
+}
