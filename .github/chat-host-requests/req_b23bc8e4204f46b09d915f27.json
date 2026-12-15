@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7723307423",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "receipt:e01"
+    ],
+    "command": "set -eu\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-paged-20261215\nsnap=\"$root/independent-inflight\"\ntest \"$(sha256sum \"$snap/result.json\" | cut -d ' ' -f1)\" = c3f24623fc3d592cc9b7ea665a229e506125211ee778f6cf2f2e2e8385650484\ncat \"$snap/candidate-file-hashes.txt\"\ncat \"$snap/materialized/scripts/lord-e01-cli.cjs\" \"$snap/materialized/server/tests/lord-e01-cli.test.cjs\"\n# Only the observed failing cases, with genuine diagnostic stdout/stderr.\nimage=$(docker inspect --format '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --user \"$(stat -c %u:%g \"$snap/materialized\")\" --tmpfs /tmp:mode=1777,size=128m -v \"$snap/materialized:/candidate:ro\" -w /candidate --entrypoint node \"$image\" - <<'JS'\nconst {spawnSync}=require('node:child_process');\nfor(const args of [['scripts/lord-e01-cli.cjs','23'],['--test','server/tests/lord-e01-cli.test.cjs']]){\n const r=spawnSync(process.execPath,args,{cwd:'/candidate',encoding:'utf8',timeout:10000,env:{PATH:process.env.PATH||'',HOME:'/tmp',LANG:'C.UTF-8'}});\n console.log(JSON.stringify({args,exit:r.status,stdout:r.stdout,stderr:r.stderr,signal:r.signal,error:r.error?.code??null}));\n}\nJS\nname=lord-e01-mimo-paged-20261215\ndocker inspect --format '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.State.FinishedAt}}' \"$name\"\nstate=$(docker inspect --format '{{.State.Status}}' \"$name\")\nif test \"$state\" = running; then\n docker exec -e GIT_OPTIONAL_LOCKS=0 \"$name\" sh -c 'git -C /workspace status --porcelain; sha256sum /workspace/scripts/lord-e01-cli.cjs /workspace/server/tests/lord-e01-cli.test.cjs'\nelse\n python3 -B - \"$root/candidate/receipt.json\" <<'PY'\nimport json,sys,pathlib,hashlib\np=pathlib.Path(sys.argv[1]);j=json.loads(p.read_text())\nprint(\"FINAL_RECEIPT_SHA\",hashlib.sha256(p.read_bytes()).hexdigest())\nprint(json.dumps({k:j.get(k) for k in (\"status\",\"candidate\",\"wall_seconds\",\"steps\",\"model_calls\",\"compactions\",\"failure\",\"token_usage\",\"performance\")},ensure_ascii=False))\nPY\nfi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
