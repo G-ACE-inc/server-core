@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722809127",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-a"
+    ],
+    "command": "set -eu\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-a-20261215\ncd \"$wt\"\ntest \"$(git rev-parse HEAD)\" = 2e8f6c48cc172bd01e42a025201fe68f0fe2c129\ntest \"$(git diff --name-only | sort)\" = \"$(printf '%s\\n' runtime/mimo_harness.py tests/test_mimo_harness.py | sort)\"\nreceipt=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-native-20261215/candidate/receipt.json\ntest \"$(sha256sum \"$receipt\" | cut -d ' ' -f 1)\" = 9615a9f483dadfdda98f87a33452fb6fe1bbc83c937063131609a4c83c02babc\ndocker run --rm -i -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/.config --network none --read-only --tmpfs /tmp:mode=1777,size=256m -v \"$wt:/repo:ro\" -v \"$receipt:/receipt.json:ro\" -w /repo --entrypoint python3 ai-core-mimo-harness:lord-gpt-ba332c63 -B - <<'PY'\nfrom runtime.mimo_harness import _compaction_read_projection, _archive_index_message\nfrom mimoagent.compaction.surgery import messages_for_compaction,build_summary_request_message,original_user_issue_anchor_message\nimport json,tempfile,hashlib\nfrom pathlib import Path\nd=json.loads(Path(\"/receipt.json\").read_text()); messages=d[\"messages\"]\nsummary_input=[*messages_for_compaction(messages),build_summary_request_message()]\nwith tempfile.TemporaryDirectory() as value:\n root=Path(value); projected,rows=_compaction_read_projection(summary_input,root)\n assert original_user_issue_anchor_message(summary_input)==original_user_issue_anchor_message(projected)\n assert all(a==b for a,b in zip(summary_input,projected) if a.get(\"role\")!=\"tool\" or a.get(\"name\")!=\"read\")\n assert all(hashlib.sha256(Path(r[\"archive_path\"]).read_bytes()).hexdigest()==r[\"sha256\"] for r in rows)\n anchor=_archive_index_message(rows,root)\n print(json.dumps({\"summary_input_bytes_before\":len(json.dumps(summary_input,ensure_ascii=False).encode()),\"summary_input_bytes_after\":len(json.dumps(projected,ensure_ascii=False).encode()),\"retained_source_observations\":len(rows),\"retained_bytes\":sum(r[\"bytes\"] for r in rows),\"native_user_anchor_unchanged\":True,\"index_sha256\":hashlib.sha256((root/\"index.json\").read_bytes()).hexdigest()},ensure_ascii=False))\nPY\ngit add runtime/mimo_harness.py tests/test_mimo_harness.py\ngit -c user.name=seigo-gace -c user.email=info@g-acebot.com commit -m 'fix(mimo): preserve paged source evidence through native compaction'\nprintf 'A_HEAD=%s\\n' \"$(git rev-parse HEAD)\"\ngit show --stat --oneline HEAD\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
