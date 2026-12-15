@@ -2072,5 +2072,50 @@ class CU445NativeOriginalCallerTests(unittest.TestCase):
             continuation.cu445_native_exchange(ctx)
 
 
+    def test_owner_native_caller_recovers_structured_rejection_without_replay(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        goal="a"*64; head="b"*40
+        root=Path(continuation.__file__).resolve().parent.parent
+        source=root/"scripts/servercore_dev_job_host_bootstrap.py"
+        owner=SimpleNamespace(goal_identity=goal, session="req_"+"1"*24, owner_admission=Mock())
+        status={"goal_identity":goal,"snapshot_revision":8,
+                "native_work":{"goal_identity":goal,"snapshot_revision":8,"work":[{"action":"next"}]}}
+        ctx={"goal_identity":goal}
+        cursor={"rev":7}
+        env={**ctx,"cursor":cursor,"work_command":{"action":"actual","stage":"CLAIM_BEFORE_WORK","snapshot_revision":7}}
+        for op,error,recover,exit_code in (
+            ("claim-gpt","STALE_REVISION",True,1),
+            ("resume-existing","CAS_CONFLICT",True,1),
+            ("claim-gpt","OWNER_RUNTIME_ADMISSION_DENIED",False,1),
+            ("submit-current","STALE_REVISION",False,1),
+            ("claim-gpt","STALE_REVISION",False,2),
+        ):
+            with self.subTest(op=op,error=error,exit_code=exit_code):
+                def main(argv, *, owner_context, result_sink):
+                    self.assertEqual(owner_context.work_command,env["work_command"])
+                    result_sink({"exit_code":1,"result":{"operation":op,"error":error,"verified_complete":False}})
+                    return exit_code
+                maintenance=SimpleNamespace(ROOT=root,__file__=str(source),preflight=Mock(),
+                    git=lambda *a,**k:(root/a[1].split(":",1)[1]).read_text(encoding="utf-8"),
+                    compose_registered_owner=Mock(return_value={"session":owner.session}),
+                    launch_registered_owner=Mock(return_value={"exit_code":0,"result":status}),
+                    main=Mock(side_effect=main))
+                with patch.dict(sys.modules,{"servercore_dev_job_host_bootstrap":maintenance}):
+                    if recover:
+                        out=continuation.execute_cu445_native_caller(ctx,env,"resume-existing",
+                            owner_context=owner,owner_expected_head=head)
+                        self.assertEqual(out["snapshot_revision"],8)
+                        self.assertEqual(out["native_recovery"],{"original_error":error,"original_operation":op,"replayed":False})
+                        maintenance.launch_registered_owner.assert_called_once_with(head,session=owner.session,
+                            argv=["--progress-cursor",json.dumps(cursor,allow_nan=False),"status"])
+                    else:
+                        with self.assertRaisesRegex(ValueError,"EXCHANGE_UNRESOLVED"):
+                            continuation.execute_cu445_native_caller(ctx,env,"resume-existing",
+                                owner_context=owner,owner_expected_head=head)
+                        maintenance.launch_registered_owner.assert_not_called()
+                    maintenance.main.assert_called_once()
+
 if __name__ == "__main__":
     unittest.main()

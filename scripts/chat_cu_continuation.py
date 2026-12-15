@@ -738,6 +738,13 @@ def _cu445_native_return(returned, goal_identity):
     return returned
 
 
+class _OwnerNativeRejection(ValueError):
+    """Actual structured owner CLI result, not a guessed admission outcome."""
+    def __init__(self, result):
+        super().__init__("CU445_OWNER_NATIVE_EXCHANGE_UNRESOLVED")
+        self.result = result
+
+
 def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=None):
     """Reuse the existing isolated CLI or the authenticated owner maintenance.
 
@@ -800,9 +807,19 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
                 results = []
                 code = maintenance.main(["--expected-head", owner_expected_head, "--owner-run"],
                                         owner_context=ExistingSession(), result_sink=results.append)
-                if code != 0 or len(results) != 1:
+                if len(results) != 1:
                     raise ValueError("CU445_OWNER_NATIVE_EXCHANGE_UNRESOLVED")
                 delivery = results[0]
+                # Owner main returns the exact result sink and its exit code.
+                # Preserve only a correlated structured rejection, never turn
+                # an admission error without a result into a retryable error.
+                if (code == 1 and isinstance(delivery, dict)
+                        and set(delivery) == {"exit_code", "result"}
+                        and type(delivery["exit_code"]) is int and delivery["exit_code"] == 1
+                        and isinstance(delivery["result"], dict)):
+                    raise _OwnerNativeRejection(delivery["result"])
+                if code != 0:
+                    raise ValueError("CU445_OWNER_NATIVE_EXCHANGE_UNRESOLVED")
             if not isinstance(delivery, dict) or delivery.get("exit_code") != 0:
                 raise ValueError("CU445_OWNER_NATIVE_EXCHANGE_UNRESOLVED")
             return _cu445_native_return(delivery.get("result"), goal)
@@ -946,11 +963,13 @@ def _exchange_cu445_with_recovery(exchange, envelope, operation):
     """
     try:
         return exchange(envelope, operation), False
-    except (TimeoutError, subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+    except (TimeoutError, subprocess.TimeoutExpired, subprocess.CalledProcessError, _OwnerNativeRejection) as error:
         if operation == "status":
             raise
         rejection = None
-        if isinstance(error, subprocess.CalledProcessError):
+        if isinstance(error, _OwnerNativeRejection):
+            rejection = error.result
+        elif isinstance(error, subprocess.CalledProcessError):
             # The real child emits a bounded JSON error on stale/CAS rejection.
             # Read current state once; never treat a failure as submission or
             # retry a write. All other safety/admission failures propagate.
@@ -960,6 +979,7 @@ def _exchange_cu445_with_recovery(exchange, envelope, operation):
                 rejection = json.loads(error.stdout)
             except (ValueError, TypeError):
                 rejection = None
+        if isinstance(error, (subprocess.CalledProcessError, _OwnerNativeRejection)):
             if (not isinstance(rejection, dict)
                     or set(rejection) != {"operation", "error", "verified_complete"}
                     or not isinstance(rejection["operation"], str)
