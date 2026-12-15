@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7737689427",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,sys,subprocess,hashlib\nfrom pathlib import Path\nbase=Path('/home/gace/server-core');body=base/'.worktrees/cu445-real-cycle-7737689427';adopted=base/'.worktrees/cu445-adopted-7696898531';state=Path.home()/'.local/state/cu445-real-cycle-7737689427'\npin='58bb6bb750604e9b0e9df0ae17d1751201c5e7f9';start='e470c6719c2f93694eb40963e9f5f39965522159';rev='76b3226884dbed07fbdfaa72bd1df579d16dbf34';name='protect-projection-release-floor'\nfiles={'scripts/cu40_next_protected_store.py':'0e7f92051822aac94ca44290cfb942d115e89205','scripts/cu40_next_placement_test.py':'463ed588044a070cdbe280c373e150c45de09ae7'}\nsys.path[:0]=[str(body/'scripts'),str(body)]\nfrom cu40_next_isolated_store import IsolatedStore\nfrom scripts.chat_cu_continuation import execute_cu445_native_caller\nfrom scripts.servercore_host_output_export import load_record\nraw=load_record('req_7737689427a0000000000003',Path.home()/'.local/state/gserver-terminal/results')['stdout']\nassert len(raw.encode())==709 and hashlib.sha256(raw.encode()).hexdigest()=='db38a928c8d770f30a37d4c91206c48756b7c1cc38e7d58ce5d6524ff822250c'\nclaim=json.loads(raw);store=IsolatedStore(state);saved=store.load();goal=saved['goal_identity'];assert claim['goal_identity']==goal and claim['next_action']==name\nassert name not in saved['candidates'],'ORIGINAL_ALREADY_SUBMITTED_NO_REPLAY'\nctx=dict(candidate_root=str(body),candidate_sha=pin,adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=goal)\ndef call(extra,op):return execute_cu445_native_caller(ctx,{'goal_identity':goal,**extra},op)\ns=call({},'status');p=next(w for w in s['native_work']['work'] if w['action']==name)\nassert p['stage']=='EXECUTE_MAPPED_WORK' and p['source_revision']==start and set(p['work_paths'])==set(files) and p['candidate_identity']==claim['next_identity']\nrun=json.loads(subprocess.check_output(['gh','api','repos/G-ACE-inc/server-core/actions/runs/49564678800/attempts/1'],text=True,timeout=15))\nassert run['head_sha']==rev and run['status']=='completed' and run['conclusion']=='success' and run['run_attempt']==1\nci=[{'workflow_path':'.github/workflows/server-core-guard.yml','event':'push','required_jobs':['guard'],'run_id':49564678800,'run_attempt':1}]\ns=call({'cursor':s['native_work']['progress_cursor'],'candidates':{name:{**p['candidate_identity'],'result':{'source_revision':rev,'source_files':files,'required_ci':ci}}}},'resume-existing')\nsnap=store.load()\nassert snap['goal_identity']==goal and snap['observations'][name]['id']==p['operation_id'] and snap['observations'][name]['kind']=='OBSERVED' and snap['observations'][name]['revision']==rev\nassert set(snap['observations'])=={'claim-independent-packet','defer-projection-dependent-review','protect-projection-release-floor'}\nassert all(x['kind']=='OBSERVED' for x in snap['observations'].values())\nprint(json.dumps({'goal_identity':goal,'accepted_action':name,'accepted_operation':p['operation_id'],'revision':snap['revision'],'phase':snap['phase'],'acceptance':snap.get('acceptance_status',{}),'operations':{k:{'id':v['id'],'revision':v['revision']} for k,v in snap['observations'].items()},'next_work':s['native_work']['work'],'pending':snap['turn'].get('pending_actions',{})}),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
