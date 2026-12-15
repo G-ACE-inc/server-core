@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7722849277",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-T07-project-control-existing-config-preflight-1208"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "service:contabo/project-control"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY3'\nimport json,os,pwd,subprocess,shlex,grp\nfrom pathlib import Path\nroot=Path('/home/admin1/server-core');assert pwd.getpwuid(os.geteuid()).pw_name=='admin1' and root.stat().st_uid==os.geteuid()\nkeys=('GACE_SERVER_UID','GACE_SERVER_GID','GACE_PROJECT_CONTROL_GH_CONFIG_DIR','GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE','GACE_BOUNDED_HOST_CANONICAL_ROOT','GACE_BOUNDED_HOST_HMAC_KEY_FILE')\ndef env_presence(path,keys):\n found=set()\n if path.is_file():\n  for line in path.read_text().splitlines():\n   k,sep,v=line.partition('=')\n   if sep and k.strip() in keys and v.strip().strip('\"\\''):found.add(k.strip())\n return {k:k in found for k in keys}\ncore=env_presence(root/'.env',keys);gateway=env_presence(Path('/home/admin1/projects/webhook-gateway/.env'),('DEST_SERVER_CORE_PROJECT_CONTROL_URL','OUTBOUND_SERVER_CORE_PROJECT_CONTROL_SECRET','GACE_INTERNAL_NETWORK_NAME'))\nprint(json.dumps({'core_env_file_present':(root/'.env').is_file(),'core_env_keys':core,'gateway_env_keys':gateway,'existing_gh_config_directory':Path('/home/admin1/.config/gh').is_dir(),'existing_gh_config_readable':os.access('/home/admin1/.config/gh',os.R_OK|os.X_OK),'uid_gid_available':os.getuid()>0 and os.getgid()>0,'secret_values_exposed':False}))\ngid=grp.getgrnam('docker').gr_gid\ndef docker(args):\n cmd=['docker',*args];cmd=cmd if gid in os.getgroups() else ['sg','docker','-c',shlex.join(cmd)]\n return subprocess.run(cmd,cwd=root,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15).returncode\nnet=docker(['network','inspect','gace-internal']);compose=docker(['compose','--project-directory',str(root),'-f',str(root/'docker-compose.project-control.yml'),'config','--quiet'])\nprint(json.dumps({'internal_network_exists':net==0,'existing_compose_config_valid':compose==0,'write_performed':False}))\nPY3\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
