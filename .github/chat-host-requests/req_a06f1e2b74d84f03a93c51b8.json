@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722236084",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport hashlib,json,pathlib\np=pathlib.Path('/tmp/mimo-r2-adaptive-20261215/receipt.json')\nb=p.read_bytes();assert hashlib.sha256(b).hexdigest()=='242f47bdf0be677e47c4b6140c2a6ea9cecd29dc22b0f01184296110a0d776e5'\nr=json.loads(b)\nfor k in ('performance','preflight','compactions','model_calls','token_usage'):\n v=r.get(k); print(k,json.dumps(v,ensure_ascii=False)[:20000])\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
