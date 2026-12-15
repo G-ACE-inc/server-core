@@ -9,6 +9,7 @@ import json
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 try:
@@ -344,6 +345,30 @@ def _reconcile_pending_turn(context, continuation, goal=None):
 
 def resume(checkpoint, api=api_read, host_output_zip=None, private_output_run_id=None,
            recover_private_output=False, *, turn_state=None, goal=None):
+    """Measure the actual bounded receipt recovery, not the entire GPT mission."""
+    started = time.monotonic()
+    api_calls = 0
+    def observed_api(path):
+        nonlocal api_calls
+        api_calls += 1
+        return api(path)
+    result = _resume_original(checkpoint, observed_api, host_output_zip,
+        private_output_run_id, recover_private_output, turn_state=turn_state, goal=goal)
+    result["receipt_measurement"] = {
+        "scope": "CORRELATED_RESUME_CALL_ONLY",
+        "github_api_calls": api_calls,
+        "elapsed_seconds": time.monotonic() - started,
+        "private_artifact_api_calls": None,
+        "mission_elapsed_seconds": None,
+        "mission_tool_roundtrips": None,
+        "master_interventions": None,
+        "model": None, "load_band": None, "cost": None,
+    }
+    return result
+
+
+def _resume_original(checkpoint, api, host_output_zip, private_output_run_id,
+                     recover_private_output, *, turn_state, goal):
     if type(recover_private_output) is not bool:
         raise ValueError("PRIVATE_RECOVERY_FLAG_INVALID")
     if sum((host_output_zip is not None, private_output_run_id is not None,
@@ -1047,6 +1072,16 @@ def return_cu445_native(args, result, *, owner_context=None, owner_expected_head
     result["cu445_native_delivery"]["native_result"] = native
 
 
+def _continuation_exit(result, *, explicit_goal):
+    """A recoverable receipt is not a valid plan; preserve it but fail the CLI."""
+    if not explicit_goal:
+        return 0
+    reconciliation = result.get("continuation", {}).get("pending_reconciliation")
+    if not isinstance(reconciliation, dict) or "goal_plan_error" in reconciliation:
+        return 2
+    return 0
+
+
 def main(argv=None, *, owner_context=None, owner_expected_head=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint-json", type=Path, default=None)
@@ -1138,7 +1173,7 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
             parser.error("receipt requires correlated recovery")
         return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
-        return
+        return _continuation_exit(result, explicit_goal=args.goal_plan_json is not None)
     if args.checkpoint_json:
         if any([args.repository, args.run_id, args.request_id, args.cu_issue_url]):
             parser.error("--checkpoint-json cannot be combined with discovery flags")
@@ -1212,7 +1247,8 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
         persist_receipt(args.receipt_json, result)
     return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head)
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    return _continuation_exit(result, explicit_goal=args.goal_plan_json is not None)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

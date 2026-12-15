@@ -1227,6 +1227,42 @@ class PendingResumeTests(unittest.TestCase):
         self.assertEqual(result["next_action"], "POLL_EXISTING_RUN")
         self.assertEqual(len(calls), 1)
 
+    def test_explicit_invalid_goal_cli_fails_and_preserves_actual_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cp, st, gp, out = (Path(tmp) / name for name in ("cp.json", "state.json", "goal.json", "receipt.json"))
+            cp.write_text(json.dumps(BASE), encoding="utf-8")
+            state = self.state()
+            st.write_text(json.dumps(state), encoding="utf-8")
+            gp.write_text("{}", encoding="utf-8")
+            api, calls = self.readback("in_progress", None)
+            actual_resume = resume
+            def invoke(*args, **kwargs):
+                return actual_resume(*args, api=api, **kwargs)
+            for discovery in (False, True):
+                argv = (["--repository", BASE["repository"], "--discover-head-sha", BASE["source_sha"],
+                         "--request-id", BASE["request_id"], "--cu-issue-url", BASE["cu_issue_url"]]
+                        if discovery else ["--checkpoint-json", str(cp)])
+                stdout = io.StringIO()
+                with patch.object(continuation, "resume", side_effect=invoke), patch.object(
+                        continuation, "discover_common_host_run", return_value={"run_id": BASE["run_id"], "source_sha": BASE["source_sha"]}), patch.object(
+                        continuation, "restore", return_value={"source_sha": BASE["source_sha"]}), patch.object(
+                        continuation, "continuation_checkpoint", return_value=BASE), redirect_stdout(stdout):
+                    code = continuation.main(argv + ["--turn-state-json", str(st), "--goal-plan-json", str(gp), "--receipt-json", str(out)])
+                self.assertEqual(code, 2)
+                result = json.loads(stdout.getvalue())
+                self.assertEqual(json.loads(out.read_text()), result)
+                recovered = result["continuation"]
+                self.assertEqual(recovered["pending_reconciliation"]["goal_plan_error"], "GOAL_OBJECTIVE_MISSING")
+                self.assertEqual(recovered["pending_reconciliation"]["turn_state"], state)
+                self.assertEqual(recovered["pending_reconciliation"]["next_tool_action"], "REPLAN_GOAL_ACTIONS")
+                measured = recovered["receipt_measurement"]
+                self.assertEqual(measured["github_api_calls"], 1)
+                self.assertGreaterEqual(measured["elapsed_seconds"], 0)
+                self.assertEqual(measured["scope"], "CORRELATED_RESUME_CALL_ONLY")
+                for name in ("mission_elapsed_seconds", "mission_tool_roundtrips", "master_interventions", "model", "load_band", "cost"):
+                    self.assertIsNone(measured[name])
+            self.assertEqual(len(calls), 2)
+
     def test_cli_uses_existing_turn_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             checkpoint = Path(tmp) / "checkpoint.json"
