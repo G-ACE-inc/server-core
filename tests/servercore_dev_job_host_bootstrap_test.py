@@ -233,6 +233,50 @@ class BootstrapTests(unittest.TestCase):
             exchange.assert_called_once()
 
 
+    def test_native_consumer_recovers_stale_claim_and_lost_submission_without_replay(self):
+        from unittest.mock import Mock
+        def claim(rev):
+            return {"action":"a","stage":"CLAIM_BEFORE_WORK","operation_id":None}
+        def work(name):
+            ident={"operation_id":"next-"+name,"goal_identity":"goal","action_digest":"digest-"+name}
+            return {"action":name,"stage":"EXECUTE_MAPPED_WORK","operation_id":ident["operation_id"],
+                    "candidate_identity":ident}
+        def result(rev, rows):
+            return {"exit_code":0,"result":{"goal_identity":"goal","snapshot_revision":rev,"phase":"ACTIVE",
+                "native_work":{"goal_identity":"goal","snapshot_revision":rev,"progress_cursor":{"rev":rev},
+                "work":rows,"next_step":"WAIT"}}}
+        opts=dict(session="req_"+"a"*24,expected_sha="b"*40,candidate_module=object(),
+            owner_admission=Mock(),capabilities={},goal_identity="goal")
+        stale={"exit_code":1,"result":{"operation":"resume-existing","error":"NATIVE_CONSUMER_COMMAND_STALE","verified_complete":False}}
+        a,b=work("a"),work("b")
+        final=result(11,[])
+        consumer=Mock(side_effect=lambda batch:{w["action"]:{**w["candidate_identity"],"result":{"original":True}} for w in batch})
+        progress=Mock()
+        with patch.object(m,"exchange_registered_owner_work",side_effect=[
+                result(7,[claim(7)]),stale,result(9,[a]),TimeoutError(),final]) as exchange, \
+                patch.object(m,"launch_registered_owner",side_effect=[result(8,[claim(8)]),result(10,[b])]) as read:
+            out=m.consume_registered_owner_session(HEAD,**opts,consume_work=consumer,progress_sink=progress)
+            self.assertEqual(out,final)
+            self.assertEqual(exchange.call_count,5)
+            self.assertEqual(exchange.call_args_list[1].kwargs["work_command"]["snapshot_revision"],7)
+            self.assertEqual(exchange.call_args_list[2].kwargs["work_command"]["snapshot_revision"],8)
+            self.assertEqual(list(exchange.call_args_list[3].kwargs["candidates"]),["a"])
+            self.assertEqual(list(exchange.call_args_list[4].kwargs["candidates"]),["b"])
+            self.assertEqual(consumer.call_count,2)
+            self.assertEqual(read.call_count,2)
+            self.assertTrue(all(c.kwargs["argv"][-1]=="status" for c in read.call_args_list))
+            self.assertEqual([c.args[0]["snapshot_revision"] for c in progress.call_args_list],[7,8,9,10,11])
+        for rejection in (
+            {"exit_code":1,"result":{"operation":"submit-current","error":"STALE_REVISION","verified_complete":False}},
+            {"exit_code":1,"result":{"operation":"claim-gpt","error":"OWNER_RUNTIME_ADMISSION_DENIED","verified_complete":False}},
+            {"exit_code":1,"result":{"operation":"claim-gpt","error":"STALE_REVISION","verified_complete":False,"unverified":True}},
+        ):
+            with patch.object(m,"exchange_registered_owner_work",side_effect=[result(7,[claim(7)]),rejection]) as exchange, \
+                    patch.object(m,"launch_registered_owner") as read:
+                self.assertEqual(m.consume_registered_owner_session(HEAD,**opts,consume_work=Mock(),progress_sink=Mock()),rejection)
+                self.assertEqual(exchange.call_count,2)
+                read.assert_not_called()
+
     def test_native_consumer_delivers_trial_original_before_candidate_and_keeps_failed_attempt(self):
         import hashlib
         import json

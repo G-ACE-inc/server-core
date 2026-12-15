@@ -252,8 +252,51 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
         raise AdmissionError("OWNER_NATIVE_CONSUMER_CAPABILITIES_REQUIRED")
     context = dict(session=session, expected_sha=expected_sha, candidate_module=candidate_module,
                    owner_admission=owner_admission, capabilities=capabilities, goal_identity=goal_identity)
+    def read_status(last_cursor):
+        # This is the existing admitted read-only entry, not a second write.
+        argv = ["status"] if last_cursor is None else [
+            "--progress-cursor", json.dumps(last_cursor, ensure_ascii=False, allow_nan=False), "status"]
+        return launch_registered_owner(expected_head, session=session, expected_sha=expected_sha,
+            candidate_module=candidate_module, argv=argv, owner_admission=owner_admission,
+            capabilities=capabilities)
+
+    def translated_operation(kw):
+        command = kw.get("work_command")
+        if kw.get("candidates") is not None:
+            return "submit-current" if command is None else None
+        if command is None:
+            return "resume-existing"
+        if not isinstance(command, dict):
+            return None
+        if command.get("operation") == "replan":
+            proposal = command.get("proposal")
+            keys = set(proposal) if isinstance(proposal, dict) else set()
+            if keys == {"replaced_action","replacement_name","replacement","reason","evidence"}:
+                return "replan-dependency"
+            return "replan" if {"add_actions","retire_actions","reason","evidence"} <= keys else None
+        return {"CLAIM_BEFORE_WORK":"claim-gpt","ADVANCE_AUTHORIZED_HOST":"advance",
+            "RECONCILE_EXISTING_CANDIDATE":"reconcile","PREPARE_HOST_BEFORE_SEND":"prepare-host",
+            "REPREPARE_HOST_BEFORE_SEND":"prepare-host",
+            "INSPECT_HOST_CONTRACT_BEFORE_REPREPARE":"prepare-host"}.get(command.get("stage"))
+
     def exchange(**kw):
-        return exchange_registered_owner_work(expected_head, **context, **kw)
+        try:
+            delivery = exchange_registered_owner_work(expected_head, **context, **kw)
+        except (TimeoutError, subprocess.TimeoutExpired):
+            # Every native write may already have committed. Recover the same
+            # admitted Goal once; the caller must never replay its actual Tool.
+            return read_status(kw.get("cursor"))
+        if (isinstance(delivery,dict) and set(delivery)=={"exit_code","result"}
+                and type(delivery["exit_code"]) is int and delivery["exit_code"]==1):
+            rejection=delivery["result"]
+            operation=translated_operation(kw)
+            if (operation is not None and isinstance(rejection,dict)
+                    and set(rejection)=={"operation","error","verified_complete"}
+                    and rejection["operation"] in ("resume-existing",operation)
+                    and rejection["error"] in ("NATIVE_CONSUMER_COMMAND_STALE","STALE_REVISION","CAS_CONFLICT")
+                    and rejection["verified_complete"] is False):
+                return read_status(kw.get("cursor"))
+        return delivery
     delivery = exchange(cursor=cursor)
     attempted = set()
     last_advance = None
@@ -317,23 +360,18 @@ def consume_registered_owner_session(expected_head, *, session, expected_sha, ca
         if selected is not None:
             identifier = selected["candidate_identity"]["operation_id"]
             attempted.add(("reconcile", identifier))
-            try:
-                delivery = exchange(cursor=cursor, work_command=deepcopy(selected))
-            except (TimeoutError, subprocess.TimeoutExpired):
-                # Evaluation might already be durable. Use the existing
-                # admitted read-only native CLI and last delivered cursor.
-                # Never replay the command or call consume_work for this ID.
-                delivery = launch_registered_owner(expected_head, session=session,
-                    expected_sha=expected_sha, candidate_module=candidate_module,
-                    argv=["--progress-cursor", json.dumps(cursor, ensure_ascii=False,
-                        allow_nan=False), "status"], owner_admission=owner_admission,
-                    capabilities=capabilities)
+            delivery = exchange(cursor=cursor, work_command=deepcopy(selected))
             continue
+        def control_key(w):
+            # A fresh unclaimed packet at a new revision is not a replay of an
+            # effect. Already reserved Host operations keep their stable key.
+            base=(w.get("action"),w.get("stage"),w.get("operation_id"))
+            return base+(revision,) if w.get("stage")=="CLAIM_BEFORE_WORK" else base
         control = next((w for w in work if w.get("stage") in
                         ("CLAIM_BEFORE_WORK", "ADVANCE_AUTHORIZED_HOST")
-                        and (w.get("action"), w.get("stage"), w.get("operation_id")) not in attempted), None)
+                        and control_key(w) not in attempted), None)
         if control is not None:
-            key = (control["action"], control["stage"], control.get("operation_id"))
+            key = control_key(control)
             attempted.add(key)
             command = {"action": control["action"], "stage": control["stage"], "snapshot_revision": revision}
             if control["stage"] != "CLAIM_BEFORE_WORK":
