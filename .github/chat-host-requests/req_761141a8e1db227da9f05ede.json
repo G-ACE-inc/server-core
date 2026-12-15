@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7725171326",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/mimo-r2-focused"
+    ],
+    "command": "set -euo pipefail\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215\nsrc=\"$base/source\"\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest -z \"$(git -C \"$src\" status --porcelain)\"\ndocker inspect --format '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.Image}} {{.State.StartedAt}} {{.State.FinishedAt}}' lord-r2-focused-mimo-20261215\ntest \"$(docker inspect --format '{{.Image}}' lord-r2-focused-mimo-20261215)\" = sha256:1338b7d6521ab8dd93471f4e4a1da9465caa7cbdacbdad8c27bd89bdc0c44aa2\nfind \"$base/candidate\" -maxdepth 1 -type f -printf '%f %s bytes\\n'\npython3 -B - \"$base/candidate/receipt.json\" <<'PY'\nimport sys,json,hashlib\nfrom pathlib import Path\np=Path(sys.argv[1])\nif p.is_file():\n b=p.read_bytes();r=json.loads(b)\n print(\"R2_RECEIPT\",hashlib.sha256(b).hexdigest(),len(b),sorted(r))\n print({k:r[k] for k in ('status','agent_status','wall_seconds','failure','source_revision','run_id') if k in r and (not isinstance(r[k],dict) or k=='failure')})\nelse:print(\"R2_RECEIPT_NOT_YET_AVAILABLE\")\nPY\nsnapshot=$(mktemp -d); trap 'rm -rf \"$snapshot\"' EXIT\ngit -C \"$src\" archive HEAD | tar -x -C \"$snapshot\"\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=768m -e HOME=/tmp -v \"$snapshot:/source:ro\" --entrypoint sh \"$image\" -c 'set -eu; cp -R /source /tmp/lord; ln -s /app/node_modules /tmp/lord/node_modules; cd /tmp/lord; node -' <<'JS'\nconst fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');\nconst {TypeScript7LspClient}=require('./server/adapters/typescript-lsp.js');\nconst version=require('/app/node_modules/typescript/package.json').version;\nassert.equal(version,'7.0.2');\nconst root=process.cwd(),target=path.join(root,'server/control/work-graph-execution.js'),caller=path.join(root,'server/workflow.js');\nconst client=new TypeScript7LspClient({rootDir:root,command:'/app/node_modules/.bin/tsc',timeoutMs:7000});\n(async()=>{try{\n await client.start();client.open(target,'javascript');client.open(caller,'javascript');\n const body=fs.readFileSync(caller,'utf8'),source=fs.readFileSync(target,'utf8');\n for(const sym of ['executeWorkGraph','prepareGraphCandidate','graphDispatchPolicy']){\n  const def=new RegExp('\\\\bfunction\\\\s+('+sym+')\\\\s*\\\\(').exec(source);\n  assert.ok(def,sym);const offset=def.index+def[0].indexOf(sym);\n  const calls=[...body.matchAll(new RegExp('\\\\b'+sym+'\\\\s*\\\\(','g'))];\n  assert.ok(calls.length,sym);\n  const result=await client.definition(caller,sym,calls[0].index);\n  const pos=source.slice(0,offset).split('\\n');\n  const same=result.some(r=>path.resolve(r.path)===target&&r.range?.start?.line===pos.length-1);\n  console.log(JSON.stringify({symbol:sym,caller_line:body.slice(0,calls[0].index).split('\\n').length,definition_line:pos.length,exact_binding:same,definition_paths:result.map(r=>path.relative(root,r.path))}));\n  assert.ok(same,'EXPECTED_DEFINITION_'+sym);\n }\n const neg=await client.definition(caller,'prepareGraphCandidate',body.indexOf('executeWorkGraph'));\n assert.equal(neg.length,0);\n}finally{await client.stop()}})().catch(e=>{console.error(e.message);process.exitCode=1});\nJS\ntest -z \"$(git -C \"$src\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
