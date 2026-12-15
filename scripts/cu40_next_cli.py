@@ -305,7 +305,7 @@ def native_work_view(result,previous=None,*,reconnect=False):
 
 
 @contextmanager
-def native_operation_args(runtime, saved, *, goal_identity, cursor=None, candidates=None, work_command=None):
+def native_operation_args(runtime, saved, *, goal_identity, cursor=None, candidates=None, work_command=None, projection_pending=False):
     """Translate a native packet into the existing CLI operation, not authority.
 
     Both isolated and installed callers consume the same packet/revision checks.
@@ -324,6 +324,7 @@ def native_operation_args(runtime, saved, *, goal_identity, cursor=None, candida
         # Native clients consume exactly one returned packet. Never accept
         # arbitrary CLI arguments, a new goal or caller-selected Host routes.
         if isinstance(work_command,dict) and work_command.get('operation')=='replan':
+            if projection_pending:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
             # Consume the existing continuation review on this same exchange.
             # The normal runtime replan owns all mapping and scope checks.
             required={'operation','expected_revision','goal_identity','proposal'}
@@ -398,6 +399,8 @@ def native_operation_args(runtime, saved, *, goal_identity, cursor=None, candida
                 raise Conflict('NATIVE_CONSUMER_RECONCILE_BINDING_INVALID')
             yield args+['--expected-revision',str(saved['revision']),'--action',packet['action'],'reconcile']
             return
+        if projection_pending:
+            status={**status,'next_packet':runtime._packets(saved,runtime._plan(saved),exclude_dependent=True)}
         packet=next((w for w in native_work_view(status)['native_work']['work']
                      if w['action']==work_command['action']),None)
         if packet is None or packet['stage']!=work_command['stage']:
@@ -726,7 +729,9 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         # First repair a previous interrupted projection before new effects.
         # Status remains read-only; it never silently mutates Current.
         updates=args.operation in ('resume-existing','start','advance','submit','submit-batch','submit-current','reconcile','refresh-evidence','recover','finish','pause','resume-master','request-scope-correction','claim-gpt','replan','replan-dependency','audit-acceptance','prepare-host')
-        def project_or_pending(*,local_applied=False,expected_revision=None):
+        projection_pending=False
+        def project_or_pending(*,local_applied=False,expected_revision=None,allow_continuation=False):
+            nonlocal projection_pending
             try:
                 projected=installed_projection()
                 if (not isinstance(projected,dict)
@@ -734,8 +739,12 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                         or not isinstance(projected.get('projection'),dict)
                         or (expected_revision is not None and projected['projection'].get('revision')!=expected_revision)):
                     raise Conflict('CURRENT_PROJECTION_READBACK_MISMATCH')
+                projection_pending=False
                 return projected
-            except (RuntimeError,ValueError,OSError,KeyError,TypeError):
+            except (RuntimeError,ValueError,OSError,KeyError,TypeError) as exc:
+                if allow_continuation and runtime._projection_continuation_admitted(runtime.store.load(),exc) is True:
+                    projection_pending=True
+                    return {'projection':None,'readback_verified':False}
                 # The durable local snapshot is still the authority for
                 # execution state. Return correlation, not a false success,
                 # and do not automatically replay the operation.
@@ -753,8 +762,19 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
         paused_recovery=(protected and initialized and args.operation in ('resume-existing','advance','recover')
                          and runtime.store.load().get('phase')=='MASTER_PAUSED')
         stop_control=args.operation in ('pause','request-scope-correction')
+        # Only initialized, same-Goal ordinary continuation and original
+        # receipt settlement may proceed during a verified publication outage.
+        # No caller flag, new start, replan, prepare-host, finish or resume-master.
+        def continuation_allowed():
+            if args.operation in ('resume-existing','advance','recover','submit','submit-batch','submit-current','reconcile'):
+                return True
+            if args.operation=='claim-gpt':
+                saved=runtime.store.load()
+                return runtime._projection_independent(saved.get('goal',{}).get('actions',{}).get(args.action,{})) is True
+            return False
+        can_continue=protected and initialized and continuation_allowed()
         if protected and updates and initialized and not (stop_control or paused_recovery):
-            if project_or_pending() is None:return 1
+            if project_or_pending(allow_continuation=can_continue) is None:return 1
         # Snapshot-only baseline; do not call remote admission/Planner just
         # to compute display differences. Terminal rows survive same-call refill.
         prior_snapshot=runtime.store.load()
@@ -779,13 +799,13 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                                      defer_reconcile_advance=protected)
         if result is None:return 1
         if protected and updates and runtime.store.load():
-            projection=project_or_pending(local_applied=True,expected_revision=result['snapshot_revision'] if args.operation=='reconcile' else None)
+            projection=project_or_pending(local_applied=True,expected_revision=result['snapshot_revision'] if args.operation=='reconcile' else None,allow_continuation=can_continue)
             if projection is None:return 1
             if args.operation=='reconcile':
                 # A lost publication response leaves the settled original intact.
                 # Reconnect to the same Goal; never repeat the effect or submit.
                 result=runtime.advance(result['snapshot_revision'],recover_pending=False)
-                projection=project_or_pending(local_applied=True)
+                projection=project_or_pending(local_applied=True,allow_continuation=can_continue)
                 if projection is None:return 1
             if args.operation=='resume-master' or (args.operation=='refresh-evidence' and args.action not in result.get('pending_actions',{})):
                 # Only a successfully projected explicitly resumed or refreshed state may
@@ -793,11 +813,15 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 result=runtime.advance(result['snapshot_revision'])
                 projection=project_or_pending(local_applied=True)
                 if projection is None:return 1
-            projected=projection['projection']['revision']
-            result['current_projection']={'revision':projected,
-                                          'snapshot_sha256':projection['projection']['snapshot_sha256'],
-                                          'readback_verified':projection['readback_verified'],
-                                          'refresh_required':projected!=result.get('snapshot_revision')}
+            if projection_pending:
+                result['current_projection']={'revision':None,'snapshot_sha256':None,'readback_verified':False,'refresh_required':True}
+                result['verified_complete']=False
+            else:
+                projected=projection['projection']['revision']
+                result['current_projection']={'revision':projected,
+                                              'snapshot_sha256':projection['projection']['snapshot_sha256'],
+                                              'readback_verified':projection['readback_verified'],
+                                              'refresh_required':projected!=result.get('snapshot_revision')}
 
         if not protected and (args.operation=='resume-master' or (args.operation=='refresh-evidence' and args.action not in result.get('pending_actions',{}))):
             result=runtime.advance(result['snapshot_revision'])
@@ -808,7 +832,8 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
             def bound_packets(status):
                 if not isinstance(status,dict) or status.get('schema_version')!='cu40-next.status.v1':return status
                 packets=status.get('next_packet',[])
-                if not any(p.get('dependencies') for p in packets):return status
+                def independent_packet(p):return runtime._projection_independent(p.get('mapping',{})) is True
+                if not projection_pending and not any(not independent_packet(p) for p in packets):return status
                 proof=status.get('current_projection')
                 try:
                     saved=runtime.store.load()
@@ -825,8 +850,8 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError):
                     verified=False
                 if verified:return status
-                blocked=[p['action'] for p in packets if p.get('dependencies')]
-                independent=[p for p in packets if not p.get('dependencies')]
+                blocked=[p['action'] for p in packets if not independent_packet(p)]
+                independent=[p for p in packets if independent_packet(p)]
                 # The visible packet list is capacity-limited. Re-evaluate its
                 # independent rows on the identical snapshot, not a newer Goal.
                 try:
@@ -834,7 +859,8 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                         independent=runtime._packets(saved,runtime._plan(saved),exclude_dependent=True)
                 except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError,UnboundLocalError):
                     pass
-                safe={**status,'next_packet':independent,'dependency_projection_pending':blocked}
+                safe={**status,'next_packet':independent,'dependency_projection_pending':blocked,
+                      'verified_complete':False}
                 if not safe['next_packet'] and safe.get('disposition')=='AI_REQUIRED':
                     safe['disposition']='WAIT_OR_RECONCILE'
                 safe['execution_contract']={**status.get('execution_contract',{}),

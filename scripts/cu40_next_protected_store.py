@@ -231,6 +231,28 @@ class ProtectedStore(_AtomicFileStore):
         return {'namespace':self.binding['namespace'],'writer_epoch':self.binding['writer_epoch'],
                 'snapshot_sha256':digest(snapshot)}
 
+    def active_projection_ancestor(self,snapshot,current,projection_authorizer):
+        """Read-only evidence of an already published active Goal under this fence."""
+        from cu40_next_current import host_projection,read_projection
+        self.assert_authority()
+        if (self.load()!=snapshot or snapshot.get('phase')!='ACTIVE'
+                or type(snapshot.get('projection_release_floor')) is not int
+                or not isinstance(current,dict) or current.get('issue_url')!=self.owner_current
+                or current.get('item_id')!=self.binding['project_item_id']
+                or not isinstance(current.get('current_body'),str)
+                or hashlib.sha256(current['current_body'].encode()).hexdigest()!=current.get('current_body_sha256')):
+            return False
+        prior=read_projection(current['current_body'])
+        proposed=host_projection(snapshot,self.locator(snapshot))
+        if (not prior or prior.get('schema')!=proposed['schema'] or prior.get('phase')!='ACTIVE'
+                or any(prior.get(k)!=proposed[k] for k in ('owner_current','goal_identity','goal_digest','mapping_digest'))
+                or any(prior['host_state'][k]!=proposed['host_state'][k] for k in ('namespace','writer_epoch'))
+                or not snapshot['projection_release_floor']<=prior['revision']<=snapshot['revision']
+                or (prior!=proposed and {'revision':prior['revision'],'sha256':prior['snapshot_sha256']} not in snapshot.get('revision_lineage',[]))):
+            return False
+        return (projection_authorizer(deepcopy(self.binding),deepcopy(current),deepcopy(proposed)) is True
+                and self.load()==snapshot)
+
     def reconcile_current(self,read_current,write_projection,projection_authorizer):
         """Serialize snapshot/projection, verify lineage and read back first.
 

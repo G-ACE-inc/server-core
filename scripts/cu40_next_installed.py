@@ -357,6 +357,10 @@ class InstalledRuntime:
                     'current_body_sha256':latest['current_body_sha256'],'protected_store_readback_verified':True,'atomic_writer_verified':False,
                     'dispatch_authorized':False}
         self._read_current_snapshot=read_current_snapshot
+        def projection_continuation(saved):
+            latest=current_reader(owner_current)
+            if owner_admission(latest,revision) is not True:raise Conflict('INSTALLED_OWNER_ADMISSION_UNVERIFIED')
+            return store.active_projection_ancestor(saved,latest,projection_authorizer)
         routes,recoverers=live_read_only_routes(include_recovery=True,contabo_writer_read=contabo_writer_read,include_owner_readback=True)
         all_verifiers=dict(verifiers or {})
         from cu40_next_adapters import native_source_effect_verifier
@@ -455,7 +459,7 @@ class InstalledRuntime:
                     route_authorizer=route_authorizer,resume_authorizer=resume_authorizer,
                     production_admission=admission,formal_audit=formal_audit,
                     trial_verifier=trial_verifier,release_verifier=release_verifier,
-                    installed_revision=revision,evidence_refreshers=refreshers,continuation_planner=continuation_planner,source_hashes_reader=source_hashes_reader,work_receipt_reader=work_receipt_reader,dependency_projection=project,workers=workers,budget_seconds=budget_seconds)
+                    installed_revision=revision,evidence_refreshers=refreshers,continuation_planner=continuation_planner,source_hashes_reader=source_hashes_reader,work_receipt_reader=work_receipt_reader,dependency_projection=project,projection_continuation=projection_continuation,workers=workers,budget_seconds=budget_seconds)
 
     @staticmethod
     def supports_registered_patch_work_receipts():
@@ -631,22 +635,25 @@ class InstalledRuntime:
         if saved['goal_identity']!=goal_identity:raise Conflict('NATIVE_CONSUMER_GOAL_MISMATCH')
         if candidates is not None and work_command is not None:raise Conflict('NATIVE_CONSUMER_COMMAND_CONFLICT')
         if saved['phase']=='MASTER_PAUSED' and (candidates is not None or work_command is not None):raise Conflict('MASTER_PAUSED')
+        projection_pending=False
         if saved['phase']!='MASTER_PAUSED':
             try:
                 if self._project() is None:raise Conflict('CURRENT_PROJECTION_UNRESOLVED')
                 if self._read_current_snapshot().get('snapshot_sha256')!=digest(saved):raise Conflict('CURRENT_SNAPSHOT_READBACK_MISMATCH')
-            except Conflict as exc:
-                # A concurrent or interrupted projection can precede CLI
-                # translation. Keep the same structured recovery boundary.
-                # Admission, fencing and all other conflicts still propagate.
-                if str(exc) not in ('CURRENT_PROJECTION_UNRESOLVED','CURRENT_SNAPSHOT_READBACK_MISMATCH','CURRENT_PROJECTION_READBACK_MISMATCH','CURRENT_PROJECTION_IN_PROGRESS'):
-                    raise
+            except (Conflict,OSError) as exc:
                 current=runtime._load()
                 if current['goal_identity']!=goal_identity:raise Conflict('NATIVE_CONSUMER_GOAL_MISMATCH')
-                return {'exit_code':1,'result':{'operation':'resume-existing','error':'CURRENT_PROJECTION_UNRESOLVED',
-                    'owner_current':self.owner,'snapshot_revision':current['revision'],
-                    'pending_actions':current['turn']['pending_actions'],'phase':current['phase'],
-                    'local_operation_applied':False,'verified_complete':False,'refresh_before_retry':True}}
+                if runtime._projection_continuation_admitted(current,exc) is True:
+                    # Translate only eligible independent work or original
+                    # recovery. CLI repeats admission at the operation boundary.
+                    projection_pending=True;saved=current
+                else:
+                    if not isinstance(exc,Conflict) or str(exc) not in ('CURRENT_PROJECTION_UNRESOLVED','CURRENT_SNAPSHOT_READBACK_MISMATCH','CURRENT_PROJECTION_READBACK_MISMATCH','CURRENT_PROJECTION_IN_PROGRESS'):
+                        raise
+                    return {'exit_code':1,'result':{'operation':'resume-existing','error':'CURRENT_PROJECTION_UNRESOLVED',
+                        'owner_current':self.owner,'snapshot_revision':current['revision'],
+                        'pending_actions':current['turn']['pending_actions'],'phase':current['phase'],
+                        'local_operation_applied':False,'verified_complete':False,'refresh_before_retry':True}}
         from cu40_next_cli import native_operation_args
         if ((delivery_original_reader is not None or delivery_original_authorizer is not None)
                 and not all(callable(x) for x in (delivery_original_reader,delivery_original_authorizer))):
@@ -658,8 +665,9 @@ class InstalledRuntime:
         from contextlib import ExitStack
         with ExitStack() as stack:
             try:
+                options={'projection_pending':True} if projection_pending else {}
                 args=stack.enter_context(native_operation_args(runtime,saved,goal_identity=goal_identity,cursor=cursor,
-                                         candidates=candidates,work_command=work_command))
+                                         candidates=candidates,work_command=work_command,**options))
             except Conflict as exc:
                 # Translation precedes the existing CLI result sink. Preserve
                 # the same bounded stale rejection as the isolated CLI so an

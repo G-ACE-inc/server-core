@@ -602,7 +602,9 @@ class CandidateNativeContractTests(unittest.TestCase):
             def other(a,i):
                 effects.append(('other',i['id']));return Observation('OBSERVED',owner,rev)
             rt=Runtime(store,owner,plan_goal_actions,{'read':Route(dependent),'other':Route(other)},gate=evaluate,
-                production_admission=lambda *a:True,dependency_projection=project,verifiers={'candidate-test':verify},workers=1)
+                production_admission=lambda *a:True,dependency_projection=project,
+                projection_continuation=lambda saved:store.active_projection_ancestor(saved,read_current(owner),lambda *a:True),
+                verifiers={'candidate-test':verify},workers=1)
             s=rt.start(goal,turn);s=rt.claim_gpt(s['snapshot_revision'],'first')
             op=store.load()['intents']['first']['id']
             payload={'operation_id':op,'goal_identity':s['goal_identity'],'action_digest':digest(actions['first']),'result':{'fixture':'actual'}}
@@ -621,11 +623,18 @@ class CandidateNativeContractTests(unittest.TestCase):
                 return code,out[0]
             input_path=root/'candidate.json'
             input_path.write_text(json.dumps({'first':payload}))
-            code,rejection=cli(['--input',str(input_path),'submit-current'])
-            self.assertEqual(code,1)
-            self.assertEqual(rejection['error'],'CURRENT_PROJECTION_UNRESOLVED')
-            self.assertTrue(rejection['local_operation_applied'])
-            for _ in range(3):s=rt.advance(store.load()['revision'])
+            code,returned=cli(['--input',str(input_path),'submit-current'])
+            self.assertEqual(code,0)
+            self.assertFalse(returned['current_projection']['readback_verified'])
+            # Continue via actual installed native caller during the outage.
+            from cu40_next_installed import InstalledRuntime
+            installed=object.__new__(InstalledRuntime)
+            installed.runtime=rt;installed.manifest=manifest;installed.owner=owner
+            installed._project=project;installed._read_current_snapshot=readback
+            for _ in range(3):
+                returned=installed.native_consumer_exchange(goal_identity=s['goal_identity'])
+                self.assertEqual(returned['exit_code'],0)
+                self.assertFalse(returned['result']['current_projection']['readback_verified'])
             saved=store.load()
             self.assertEqual(saved['observations']['first']['id'],op)
             self.assertEqual(verified,[op]);self.assertNotIn('next',saved['intents'])

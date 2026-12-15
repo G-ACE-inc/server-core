@@ -137,7 +137,7 @@ def prepared_host_action(action):
 
 class Runtime:
     def __init__(self, store: Store, owner_current: str, planner, routes: dict[str, Route],
-                 *, gate, verifiers=None, acceptance_verifiers=None, acceptance_resolver=None, host_recoverers=None, resume_authorizer=None, route_authorizer=None, host_sender=None, host_source_reader=None, current_host_contract_reader=None, production_admission=None, formal_audit=None, release_verifier=None, trial_verifier=None, installed_revision=None, evidence_refreshers=None, continuation_planner=None, source_hashes_reader=None, work_receipt_reader=None, dependency_projection=None, workers=4, budget_seconds=20):
+                 *, gate, verifiers=None, acceptance_verifiers=None, acceptance_resolver=None, host_recoverers=None, resume_authorizer=None, route_authorizer=None, host_sender=None, host_source_reader=None, current_host_contract_reader=None, production_admission=None, formal_audit=None, release_verifier=None, trial_verifier=None, installed_revision=None, evidence_refreshers=None, continuation_planner=None, source_hashes_reader=None, work_receipt_reader=None, dependency_projection=None, projection_continuation=None, workers=4, budget_seconds=20):
         if not isinstance(owner_current, str) or not re.fullmatch(r'https://github\.com/[^/\s]+/[^/\s]+/issues/[1-9][0-9]*', owner_current):
             raise ValueError('OWNER_REQUIRED')
         if type(workers) is not int or not 1 <= workers <= 4 or isinstance(budget_seconds,bool) or not 0 < budget_seconds <= 40:
@@ -193,6 +193,9 @@ class Runtime:
         if dependency_projection is not None and (self.isolated or not callable(dependency_projection)):
             raise Conflict('DEPENDENCY_PROJECTION_COMPOSITION_INVALID')
         self.dependency_projection = dependency_projection
+        if projection_continuation is not None and (self.isolated or dependency_projection is None or not callable(projection_continuation)):
+            raise Conflict('PROJECTION_CONTINUATION_COMPOSITION_INVALID')
+        self.projection_continuation = projection_continuation
         self.resume_authorizer = resume_authorizer
         self.route_authorizer = route_authorizer
         self.host_sender = host_sender
@@ -376,6 +379,8 @@ class Runtime:
         previous=self.store.load()
         if previous.get('revision')!=expected: raise Conflict('CAS_CONFLICT')
         n['revision_lineage']=[*previous.get('revision_lineage',[]), {'revision':expected,'sha256':digest(previous)}]
+        if not self.isolated and n['phase']=='ACTIVE' and previous['phase']!='ACTIVE':
+            n['projection_release_floor']=n['revision']
         update_progress_slots(previous,n)
         self.store.cas(expected, n)
         return n
@@ -401,6 +406,7 @@ class Runtime:
                    goal_definition=definition, goal_digest=digest(definition),
                    phase='ACTIVE', intents={}, candidates={}, observations={}, mapping_digest=digest(goal['actions']),
                    mapping_history=[], acceptance_evidence={}, acceptance_history=[], acceptance_status={}, revision_lineage=[], metrics={'mechanical_operations': 0, 'gpt_claims':0, 'gpt_submissions':0, 'reconciliations':0, 'mechanical_seconds':0.0})
+        if not self.isolated:new['projection_release_floor']=0
         if self.trial_proof is not None:new['trial_authority_digest']=digest(self.trial_proof)
         self._trial_state(new)
         current = self.store.load()
@@ -668,20 +674,50 @@ class Runtime:
         """
         action=s['goal']['actions'][name]
         deps=action.get('depends_on',[])
-        if not deps:return None
         return digest({'goal':s['goal_identity'],'phase':s['phase'],'action':action,
                        'dependencies':{n:{'mapping':s['goal']['actions'].get(n),
                            'observation':s['observations'].get(n),
                            'completed':n in s['turn'].get('completed_actions',[]),
                            'blocked':s['turn'].get('blocked_actions',{}).get(n)} for n in deps}})
 
-    def _dependency_projected(self,s,name):
-        """Publish/read back the durable predecessor before releasing work.
+    @staticmethod
+    def _projection_independent(action):
+        # Unknown or write-capable effects and new Host sends are never released
+        # by the degraded read-only continuation path.
+        return (action.get('effect')=='observe' and not action.get('depends_on')
+                and not action.get('current_evidence_dependencies') and not action.get('host_request')
+                and not action.get('owner_readback') and not action.get('owner_delivery_parent'))
 
-        No state is rolled back on loss, and no receipt is an admission grant.
-        The callback is provided solely by the existing installed owner.
-        """
-        if self.dependency_projection is None or not s['goal']['actions'][name].get('depends_on'):
+    def _projection_continuation_admitted(self,s,error):
+        if (self.projection_continuation is None or s.get('phase')!='ACTIVE'
+                or not (isinstance(error,OSError) or (isinstance(error,Conflict) and str(error) in
+                    ('CURRENT_PROJECTION_UNRESOLVED','CURRENT_PROJECTION_READBACK_MISMATCH',
+                     'CURRENT_SNAPSHOT_READBACK_MISMATCH','CURRENT_PROJECTION_IN_PROGRESS','CURRENT_BODY_CHANGED')))):
+            return False
+        try:
+            self._assert_write_authority()
+            return self.projection_continuation(deepcopy(s)) is True
+        except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError):
+            return False
+
+    def _projection_exact(self,s):
+        if self.dependency_projection is None:return True
+        try:
+            self._assert_write_authority()
+            receipt=self.dependency_projection()
+            p=receipt.get('projection',{})
+            return (receipt.get('readback_verified') is True
+                    and p.get('owner_current')==self.owner
+                    and p.get('goal_identity')==s['goal_identity']
+                    and p.get('revision')==s['revision']
+                    and p.get('snapshot_sha256')==digest(s)
+                    and p.get('phase')==s['phase'])
+        except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError):
+            return False
+
+    def _dependency_projected(self,s,name):
+        """Require exact publication for dependencies and protected effects."""
+        if self.dependency_projection is None or self._projection_independent(s['goal']['actions'][name]):
             return True
         try:
             self._assert_write_authority()
@@ -828,7 +864,7 @@ class Runtime:
             action=s['goal']['actions'][name]
             route=self.routes.get(action.get('runtime_route'))
             intent=s['intents'].get(name)
-            if exclude_dependent and action.get('depends_on'):continue
+            if exclude_dependent and not self._projection_independent(action):continue
             if intent is None and name in skip_unclaimed:continue
             if intent and intent['state']!='AI_REQUIRED': continue
             if self._owner_host_auto(action) or self._machine_gap(s,name):continue
@@ -1364,14 +1400,17 @@ class Runtime:
         retired={name for event in latest['mapping_history'] for name in event['retired']}
         if (auto_finish and not paused_only and not active and time.monotonic()<deadline and latest['phase']=='ACTIVE'
                 and not latest['turn'].get('pending_actions') and set(latest['goal']['actions'])<=set(latest['turn'].get('completed_actions',[]))|retired
-                and set(self._acceptance_for(latest))==set(latest['goal']['requirements'])):
+                and set(self._acceptance_for(latest))==set(latest['goal']['requirements'])
+                and self._projection_exact(latest)):
             try: return self.finish(latest['revision'],deadline=deadline)
             except Conflict: pass  # status retains the specific unmet conditions
         result=self.status()
         review=result.get('continuation_review')
         if (_allow_continuation and review and callable(self.continuation_planner) and not active and not paused_only
                 and count<max_operations and time.monotonic()<deadline):
-            try:proposal=self.continuation_planner(deepcopy(self._load()),deepcopy(review))
+            try:
+                basis=self._load()
+                proposal=self.continuation_planner(deepcopy(basis),deepcopy(review)) if self._projection_exact(basis) else None
             except Exception as exc:
                 proposal=None;result['continuation_review']['replan_error']=type(exc).__name__
             if proposal:
