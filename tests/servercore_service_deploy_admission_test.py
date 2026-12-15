@@ -70,6 +70,21 @@ class ServiceAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(mod.AdmissionError, "DOCKER_OPERATION_NOT_REGISTERED"):
             mod.require_registered(registry, "G-ACE-inc/server-core", SHA, "receiver", permission="docker.operation")
 
+    def test_review_registry_declares_scope_but_not_owner_authority(self):
+        import json
+        registry = json.loads((f.parents[1] / "operations/master-internal-repositories.json").read_text())
+        service = "server-core-project-control"
+        entry = next(x for x in registry["repositories"] if x["repository"] == "G-ACE-inc/server-core")
+        self.assertEqual(entry["project_control_runtime_target"], {
+            "services": [service], "deploy_services": [service],
+            "compose_file": "docker-compose.project-control.yml",
+            "compose_project_name": service, "health_service": service})
+        with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_OWNER_DECISION_REQUIRED"):
+            mod.require_registered(registry, entry["repository"], SHA, service)
+        with self.assertRaisesRegex(mod.AdmissionError, "DOCKER_OPERATION_NOT_REGISTERED"):
+            mod.require_registered(registry, entry["repository"], SHA, service, permission="docker.operation")
+        self.assertEqual(mod.require_registered(registry, entry["repository"], SHA, "receiver")["service"], "receiver")
+
     def control_fixture(self):
         import json
         registry = json.loads((f.parents[1] / "operations/master-internal-repositories.json").read_text())

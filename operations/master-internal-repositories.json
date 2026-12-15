@@ -158,6 +158,13 @@
         "health_service": "receiver",
         "source_reflect": true
       },
+      "project_control_runtime_target": {
+        "services": ["server-core-project-control"],
+        "deploy_services": ["server-core-project-control"],
+        "compose_file": "docker-compose.project-control.yml",
+        "compose_project_name": "server-core-project-control",
+        "health_service": "server-core-project-control"
+      },
       "issuer": "master:seigo-gace",
       "authority": "gace-master",
       "audit_identity": "master:seigo-gace/internal:server-core",
