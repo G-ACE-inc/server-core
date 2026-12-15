@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7736283963",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,sys,subprocess,hashlib\nfrom pathlib import Path\nbase=Path('/home/gace/server-core')\nbody=base/'.worktrees/cu445-runtime-projection-7736283963'\nadopted=base/'.worktrees/cu445-adopted-7696898531'\nwork=base/'.worktrees/cu445-t19-projection-proof-work-7736283963'\nstate=Path.home()/'.local/state/cu445-t19-projection-proof-7736283963'\npin='ce0cb7ec3b8e72983247813dec6f1759dfab4f01'\nold='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60'\nstart='4ff7c5aec91bbfd68ac086f64f20ace2c24185b6'\nrev='1f0941cb09aca15e7c33f3c7b3ab15b57bd46d8d'\nname='prove-gpt-projection-recovery'\npath='scripts/chat_cu_continuation_test.py'\nblob='dac808022b38af53b4c3105e2abfb4a4bf90e669'\ndef git(p,*a):return subprocess.check_output(['git','-C',str(p),*a],text=True,timeout=20).strip()\nfor p,sha in ((body,pin),(adopted,old),(work,rev)):\n    if p.resolve(strict=True)!=p or git(p,'rev-parse','HEAD')!=sha or git(p,'status','--porcelain','--untracked-files=all'):raise SystemExit('EXACT_CLEAN_WORKTREE_REQUIRED')\nif git(work,'rev-parse','HEAD^')!=start or git(work,'rev-parse',rev+':'+path)!=blob:raise SystemExit('SOURCE_EFFECT_MISMATCH')\nsys.path[:0]=[str(body/'scripts'),str(body)]\nfrom cu40_next_isolated_store import IsolatedStore\nfrom scripts.chat_cu_continuation import execute_cu445_native_caller\nfrom scripts.servercore_host_output_export import load_record\nsaved=IsolatedStore(str(state)).load()\ngoalid=saved['goal_identity']\noriginals=[]\nfor rid,h,n in [('req_20fdf67d7621669906b7c92a','785d2d0d243381eeb2103ba57827981b2a1f9ee0e4317e3e3168d8701236d3ef',581),('req_8358f2f794d27aff899cd6fe','50acb9362fac7248f56f4cbcab746301734856b853a49edd96df594f42239488',648)]:\n    raw=load_record(rid,Path.home()/'.local/state/gserver-terminal/results')['stdout']\n    if len(raw.encode())!=n or hashlib.sha256(raw.encode()).hexdigest()!=h:raise SystemExit('ORIGINAL_STDOUT_MISMATCH')\n    original=json.loads(raw.strip().splitlines()[-1])\n    if original['goal_identity']!=goalid:raise SystemExit('ORIGINAL_GOAL_MISMATCH')\n    originals.append(original)\nctx=dict(candidate_root=str(body),candidate_sha=pin,adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=goalid)\ndef exchange(value,op):return execute_cu445_native_caller(ctx,{'goal_identity':goalid,**value},op)\ns=exchange({},'status')\nif name in saved['candidates']:raise SystemExit('ORIGINAL_CANDIDATE_ALREADY_PRESENT_NO_RESUBMIT')\np=next(w for w in s['native_work']['work'] if w['action']==name)\nidentity=p['candidate_identity']\nif p['stage']!='EXECUTE_MAPPED_WORK' or p['source_revision']!=start or p['work_paths']!=[path] or originals[0]['claimed']!=identity or originals[1]['candidate_identity']!=identity or originals[1]['source_revision']!=rev:raise SystemExit('ORIGINAL_IDENTITY_MISMATCH')\nci=[{'workflow_path':'.github/workflows/server-core-guard.yml','event':'push','required_jobs':['guard'],'run_id':49552047593,'run_attempt':1}]\nrun=json.loads(subprocess.check_output(['gh','api','repos/G-ACE-inc/server-core/actions/runs/49552047593/attempts/1'],text=True,timeout=20))\nif run.get('head_sha')!=rev or run.get('run_attempt')!=1 or run.get('status')!='completed' or run.get('conclusion')!='success':raise SystemExit('EXACT_CI_NOT_SUCCESSFUL')\nprint(json.dumps({'goal_identity':goalid,'operation':identity,'before_revision':s['snapshot_revision'],'commit':rev}),flush=True)\ns=exchange({'cursor':s['native_work']['progress_cursor'],'candidates':{name:{**identity,'result':{'source_revision':rev,'source_files':{path:blob},'required_ci':ci}}}},'resume-existing')\nprint(json.dumps({'goal_identity':goalid,'operation':identity,'revision':s['snapshot_revision'],'phase':s.get('phase'),'acceptance_status':s.get('acceptance_status'),'evidence':s.get('evidence_refs'),'returned_events':s['native_work'].get('returned_events'),'next_work':s['native_work'].get('work')},ensure_ascii=False),flush=True)\nsnap=IsolatedStore(str(state)).load()\nif snap['goal_identity']!=goalid or snap['intents'][name]['id']!=identity['operation_id']:raise SystemExit('DURABLE_IDENTITY_CHANGED')\nif snap['phase']=='ISOLATED_COMPLETE' and snap['acceptance_status']=={'gpt-projection-recovery-proof':'VERIFIED'} and not snap['turn'].get('pending_actions'):\n    print('ISOLATED_ACTUAL_EFFECT_ACCEPTED')\nelse:\n    print('ISOLATED_ACTUAL_EFFECT_RETAINED_ACCEPTANCE_NOT_CONFIRMED')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
