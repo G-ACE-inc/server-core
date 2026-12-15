@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7724068732",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport hashlib,json,subprocess\nfrom pathlib import Path\nname='lord-e01-mimo-resume-20261215'\nj=json.loads(subprocess.check_output(['docker','inspect',name]))[0]\nassert j['Id']=='daa889b0612ebbc3272a3ea6cbe17ba30605fd2ee61b2cfd4502ddeb44ffcb57'\nenv=dict(x.split('=',1) for x in j['Config']['Env'] if x.startswith(('MIMO_RESUME_MANIFEST=','MIMO_RESUME_MANIFEST_SHA256=')))\nmp=Path(env['MIMO_RESUME_MANIFEST'])\nmount=next(m for m in j['Mounts'] if mp.is_relative_to(Path(m['Destination'])))\nassert not mount['RW']\nmanifest=Path(mount['Source'])/mp.relative_to(mount['Destination'])\nroot=Path('/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-resume-20261215')\nsha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()\nreceipt=root/'candidate/receipt.json';candidate=root/'candidate/candidate.patch'\nassert sha(receipt)=='0be04d6dcc2189d55811942c495625c92ca68eca67171956f9e1959dd2ca9898'\nassert sha(candidate)=='11cc2e2b9ea76b2dec66805cc85076ada23c33f0eb7fdfdbbbcb3e12e885c5f1'\nr=json.loads(receipt.read_text());binding=r['resume_binding']\nassert sha(manifest)==env['MIMO_RESUME_MANIFEST_SHA256']==binding['manifest_sha256']\nm=json.loads(manifest.read_text())\nfor name,key in [('receipt.json','receipt_sha256'),('candidate.patch','patch_sha256'),('failure.json','failure_sha256')]:\n assert sha(manifest.parent/name)==m[key]==binding[key]\nprior=json.loads((manifest.parent/'receipt.json').read_text())\nassert prior['task']==r['task']\nassert prior['source_revision']==r['source_revision']==m['source_revision']\nassert prior['candidate']['patch_sha256']==m['patch_sha256']\nassert json.loads((root/'independent-final/result.json').read_text())['pass'] is True\nprint(json.dumps({'prior_status':prior.get('status'),'prior_task_sha256':hashlib.sha256(prior['task'].encode()).hexdigest(),'source_revision':r['source_revision'],'prior_patch_sha256':m['patch_sha256'],'resumed_patch_sha256':r['candidate']['patch_sha256'],'lineage_verified':True,'prior_logical_run_id':prior.get('run_id'),'resumed_logical_run_id':r.get('run_id'),'same_logical_run_proven':bool(prior.get('run_id') and prior.get('run_id')==r.get('run_id')),'independent_quality_pass':True}))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
