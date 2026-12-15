@@ -111,7 +111,8 @@ class DeployTests(unittest.TestCase):
         image = "sha256:"+"b"*64
         a = {**A, "root": "/home/admin1/server-core", "compose_file": "docker-compose.project-control.yml",
              "compose_project_name": service, "service": service, "target_sha": SHA,
-             "project_control": True, "allow_initial_placement": True, "approved_image_id": image}
+             "project_control": True, "allow_initial_placement": True, "approved_image_id": image,
+             "owner_decision": {"decision_evidence": "https://example.invalid/test-only"}}
         def answer(args, timeout=120):
             if args[-2:] == ["config", "--services"]: return service+"\nserver-core-bounded-host"
             if args[-4:] == ["ps", "--all", "--quiet", service]: return ""
@@ -130,6 +131,14 @@ class DeployTests(unittest.TestCase):
         with patch.object(m,"inspect_host",return_value={**a,"approved_image_id":"sha256:"+"c"*64}), patch.object(m,"command",side_effect=answer), patch.object(m,"verify_project_control_config"):
             with self.assertRaisesRegex(m.AdmissionError,"SERVICE_IMAGE_SOURCE_MISMATCH"):
                 m.deploy({}, "G-ACE-inc/server-core", SHA, service)
+        with patch.object(m, "inspect_host", return_value=a), patch.object(m, "command", side_effect=answer) as run, patch.object(m, "verify_project_control_config"):
+            with self.assertRaisesRegex(m.AdmissionError, "PROJECT_CONTROL_INITIAL_CONSUMPTION_REQUIRED"):
+                m.deploy({}, "G-ACE-inc/server-core", SHA, service, apply=True)
+            self.assertFalse(any("up" in c.args[0] for c in run.call_args_list))
+        with patch.object(m, "inspect_host", return_value=a), patch.object(m, "command", side_effect=answer) as run, patch.object(m, "verify_project_control_config"):
+            with self.assertRaisesRegex(m.AdmissionError, "PROJECT_CONTROL_INITIAL_CONSUMPTION_DENIED"):
+                m.deploy({}, "G-ACE-inc/server-core", SHA, service, apply=True, initial_consumer=lambda decision: False)
+            self.assertFalse(any("up" in c.args[0] for c in run.call_args_list))
         with patch.object(m, "command", side_effect=["", "d"*64]):
             with self.assertRaisesRegex(m.AdmissionError, "PROJECT_CONTROL_INITIAL_NAME_CONFLICT"):
                 m.verify_existing_project(["docker","compose"],a,service)
@@ -138,15 +147,22 @@ class DeployTests(unittest.TestCase):
         import json, os, tempfile
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve(); gh=root/"gh";gh.mkdir(); secret=root/"secret";secret.write_text("fixture")
-            a={"target_sha":SHA}
+            a={"target_sha":SHA, "configuration_refs":{"gh_config_dir":str(gh),"delivery_secret_file":str(secret)}}
             service={"container_name":"server-core-project-control","image":"server-core-project-control:hostsha-"+SHA,
                 "user":f"{os.getuid()}:{os.getgid()}","read_only":True,
+                "environment":{"GH_CONFIG_DIR":"/run/gh","GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE":"/run/secrets/project-control-delivery"},
                 "networks":{"default":None,"gace-internal":None},
                 "volumes":[{"type":"bind","source":str(gh),"target":"/run/gh","read_only":True},
                            {"type":"bind","source":str(secret),"target":"/run/secrets/project-control-delivery","read_only":True}]}
             config={"services":{"server-core-project-control":service},"networks":{"gace-internal":{"name":"gace-internal","external":True}}}
             with patch.object(m,"command",side_effect=[json.dumps(config),"gace-internal"]):
                 m.verify_project_control_config(["docker","compose"],a)
+            other=root/"other";other.write_text("other fixture")
+            service["volumes"][1]["source"]=str(other)
+            with patch.object(m,"command",return_value=json.dumps(config)):
+                with self.assertRaisesRegex(m.AdmissionError,"PROJECT_CONTROL_CONFIG_REFERENCE_MISMATCH"):
+                    m.verify_project_control_config(["docker","compose"],a)
+            service["volumes"][1]["source"]=str(secret)
             service["ports"]=[{"published":"8788"}]
             with patch.object(m,"command",return_value=json.dumps(config)):
                 with self.assertRaisesRegex(m.AdmissionError,"PROJECT_CONTROL_COMPOSE_TOPOLOGY_MISMATCH"):

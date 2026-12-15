@@ -201,13 +201,21 @@ jobs:
           root=str(pathlib.Path.cwd().resolve()); sha=os.environ['GITHUB_SHA']; service='server-core-project-control'
           image=d.command(['docker','image','inspect','--format','{{.Id}}',os.environ['GACE_PROJECT_CONTROL_IMAGE']])
           admission=dict(root=root,compose_file='docker-compose.project-control.yml',compose_digest=hashlib.sha256(pathlib.Path('docker-compose.project-control.yml').read_bytes()).hexdigest(),
-              compose_project_name=service,service=service,target_sha=sha,project_control=True,allow_initial_placement=True,approved_image_id=image)
+              compose_project_name=service,service=service,target_sha=sha,project_control=True,allow_initial_placement=True,approved_image_id=image,
+              configuration_refs={'gh_config_dir':os.environ['GACE_PROJECT_CONTROL_GH_CONFIG_DIR'],
+                                  'delivery_secret_file':os.environ['GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE']},
+              owner_decision={'decision_evidence':'https://example.invalid/disposable-ci-only'})
+          consumed=[]
+          def consume(decision):
+              if consumed or decision!=admission['owner_decision']: return False
+              consumed.append(decision); return True
           # The admission is a CI-only fixture; all Compose, image and health
           # operations use the actual existing deploy implementation and Docker.
           with patch.object(d,'inspect_host',return_value=admission):
               pre=d.deploy({},'G-ACE-inc/server-core',sha,service)
               assert pre['placement']=='INITIAL' and not pre['mutation_performed']
-              placed=d.deploy({},'G-ACE-inc/server-core',sha,service,apply=True)
+              placed=d.deploy({},'G-ACE-inc/server-core',sha,service,apply=True,initial_consumer=consume)
+              assert len(consumed)==1
               assert placed['health']=='healthy' and placed['mutation_performed']
               update=d.deploy({},'G-ACE-inc/server-core',sha,service)
               assert update['placement']=='UPDATE' and update['image_id']==image
