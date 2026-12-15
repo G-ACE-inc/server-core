@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7735059381",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation",
+      "fixture:debug-ai/e07-bound"
+    ],
+    "command": "set -euo pipefail\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e07-mimo-bound-20261215\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nname=lord-e07-bound-repair-20261215\ntest \"$(docker inspect -f '{{.Id}} {{.State.ExitCode}} {{.State.Status}}' \"$name\")\" = 'cffb11734050134e9566729297e48c4c1fe227e1ebf194dae88c9578b0342228 1 exited'\ntest \"$(docker logs --tail 12 \"$name\" 2>&1 | sha256sum | cut -d' ' -f1)\" = 160a71ddb50635dc5c0b03e9fe9de9276859b43e728e3f92e6a7ff7d194828f0\ntest \"$(sha256sum \"$root/binding.json\"|cut -d' ' -f1)\" = c37473c83dd85cc5223bb4e5a2fb614a97e343cbf6f348701b9f2838d4aabb3f\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 666237e44fb782068c52cc6f6f5f519fac1041a9\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e NODE_PATH=/app/node_modules -v \"$lord/orchestrator:/app/orchestrator:ro\" -v \"$lord/server:/app/server:ro\" -v \"$root:/case:ro\" -w /app --entrypoint node \"$image\" - <<'JS'\nconst assert=require(\"node:assert/strict\"),fs=require(\"node:fs\");\nconst {RuntimeEvidenceStore}=require(\"/app/server/runtime-evidence.js\");\nconst {contentHash}=require(\"/app/orchestrator/durable-contracts.js\");\nconst proof=JSON.parse(fs.readFileSync(\"/case/binding.json\"));\nconst ev=new RuntimeEvidenceStore(\"/case/runtime\");\nconst run=proof.runId;\nassert.equal(run,\"run_mxonn5tb_3f9a2eadb4\");\nconst types=[\"graph_candidate_refix_attempt\",\"graph_candidate_refix_result\",\"ai_invocation\",\"tool_invocation\"];\nconst rows=ev.list(run,{types,limit:128});\nassert(rows.length<128,\"evidence query truncated\");\nfor(const r of rows){\n const p=r.payload;\n console.log(JSON.stringify({type:r.type,id:r.id,created_at:r.created_at,digest:contentHash(r),candidate_id:p?.candidate_id??null,candidate_hash:p?.candidate_hash??null,attempt:p?.attempt??null,event:p?.event??p?.phase??p?.status??null,invocation_id:p?.invocation_id??null,event_sequence:p?.event_sequence??null}));\n}\nconsole.log(JSON.stringify({run,attempts:rows.filter(x=>x.type===\"graph_candidate_refix_attempt\").length,results:rows.filter(x=>x.type===\"graph_candidate_refix_result\").length,ai_invocations:rows.filter(x=>x.type===\"ai_invocation\").length,tool_invocations:rows.filter(x=>x.type===\"tool_invocation\").length,old_log_sha256:\"160a71ddb50635dc5c0b03e9fe9de9276859b43e728e3f92e6a7ff7d194828f0\"}));\nJS\ngit -C \"$lord\" rev-parse HEAD\ndocker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}}' lord-r2-focused-mimo-40c8ceb28-20261215\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
