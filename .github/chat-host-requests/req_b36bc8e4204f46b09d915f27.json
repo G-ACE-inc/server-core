@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7723307423",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nold=\"$base/e01-mimo-paged-20261215\"\nsrc=\"$base/e01-mimo-native-20261215/source\"\nd=\"$old/independent-final-v2\"\ntest \"$(docker inspect -f '{{.State.Status}}' lord-e01-mimo-paged-20261215)\" = exited\ntest \"$(sha256sum \"$old/candidate/receipt.json\" | cut -d' ' -f1)\" = b98bfc70ade8af88e61c4fc2076662ed8863886d7fed14f69243dc88e6f7c9e0\ntest \"$(sha256sum \"$old/candidate/candidate.patch\" | cut -d' ' -f1)\" = 83fcdaacfe8b502eafee6841b0bec39e2fca1b7e3586c1abd141e6a8d5ad8fea\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\ntest -z \"$(git -C \"$src\" status --porcelain)\"\ntest ! -e \"$d\"\nmkdir -p \"$d/materialized\"\ngit -C \"$src\" archive HEAD | tar -x -C \"$d/materialized\"\ngit -C \"$d/materialized\" init -q\ngit -C \"$d/materialized\" apply --check \"$old/candidate/candidate.patch\"\ngit -C \"$d/materialized\" apply \"$old/candidate/candidate.patch\"\nsha256sum \"$d/materialized/scripts/lord-e01-cli.cjs\" \"$d/materialized/server/tests/lord-e01-cli.test.cjs\"\npython3 -B - \"$old\" \"$d\" <<'PY'\nimport hashlib,json,pathlib,subprocess,sys\nold,d=map(pathlib.Path,sys.argv[1:])\ndef sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()\npatch=old/'candidate/candidate.patch'\nnames=subprocess.check_output(['git','apply','--numstat',str(patch)],cwd=d/'materialized',text=True)\nprint(names)\nassert {x.split('\\t')[-1] for x in names.splitlines()}=={'scripts/lord-e01-cli.cjs','server/tests/lord-e01-cli.test.cjs'}\nassert sha(d/'materialized/scripts/lord-e01-cli.cjs')=='7c89f3d6aee6f0a14071fa7f91bf85a83fe1f5df55c2aa07d880c6f70c07a696'\nassert sha(d/'materialized/server/tests/lord-e01-cli.test.cjs')=='ca1fc4511e1a821cb3cd36970297ebf8bbb22fd7714af8d1931f00c50a9a6592'\nresult=old/'independent-inflight/result.json'\nassert sha(result)=='c3f24623fc3d592cc9b7ea665a229e506125211ee778f6cf2f2e2e8385650484'\nj=json.loads(result.read_text()); assert not j['pass']\nassert j['checks'][0]['pass'] and j['checks'][-2]['pass'] and j['checks'][-1]['pass']\n(d/'result.json').write_bytes(result.read_bytes())\n# Evidence only from observed public failure; no code or hidden oracle.\nresume=d/'resume';resume.mkdir()\nfor name in ('receipt.json','candidate.patch'):(resume/name).write_bytes((old/'candidate'/name).read_bytes())\nrev=json.loads((resume/'receipt.json').read_text())['source_revision']\nfailure={'schema':'ai-core.mimo-public-failure/v1','source_revision':rev,'candidate_patch_sha256':sha(resume/'candidate.patch'),'status':'FAIL','observations':[{'command':'node --test server/tests/lord-e01-cli.test.cjs','exit':1,'tests':6,'pass':5,'fail':1,'test':'prints 1 for a positive integer','error':'ERR_ASSERTION','actual':'0','expected':'1'}]}\n(resume/'failure.json').write_text(json.dumps(failure,ensure_ascii=False))\nm={'schema':'ai-core.mimo-resume/v1','source_revision':rev,'receipt_sha256':sha(resume/'receipt.json'),'patch_sha256':sha(resume/'candidate.patch'),'failure_sha256':sha(resume/'failure.json')}\n(resume/'manifest.json').write_text(json.dumps(m))\nprint('REUSED_EXACT_PUBLIC_FAILURE',json.dumps(j))\nprint('RESUME_MANIFEST_SHA',sha(resume/'manifest.json'))\nPY\ntest -z \"$(git -C \"$src\" status --porcelain)\"\nowner=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nsha=70d6efe98648cc04c070ffe973c56094fe08bb33\ntest \"$(git -C \"$owner\" rev-parse HEAD)\" = \"$sha\"\ntest -z \"$(git -C \"$owner\" status --porcelain)\"\nimage=ai-core-mimo-harness:lord-gpt-70d6efe9\nimageid=$(docker image inspect --format '{{.Id}}' \"$image\")\ntest \"$imageid\" = sha256:d5df4fbf9311df392dbf9f49818ef5e27cce8f0fee459c15a0c0785cb00ccee6\ntest -z \"$(docker ps --filter label=com.docker.compose.service=mimo-harness --format '{{.ID}}')\"\ntest \"$(docker inspect --format '{{.State.Health.Status}}' ai-mimo9b)\" = healthy\ntest \"$(docker inspect --format '{{.State.Health.Status}}' ai-core-model-gate)\" = healthy\nroot=\"$base/e01-mimo-resume-20261215\"\ntest ! -e \"$root\"\numask 077\nmkdir \"$root\" \"$root/candidate\"\nresume=\"$d/resume\"\ndigest=$(sha256sum \"$resume/manifest.json\" | cut -d' ' -f1)\nprintf 'services:\\n  mimo-harness:\\n    image: %s\\n    volumes:\\n      - %s:/resume:ro\\n    environment:\\n      MIMO_RESUME_MANIFEST: /resume/manifest.json\\n      MIMO_RESUME_MANIFEST_SHA256: %s\\n' \"$image\" \"$resume\" \"$digest\" > \"$root/compose.image.yml\"\ngateid=$(docker inspect --format '{{.Image}}' ai-core-model-gate)\nrev=$(git -C \"$src\" rev-parse HEAD)\nprintf '%s\\n' \"$sha\" \"$imageid\" \"$gateid\" \"$rev\" \"$digest\" > \"$root/identity\"\npython3 -B - \"$resume/receipt.json\" \"$root/task.txt\" <<'PY'\nimport json,sys,pathlib\npathlib.Path(sys.argv[2]).write_text(json.load(open(sys.argv[1]))['task'])\nPY\nMIMO_SOURCE_HOST=\"$src\" MIMO_CANDIDATE_HOST=\"$root/candidate\" MIMO_CONTEXT_WINDOW=16384 MIMO_HARNESS_SOURCE_REVISION=\"$sha\" MIMO_HARNESS_IMAGE=\"$image\" MIMO_HARNESS_IMAGE_DIGEST=\"$imageid\" AI_CORE_GATE_IMAGE=\"$(docker inspect --format '{{.Config.Image}}' ai-core-model-gate)\" AI_CORE_GATE_IMAGE_DIGEST=\"$gateid\" docker compose --env-file /home/admin1/projects/ai-core/.env -f \"$owner/compose.mimo-harness.yml\" -f \"$root/compose.image.yml\" --profile mimo-harness run -d --no-deps --name lord-e01-mimo-resume-20261215 mimo-harness --repo /workspace --context-window 16384 --step-limit 12 --max-tokens 2048 --temperature 0.6 --receipt /candidate/receipt.json --task \"$(cat \"$root/task.txt\")\"\ndocker inspect --format '{{.Id}} {{.State.Status}} {{.Image}} {{.State.StartedAt}}' lord-e01-mimo-resume-20261215",
+    "parallel_resources": [
+      "checkout:debug-ai/e01-final",
+      "model:ai-mimo9b"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
