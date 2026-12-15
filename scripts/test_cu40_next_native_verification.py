@@ -1,0 +1,160 @@
+"""Exact native original readback, including a commit planned before execution."""
+import base64,hashlib,unittest
+from copy import deepcopy
+from cu40_next_runtime import digest,Observation,Route,checked_observation
+from cu40_next_adapters import canonical_read_routes,native_source_effect_verifier
+
+
+class NativeVerificationTests(unittest.TestCase):
+    def setUp(self):
+        self.raw=b'actual mapped source\n';self.rev='a'*40;self.base='b'*40
+        self.blob=hashlib.sha1(b'blob '+str(len(self.raw)).encode()+b'\0'+self.raw).hexdigest()
+        self.path='scripts/example.py'
+        self.check={'run_id':123,'workflow_path':'.github/workflows/ci.yml','event':'push','run_attempt':1,'required_jobs':['verify']}
+        self.action={'effect':'observe','source_revision':self.rev,'source_path':self.path,'source_blob':self.blob,
+            'required_ci':[self.check],'runtime_route':None,'verification_route':'native_effect_readback'}
+        self.candidate={k:deepcopy(self.action[k]) for k in ('source_revision','source_path','source_blob','required_ci')}
+        self.intent={'id':'next-'+'1'*32,'payload_digest':digest(self.action)}
+        self.calls=[];self.conclusion='success';self.job_revision=self.rev;self.actual=self.raw
+        self.parent=self.base;self.changed=[{'filename':self.path,'status':'modified','sha':self.blob}]
+        self.verify=native_source_effect_verifier(canonical_read_routes(self.api))
+    def api(self,path,intent):
+        self.calls.append(path)
+        if '/commits/' in path:return {'sha':self.rev,'parents':[{'sha':self.parent}],'files':deepcopy(self.changed)}
+        if '/contents/' in path:return {'type':'file','path':self.path,'sha':self.blob}
+        if '/git/blobs/' in path:return {'encoding':'base64','sha':self.blob,'content':base64.b64encode(self.actual).decode()}
+        if '/attempts/' in path:return {'total_count':1,'jobs':[{'id':456,'name':'verify','head_sha':self.job_revision,'run_id':123,'run_attempt':1,'status':'completed','conclusion':self.conclusion}]}
+        if '/actions/runs/' in path:return {'id':123,'head_sha':self.rev,'event':'push','run_attempt':1,'path':'.github/workflows/ci.yml@main','status':'completed','conclusion':'success'}
+        raise AssertionError(path)
+    def test_source_and_exact_ci_independently_checked(self):
+        result=self.verify(self.action,self.intent,self.candidate)
+        self.assertEqual(result.kind,'OBSERVED');self.assertEqual(len(self.calls),4)
+    def test_candidate_substituted_mapping_rejected_without_reads(self):
+        forged=deepcopy(self.candidate);forged['source_blob']='0'*40
+        self.assertEqual(self.verify(self.action,self.intent,forged).kind,'UNKNOWN');self.assertFalse(self.calls)
+    def test_tampered_source_bytes_not_observed(self):
+        self.actual=b'other';self.assertEqual(self.verify(self.action,self.intent,self.candidate).kind,'UNKNOWN');self.assertEqual(len(self.calls),2)
+    def test_failed_ci_is_correlated_not_pass(self):
+        self.conclusion='failure';r=checked_observation(self.action,self.intent,self.verify(self.action,self.intent,self.candidate));self.assertEqual(r.kind,'FAILED')
+    def test_unknown_owner_effect_has_no_default_success(self):
+        a={'verification_route':'native_effect_readback'};r=self.verify(a,{'payload_digest':digest(a)},{});self.assertEqual(r.kind,'UNKNOWN');self.assertFalse(self.calls)
+    def test_mutating_read_adapter_rejected(self):
+        with self.assertRaisesRegex(ValueError,'NATIVE_SOURCE_READ_ONLY_REQUIRED'):
+            native_source_effect_verifier({'source_blob_read':Route(lambda a,i:Observation('UNKNOWN'),'mutate'),'ci_read':Route(lambda a,i:Observation('UNKNOWN'))})
+    def test_preexisting_source_cannot_prove_mutation(self):
+        a={**self.action,'effect':'mutate'}
+        self.assertEqual(self.verify(a,{'payload_digest':digest(a)},self.candidate).kind,'UNKNOWN');self.assertFalse(self.calls)
+    def test_missing_canonical_route_is_unknown(self):
+        self.assertEqual(native_source_effect_verifier({})(self.action,self.intent,self.candidate).kind,'UNKNOWN')
+    def mutation(self):
+        a={'effect':'mutate','source_revision':self.base,'work_paths':[self.path],'work_kind':'IMPLEMENTATION_TOOL',
+            'runtime_route':None,'verification_route':'native_effect_readback',
+            'required_ci':[{k:v for k,v in self.check.items() if k not in ('run_id','run_attempt')}]}
+        c={'source_revision':self.rev,'source_files':{self.path:self.blob},'required_ci':[deepcopy(self.check)]}
+        i={'id':'next-'+'2'*32,'payload_digest':digest(a)}
+        return a,i,c
+    def test_premapped_new_commit_parent_paths_and_ci(self):
+        a,i,c=self.mutation();r=self.verify(a,i,c)
+        self.assertEqual(r.kind,'OBSERVED');self.assertEqual(r.revision,self.rev)
+        self.assertEqual(r.progress['base_revision'],self.base);self.assertEqual(len(self.calls),5)
+    def test_wrong_parent_and_unmapped_change_do_not_pass(self):
+        a,i,c=self.mutation();self.parent='c'*40
+        self.assertEqual(self.verify(a,i,c).kind,'UNKNOWN')
+        self.parent=self.base;self.changed.append({'filename':'scripts/other.py','status':'added','sha':self.blob})
+        self.assertEqual(self.verify(a,i,c).kind,'UNKNOWN')
+    def test_ci_inventory_cannot_be_reduced_or_replaced(self):
+        a,i,c=self.mutation();c['required_ci'][0]['required_jobs']=['different']
+        self.assertEqual(self.verify(a,i,c).kind,'UNKNOWN');self.assertFalse(self.calls)
+    def test_new_commit_ci_failure_binds_original_reserved_action(self):
+        a,i,c=self.mutation();self.conclusion='failure'
+        self.assertEqual(checked_observation(a,i,self.verify(a,i,c)).kind,'FAILED')
+    def test_claimed_parent_cannot_be_returned_as_new_commit(self):
+        a,i,c=self.mutation();c['source_revision']=self.base
+        self.assertEqual(self.verify(a,i,c).kind,'UNKNOWN');self.assertFalse(self.calls)
+
+
+class ScopedNativeAcceptanceTests(unittest.TestCase):
+    """Test only decision semantics; live Host proof is not a fixture PASS."""
+    def setUp(self):
+        import cu40_next_adapters as a
+        from unittest.mock import patch
+        self.a=a; self.goal=a._NATIVE_RECOVERY_GOAL
+        self.requirements={k:{'status':'MISSING','description':'Isolated actual product contribution only, not formal acceptance'} for k in a._NATIVE_RECOVERY_REQUIREMENTS}
+        scope={'current':'https://github.com/G-ACE-inc/server-core/issues/445','intent':a._NATIVE_RECOVERY_SCOPE}
+        mapping={}; intents={}; candidates={}; observations={}; self.profiles={}; self.rows=[]
+        for i,(name,(identifier,_,revision)) in enumerate(a._NATIVE_RECOVERY_ACTIONS.items()):
+            action={'name':name,'requirements':list(self.requirements)};sha=digest(action);url='https://github.com/G-ACE-inc/server-core/commit/'+revision
+            self.profiles[name]=(identifier,sha,revision);mapping[name]=action
+            intents[name]={'id':identifier,'state':'OBSERVED','payload_digest':sha}
+            candidates[name]={'goal_identity':self.goal,'operation_id':identifier,'action_digest':sha,'result':{'source_revision':revision}}
+            observations[name]={'id':identifier,'kind':'OBSERVED','revision':revision,'evidence':url,'detail':'verified'}
+            self.rows.append({'action':name,'operation_id':identifier,'revision':revision,'kind':'OBSERVED','evidence':url})
+        self.state={'goal_identity':self.goal,'owner_current':scope['current'],'goal':{'scope':scope,'objective':scope['intent'],'requirements':self.requirements,'actions':mapping},'turn':{'completed_actions':list(mapping),'pending_actions':{}},'intents':intents,'candidates':candidates,'observations':observations}
+        self.lost={'actual_subprocess':True,'same_revision':True,'reconnected_revision':14,'pending':{},'formal_verified_complete':False,'full_observed':self.rows,'fault_injection':'POST_SUBPROCESS_RESPONSE_DISCARD','calls':['resume-existing','status'],'lost_revision':[14],'terminal_event':self.rows[-1]}
+        self.stale={'actual_stale_child_calls':['resume-existing','status'],'original_direct_revision':14,'pause_refusal_calls':['resume-existing'],'original_stale_error':{'original_error':'NATIVE_CONSUMER_COMMAND_STALE','original_operation':'resume-existing','replayed':False},'protected_writer_activated':False,'formal_acceptance':False}
+        self.saved={'actual_subprocess':True,'candidate_preexisting':True,'request_identity_matched':True,'reconciled':True,'submitted':False,'calls':['status','resume-existing'],'pending_cleared':True,'wrong_request_no_mutation':True,'operation_id_unchanged':True,'formal_acceptance':False,'operation_id':'next-11a099b240d14e568212e761bfd83bbd','canary_goal':'322c982fb61fd09e50f1077f449c720fe0e9f13e5b36a6c296b242736edb11c8','prior_negative_run':49264518377,'original_private_artifact':16740161713,'terminal':{'operation_id':'next-11a099b240d14e568212e761bfd83bbd','kind':'OBSERVED'},'audit':{'goal_identity':self.goal}}
+        self.patch=patch.object(a,'_NATIVE_RECOVERY_ACTIONS',self.profiles);self.patch.start();self.addCleanup(self.patch.stop)
+        self.original_patch=patch.object(a,'_NATIVE_RECOVERY_ORIGINALS',{k:v for k,v in a._NATIVE_RECOVERY_ORIGINALS.items() if k!='saved_reconcile'});self.original_patch.start();self.addCleanup(self.original_patch.stop)
+    def verify(self,action,intent,candidate):
+        row=self.state['observations'][action['name']]
+        return Observation('OBSERVED',row['evidence'],row['revision'],row['detail'])
+    def original(self,locator):
+        if locator==self.a._NATIVE_RECOVERY_ORIGINALS['lost_reply']:return self.lost
+        if locator==self.a._NATIVE_RECOVERY_ORIGINALS['stale_reply']:return self.stale
+        return self.saved
+    def facts(self):return self.a._native_recovery_facts(self.state,self.verify,self.original)
+    def test_actual_effect_count_is_not_full_semantic_acceptance(self):
+        self.assertEqual(set(self.facts()),{'T19','T20'})
+    def test_unrelated_or_changed_scope_and_pending_are_rejected(self):
+        self.state['goal']['requirements']['A06']['description']='changed'
+        self.assertEqual(self.facts(),{})
+        self.state['goal']['requirements']['A06']['description']='Isolated actual product contribution only, not formal acceptance'
+        self.state['turn']['pending_actions']={'other':'next-x'}
+        self.assertEqual(self.facts(),{})
+    def test_lost_reply_requires_exact_terminal_and_no_replay(self):
+        self.lost['calls'].append('resume-existing')
+        self.assertEqual(set(self.facts()),{'T19'})
+        self.lost['full_observed']=self.rows[:-1]
+        self.assertEqual(self.facts(),{})
+    def test_saved_reconcile_is_independent_and_negative_conditions_required(self):
+        from unittest.mock import patch
+        with patch.dict(self.a._NATIVE_RECOVERY_ORIGINALS,{'saved_reconcile':(1,'test','test','test')}):
+            self.assertEqual(set(self.facts()),set(self.requirements))
+            self.saved['submitted']=True
+            self.assertEqual(set(self.facts()),{'T19','T20'})
+    def test_source_readback_failure_does_not_accept(self):
+        self.assertEqual(self.a._native_recovery_facts(self.state,lambda *_:Observation('UNKNOWN'),self.original),{})
+
+
+class BoundSemanticResolutionTests(unittest.TestCase):
+    def test_dynamic_bindings_reject_changed_or_unauthorized_requirements(self):
+        from cu40_next_adapters import bound_isolated_semantic_resolver
+        req={'status':'MISSING','description':'original behavior'}
+        state={'goal':{'requirements':{'arbitrary-id':req},'actions':{'actual':{'requirements':['arbitrary-id']}}},'turn':{'completed_actions':['actual']},'mapping_history':[],'observations':{}}
+        entry={'requirement_sha256':digest(req),'condition':'actual original','verifier':'trusted'}
+        inventory={'arbitrary-id':entry};allow=[True];calls=[]
+        def semantic(condition,s):
+            calls.append(condition);return Observation('OBSERVED','https://github.com/example/example/issues/1','a'*40,'semantic fixture')
+        resolve=bound_isolated_semantic_resolver(lambda s:inventory,lambda *a:allow[0],{'trusted':semantic})
+        v=resolve(state)['arbitrary-id'];self.assertEqual(v(req,state).kind,'OBSERVED')
+        changed=deepcopy(state);changed['goal']['requirements']['arbitrary-id']['description']='different'
+        self.assertEqual(resolve(changed),{});self.assertEqual(v(changed['goal']['requirements']['arbitrary-id'],changed).kind,'UNKNOWN')
+        allow[0]=False;self.assertEqual(v(req,state).kind,'UNKNOWN');self.assertEqual(len(calls),1)
+        allow[0]=True;state['mapping_history']=[{'retired':['actual']}];self.assertEqual(v(req,state).kind,'UNKNOWN')
+
+
+class CommittedUnittestOriginalTests(unittest.TestCase):
+    def test_exact_one_or_two_line_unittest_result(self):
+        from cu40_next_adapters import committed_unittest_passed
+        stamp='2026-12-14T12:18:14.6652220Z '
+        header='test_pinned (scripts.example.Tests.test_pinned)'
+        doc='Real child processes must not run after a reused checkout loses its pin.'
+        source='class Tests:\n    def test_pinned(self):\n        """'+doc+'"""\n        pass\n'
+        self.assertTrue(committed_unittest_passed(stamp+header+' ... ok\n','test_pinned'))
+        self.assertTrue(committed_unittest_passed(stamp+header+'\n'+stamp+doc+' ... ok\n','test_pinned',source.encode()))
+        for log in [header+'\nOther test ... ok',header+'\n'+doc+' ... FAIL',header+'\nintervening output\n'+doc+' ... ok',
+                    header+' ... ok\n'+header+' ... FAIL','prefix '+header+' ... ok',
+                    'test_other (scripts.example.Tests.test_other) ... ok\n'+header]:
+            self.assertFalse(committed_unittest_passed(log,'test_pinned',source.encode()),log)
+        self.assertFalse(committed_unittest_passed(header+'\n'+doc+' ... ok','test_pinned'))
+        self.assertFalse(committed_unittest_passed(header+'\n'+doc+' ... ok','test_pinned',(source+source).encode()))

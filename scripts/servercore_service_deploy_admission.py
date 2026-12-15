@@ -11,7 +11,9 @@ from pathlib import Path
 import re
 import subprocess
 
-REGISTRY = Path("/home/admin1/server-core/operations/master-internal-repositories.json")
+CORE_ROOT = "/home/admin1/server-core"
+REGISTRY = Path(CORE_ROOT) / "operations/master-internal-repositories.json"
+PROJECT_CONTROL_GH_CONFIG = "/home/admin1/.config/gh"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
@@ -20,7 +22,57 @@ class AdmissionError(ValueError):
     pass
 
 
-def require_registered(registry, repository, target_sha, service, *, permission="deploy"):
+def read_project_control_decision(reader, repository, target_sha, service, runtime):
+    """Only the existing trusted owner-local composition supplies this reader.
+
+    A tracked registry grants static service scope only. The independent
+    decision original binds the already adopted commit and exact configuration.
+    No CLI/request JSON, registry field, or caller-proposed record is authority.
+    """
+    if not callable(reader):
+        raise AdmissionError("PROJECT_CONTROL_OWNER_DECISION_REQUIRED")
+    try:
+        proof = reader(repository, target_sha, service)
+        if (not isinstance(proof, dict) or set(proof) != {"record", "source_revision"}
+                or proof["source_revision"] != target_sha
+                or not isinstance(proof["record"], dict)):
+            raise AdmissionError("PROJECT_CONTROL_OWNER_DECISION_INVALID")
+        record = proof["record"]
+        expected = {"repository": repository, "service": service, "approved_source_sha": target_sha,
+                    "compose_file": runtime["compose_file"],
+                    "compose_project_name": runtime["compose_project_name"],
+                    "state": "OWNER_SERVICE_DEPLOY_APPROVED",
+                    "dispatch_authorized": True, "revoked": False}
+        if (any(record.get(k) != v for k, v in expected.items())
+                or record.get("dispatch_authorized") is not True or record.get("revoked") is not False
+                or not isinstance(record.get("decision_evidence"), str)
+                or not record["decision_evidence"].startswith("https://")
+                or not re.fullmatch(r"[0-9a-f]{64}", str(record.get("compose_digest", "")))
+                or not re.fullmatch(r"sha256:[a-f0-9]{64}", str(record.get("approved_image_id", "")))
+                or type(record.get("allow_initial_placement")) is not bool
+                or record.get("configuration_verified") is not True
+                or not isinstance(record.get("configuration_evidence"), str)
+                or not record["configuration_evidence"].startswith("https://")):
+            raise AdmissionError("PROJECT_CONTROL_OWNER_DECISION_INVALID")
+        refs = record.get("configuration_refs")
+        if (not isinstance(refs, dict) or set(refs) != {"gh_config_dir", "delivery_secret_file"}
+                or refs["gh_config_dir"] != PROJECT_CONTROL_GH_CONFIG
+                or not isinstance(refs["delivery_secret_file"], str)
+                or not Path(refs["delivery_secret_file"]).is_absolute()
+                or str(Path(refs["delivery_secret_file"])) != refs["delivery_secret_file"]
+                or ".." in Path(refs["delivery_secret_file"]).parts):
+            raise AdmissionError("PROJECT_CONTROL_OWNER_CONFIG_REFERENCE_INVALID")
+        # Snapshot the independent original, not a mutable reference returned
+        # by the owner reader. The executor re-reads it before any mutation.
+        return json.loads(json.dumps(record, sort_keys=True, allow_nan=False))
+    except AdmissionError:
+        raise
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError):
+        raise AdmissionError("PROJECT_CONTROL_OWNER_DECISION_UNVERIFIED") from None
+
+
+def require_registered(registry, repository, target_sha, service, *, permission="deploy",
+                       decision_reader=None):
     if not isinstance(repository, str) or not REPO.fullmatch(repository):
         raise AdmissionError("REPOSITORY_INVALID")
     if not isinstance(target_sha, str) or not SHA.fullmatch(target_sha):
@@ -50,7 +102,25 @@ def require_registered(registry, repository, target_sha, service, *, permission=
             raise AdmissionError("DOCKER_OPERATION_NOT_REGISTERED")
     else:
         raise AdmissionError("OPERATION_PERMISSION_INVALID")
-    runtime = entry.get("runtime_target")
+    # A separately approved fixed service mapping; the existing Receiver
+    # grant does not confer Project Control deployment authority.
+    control = repository == "G-ACE-inc/server-core" and service == "server-core-project-control"
+    runtime = entry.get("project_control_runtime_target") if control else entry.get("runtime_target")
+    decision = None
+    if control:
+        if permission != "deploy" or not isinstance(runtime, dict):
+            raise AdmissionError("SERVICE_NOT_REGISTERED")
+        # Never put the commit's own SHA or mutable approval in tracked scope.
+        if (set(runtime) != {"services", "deploy_services", "compose_file",
+                             "compose_project_name", "health_service"}
+                or runtime.get("services") != [service] or runtime.get("deploy_services") != [service]
+                or runtime.get("compose_file") != "docker-compose.project-control.yml"
+                or runtime.get("compose_project_name") != "server-core-project-control"
+                or runtime.get("health_service") != service):
+            raise AdmissionError("PROJECT_CONTROL_DEPLOY_REGISTRATION_INVALID")
+        if entry.get("server_project_path") != CORE_ROOT:
+            raise AdmissionError("HOST_REPOSITORY_PATH_DENIED")
+        decision = read_project_control_decision(decision_reader, repository, target_sha, service, runtime)
     if not isinstance(runtime, dict) or not isinstance(runtime.get("services"), list):
         raise AdmissionError("DEPLOY_RUNTIME_NOT_REGISTERED")
     if service not in runtime["services"] or len(set(runtime["services"])) != len(runtime["services"]):
@@ -63,17 +133,20 @@ def require_registered(registry, repository, target_sha, service, *, permission=
                 or len(set(permitted)) != len(permitted) or service not in permitted):
             raise AdmissionError("DEPLOY_SERVICE_NOT_REGISTERED")
     compose = runtime.get("compose_file")
-    digest = runtime.get("compose_digest")
+    digest = decision["compose_digest"] if control else runtime.get("compose_digest")
     if not isinstance(compose, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.ya?ml", compose):
         raise AdmissionError("COMPOSE_PATH_INVALID")
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise AdmissionError("COMPOSE_DIGEST_INVALID")
     path = entry.get("server_project_path")
+    if control and path != CORE_ROOT:
+        raise AdmissionError("HOST_REPOSITORY_PATH_DENIED")
     core_receiver = (repository == "G-ACE-inc/server-core" and path == "/home/admin1/server-core"
                      and service == "receiver" and compose == "compose.chat-host.yml"
                      and runtime.get("compose_project_name") == "server-core-chat-host")
     if (not isinstance(path, str) or ".." in Path(path).parts
-            or not (path.startswith("/home/admin1/projects/") or core_receiver)):
+            or not (path.startswith("/home/admin1/projects/") or core_receiver
+                    or (control and path == CORE_ROOT))):
         raise AdmissionError("HOST_REPOSITORY_PATH_DENIED")
     # Existing protected Docker registry override schema, in exact declared order.
     overrides = runtime.get("compose_overrides", [])
@@ -112,7 +185,11 @@ def require_registered(registry, repository, target_sha, service, *, permission=
             "root": path, "compose_file": compose, "compose_digest": digest,
             "health_service": runtime.get("health_service"), "health_url": runtime.get("health_url"),
             "compose_overrides": [dict(item) for item in overrides], "git_common_dir": common,
-            "compose_project_name": project}
+            "compose_project_name": project,
+            **({"project_control": True, "approved_image_id": decision["approved_image_id"],
+                "allow_initial_placement": decision["allow_initial_placement"],
+                "configuration_refs": decision["configuration_refs"],
+                "owner_decision": decision} if control else {})}
 
 
 def registered_project_name(runtime, root):
@@ -137,6 +214,11 @@ def compose_prefix(admission):
         if not isinstance(target, str) or not SHA.fullmatch(target):
             raise AdmissionError("TARGET_SHA_INVALID")
         prefix = ["env", "GACE_CHAT_HOST_IMAGE=server-core-bounded-host:hostsha-" + target, *prefix]
+    if admission.get("project_control") is True:
+        target = admission.get("target_sha")
+        if not isinstance(target, str) or not SHA.fullmatch(target):
+            raise AdmissionError("TARGET_SHA_INVALID")
+        prefix = ["env", "GACE_PROJECT_CONTROL_IMAGE=server-core-project-control:hostsha-" + target, *prefix]
     if admission.get("compose_project_name"):
         prefix.extend(["--project-name", admission["compose_project_name"]])
     prefix.extend(["-f", str(Path(root) / admission["compose_file"])])
@@ -196,8 +278,8 @@ def verify_compose_files(admission):
             raise AdmissionError(prefix + "_DIGEST_MISMATCH")
 
 
-def inspect_host(registry, repository, target_sha, service):
-    admission = require_registered(registry, repository, target_sha, service)
+def inspect_host(registry, repository, target_sha, service, *, decision_reader=None):
+    admission = require_registered(registry, repository, target_sha, service, decision_reader=decision_reader)
     root = verify_checkout_layout(admission)
     verify_compose_files(admission)
     if read_git(root, "remote", "get-url", "origin") != admission["remote"]:
@@ -213,19 +295,34 @@ def inspect_host(registry, repository, target_sha, service):
         status_args.append("--untracked-files=no")
     if read_git(root, *status_args):
         raise AdmissionError("HOST_CHECKOUT_DIRTY")
+    if admission.get("project_control") is True:
+        # Require the actual committed registration, not a caller's synthetic
+        # registry or a worktree file hidden by Git index flags.
+        registry_path = root / "operations/master-internal-repositories.json"
+        try:
+            if registry_path.is_symlink() or registry_path.resolve(strict=True) != registry_path:
+                raise AdmissionError("PROJECT_CONTROL_TRACKED_REGISTRY_MISMATCH")
+            raw = registry_path.read_bytes()
+            git_blob = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
+            if (read_git(root, "rev-parse", "HEAD:operations/master-internal-repositories.json") != git_blob
+                    or json.loads(raw) != registry):
+                raise AdmissionError("PROJECT_CONTROL_TRACKED_REGISTRY_MISMATCH")
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            raise AdmissionError("PROJECT_CONTROL_TRACKED_REGISTRY_MISMATCH") from None
     return {**admission, "state": "DEPLOY_ADMISSION_PREFLIGHT_PASS", "mutation_performed": False}
 
 
-def main():
+def main(argv=None, *, decision_reader=None):
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--repository", required=True)
     ap.add_argument("--target-sha", required=True)
     ap.add_argument("--service", required=True)
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     try:
-        result = inspect_host(json.loads(REGISTRY.read_text()), args.repository, args.target_sha, args.service)
-        print(json.dumps(result, sort_keys=True))
+        result = inspect_host(json.loads(REGISTRY.read_text()), args.repository, args.target_sha, args.service,
+                              decision_reader=decision_reader)
+        print(json.dumps({k: v for k, v in result.items() if k not in {"owner_decision", "configuration_refs"}}, sort_keys=True))
     except AdmissionError as exc:
         print(json.dumps({"state": "FAIL", "failure_class": str(exc)}))
         return 1

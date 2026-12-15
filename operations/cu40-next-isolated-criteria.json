@@ -1,0 +1,147 @@
+[
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Reject a stale response naming an unrelated translated native operation without reconnect or replay; recover matching translated and outer pretranslation stale responses."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 native caller stale operation correlation",
+      "base_revision": "62f0193e94504ab7e33a234ccdac05eed2d6277e",
+      "work_paths": [
+        "scripts/chat_cu_continuation.py"
+      ],
+      "required_ci": [
+        {
+          "workflow_path": ".github/workflows/server-core-guard.yml",
+          "event": "push",
+          "required_jobs": [
+            "guard"
+          ]
+        }
+      ],
+      "test_path": "scripts/chat_cu_continuation_test.py",
+      "test_blob": "c83eb450d26b1febd2dfcabd517f275be5a65248",
+      "workflow_blob": "053ce95efc30b7fcc84076947e4befb74e6b3ad0",
+      "step": "Agent continuation diagnostic regression",
+      "test_name": "test_native_caller_stale_reply_matches_requested_operation"
+    }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Reused native exchange must reject candidate or adopted source worktree drift before starting a child CLI, including clean changed candidate HEAD, and continue when both pinned sources remain unchanged."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 reused native exchange source pin revalidation",
+      "base_revision": "8e48bfc4dfa0a6de80d003fb1a69e3c867246b7b",
+      "work_paths": [
+        "scripts/chat_cu_continuation.py"
+      ],
+      "required_ci": [
+        {
+          "workflow_path": ".github/workflows/server-core-guard.yml",
+          "event": "push",
+          "required_jobs": [
+            "guard"
+          ]
+        }
+      ],
+      "test_path": "scripts/chat_cu_continuation_test.py",
+      "test_blob": "0539c046483ad39b0c00206b4c9cecca9fc3ee35",
+      "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+      "step": "Agent continuation diagnostic regression",
+      "test_name": "test_reused_native_exchange_revalidates_candidate_and_adopted_source"
+    }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Require exact original submission proof on normal and lost replies; reject absent request identity and ignore unrelated nonrecord initial progress before further original submission."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 actual original recovery correlation and subsequent request identity repair",
+      "effects": [
+        {
+          "action": "repair-original-submission",
+          "base_revision": "c141bd982d408e0fad6a385444e2f78bf49aba47",
+          "work_paths": [
+            "scripts/chat_cu_continuation.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "Agent continuation diagnostic regression",
+              "test_path": "scripts/chat_cu_continuation_test.py",
+              "test_blob": "988f9d05f86118db17f3eb1c7f2895694603fb50",
+              "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+              "test_name": "test_normal_original_reply_requires_exact_submission_evidence"
+            },
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "Agent continuation diagnostic regression",
+              "test_path": "scripts/chat_cu_continuation_test.py",
+              "test_blob": "988f9d05f86118db17f3eb1c7f2895694603fb50",
+              "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+              "test_name": "test_original_timeout_ignores_unrelated_nonrecord_progress_rows"
+            }
+          ]
+        },
+        {
+          "action": "repair-request-binding",
+          "base_from": "repair-original-submission",
+          "work_paths": [
+            "scripts/chat_cu_continuation.py",
+            "scripts/chat_cu_continuation_test.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "Agent continuation diagnostic regression",
+              "test_path": "scripts/chat_cu_continuation_test.py",
+              "test_blob": "785e39ff4295553b5c6a32f4f67554c46a43dece",
+              "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+              "test_name": "test_original_recovery_never_submits_without_request_identity"
+            },
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "Agent continuation diagnostic regression",
+              "test_path": "scripts/chat_cu_continuation_test.py",
+              "test_blob": "785e39ff4295553b5c6a32f4f67554c46a43dece",
+              "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+              "test_name": "test_original_recovery_ignores_unrelated_initial_progress_rows"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
