@@ -70,6 +70,40 @@ class OriginalArtifactTests(unittest.TestCase):
                 read_comparison_host_original(row,self.snapshot)
             private.assert_not_called()
 
+    def test_multi_record_stdout_exact_trial_bytes(self):
+        # Existing producer may retain progress lines and both trial records
+        # in a single original. The selected record remains byte-for-byte.
+        selected=self.raw
+        prefix='{"progress":"日本語"}\n{"comparison_trials":['.encode()
+        suffix=b',{"other":"unselected"}]}\n'
+        self.raw=prefix+selected+suffix
+        self.streams['stdout'].update(bytes=len(self.raw),chars=len(self.raw.decode()),
+                                      sha256=hashlib.sha256(self.raw).hexdigest())
+        span={'offset':len(prefix),'length':len(selected),'stdout_sha256':self.streams['stdout']['sha256']}
+        row={**self.row,'host_original':{**self.loc,'stdout_span':span}}
+        with patch('scripts.chat_host_observation_gh_restore.restore',return_value=self.observed), \
+                patch('scripts.chat_host_observation_gh_restore.private_host_output',side_effect=self.private) as private:
+            self.assertEqual(read_comparison_host_original(row,self.snapshot),selected)
+            result=compare_original_trials(self.snapshot,inventory_reader=lambda _: [row],
+                inventory_authorizer=lambda *_:True,original_reader=lambda *_:self.fail('alternate reader used'))
+            self.assertEqual(result['missing_originals'],[])
+            self.assertEqual(result['pairs'][0]['classification'],'PAIR_MISSING')
+            self.assertFalse(result['formal_accepted'])
+            bad={**row,'host_original':{**row['host_original'],'stdout_span':{**span,'offset':span['offset']+1}}}
+            with self.assertRaisesRegex(Conflict,'COMPARISON_HOST_TRIAL_DIGEST_UNVERIFIED'):
+                read_comparison_host_original(bad,self.snapshot)
+            bad={**row,'host_original':{**row['host_original'],'stdout_span':{**span,'length':len(self.raw)}}}
+            with self.assertRaisesRegex(Conflict,'COMPARISON_HOST_ORIGINAL_SPAN_INVALID'):
+                read_comparison_host_original(bad,self.snapshot)
+            calls=private.call_count
+            bad={**row,'host_original':{**row['host_original'],'stdout_span':{**span,'stdout_sha256':'0'*64}}}
+            with self.assertRaisesRegex(Conflict,'COMPARISON_HOST_TRIAL_DIGEST_UNVERIFIED'):
+                read_comparison_host_original(bad,self.snapshot)
+            self.assertEqual(private.call_count,calls)
+            bad={**row,'host_original':{**row['host_original'],'stdout_span':{**span,'offset':True}}}
+            with self.assertRaisesRegex(Conflict,'COMPARISON_HOST_ORIGINAL_SPAN_INVALID'):
+                read_comparison_host_original(bad,self.snapshot)
+
     def test_mapped_trial_checks_apply_to_existing_host_original_route(self):
         from cu40_next_adapters import OWNER_PRODUCT_PAIRS
         from cu40_next_runtime import digest

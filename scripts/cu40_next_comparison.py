@@ -122,10 +122,23 @@ def compare(trials):
 def _host_original_locator(row):
     """Optional exact locator into the already deployed private Host-output route."""
     locator=row.get('host_original')
-    if (not isinstance(locator,dict) or set(locator)!={'request_id','source_run_id','private_run_id','artifact_id'}
+    fields={'request_id','source_run_id','private_run_id','artifact_id'}
+    if (not isinstance(locator,dict) or set(locator) not in (fields,fields|{'stdout_span'})
             or not re.fullmatch(r'req_[a-f0-9]{24}',str(locator['request_id']))
             or any(type(locator[k]) is not int or locator[k]<=0 for k in ('source_run_id','private_run_id','artifact_id'))):
         raise Conflict('COMPARISON_HOST_ORIGINAL_LOCATOR_INVALID')
+    if 'stdout_span' in locator:
+        # The independently approved inventory can select an exact original
+        # JSON object inside retained multi-record stdout. Pin both the full
+        # stream and the byte span; never reserialize a parsed trial.
+        span=locator['stdout_span']
+        if (not isinstance(span,dict) or set(span)!={'offset','length','stdout_sha256'}
+                or type(span['offset']) is not int or type(span['length']) is not int
+                or span['offset']<0 or not 0<span['length']<=1048576
+                or span['offset']+span['length']>1048576
+                or not isinstance(span['stdout_sha256'],str)
+                or not re.fullmatch(r'[a-f0-9]{64}',span['stdout_sha256'])):
+            raise Conflict('COMPARISON_HOST_ORIGINAL_SPAN_INVALID')
     return locator
 
 
@@ -151,7 +164,9 @@ def read_comparison_host_original(row,snapshot):
             or observed.get('repository')!='G-ACE-inc/server-core' or observed.get('result_verified') is not True):
         raise Conflict('COMPARISON_HOST_RECEIPT_UNVERIFIED')
     streams=observed.get('stream_metadata')
-    if (not isinstance(streams,dict) or streams.get('stdout',{}).get('sha256')!=row['sha256']
+    span=loc.get('stdout_span')
+    stream_sha=span['stdout_sha256'] if span is not None else row['sha256']
+    if (not isinstance(streams,dict) or streams.get('stdout',{}).get('sha256')!=stream_sha
             or type(streams['stdout'].get('bytes')) is not int or not 0<streams['stdout']['bytes']<=1048576):
         raise Conflict('COMPARISON_HOST_TRIAL_DIGEST_UNVERIFIED')
     with private_host_output(loc['private_run_id'],loc['request_id'],streams,run=run) as (path,proof):
@@ -163,8 +178,14 @@ def read_comparison_host_original(row,snapshot):
             if z.getinfo('stdout.txt').file_size!=streams['stdout']['bytes']:
                 raise Conflict('COMPARISON_HOST_TRIAL_SIZE_MISMATCH')
             raw=z.read('stdout.txt')
-    if hashlib.sha256(raw).hexdigest()!=row['sha256']:
+    if hashlib.sha256(raw).hexdigest()!=stream_sha:
         raise Conflict('COMPARISON_HOST_TRIAL_DIGEST_UNVERIFIED')
+    if span is not None:
+        end=span['offset']+span['length']
+        if end>len(raw):raise Conflict('COMPARISON_HOST_ORIGINAL_SPAN_INVALID')
+        raw=raw[span['offset']:end]
+        if hashlib.sha256(raw).hexdigest()!=row['sha256']:
+            raise Conflict('COMPARISON_HOST_TRIAL_DIGEST_UNVERIFIED')
     return raw
 
 
