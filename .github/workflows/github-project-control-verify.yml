@@ -182,8 +182,7 @@ jobs:
           printf 'disposable-ci-fixture-not-production-key\n' > "$fixture/bh-test-key"
           chmod 600 "$fixture/"*-test-key
           docker tag gace-server-core-project-control:ci "$GACE_PROJECT_CONTROL_IMAGE"
-          test -z "$(docker ps --all --quiet --filter 'name=^/server-core-project-control
-)"
+          test -z "$(docker ps --all --quiet --filter 'name=^/server-core-project-control$')"
           if docker network inspect gace-internal >/dev/null 2>&1; then
             echo "Unexpected existing CI network"; exit 1
           fi
