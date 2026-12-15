@@ -1010,11 +1010,39 @@ def plan_goal_actions(state, goal, *, live=None):
             "completion_claim": "REQUIRES_ACTUAL_ACCEPTANCE_AUDIT"}
 
 
-def main():
+def _native_turn(argv):
+    # Reuse the existing native caller. It owns admission, identity, revision,
+    # actual execution and the next work packet; this gate is not a controller.
+    try:
+        from scripts.chat_cu_continuation import main as native_main
+    except ModuleNotFoundError as exc:
+        if exc.name not in ("scripts", "scripts.chat_cu_continuation"):
+            raise
+        from chat_cu_continuation import main as native_main
+    return native_main(argv)
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--state", required=True)
-    ap.add_argument("--goal-plan", type=Path, help="Current projection for operational advice; receipt-only without it")
-    args = ap.parse_args()
+    ap.add_argument("--state")
+    ap.add_argument("--goal-plan", type=Path, help="Legacy operational advice; receipt-only without it")
+    ap.add_argument("--cu445-native-context", type=Path)
+    ap.add_argument("--cu445-native-envelope", type=Path)
+    ap.add_argument("--cu445-native-operation", choices=("status", "resume-existing"))
+    args = ap.parse_args(argv)
+    native = (args.cu445_native_context, args.cu445_native_envelope, args.cu445_native_operation)
+    if any(value is not None for value in native):
+        if not all(value is not None for value in native):
+            ap.error("CU445 native context, envelope and operation must be supplied together")
+        # The old state and goal files may remain present during migration.
+        # Do not read either or emit legacy advice under the native controller.
+        return _native_turn([
+            "--cu445-native-context", str(native[0]),
+            "--cu445-native-envelope", str(native[1]),
+            "--cu445-native-operation", native[2],
+        ])
+    if args.state is None:
+        ap.error("--state is required for legacy receipt or plan evaluation")
     state = None
     try:
         with open(args.state, encoding="utf-8") as f:
