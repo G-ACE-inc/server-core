@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722236084",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-b-20261215\ncd \"$wt\"\ntest \"$(git rev-parse HEAD)\" = d8d574735dc423ea2bb3991ac0e759ab0f0a3b40\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('tests/test_mimo_repository.py')\ns=p.read_text()\nold='[(\"src/calls.cjs\", 5, \"alias\")])'\nnew='[(\"src/calls.cjs\", 5, \"alias\"), (\"src/consumer.cjs\", 2, \"keyFor\")])'\nassert s.count(old)==1\np.write_text(s.replace(old,new))\nPY\ngit diff --check\ndocker run --rm --network none --read-only --tmpfs /tmp:mode=1777,size=256m -v \"$wt:/repo:ro\" -w /repo --entrypoint python3 ai-core-mimo-harness:local -B -m unittest discover -s tests -p 'test_mimo_repository.py' -v\ngit add runtime/mimo_repository.py tests/test_mimo_repository.py\ngit -c user.name='seigo-gace' -c user.email='info@g-acebot.com' commit -m 'fix(mimo): distinguish import-bound call candidates from non-call references'\nprintf 'B_HEAD=%s\\n' \"$(git rev-parse HEAD)\"\ngit show --stat --oneline HEAD\nsrc=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-native-20261215/source\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\ndocker run --rm -i --network none --read-only --tmpfs /tmp:mode=1777,size=256m -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/lord -v \"$wt:/repo:ro\" -v \"$src:/lord:ro\" -w /repo --entrypoint python3 ai-core-mimo-harness:local -B - <<'PY'\nfrom runtime.mimo_repository import build_repo_map\nimport json\ntarget=\"server/control/work-graph-execution.js\"\nfor sym, expected in {\"executeWorkGraph\":[1243,1773,1854,1916,1970,2067],\"prepareGraphCandidate\":[1530,3100],\"graphJobStatus\":[2105]}.items():\n    r=build_repo_map(\"/lord\", query=sym, max_chars=24000)\n    refs=[x for x in r.get(\"symbol_references\",[]) if x[\"symbol\"]==sym and x[\"target\"]==target]\n    calls=[x for x in refs if x[\"reference_kind\"]==\"call_syntax_candidate\" and x[\"binding_resolution\"]==\"direct_import_syntax\"]\n    actual=sorted(x[\"line\"] for x in calls if x[\"source\"]==\"server/workflow.js\")\n    bad=[x for x in calls if x[\"source\"]==\"server/control/durable-workflow-stage.js\"]\n    print(json.dumps({\"symbol\":sym,\"actual\":actual,\"expected\":expected,\"wrong_caller\":bad,\"truncated\":r.get(\"truncated\")}),flush=True)\n    assert actual==expected and not bad\nprint(\"REAL_LORD_CALL_SYNTAX_MATCH_9_OF_9\")\nPY\n",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-b"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
