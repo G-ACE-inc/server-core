@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7723307423",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/mimo-complex-case"
+    ],
+    "command": "set -eu\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nroot=\"$base/mimo-l5-01-native-20261215\"\nsource=\"$base/e01-mimo-native-20261215/source\"\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 7021659f7a97f76260609c4e99576ed9b0eb9a12\ntest \"$(sha256sum \"$root/fixture.json\" | cut -d ' ' -f1)\" = ece7582c71e882a39a92b69eec27eb71de300bfc61bbdd5647468f54f564217a\ntest \"$(cat \"$root/baseline.exit\")\" = 1\ntest ! -e \"$root/independent\"\numask 077\nmkdir \"$root/independent\"\ncat > \"$root/independent/verify-l5.cjs\" <<'JS'\n\"use strict\";\nconst fs=require(\"node:fs\"),path=require(\"node:path\"),assert=require(\"node:assert/strict\"),crypto=require(\"node:crypto\"),{spawnSync}=require(\"node:child_process\");\nconst sha=x=>crypto.createHash(\"sha256\").update(x).digest(\"hex\");\nconst suite=require(\"/original/scripts/real-debug-suite.cjs\"),c=suite.select(\"L5-01\"),original=suite.payload(c);\nconst inventory=(root)=>{\n const out={};\n function walk(p,r=\"\"){\n  for(const e of fs.readdirSync(p,{withFileTypes:true})){\n   if(!r&&e.name===\".git\")continue;\n   const rel=r?r+\"/\"+e.name:e.name,absolute=path.join(p,e.name);\n   if(e.isDirectory())walk(absolute,rel);\n   else if(e.isFile())out[rel]=sha(fs.readFileSync(absolute));\n   else throw Error(\"nonregular candidate entry:\"+rel);\n  }\n }\n walk(root);return out;\n};\nfunction check(root,baselineOnly=false){\n const baseline=inventory(\"/baseline\"),before=inventory(root);\n for(const [name,body] of Object.entries(original))assert.equal(baseline[name],suite.digest(body));\n assert.equal(Object.keys(baseline).length,Object.keys(original).length);\n const changed=[...new Set([...Object.keys(baseline),...Object.keys(before)])].filter(k=>baseline[k]!==before[k]);\n if(!baselineOnly){\n  assert.ok(changed.some(k=>k.startsWith(\"src/\")&&before[k]),\"production change required\");\n  assert.ok(changed.every(k=>k.startsWith(\"src/\")||(!baseline[k]&&/^(?:test|tests)\\/[^/]+\\.(?:test\\.)?cjs$/.test(k))),\"protected baseline modified\");\n  for(const k of [\"README.md\",\"package.json\",\"reproduce.cjs\"])assert.equal(before[k],baseline[k]);\n }\n const opts={cwd:root,encoding:\"utf8\",timeout:10000,maxBuffer:1024*1024,env:{PATH:process.env.PATH||\"\",HOME:\"/tmp\",LANG:\"C.UTF-8\"}};\n const pub=spawnSync(process.execPath,[\"reproduce.cjs\"],opts);\n // Existing independent holdout is compiled into a module whose relative\n // require resolves in the candidate. Do not expose its content in receipt.\n const privateSource=suite.testSource(c.holdout_checks);\n const hold=spawnSync(process.execPath,[\"-e\",privateSource],opts);\n const summarize=(r,checks)=>({exit:r.status,signal:r.signal,timeout:r.error?.code===\"ETIMEDOUT\",completed:(r.stdout||\"\").split(/\\r?\\n/).includes(suite.marker(checks)),assertion:/AssertionError/.test(r.stderr||\"\")});\n const p=summarize(pub,c.public_checks),h=summarize(hold,c.holdout_checks);\n const newTests=changed.filter(k=>!baseline[k]&&/^(?:test|tests)\\//.test(k)).map(k=>{\n  const r=spawnSync(process.execPath,[\"--test\",k],opts);return{path:k,exit:r.status,signal:r.signal,error:r.error?.code??null};\n });\n assert.deepEqual(inventory(\"/baseline\"),baseline);\n assert.deepEqual(inventory(root),before);\n const pass=baselineOnly?p.exit!==0&&p.assertion&&!p.timeout&&h.exit!==0&&h.assertion&&!h.timeout:p.exit===0&&p.completed&&h.exit===0&&h.completed&&newTests.every(t=>t.exit===0&&!t.signal&&!t.error);\n return {case_id:c.id,baseline_only:baselineOnly,changed,public:p,holdout:h,new_tests:newTests,baseline_sha256:sha(JSON.stringify(Object.entries(baseline).sort())),candidate_sha256:sha(JSON.stringify(Object.entries(before).sort())),source_unchanged:true,pass};\n}\ntry{const baseline=process.argv[2]===\"baseline\";const r=check(baseline?\"/baseline\":\"/candidate\",baseline);console.log(JSON.stringify(r));process.exitCode=r.pass?0:1}catch(e){console.error(e.message);process.exitCode=2}\nJS\nimage=$(docker inspect --format '{{.Image}}' lord-dev-sandbox-runner-1)\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --user \"$(stat -c %u:%g \"$root/source\")\" --tmpfs /tmp:mode=1777,size=128m -v \"$source:/original:ro\" -v \"$root/source:/baseline:ro\" -v \"$root/independent/verify-l5.cjs:/verify-l5.cjs:ro\" --entrypoint node \"$image\" /verify-l5.cjs baseline > \"$root/independent/baseline-holdout.json\"\ncat \"$root/independent/baseline-holdout.json\"\nsha256sum \"$root/independent/verify-l5.cjs\" \"$root/independent/baseline-holdout.json\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
