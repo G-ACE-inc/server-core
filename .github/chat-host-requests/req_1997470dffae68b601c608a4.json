@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7733237981",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation"
+    ],
+    "command": "set -euo pipefail\n# Recover the failed invocation's exact raw error without repeating its edit.\ncd /home/admin1/server-core\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_433031cc295bd76395c9eaef --writer-ledger\ncd /home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\ntest \"$(git rev-parse HEAD)\" = 29620b5388c46b17e482407b36baef8c89955a9c\ngit diff --check\ngit diff --stat\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('server/control/role-work-item/adapters/patch-engineer-work-item-adapter.js');s=p.read_text()\nassert 'const baseStore=makeRoleWorkItemDurableStore' in s\nassert 'mode=\"start\",validateInventory=null,' in s\ns=s.replace('mode=\"start\",validateInventory=null,','mode=\"start\",')\ns=s.replace('  if(validateInventory)return validateInventory(c,v)===true;\\n','')\np.write_text(s)\np=Path('server/tests/run-authority-durable.test.cjs');s=p.read_text()\nassert 'workItemId:\"candidate-repair-real-binding\",inputBinding:\"original\",validateInventory:()=>true,initial:' in s\ns=s.replace('workItemId:\"candidate-repair-real-binding\",inputBinding:\"original\",validateInventory:()=>true,initial:','workItemId:\"candidate-repair-real-binding\",inputBinding:\"original\",initial:')\na='''  const repo=path.join(root,\"repo\");fs.mkdirSync(repo);fs.writeFileSync(path.join(repo,\"value.js\"),\"module.exports=1;\\\\n\");'''\nassert s.count(a)==1\ns=s.replace(a,a+'\\n  fs.writeFileSync(path.join(repo,\"package.json\"),JSON.stringify({scripts:{test:\"node --test\"}}));')\na='''checks:[{status:pass?\"PASS\":\"FAIL\",check_type:\"UNIT\",executed:true,timed_out:false,exit_code:pass?0:1,sandbox:{backend:\"sidecar+landlock+seccomp\"},candidate_construction:\"MATERIALIZED_VERIFIED\",patch_candidate_id:c.id,patch_candidate_hash:c.candidate_hash}]'''\nb='''checks:[[\"sandbox:node --check value.js\",\"SYNTAX\"],[\"sandbox:test\",\"UNIT\"]].map(([name,check_type],i)=>({name,check_type,status:pass||i===0?\"PASS\":\"FAIL\",executed:true,timed_out:false,exit_code:pass||i===0?0:1,sandbox:{backend:\"sidecar+landlock+seccomp\",job_id:\"fixture-\"+i},snapshot_qualification:\"MATERIALIZED_ENTRIES_MATCH\",candidate_manifest_digest:\"fixture-candidate\",snapshot_manifest_digest:\"fixture-source\",candidate_construction:\"MATERIALIZED_VERIFIED\",patch_candidate_id:c.id,patch_candidate_hash:c.candidate_hash}))'''\nassert s.count(a)==1;s=s.replace(a,b)\n# Same admitted work item cannot repeat an uncertain child step.\na='''  assert.equal(fs.readFileSync(path.join(repo,\"value.js\"),\"utf8\"),\"module.exports=1;\\\\n\");\n }finally{fs.rmSync(root,{recursive:true,force:true});}\n});'''\nassert s.count(a)==1\nb='''  const unknownRun=await recovered.initializeDurable(recovered.start({rawRequest:\"repair value with uncertain step\",repo,projectId:\"P\"}));\n  const unknownArgs={...args,authority:recovered,runId:unknownRun.state.run_id};\n  const pending=await continueCandidateRepairWorkItem(unknownArgs);\n  const pendingStore=require(\"../control/role-work-item/durable-store.js\").makeRoleWorkItemDurableStore({authority:recovered,runId:unknownArgs.runId});\n  await pendingStore.beginStep(pending.state.key,pending.state);\n  await assert.rejects(continueCandidateRepairWorkItem({...unknownArgs,initial:null,original:before,mode:\"resume\"}),/ROLE_STEP_OUTCOME_UNKNOWN/);\n  assert.equal(repairs,1);\n  assert.equal(fs.readFileSync(path.join(repo,\"value.js\"),\"utf8\"),\"module.exports=1;\\\\n\");\n }finally{fs.rmSync(root,{recursive:true,force:true});}\n});'''\ns=s.replace(a,b)\np.write_text(s)\nPY\ngit diff --check\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m -e HOME=/tmp -e NODE_PATH=/app/node_modules -v \"$PWD:/candidate:ro\" -w /candidate --entrypoint sh \"$image\" -c 'node --check server/workflow.js && node --check server/control/role-work-item/adapters/patch-engineer-work-item-adapter.js && node --test server/tests/run-authority-durable.test.cjs server/tests/role-work-item-durable-store.test.cjs server/tests/work-graph-execution.test.cjs server/tests/durable-workflow-recovery-data.test.cjs server/tests/sandbox-candidate-verification.test.cjs'\ngit -c user.name='seigo-gace' -c user.email='info@g-acebot.com' commit -m 'Resume parent verification graph from exact durable repair work item; commit observation atomically' -- server/control/role-work-item/durable-store.js server/control/role-work-item/adapters/patch-engineer-work-item-adapter.js server/workflow.js server/tests/run-authority-durable.test.cjs\ngit rev-parse HEAD\ngit status --porcelain\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
