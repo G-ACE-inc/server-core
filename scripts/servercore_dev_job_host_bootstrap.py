@@ -747,6 +747,7 @@ _OWNER_ORIGINAL_LOCATORS = {
     "admission_original_reader": "admission_decision_locator_reader",
     "checkpoint_original_reader": "checkpoint_original_locator_reader",
     "owner_host_source_reader": "owner_host_source_locator_reader",
+    "work_receipt_reader": "work_receipt_locator_reader",
 }
 
 
@@ -799,7 +800,7 @@ def _bind_owner_original_readers(context, candidate, root, entry, revision, owne
         if (runtime is None or not callable(getattr(runtime, "digest", None))
                 or Path(getattr(runtime, "__file__", "")).resolve() != root / "scripts/cu40_next_runtime.py"):
             raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
-        if name in ("admission_original_reader", "checkpoint_original_reader"):
+        if name in ("admission_original_reader", "checkpoint_original_reader", "work_receipt_reader"):
             if not callable(getattr(candidate, "_read_owner_private_record", None)):
                 raise AdmissionError("OWNER_ORIGINAL_LEDGER_READER_UNAVAILABLE")
         def ledger(pin):
@@ -859,6 +860,31 @@ def _bind_owner_original_readers(context, candidate, root, entry, revision, owne
                 # projection reconstructed from the frozen snapshot.
                 return {"snapshot": original["snapshot"], "record": record}
             result[name] = checked_reader(read_checkpoint)
+        elif name == "work_receipt_reader":
+            # Reuse the independently retained work receipt, not candidate
+            # result text or inferred elapsed time. The locator is supplied by
+            # the actual owner and the existing private reader checks its file
+            # ownership, placement and bytes. Runtime.validate_receipt remains
+            # the independent shape/resource/interval check at settlement.
+            def read_work_receipt(action, intent, observation, locate=locator):
+                if (action.get("owner_current") != entry["owner_current"]
+                        or intent.get("payload_digest") != runtime.digest(action)
+                        or getattr(observation, "kind", None) != "OBSERVED"
+                        or not isinstance(intent.get("id"), str)
+                        or not intent["id"]):
+                    raise AdmissionError("OWNER_WORK_RECEIPT_ORIGINAL_SCOPE_MISMATCH")
+                pin = locate(deepcopy(action), deepcopy(intent), deepcopy(observation))
+                if pin is None:
+                    return None
+                record = ledger(pin)
+                if (not isinstance(record, dict)
+                        or record.get("operation_id") != intent["id"]
+                        or record.get("action_digest") != intent["payload_digest"]
+                        or record.get("scope") != "ADMITTED_TOOL"
+                        or record.get("kind") != action.get("work_kind")):
+                    raise AdmissionError("OWNER_WORK_RECEIPT_ORIGINAL_SCOPE_MISMATCH")
+                return record
+            result[name] = checked_reader(read_work_receipt)
         else:
             def read_source(action, intent, deadline, locate=locator):
                 if (action.get("owner_current") != entry["owner_current"]

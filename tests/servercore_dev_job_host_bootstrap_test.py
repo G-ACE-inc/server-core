@@ -731,6 +731,57 @@ class BootstrapTests(unittest.TestCase):
             with self.assertRaisesRegex(m.AdmissionError,"OWNER_ORIGINAL_CAPABILITY_BINDING_MISMATCH"):
                 m._bind_owner_original_readers(context,candidate,root,entry,rev,job)
 
+    def test_owner_work_receipt_locator_reads_existing_record(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        import hashlib, json
+        root = m.ROOT / ".worktrees/cu445"
+        (root / "scripts").mkdir(parents=True)
+        ledger = root / "originals"
+        ledger.mkdir(mode=0o700)
+        owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+        def digest(value):
+            return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        action = {"owner_current":owner,"work_kind":"IMPLEMENTATION_TOOL","resources":["file:real.py"],"work_paths":["real.py"]}
+        intent = {"id":"next-"+"1"*32,"payload_digest":digest(action)}
+        receipt = {"operation_id":intent["id"],"action_digest":intent["payload_digest"],
+                   "scope":"ADMITTED_TOOL","kind":action["work_kind"],"clock_id":"existing",
+                   "started_ns":1,"ended_ns":2,"exit_code":0,"receipt_id":"a"*64,
+                   "resources":action["resources"],"before":{"real.py":"b"*64},"after":{"real.py":"c"*64}}
+        path = ledger / "actual-work.json"
+        def save(value):
+            path.write_text(json.dumps(value));path.chmod(0o600)
+            return {"root":str(ledger),"name":path.name,"record_sha256":digest(value)}
+        pin = save(receipt)
+        locator = Mock(return_value=pin)
+        context = SimpleNamespace(work_receipt_locator_reader=locator)
+        rt = SimpleNamespace(__file__=str(root/"scripts/cu40_next_runtime.py"),digest=digest)
+        reader = Mock(side_effect=lambda directory,file:json.loads(file.read_text()))
+        candidate = SimpleNamespace(_read_owner_private_record=reader)
+        with patch.dict(sys.modules,{"cu40_next_runtime":rt}):
+            self.assertTrue(m._owner_original_capability_available(context,"work_receipt_reader"))
+            caps=m._bind_owner_original_readers(context,candidate,root,{"owner_current":owner},"b"*40,object())
+            observation=SimpleNamespace(kind="OBSERVED")
+            self.assertEqual(caps["work_receipt_reader"](action,intent,observation),receipt)
+            reader.assert_called_once_with(ledger,path)
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_WORK_RECEIPT_ORIGINAL_SCOPE_MISMATCH"):
+                caps["work_receipt_reader"](action,{**intent,"payload_digest":"f"*64},observation)
+            locator.return_value=save({**receipt,"operation_id":"next-"+"2"*32})
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_WORK_RECEIPT_ORIGINAL_SCOPE_MISMATCH"):
+                caps["work_receipt_reader"](action,intent,observation)
+            locator.return_value=save({**receipt,"scope":"ISOLATED_TOOL"})
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_WORK_RECEIPT_ORIGINAL_SCOPE_MISMATCH"):
+                caps["work_receipt_reader"](action,intent,observation)
+            locator.return_value=pin
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_ORIGINAL_LEDGER_DIGEST_MISMATCH"):
+                caps["work_receipt_reader"](action,intent,observation)
+            locator.return_value=None
+            self.assertIsNone(caps["work_receipt_reader"](action,intent,observation))
+            context.work_receipt_reader=Mock()
+            self.assertFalse(m._owner_original_capability_available(context,"work_receipt_reader"))
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_ORIGINAL_CAPABILITY_BINDING_MISMATCH"):
+                m._bind_owner_original_readers(context,candidate,root,{"owner_current":owner},"b"*40,object())
+
     def test_fixed_candidate_loader_uses_only_committed_modules(self):
         from types import SimpleNamespace
         from unittest.mock import Mock
