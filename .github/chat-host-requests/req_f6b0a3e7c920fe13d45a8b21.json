@@ -1,0 +1,38 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7735059381",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated",
+      "fixture:debug-ai/r2-focused",
+      "model:ai-core/mimo9b"
+    ],
+    "command": "set -euo pipefail\nowner=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215\nsrc=\"$root/source\"\nsha=40c8ceb28c00096b9c09b21e355eea1d85468bec\nimage=ai-core-mimo-harness:lord-gpt-40c8ceb28-ro\nstage=\"$root/harness-input-40c8ceb28\"\ncandidate=\"$root/candidate-harness-40c8ceb28\"\nname=lord-r2-focused-mimo-40c8ceb28-20261215\ntest \"$(git -C \"$owner\" rev-parse HEAD)\" = \"$sha\"\ntest -z \"$(git -C \"$owner\" status --porcelain)\"\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest -z \"$(git -C \"$src\" status --porcelain)\"\ntest \"$(sha256sum \"$root/task.txt\" | cut -d' ' -f1)\" = bc25d71e6ba80947bdfc7a0f01e80f6bd65daf86ce29b48a40398eeba39aeea4\ntest -d \"$root/candidate\"\ntest \"$(docker inspect -f '{{.State.Running}}' lord-r2-focused-mimo-20261215)\" = false\ntest \"$(docker inspect -f '{{.State.Running}}' lord-e07-bound-repair-20261215)\" = false\ntest -z \"$(docker ps --filter label=com.docker.compose.service=mimo-harness --format '{{.ID}}')\"\ntest -d \"$stage\"\ntest -d \"$candidate\"\ntest -z \"$(find \"$stage\" -mindepth 1 -maxdepth 1 -print -quit)\"\ntest -z \"$(find \"$candidate\" -mindepth 1 -maxdepth 1 -print -quit)\"\ntest ! -e \"$root/compose.image.40c8ceb28.yml\"\ntest ! -e \"$root/identity.40c8ceb28\"\nif docker inspect \"$name\" >/dev/null 2>&1; then exit 3; fi\nimageid=$(docker image inspect -f '{{.Id}}' \"$image\")\ntest \"$imageid\" = sha256:40a9438c3f61a7c2ab24f9345053502b809beca60dcb11a1b0b6415e629a3169\ntest \"$(docker inspect -f '{{.State.Health.Status}}' ai-mimo9b)\" = healthy\ntest \"$(docker inspect -f '{{.State.Health.Status}}' ai-core-model-gate)\" = healthy\ntmp=$(mktemp -d \"$root/.r2-deps.XXXXXXXX\")\ntrap 'rm -rf \"$tmp\"' EXIT\nmkdir \"$tmp/deps\"\nnodeimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm --network none --read-only --cap-drop ALL -v \"$tmp/deps:/deps:rw\" --entrypoint sh \"$nodeimage\" -c 'cp -R /app/node_modules/. /deps/'\nchmod -R a+rX \"$tmp/deps\"\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config -v \"$src:/source:ro\" -v \"$stage:/workspace:rw\" -v \"$tmp/deps:/deps:ro\" -w /app --entrypoint python3 \"$image\" -B - <<'PY'\nfrom pathlib import Path\nfrom runtime.mimo_harness import _prepare_workspace\nimport shutil, subprocess\nw=Path('/workspace')\n_prepare_workspace(Path('/source'),w)\nshutil.copytree('/deps',w/'node_modules',symlinks=True,dirs_exist_ok=True)\nassert subprocess.check_output(['git','-C',str(w),'rev-parse','HEAD'],text=True).strip()=='12fc1bb6e76f359a0ac750f0569174caa85fe662'\nassert not subprocess.check_output(['git','-C',str(w),'status','--porcelain'],text=True).strip()\nprint('R2_NATIVE_GIT_TS_INPUT_READY')\nPY\nprintf 'services:\\n  mimo-harness:\\n    image: %s\\n' \"$image\" > \"$root/compose.image.40c8ceb28.yml\"\ngateid=$(docker inspect -f '{{.Image}}' ai-core-model-gate)\nprintf 'source=%s\\nharness=%s\\nimage=%s\\ngate=%s\\ntask=%s\\n' \"$(git -C \"$stage\" rev-parse HEAD)\" \"$sha\" \"$imageid\" \"$gateid\" \"$(sha256sum \"$root/task.txt\" | cut -d' ' -f1)\" > \"$root/identity.40c8ceb28\"\ntest -z \"$(docker ps --filter label=com.docker.compose.service=mimo-harness --format '{{.ID}}')\"\nMIMO_SOURCE_HOST=\"$stage\" MIMO_CANDIDATE_HOST=\"$candidate\" MIMO_CONTEXT_WINDOW=16384 MIMO_HARNESS_SOURCE_REVISION=\"$sha\" MIMO_HARNESS_IMAGE=\"$image\" MIMO_HARNESS_IMAGE_DIGEST=\"$imageid\" AI_CORE_GATE_IMAGE=\"$(docker inspect -f '{{.Config.Image}}' ai-core-model-gate)\" AI_CORE_GATE_IMAGE_DIGEST=\"$gateid\" docker compose --env-file /home/admin1/projects/ai-core/.env -f \"$owner/compose.mimo-harness.yml\" -f \"$root/compose.image.40c8ceb28.yml\" --profile mimo-harness run -d --no-deps --name \"$name\" mimo-harness --repo /workspace --context-window 16384 --step-limit 12 --max-tokens 2048 --temperature 0.6 --receipt /candidate/receipt.json --task \"$(cat \"$root/task.txt\")\"\ndocker inspect -f '{{.Id}} {{.State.Status}} {{.Image}} {{.State.StartedAt}}' \"$name\"\ntest -z \"$(git -C \"$src\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
