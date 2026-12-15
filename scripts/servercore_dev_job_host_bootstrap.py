@@ -863,7 +863,7 @@ def _bind_owner_original_readers(context, candidate, root, entry, revision, owne
                 # Read the committed blob, never a mutable checkout file.
                 raw = subprocess.run(["git", "-C", str(root), "show", revision + ":" + pin["path"]],
                     check=True, capture_output=True, timeout=min(10, remaining)).stdout
-                if (not 0 < len(raw) <= 180000 or hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\\0" + raw).hexdigest() != pin["blob_sha"]
+                if (not 0 < len(raw) <= 180000 or hashlib.sha1(b"blob " + str(len(raw)).encode() + bytes([0]) + raw).hexdigest() != pin["blob_sha"]
                         or hashlib.sha256(raw).hexdigest() != action["host_request"].get("source_sha256")):
                     raise AdmissionError("OWNER_HOST_SOURCE_DIGEST_MISMATCH")
                 owner_job.check_head(root, entry, revision)

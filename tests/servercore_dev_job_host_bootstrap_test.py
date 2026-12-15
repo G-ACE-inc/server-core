@@ -664,7 +664,7 @@ class BootstrapTests(unittest.TestCase):
         git("init")
         git("config", "user.email", "fixture@example.invalid")
         git("config", "user.name", "fixture")
-        raw = b"print('owner original')\\n"
+        raw = b"print('owner original')" + bytes([10])
         (root / "command.py").write_bytes(raw)
         git("add", "command.py")
         git("commit", "-m", "original")
