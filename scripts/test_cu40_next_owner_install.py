@@ -7,6 +7,21 @@ from cu40_next_runtime import Conflict
 
 class Tests(unittest.TestCase):
 
+    def test_status_projection_loss_defers_review_without_false_ready(self):
+        from cu40_next_cli import projection_limited_status
+        status={'schema_version':'cu40-next.status.v1','snapshot_revision':5,'goal_identity':'g',
+                'phase':'ACTIVE','disposition':'CONTINUATION_REVIEW_REQUIRED','next_packet':[],
+                'continuation_review':{'gpt_review_packet':{'operation':'replan'}},
+                'execution_contract':{},'verified_complete':False}
+        actual=projection_limited_status(status,[],['blocked'])
+        self.assertEqual(actual['disposition'],'WAIT_OR_RECONCILE')
+        self.assertIsNone(actual['continuation_review'])
+        self.assertEqual(actual['projection_deferred_review'],status['continuation_review'])
+        self.assertEqual(actual['dependency_projection_pending'],['blocked'])
+        self.assertFalse(actual['verified_complete'])
+        self.assertEqual(actual['execution_contract']['next_operation'],'resume_existing_to_verify_dependency_current')
+        self.assertEqual(status['disposition'],'CONTINUATION_REVIEW_REQUIRED')
+
     def test_protected_native_reconcile_projects_settlement_before_refill(self):
         from unittest.mock import Mock
         from cu40_next_runtime import Runtime

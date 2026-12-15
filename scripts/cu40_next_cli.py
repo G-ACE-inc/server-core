@@ -185,6 +185,29 @@ def progress_updates(result,previous=None):
                 changes.append(row)
     return changes
 
+def projection_limited_status(status,independent,blocked,independent_mechanical=()):
+    """Keep the actual review/evidence but do not request an inadmissible replan."""
+    safe={**status,'next_packet':independent,'dependency_projection_pending':blocked,
+          'verified_complete':False}
+    if status.get('phase')=='ACTIVE':
+        if status.get('continuation_review') is not None:
+            safe['projection_deferred_review']=deepcopy(status['continuation_review'])
+            safe['continuation_review']=None
+        if independent:
+            safe['disposition']='AI_REQUIRED'
+        elif independent_mechanical:
+            safe['disposition']='READY'
+        elif safe.get('disposition') in ('AI_REQUIRED','READY','CONTINUATION_REVIEW_REQUIRED'):
+            safe['disposition']='WAIT_OR_RECONCILE'
+        if isinstance(status.get('parallel_plan'),dict):
+            plan=status['parallel_plan']
+            safe['parallel_plan']={**plan,'mechanical_actions':list(independent_mechanical),
+                'projection_deferred_mechanical':[n for n in plan.get('mechanical_actions',[]) if n not in independent_mechanical]}
+    safe['execution_contract']={**status.get('execution_contract',{}),
+        'next_operation':'resume_existing_to_verify_dependency_current'}
+    return safe
+
+
 def native_work_view(result,previous=None,*,reconnect=False):
     """Return the next actual GPT operation using the existing CLI contract.
 
@@ -833,7 +856,7 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                 if not isinstance(status,dict) or status.get('schema_version')!='cu40-next.status.v1':return status
                 packets=status.get('next_packet',[])
                 def independent_packet(p):return runtime._projection_independent(p.get('mapping',{})) is True
-                if not projection_pending and not any(not independent_packet(p) for p in packets):return status
+                if not projection_pending and not any(not independent_packet(p) for p in packets) and not status.get('continuation_review') and status.get('disposition')!='READY':return status
                 proof=status.get('current_projection')
                 try:
                     saved=runtime.store.load()
@@ -859,13 +882,15 @@ def main(argv=None, *, installed_runtime=None, installed_manifest=None, installe
                         independent=runtime._packets(saved,runtime._plan(saved),exclude_dependent=True)
                 except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError,UnboundLocalError):
                     pass
-                safe={**status,'next_packet':independent,'dependency_projection_pending':blocked,
-                      'verified_complete':False}
-                if not safe['next_packet'] and safe.get('disposition')=='AI_REQUIRED':
-                    safe['disposition']='WAIT_OR_RECONCILE'
-                safe['execution_contract']={**status.get('execution_contract',{}),
-                    'next_operation':'resume_existing_to_verify_dependency_current'}
-                return safe
+                mechanical=[]
+                try:
+                    if (saved['revision']==status['snapshot_revision'] and saved['goal_identity']==status['goal_identity']):
+                        actions=saved['goal']['actions']
+                        mechanical=[n for n in status.get('parallel_plan',{}).get('mechanical_actions',[])
+                                    if runtime._projection_independent(actions.get(n,{})) is True]
+                except (RuntimeError,ValueError,OSError,KeyError,TypeError,AttributeError,UnboundLocalError):
+                    pass
+                return projection_limited_status(status,independent,blocked,mechanical)
             if result.get('schema_version')=='cu40-next.status.v1':result=bound_packets(result)
             elif isinstance(result.get('status'),dict):result={**result,'status':bound_packets(result['status'])}
         if prepared is not None:result['bootstrap']=prepared
