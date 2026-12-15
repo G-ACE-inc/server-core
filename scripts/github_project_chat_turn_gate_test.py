@@ -9,6 +9,59 @@ gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
 class DecisionTests(unittest.TestCase):
+    def test_native_turn_delegates_without_legacy_plan(self):
+        from unittest.mock import patch
+        import contextlib
+        import io
+        for operation in ("status", "resume-existing"):
+            with self.subTest(operation=operation), patch.object(gate, "_native_turn", return_value=0) as native, \
+                    patch.object(gate, "evaluate", side_effect=AssertionError("legacy receipt")), \
+                    patch.object(gate, "plan_goal_actions", side_effect=AssertionError("legacy plan")), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                args = ["--cu445-native-context", "context.json", "--cu445-native-envelope",
+                        "envelope.json", "--cu445-native-operation", operation]
+                self.assertEqual(gate.main(["--state", "absent-state.json", "--goal-plan", "absent-plan.json", *args]), 0)
+                native.assert_called_once_with(args)
+                self.assertEqual(output.getvalue(), "")
+
+    def test_owner_native_turn_keeps_context_in_process(self):
+        from unittest.mock import patch
+        import contextlib
+        import io
+        owner = object()
+        args = ["--cu445-native-envelope", "envelope.json", "--cu445-native-operation", "status"]
+        with patch.object(gate, "_native_turn", return_value=0) as native:
+            self.assertEqual(gate.main(["--state", "absent-state.json", *args], owner_context=owner,
+                                       owner_expected_head="a"*40), 0)
+            native.assert_called_once_with(args, owner_context=owner, owner_expected_head="a"*40)
+        with patch.object(gate, "_native_turn") as native, contextlib.redirect_stderr(io.StringIO()):
+            for bad_args, context, head in [(args, owner, None), (args + ["--cu445-native-context", "untrusted.json"], owner, "a"*40)]:
+                with self.assertRaises(SystemExit) as caught:
+                    gate.main(bad_args, owner_context=context, owner_expected_head=head)
+                self.assertEqual(caught.exception.code, 2)
+            native.assert_not_called()
+
+    def test_native_turn_forwards_actual_progress_consumer(self):
+        from unittest.mock import patch
+        sink = lambda packet: None
+        args = ["--cu445-native-context", "context.json", "--cu445-native-envelope",
+                "envelope.json", "--cu445-native-operation", "status"]
+        with patch.object(gate, "_native_turn", return_value=0) as native:
+            self.assertEqual(gate.main(args, progress_sink=sink), 0)
+            native.assert_called_once_with(args, progress_sink=sink)
+
+    def test_incomplete_native_turn_rejected(self):
+        from unittest.mock import patch
+        import contextlib
+        import io
+        with patch.object(gate, "_native_turn") as native, \
+                patch.object(gate, "evaluate", side_effect=AssertionError("legacy fallback")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as caught:
+                gate.main(["--state", "absent-state.json", "--cu445-native-context", "context.json"])
+            self.assertEqual(caught.exception.code, 2)
+            native.assert_not_called()
+
     def test_malformed_decision_types_do_not_crash_or_dispatch(self):
         self.assertEqual(gate.evaluate({"phase": []}), "GATE_PHASE_INVALID")
         self.assertEqual(gate.evaluate({"phase": "STOP", "stop_reason": {}}),

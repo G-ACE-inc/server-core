@@ -110,6 +110,24 @@ class Base(unittest.TestCase):
         self.assertEqual(len(self.fake.calls), before, "denied request must not start a container")
 
 
+class TrustedOwnerLaunch(unittest.TestCase):
+    def test_socket_request_cannot_select_owner_operation(self):
+        with self.assertRaisesRegex(job.JobError, "REQUEST_SHAPE_INVALID"):
+            job.validate({"schema": job.SCHEMA, "owner_runtime": {}}, {})
+
+    def test_missing_or_unregistered_owner_capability_does_not_invoke(self):
+        from types import SimpleNamespace
+        root = Path("/owner")
+        owner = SimpleNamespace(ROOT=root)
+        with patch.object(job, "load_policy", return_value={"registered_repositories":{"G-ACE-inc/server-core":{"owner":"G-ACE-inc","root":str(root)}}}):
+            with self.assertRaisesRegex(job.JobError, "OWNER_RUNTIME_CAPABILITIES_REQUIRED"):
+                job.run_owner_operation(session="req_"+"a"*24, expected_sha="b"*40,
+                    owner_runtime={}, owner_job=owner, project_control=None, root=root)
+            with self.assertRaisesRegex(job.JobError, "OWNER_RUNTIME_EXACT_SESSION_REQUIRED"):
+                job.run_owner_operation(session="req_"+"a"*24, expected_sha="b"*40,
+                    owner_runtime=dict.fromkeys(("entry","argv","owner_admission","capabilities","owner_control","current_reader")),
+                    owner_job=owner, project_control=None, root=root)
+
 class ProvisionerPositive(Base):
     def test_sandbox_shape_is_fixed_and_minimal(self):
         result = self.go(self.request(argv=["python3", "-c", "print(1)"]))
@@ -202,6 +220,54 @@ class ProvisionerPositive(Base):
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
 
 
+class ActualPatchOriginal(Base):
+    def test_existing_worker_records_actual_git_apply_and_replay_keeps_original(self):
+        # Real git and Python operations in the private disposable workspace.
+        # Replace only the Docker transport in this isolated regression.
+        def actual(cmd, timeout, kill):
+            argv=[cmd[cmd.index("--entrypoint")+1]]+cmd[cmd.index(IMAGE)+1:]
+            mount=cmd[cmd.index("--mount")+1]
+            cwd=Path(mount.split("src=",1)[1].split(",dst=",1)[0])
+            proc=subprocess.run(argv,cwd=cwd,capture_output=True,timeout=timeout)
+            return proc.returncode,proc.stdout,proc.stderr,False,False
+        workspace=job.workspace_path(job.workspace_base(self.root),self.sid)
+        job.create_workspace(self.root,workspace,head(self.root))
+        patch_data=b"diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-hello\n+actual work\n"
+        (workspace/"change.patch").write_bytes(patch_data)
+        self.state.mkdir(mode=0o700)
+        _,meta,_=job.state_paths(self.state,"req_"+"b"*24,self.sid)
+        job._write_private(meta,{"base_sha":head(self.root),"repository":"G-ACE-inc/server-core"})
+        req=self.request(argv=["git","apply","change.patch"])
+        result=self.go(req,runner=actual)
+        self.assertEqual(result["job_exit"],0)
+        self.assertNotIn("work_original",result)
+        original,_,_=job.state_paths(self.state,req["id"],self.sid)
+        record=json.loads(original.read_text())
+        import hashlib
+        proof=record["work_original"]
+        self.assertEqual(proof["paths"],["README.md"])
+        self.assertEqual(proof["before"],{"README.md":hashlib.sha256(b"hello\n").hexdigest()})
+        self.assertEqual(proof["after"],{"README.md":hashlib.sha256(b"actual work\n").hexdigest()})
+        self.assertEqual(proof["patch_sha256"],hashlib.sha256(patch_data).hexdigest())
+        self.assertLess(proof["started_ns"],proof["ended_ns"])
+        self.assertEqual(proof["scope"],"DEV_JOB_SANDBOX")
+        self.assertEqual((workspace/"README.md").read_bytes(),b"actual work\n")
+        saved=original.read_bytes()
+        def no_dispatch(*args):
+            raise AssertionError("original effect must never be replayed")
+        again=self.go(req,runner=no_dispatch)
+        self.assertTrue(again["replayed"])
+        self.assertNotIn("work_original",again)
+        self.assertEqual(original.read_bytes(),saved)
+        self.assertEqual((self.root/"README.md").read_bytes(),b"hello\n")
+
+    def test_missing_original_and_non_patch_never_create_measurement(self):
+        for argv in (["git","status"],["git","apply","../outside.patch"],["git","apply","change.patch"]):
+            result=self.go(self.request(argv=argv))
+            original,_,_=job.state_paths(self.state,result["request_id"],self.sid)
+            self.assertNotIn("work_original",json.loads(original.read_text()))
+
+
 class IndependentCheckoutAdmission(Base):
     def candidate(self):
         return {
@@ -276,6 +342,537 @@ class IndependentCheckoutAdmission(Base):
         with self.assertRaisesRegex(job.JobError, "ISOLATED_CHECKOUT_ORIGIN_DENIED"):
             job.verify_candidate_origin(other, "G-ACE-inc/server-core", entry)
 
+
+    def test_trusted_owner_launch_with_committed_candidate_and_revocation(self):
+        # Real separate git roots and committed test-only registry. The
+        # preloaded entry is an isolated test implementation, not a real grant.
+        from types import SimpleNamespace
+        repo = "G-ACE-inc/server-core"
+        candidate = self.candidate()
+        other = Path(candidate["root"])
+        other.parent.mkdir()
+        subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(self.root), str(other)], check=True, capture_output=True)
+        run_git(other, "checkout", "-q", "-b", candidate["branch"])
+        run_git(other, "remote", "set-url", "origin", "https://github.com/"+repo+".git")
+        (other / "scripts").mkdir(exist_ok=True)
+        source = other / "scripts/cu40_next_installed.py"
+        source.write_text("def run_registered_owner_operation(argv, **kw):\n    return argv, kw\n")
+        run_git(other, "add", "scripts")
+        run_git(other, "commit", "-qm", "candidate")
+        candidate["expected_sha"] = head(other)
+        contract = json.loads((self.root / job.CONTRACT_REL).read_text())
+        contract["dev_job"]["registered_repositories"][repo]["isolated_checkouts"] = [candidate]
+        (self.root / job.CONTRACT_REL).write_text(json.dumps(contract))
+        (self.root / "scripts").mkdir(exist_ok=True)
+        for filename in ("servercore_dev_job_socket.py", "github_project_control.py", "work_routine_design_entry_gate.py"):
+            shutil.copyfile(ROOT / "scripts" / filename, self.root / "scripts" / filename)
+        shutil.copyfile(ROOT / "operations/github-project-control.json", self.root / "operations/github-project-control.json")
+        shutil.copyfile(ROOT / "operations/github-project-rule-plane.json", self.root / "operations/github-project-rule-plane.json")
+        # Exclude the independent clone from the primary committed tree.
+        run_git(self.root, "add", "operations", "scripts")
+        run_git(self.root, "commit", "-qm", "isolated owner contract")
+        def loaded(name, path):
+            spec = importlib.util.spec_from_file_location(name, path)
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[name] = mod
+            self.addCleanup(sys.modules.pop, name, None)
+            # A clean checkout is part of the actual admission boundary.
+            with patch.object(sys, "dont_write_bytecode", True):
+                spec.loader.exec_module(mod)
+            return mod
+        owner = loaded("cu445_fixture_owner", self.root / "scripts/servercore_dev_job_socket.py")
+        owner.ROOT = self.root
+        control = loaded("cu445_fixture_control", self.root / "scripts/github_project_control.py")
+        entry = loaded("cu445_fixture_candidate", source)
+        current = {"issue_url":candidate["owner_current"],"item_id":candidate["project_item"],
+                   "fields":{"Mutation Owner":"GPT_CHAT","Change Unit":"CU445"}}
+        admitted = [True]
+        readers = ("store_authority_reader", "route_authorizer", "projection_authorizer",
+                   "admission_original_reader", "checkpoint_original_reader", "work_receipt_reader",
+                   "owner_host_source_reader", "transfer_authorizer")
+        caps = {k:lambda *a:None for k in readers}
+        caps.update(owner_current=current["issue_url"],mutation_owner="GPT_CHAT",change_unit="CU445",
+                    source_root=self.root,manifest={},acceptance_verifiers={"test":lambda *a:False})
+        payload = {"entry":entry.run_registered_owner_operation,"argv":["status"],
+                   "owner_admission":lambda c,r:admitted[0],"capabilities":caps,
+                   "owner_control":None,"current_reader":lambda url:current}
+        opts = dict(session=candidate["sessions"][0], expected_sha=candidate["expected_sha"],
+                    owner_runtime=payload, owner_job=owner, project_control=control, root=self.root)
+        with patch.object(control,"verify_project_identity"), patch.object(control,"find_item_id",return_value=current["item_id"]), patch.object(control,"read_field_value",side_effect=lambda item,field,contract:current["fields"][field]):
+            caps["project_changed_condition_reader"] = lambda *a: False
+            argv, passed = owner.run_owner_operation(**opts)
+            placement = passed["project_placement_reader"](current["issue_url"], current["item_id"], "GPT_CHAT", "CU445")
+            self.assertEqual(placement["placement_realpath"], str(other))
+            self.assertEqual(placement["head"], candidate["expected_sha"])
+            self.assertEqual(placement["project_item_id"], current["item_id"])
+            self.assertFalse(passed["project_changed_condition_reader"]())
+            with self.assertRaisesRegex(owner.JobError, "PROJECT_PLACEMENT_SCOPE_MISMATCH"):
+                passed["project_placement_reader"](current["issue_url"], "wrong", "GPT_CHAT", "CU445")
+            # Proposal generation validates a private copy, never changes
+            # the committed registry or replaces a previously admitted entry.
+            with self.assertRaisesRegex(owner.JobError, "REGISTRATION_ALREADY_EXISTS"):
+                owner.propose_cu445_checkout(expected_sha=candidate["expected_sha"],
+                    sessions=candidate["sessions"], project_control=control, root=self.root)
+            base_policy = owner.load_policy(self.root)
+            base_policy["registered_repositories"][repo].pop("isolated_checkouts")
+            original = (self.root / job.CONTRACT_REL).read_bytes()
+            with patch.object(owner,"load_policy",return_value=base_policy):
+                proposal = owner.propose_cu445_checkout(expected_sha=candidate["expected_sha"],
+                    sessions=candidate["sessions"], project_control=control, root=self.root)
+            self.assertEqual(proposal["registry_entry"], candidate)
+            self.assertTrue(proposal["proposal_only"])
+            self.assertFalse(proposal["registry_written"])
+            self.assertFalse(proposal["dispatch_authorized"])
+            self.assertEqual((self.root / job.CONTRACT_REL).read_bytes(), original)
+            self.assertNotIn("isolated_checkouts", base_policy["registered_repositories"][repo])
+            review_branch = "feat/cu445-native-exchange-rev989-review"
+            run_git(other, "checkout", "-qb", review_branch)
+            with patch.object(owner,"load_policy",return_value=base_policy):
+                reviewed = owner.propose_cu445_checkout(expected_sha=candidate["expected_sha"],
+                    sessions=candidate["sessions"], project_control=control, root=self.root)
+                self.assertEqual(reviewed["registry_entry"], {**candidate, "branch":review_branch})
+                self.assertFalse(reviewed["dispatch_authorized"])
+                self.assertFalse(reviewed["registry_written"])
+                marker = other / "uncommitted-candidate"
+                marker.write_text("preserve")
+                with self.assertRaisesRegex(owner.JobError,"OWNER_REGISTRATION_CANDIDATE_DIRTY"):
+                    owner.propose_cu445_checkout(expected_sha=candidate["expected_sha"],
+                        sessions=candidate["sessions"], project_control=control, root=self.root)
+                self.assertEqual(marker.read_text(),"preserve")
+                marker.unlink()
+                run_git(other, "checkout", "-qb", "feat/unreviewed")
+                with self.assertRaisesRegex(owner.JobError,"OWNER_REGISTRATION_REVIEW_BRANCH_REQUIRED"):
+                    owner.propose_cu445_checkout(expected_sha=candidate["expected_sha"],
+                        sessions=candidate["sessions"], project_control=control, root=self.root)
+            run_git(other, "checkout", "-q", candidate["branch"])
+            self.assertEqual((self.root / job.CONTRACT_REL).read_bytes(), original)
+            self.assertEqual(argv,["status"])
+            self.assertIs(passed["store_authority_reader"],caps["store_authority_reader"])
+            self.assertIs(passed["admission_original_reader"],caps["admission_original_reader"])
+            self.assertTrue(passed["owner_admission"](current,candidate["expected_sha"]))
+            admitted[0]=False
+            self.assertFalse(passed["owner_admission"](current,candidate["expected_sha"]))
+            with self.assertRaisesRegex(owner.JobError,"OWNER_RUNTIME_ADMISSION_DENIED"):
+                owner.run_owner_operation(**opts)
+            admitted[0]=True
+            with self.assertRaisesRegex(owner.JobError,"ISOLATED_CHECKOUT_SESSION_OR_SHA_DENIED"):
+                owner.run_owner_operation(**{**opts,"session":"req_"+"c"*24})
+            caps.pop("work_receipt_reader")
+            with self.assertRaisesRegex(control.ControlError,"OWNER_RUNTIME_CAPABILITIES_REQUIRED"):
+                owner.run_owner_operation(**opts)
+            caps["work_receipt_reader"]=lambda *a:None
+            # Actual committed provider entry is mandatory; a historical
+            # receipt may omit it but a current owner launch may not.
+            mp = self.root / "operations/github-project-rule-plane.json"
+            original = mp.read_text(encoding="utf-8")
+            for change, error in (("missing", "OWNER_RUNTIME_DEVELOPMENT_ENTRY_REQUIRED"),
+                                  ("fallback", "OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID"),
+                                  ("progress", "OWNER_RUNTIME_DEVELOPMENT_ENTRY_INVALID")):
+                doc = json.loads(original)
+                profile = doc["rule_planes"]["gpt_chat"]
+                if change == "missing":
+                    profile.pop("development_entry")
+                elif change == "fallback":
+                    profile["development_entry"]["controller"]["primary_unavailable"] = "SWITCH_WHOLE_ENGINE"
+                else:
+                    profile["development_entry"]["progress"]["completion"] = "FINAL_ONLY"
+                mp.write_text(json.dumps(doc), encoding="utf-8")
+                run_git(self.root, "add", str(mp))
+                run_git(self.root, "commit", "-qm", "negative development entry fixture")
+                with self.assertRaisesRegex(owner.JobError,error):
+                    owner.run_owner_operation(**opts)
+            mp.write_text(original, encoding="utf-8")
+            run_git(self.root, "add", str(mp))
+            run_git(self.root, "commit", "-qm", "restore development entry fixture")
+            source.write_text("# dirty\n")
+            with self.assertRaisesRegex(owner.JobError,"OWNER_RUNTIME_SOURCE_UNVERIFIED"):
+                owner.run_owner_operation(**opts)
+        self.assertFalse(self.fake.calls)
+
+    def run_actual_runtime_integration(self):
+        """Explicit CI entry: actual candidate pin, real local store and two refills.
+        All owner and Project authority is local test-only; never a formal grant.
+        """
+        candidate = self.candidate()
+        other = Path(candidate["root"])
+        other.parent.mkdir()
+        pin = os.environ["GACE_CU445_CANDIDATE_SHA"]
+        legacy = Path(os.environ["GACE_CU445_LEGACY_ROOT"]).resolve()
+        run_git(self.root, "remote", "add", "origin", "https://github.com/G-ACE-inc/server-core.git")
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        run_git(other, "fetch", "--depth=1", str(ROOT), pin)
+        run_git(other, "checkout", "-q", "-B", candidate["branch"], pin)
+        run_git(other, "remote", "add", "origin", "https://github.com/G-ACE-inc/server-core.git")
+        self.assertEqual(head(other), pin)
+        candidate["expected_sha"] = pin
+        contract = json.loads((self.root / job.CONTRACT_REL).read_text())
+        contract["dev_job"]["registered_repositories"]["G-ACE-inc/server-core"]["isolated_checkouts"] = [candidate]
+        (self.root / job.CONTRACT_REL).write_text(json.dumps(contract))
+        (self.root / "scripts").mkdir(exist_ok=True)
+        for name in ("servercore_dev_job_socket.py", "servercore_dev_job_host_bootstrap.py", "github_project_control.py", "work_routine_design_entry_gate.py",
+                     "servercore_service_deploy_socket.py", "servercore_registered_service_deploy.py",
+                     "servercore_service_deploy_admission.py", "servercore_registered_docker_ops.py",
+                     "servercore_terminal_parallel_scope.py", "gace_project_current_recovery.py"):
+            shutil.copyfile(ROOT / "scripts" / name, self.root / "scripts" / name)
+        for name in ("github-project-control.json", "github-project-rule-plane.json"):
+            shutil.copyfile(ROOT / "operations" / name, self.root / "operations" / name)
+        run_git(self.root, "add", "operations", "scripts")
+        run_git(self.root, "commit", "-qm", "isolated provider integration")
+        runner = self.tmp / "owner-integration.py"
+        runner.write_text(r'''
+import contextlib, copy, hashlib, importlib.util, io, json, pathlib, subprocess, sys, time
+root, candidate, legacy, state = map(pathlib.Path, sys.argv[1:5])
+pin, session, item, owner_head = sys.argv[5:]
+sys.path[:0] = [str(candidate / "scripts"), str(candidate)]
+def load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, root / "scripts" / filename)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+job = load("servercore_dev_job_socket", "servercore_dev_job_socket.py")
+boot = load("owner_boot_fixture", "servercore_dev_job_host_bootstrap.py")
+pc = load("github_project_control", "github_project_control.py")
+job.ROOT = boot.ROOT = root
+# Fresh process: no candidate module or stale bytecode has been imported.
+assert not any(name in sys.modules for name in boot.OWNER_CANDIDATE_MODULES)
+policy=job.load_policy(root)
+entry=job.select_registered_checkout("G-ACE-inc/server-core",
+    policy["registered_repositories"]["G-ACE-inc/server-core"],
+    {"session":session,"expected_sha":pin},policy)
+installed=boot._load_fixed_owner_candidate(candidate,entry,pin,job)
+from cu40_next_adapters import isolated_verifiers, OWNER_PRODUCT_PAIRS
+from cu40_next_protected_store import ProtectedStore, local_host_identity
+from cu40_next_runtime import Observation, digest
+installed.CONTABO_OWNER_ROOT = root
+boot.RUN_DIR = state.parent
+boot.UNIT = state.parent / "not-installed.service"
+owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+fields = {"Mutation Owner":"GPT_CHAT", "Change Unit":"CU445"}
+body = ["## Isolated integration only\n"]
+def current():
+    return {"issue_url":owner, "item_id":item, "fields":fields, "state":"OPEN",
+            "recovery":"READY_FOR_OWNER_CURRENT_RECHECK","missing_fields":[],
+            "current_body":body[0], "current_body_sha256":hashlib.sha256(body[0].encode()).hexdigest()}
+installed.recover_current = lambda *a: {"current":current()}
+provider_current = load("gace_project_current_recovery", "gace_project_current_recovery.py")
+provider_current.recover = lambda *a, **kw: {"issue_items":[current()]}
+pc.verify_project_identity = lambda *a: None
+pc.find_item_id = lambda *a: item
+pc.read_field_value = lambda i, f, c: fields[f]
+def write(owner_arg, item_arg, expected, updated):
+    assert owner_arg == owner and item_arg == item and expected == current()["current_body_sha256"]
+    body[0] = updated
+state.mkdir(mode=0o700)
+st = state.stat()
+binding = dict(owner_current=owner, project_item_id=item, mutation_owner="GPT_CHAT",
+               change_unit="CU445", root=str(state), root_device=st.st_dev, root_inode=st.st_ino,
+               host_identity=local_host_identity(), namespace=digest(["isolated-owner-fixture",pin]),
+               writer_epoch=1, authority_evidence=owner)
+manifest = json.loads((candidate / "operations/cu40-next-adopted-source-manifest.json").read_text())
+allow = [True]
+def deny(*args): return False
+def absent(*args): return None
+kind,producer,confirmation,effect,resource,req = next(p for p in OWNER_PRODUCT_PAIRS if p[0]=="consumer")
+receipts = {}
+# Only this integration's new first child uses the actual DevJob worker,
+# private ledger and exact commit bytes. Local Git backs fixture readbacks;
+# no CI/GitHub/Project authority is asserted beyond the isolated test.
+import base64
+job.STATE_DIR=state.parent/"actual-dev-job-ledger"
+job.STATE_DIR.mkdir(mode=0o700)
+work_request="req_"+"d"*24
+ci_inventory=[{"workflow_path":".github/workflows/server-core-guard.yml","event":"push","required_jobs":["guard"]}]
+patch_result={}
+def run_local(*argv,cwd,timeout=20):
+    p=subprocess.run(argv,cwd=cwd,capture_output=True,timeout=timeout,check=True)
+    return p.stdout
+def fixture_sandbox(cmd,timeout,kill):
+    mount=cmd[cmd.index("--mount")+1];path=mount.split("src=",1)[1].split(",dst=",1)[0]
+    argv=[cmd[cmd.index("--entrypoint")+1]]+cmd[cmd.index(policy["image"])+1:]
+    p=subprocess.run(argv,cwd=path,capture_output=True,timeout=timeout)
+    return p.returncode,p.stdout,p.stderr,False,False
+def execute_patch(packet):
+    assert packet["request_id"]==work_request and packet["required_ci"]==ci_inventory
+    rel=packet["work_paths"][0];assert rel=="output-1.txt"
+    raw=("diff --git a/"+rel+" b/"+rel+"\nnew file mode 100644\n--- /dev/null\n+++ b/"+rel+"\n@@ -0,0 +1 @@\n+Actual DevJob consumer output\n")
+    common=dict(schema=job.SCHEMA,repository="G-ACE-inc/server-core",expected_sha=pin,session=session,timeout_s=5,fresh=False)
+    prep=job.handle_request({**common,"id":"req_"+"e"*24,"argv":["python3","-c","from pathlib import Path; Path('actual.patch').write_text("+repr(raw)+")"]},
+        root=root,state_dir=job.STATE_DIR,binary="/usr/bin/docker",runner=fixture_sandbox)
+    assert prep["job_exit"]==0,prep
+    result=job.handle_request({**common,"id":work_request,"argv":["git","apply","actual.patch"]},
+        root=root,state_dir=job.STATE_DIR,binary="/usr/bin/docker",runner=fixture_sandbox)
+    assert result["job_exit"]==0 and not result["replayed"],result
+    workspace=job.workspace_path(job.workspace_base(candidate),session)
+    run_local("git","add",rel,cwd=workspace)
+    run_local("git","-c","user.name=fixture","-c","user.email=fixture@example.invalid","commit","-qm","actual isolated patch",cwd=workspace)
+    revision=run_local("git","rev-parse","HEAD",cwd=workspace).decode().strip()
+    blob=run_local("git","rev-parse",revision+":"+rel,cwd=workspace).decode().strip()
+    run_local("python3","-c","from pathlib import Path; assert Path('output-1.txt').read_bytes()==b'Actual DevJob consumer output\\n'",cwd=workspace)
+    patch_result.update(workspace=workspace,revision=revision,path=rel,blob=blob,checked=True)
+    return {"source_revision":revision,"source_files":{rel:blob},"required_ci":[{**ci_inventory[0],"run_id":100,"run_attempt":1}]}
+def read_patch_original(path,**kwargs):
+    assert patch_result.get("checked"),path
+    workspace=patch_result["workspace"];rev=patch_result["revision"];rel=patch_result["path"];blob=patch_result["blob"]
+    if "/commits/" in path:
+        requested=path.split("/commits/",1)[1].split("?",1)[0];assert requested==rev
+        parent=run_local("git","rev-parse",rev+"^",cwd=workspace).decode().strip()
+        changes=run_local("git","diff-tree","--no-commit-id","--name-status","-r",rev,cwd=workspace).decode().strip().split("\t")
+        assert changes==["A",rel],changes
+        return {"sha":rev,"parents":[{"sha":parent}],"files":[{"filename":rel,"status":"added","sha":blob}]}
+    if "/contents/" in path:
+        assert path.endswith(rel+"?ref="+rev),path
+        return {"type":"file","path":rel,"sha":run_local("git","rev-parse",rev+":"+rel,cwd=workspace).decode().strip()}
+    if "/git/blobs/" in path:
+        assert path.endswith(blob),path
+        raw=run_local("git","cat-file","blob",blob,cwd=workspace)
+        return {"sha":blob,"encoding":"base64","content":base64.b64encode(raw).decode()}
+    if path.endswith("/actions/runs/100"):
+        return {"id":100,"head_sha":rev,"event":"push","run_attempt":1,"path":ci_inventory[0]["workflow_path"],"status":"completed","conclusion":"success"}
+    if "/actions/runs/100/attempts/1/jobs?" in path:
+        return {"total_count":1,"jobs":[{"id":101,"name":"guard","head_sha":rev,"run_id":100,"run_attempt":1,"status":"completed","conclusion":"success"}]}
+    raise AssertionError(path)
+outputs = state.parent / "actual-native-outputs"
+outputs.mkdir()
+def verify_work(action, intent, candidate_result):
+    rel=action["work_paths"][0]
+    path=outputs/rel
+    if path.parent!=outputs or not path.is_file():return Observation("UNKNOWN",detail="TEST_ONLY_OUTPUT_MISSING")
+    actual=hashlib.sha256(path.read_bytes()).hexdigest()
+    if candidate_result!={"sha256":actual}:return Observation("UNKNOWN",detail="TEST_ONLY_OUTPUT_MISMATCH")
+    return Observation("OBSERVED",owner,pin,"Test-only actual independent output readback")
+verifiers=isolated_verifiers(legacy,manifest["blobs"],manifest["source_revision"])
+verifiers["native_effect_readback"]=verify_work
+caps = dict(owner_current=owner, mutation_owner="GPT_CHAT", change_unit="CU445",
+            manifest=manifest, source_root=legacy, store_authority_reader=lambda _:copy.deepcopy(binding),
+            route_authorizer=lambda stage,*a:allow[0] and stage=="owner-readback", projection_authorizer=lambda *a:True, projection_writer=write,
+            admission_original_reader=absent, checkpoint_original_reader=absent, work_receipt_reader=lambda a,i,o:receipts.get(i["id"]),
+            owner_host_source_reader=absent, transfer_authorizer=deny,
+            acceptance_verifiers={k:lambda *a:Observation("UNKNOWN") for k in ["r",*req.split()]},
+            verifiers=verifiers)
+from types import SimpleNamespace
+def maintenance(**operations):
+    # CI supplies only isolated fixture authorities, but uses the same existing
+    # maintenance main, committed registry/manifest, and native Runtime.
+    context=SimpleNamespace(**{k:v for k,v in caps.items() if k not in
+        ("owner_current","mutation_owner","change_unit","manifest")},
+        session=session,expected_sha=pin,
+        owner_admission=lambda c,r:allow[0] and r==pin,**operations)
+    returned=[]
+    code=boot.main(["--expected-head",owner_head,"--owner-run"],owner_context=context,result_sink=returned.append)
+    assert code==0 and len(returned)==1,(code,returned)
+    return returned[0]
+def invoke(argv=(), control=None):
+    delivery=maintenance(owner_control=control or {"operation":"native-cli","args":list(argv)})
+    assert delivery["exit_code"]==0, delivery
+    return delivery["result"]
+scope = {"current":owner,"intent":"isolated integration fixture, no formal acceptance"}
+actions = {}
+paths = list(manifest["blobs"])[:4]
+for n,path in enumerate(paths[:3]):
+    actions[str(n)] = dict(requirements=["r"], depends_on=[str(n-1)] if n else [],
+        resources=["fixture-"+str(n)], owner_current=owner,intent=scope["intent"],effect="observe",
+        runtime_route=None,source_path=path,source_revision=manifest["source_revision"],verification_route="isolated_blob")
+actions[producer]=dict(requirements=req.split(),depends_on=["2"],resources=[resource],
+    owner_current=owner,intent=scope["intent"],effect=effect,runtime_route=None,
+    source_revision=pin,verification_route="owner_execution_readback")
+actions[confirmation]={**actions[producer],"effect":"observe","depends_on":[producer]}
+goal = dict(scope=scope, objective="isolated owner integration", requirements={k:{"status":"MISSING","description":"fixture only"} for k in ["r",*req.split()]}, actions=actions)
+turn = dict(scope=scope, phase="START", profile="GPT_CHAT", manifest_verified=True, rule_plane_read=True,
+    current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner,
+    mutation_scope="routine_fix",design_status="DESIGN_NOT_APPLICABLE",remaining_actions=list(actions),independent_actions=[],completed_actions=[])
+input_path = state.parent / "owner-input.json"
+input_path.write_text(json.dumps(dict(goal=goal,turn=turn)))
+s = invoke(["--input",str(input_path),"start"])
+identity = s["goal_identity"]
+# Use the existing actual owner launcher for reconnect and consumer return,
+# not a direct InstalledRuntime test-only method call.
+ids = []
+events = []
+reviews = []
+def consume(work):
+    assert events, "progress must precede next actual work"
+    if len(work)==1 and work[0].get("operation")=="replan":
+        review=work[0]
+        assert review["goal_identity"]==identity
+        assert review["expected_revision"]==events[-1]["snapshot_revision"]
+        if len(ids)==4: return None
+        assert len(ids)==3 and not reviews
+        reviews.append(review["expected_revision"])
+        return dict(add_actions={"3":dict(requirements=["r"],depends_on=["2"],
+            resources=["fixture-3"],owner_current=owner,intent=scope["intent"],effect="observe",
+            runtime_route=None,source_path=paths[3],source_revision=manifest["source_revision"],
+            verification_route="isolated_blob")},retire_actions=[],
+            reason="Actual continuation review of remaining isolated fixture evidence",evidence=owner)
+    candidates = {}
+    for packet in work:
+        if packet.get("owner_delivery_parent",{}).get("action")==producer:
+            ident=packet["candidate_identity"]
+            if packet.get("request_id")==work_request:
+                candidates[packet["action"]]={**ident,"result":execute_patch(packet)}
+                continue
+            rel=packet["work_paths"][0]
+            path=outputs/rel
+            assert path.parent==outputs and not path.exists() and ident["operation_id"] not in receipts
+            started=time.monotonic_ns()
+            path.write_text("Actual isolated producer work "+packet["action"],encoding="utf-8")
+            ended=time.monotonic_ns()
+            value=hashlib.sha256(path.read_bytes()).hexdigest()
+            record=dict(operation_id=ident["operation_id"],action_digest=ident["action_digest"],
+                kind="IMPLEMENTATION_TOOL",clock_id="test-only-local",started_ns=started,ended_ns=ended,
+                resources=packet["resources"],before={},after={rel:value},scope="ADMITTED_TOOL",exit_code=0)
+            record["receipt_id"]=digest(record);receipts[ident["operation_id"]]=record
+            candidates[packet["action"]]={**ident,"result":{"sha256":value}}
+            continue
+        n = int(packet["action"])
+        path = paths[n]
+        assert packet["stage"] == "EXECUTE_MAPPED_WORK"
+        assert packet["source_path"] == path
+        assert packet["operation_id"] not in ids
+        ids.append(packet["operation_id"])
+        actual = (legacy/path).read_bytes()
+        assert hashlib.sha1(("blob "+str(len(actual))+"\0").encode()+actual).hexdigest()==manifest["blobs"][path]
+        candidates[str(n)] = {**packet["candidate_identity"], "result":{"actual_path":path}}
+    return candidates
+def progress(native):
+    assert native["goal_identity"] == identity
+    events.append(copy.deepcopy(native))
+    for line in native["evaluated_current_lines"]: print(line)
+    print(native["evaluated_summary_line"])
+# Hold the first saved candidate across automatic advance, then lose
+# the actual reconcile response after persistence and projection.
+from cu40_next_runtime import Runtime
+from unittest.mock import patch
+original_pending = Runtime._pending_task
+original_exchange = boot.exchange_registered_owner_work
+reconciled_ids = []
+def held_pending(self, name, intent, action, deadline, **kwargs):
+    if name == "0" and intent["state"] == "AWAIT_ACCEPTANCE":
+        return False
+    return original_pending(self, name, intent, action, deadline, **kwargs)
+def lost_reconcile_response(*args, **kwargs):
+    returned = original_exchange(*args, **kwargs)
+    command = kwargs.get("work_command") or {}
+    if command.get("stage") == "RECONCILE_EXISTING_CANDIDATE" and command["action"] == "0":
+        assert returned["exit_code"] == 0, returned
+        assert not reconciled_ids
+        reconciled_ids.append(command["candidate_identity"]["operation_id"])
+        raise TimeoutError("test-only lost response after durable reconcile")
+    return returned
+with patch.object(Runtime,"_pending_task",held_pending), patch.object(boot,"exchange_registered_owner_work",lost_reconcile_response):
+    delivery = maintenance(goal_identity=identity, consume_work=consume, progress_sink=progress, max_exchanges=4)
+assert delivery["exit_code"] == 0, delivery
+s = delivery["result"]
+assert len(ids) == 2 and len(events) == 4, (ids,events)
+assert reconciled_ids == ids[:1]
+assert any(p["candidate_identity"]["operation_id"]==ids[0] for p in events[1]["reconcile_candidates"]), events[1]
+assert not any(p["candidate_identity"]["operation_id"]==ids[0] for p in events[2]["reconcile_candidates"]), events[2]
+assert any(p["action"]=="1" for p in events[2]["work"]), events[2]
+print("ACTUAL_OWNER_RECONCILE_LOST_RESPONSE_AND_REFILL_TEST_ONLY",pin,ids[0])
+assert s["goal_identity"] == identity
+snap=ProtectedStore(owner,caps["store_authority_reader"]).load()
+for n in range(2):
+    assert snap["observations"][str(n)]["kind"]=="OBSERVED", snap["observations"]
+    assert snap["intents"][str(n)]["id"]==ids[n]
+assert any(p["action"]=="2" for p in s["next_packet"]), s
+assert events[-1]["evaluated_current_lines"] and events[-1]["evaluated_progress_updates"]
+assert not s["verified_complete"]
+# Continue through the actual registered exchange, not a synthetic CLI result.
+# The existing caller handles replan then independently reads the fourth blob.
+delivery = maintenance(goal_identity=identity, consume_work=consume, progress_sink=progress,
+    cursor=s["native_work"]["progress_cursor"], max_exchanges=8)
+assert delivery["exit_code"]==0, delivery
+s=delivery["result"]
+before=ProtectedStore(owner,caps["store_authority_reader"]).load()
+assert len(ids)==4 and len(reviews)==1 and len(set(ids))==4, (ids,reviews)
+assert s["goal_identity"]==identity and before["goal_identity"]==identity
+assert all(before["observations"][str(n)]["kind"]=="OBSERVED" for n in range(4)), before["observations"]
+assert all(before["intents"][str(n)]["id"]==ids[n] for n in range(4))
+assert s["snapshot_revision"]>reviews[0] and not s["verified_complete"]
+print("ACTUAL_OWNER_RUNTIME_REPLAN_REFILL_TEST_ONLY",pin,s["snapshot_revision"])
+# Continue the same integrated Goal through the existing owner producer.
+# All work receipts below originate from actual isolated file operations.
+assert s["native_work"]["continuation_review"]["gpt_review_packet"]["inputs"]["mechanical_blocked"][producer]=="OWNER_ORIGINAL_MAPPING_UNBOUND"
+work=[dict(description="Actual local producer output "+str(j),resources=["fixture-output:"+str(j)],
+    work_paths=["output-"+str(j)+".txt"],expected_tests=["independent-output-readback"],
+    after=[j-1] if j>1 else []) for j in range(1,4)]
+producer_context=dict(session=session,expected_sha=pin,candidate_module=installed,
+    owner_admission=lambda c,r:allow[0] and r==pin,capabilities=caps,goal_identity=identity,
+    consume_work=consume,progress_sink=progress)
+work[0].update(request_id=work_request,required_ci=ci_inventory)
+from scripts import chat_cu_continuation as fixture_api
+fixture_api.api_read=read_patch_original
+control=dict(operation="bind-owner-native-work",expected_revision=s["snapshot_revision"],
+    action_name=producer,work=work,authority_evidence=owner)
+delivered=maintenance(goal_identity=identity,owner_control=control,mapping_authorizer=lambda _:True)
+assert delivered["native_delivery"] is None
+native=delivered["owner_result"]["status"]["native_work"]
+assert native["goal_identity"]==identity and native["work"]
+# The interactive producer result is consumed by a subsequent normal native
+# entry, not by replaying the producer or assuming an external Tool hook.
+s=maintenance(goal_identity=identity,cursor=native["progress_cursor"],
+    consume_work=consume,progress_sink=progress,max_exchanges=8)["result"]
+assert s["goal_identity"]==identity and len(receipts)==2
+before=ProtectedStore(owner,caps["store_authority_reader"]).load()
+for j in range(1,4):
+    name=producer+"-actual-work-"+str(j)
+    o=before["observations"][name]
+    assert o["kind"]=="OBSERVED",o
+    if j==1:
+        raw=json.loads(job.state_paths(job.STATE_DIR,work_request,session)[0].read_text())
+        assert o["work_execution"]["receipt_id"]==digest(raw),o
+        assert o["work_execution"]["after"]==raw["work_original"]["after"],o
+        assert o["work_execution"]["operation_id"]==before["intents"][name]["id"],o
+        assert o["revision"]==patch_result["revision"],o
+        print("ACTUAL_DEV_JOB_PATCH_ORIGINAL_AND_NEXT_CONSUMER_TEST_ONLY",pin,o["id"])
+    else:
+        assert o["work_execution"]==receipts[o["id"]],o
+assert producer not in before["intents"] and confirmation not in before["intents"]
+assert s["native_work"]["continuation_review"]["gpt_review_packet"]["inputs"]["mechanical_blocked"][producer]=="OWNER_ORIGINAL_MAPPING_UNBOUND"
+# The real external GPT/Freecode delivery original is not supplied by CI.
+# Reserve and reconcile through the same trusted existing owner entry; retain
+# UNKNOWN rather than inventing a caller session or accepting a fixture grant.
+control=dict(operation="reserve-owner-delivery",expected_revision=before["revision"],action_name=producer,
+    delivery_kind=kind)
+authorize_delivery=lambda *a:True
+reserved=maintenance(owner_control=control,delivery_original_reader=absent,delivery_original_authorizer=authorize_delivery)
+assert reserved["dispatch_authorized"] is False
+oid=reserved["operation_id"]
+control.update(operation="reconcile-owner-delivery",expected_revision=reserved["status"]["snapshot_revision"])
+observed=maintenance(goal_identity=identity,consume_work=consume,progress_sink=progress,owner_control=control,
+    delivery_original_reader=absent,delivery_original_authorizer=authorize_delivery)
+before=ProtectedStore(owner,caps["store_authority_reader"]).load()
+assert before["goal_identity"]==identity and before["turn"]["pending_actions"][producer]==oid
+assert before["observations"][producer]["kind"]=="UNKNOWN"
+assert confirmation not in before["intents"] and not observed["owner_result"]["status"]["verified_complete"]
+print("ACTUAL_OWNER_PRODUCER_CHILDREN_AND_ORIGINAL_BOUNDARY_TEST_ONLY",pin,before["revision"])
+allow[0]=False
+try:
+    boot.launch_registered_owner(owner_head,session=session,expected_sha=pin,candidate_module=installed,
+        argv=["status"],owner_admission=producer_context["owner_admission"],capabilities=caps)
+except job.JobError as exc: assert str(exc)=="OWNER_RUNTIME_ADMISSION_DENIED"
+else: raise AssertionError("revoked admission accepted")
+returned=[]
+context=SimpleNamespace(**{k:v for k,v in caps.items() if k not in
+    ("owner_current","mutation_owner","change_unit","manifest")},
+    session=session,expected_sha=pin,candidate_module=installed,owner_admission=lambda *a:False,
+    goal_identity=identity)
+assert boot.main(["--expected-head",owner_head,"--owner-run"],owner_context=context,result_sink=returned.append)==1
+assert not returned
+assert ProtectedStore(owner,caps["store_authority_reader"]).load()==before
+print("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY",pin,s["snapshot_revision"])
+''', encoding="utf-8")
+        result = subprocess.run([sys.executable, "-B", str(runner), str(self.root), str(other), str(legacy),
+                                 str(self.tmp / "protected"), pin, candidate["sessions"][0], candidate["project_item"],
+                                 head(self.root)], capture_output=True, text=True, timeout=90)
+        print(result.stdout)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("ACTUAL_OWNER_RECONCILE_LOST_RESPONSE_AND_REFILL_TEST_ONLY", result.stdout)
+        self.assertIn("ACTUAL_OWNER_RUNTIME_TWO_REFILLS_TEST_ONLY", result.stdout)
+        self.assertIn("ACTUAL_OWNER_RUNTIME_REPLAN_REFILL_TEST_ONLY", result.stdout)
+        self.assertIn("ACTUAL_OWNER_PRODUCER_CHILDREN_AND_ORIGINAL_BOUNDARY_TEST_ONLY", result.stdout)
+        self.assertIn("ACTUAL_DEV_JOB_PATCH_ORIGINAL_AND_NEXT_CONSUMER_TEST_ONLY", result.stdout)
+        self.assertFalse(self.fake.calls)
 
     def test_candidate_nested_placement_rejects_sibling_linked_and_symlink(self):
         c = self.candidate()
@@ -416,6 +1013,56 @@ class ProvisionerNegative(Base):
         self.assertEqual(len(self.fake.calls), calls)
         self.assertTrue(again["replayed"])
         self.assertEqual(again["stdout"], first["stdout"])
+
+    def test_same_request_id_excludes_concurrent_different_session_and_preserves_original(self):
+        value = self.request()
+        entered, release = threading.Event(), threading.Event()
+        completed, errors = [], []
+        def blocking_runner(cmd, timeout, kill):
+            if not entered.is_set():
+                entered.set()
+                if not release.wait(10):
+                    raise RuntimeError("test release missing")
+            return self.fake(cmd, timeout, kill)
+        def first():
+            try:
+                completed.append(self.go(value, runner=blocking_runner))
+            except Exception as exc:
+                errors.append(exc)
+        worker = threading.Thread(target=first)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(10), "first request did not reach the actual worker")
+            with self.assertRaisesRegex(job.JobError, "^DEV_JOB_BUSY$"):
+                self.go({**value, "session":"req_" + "d" * 24})
+        finally:
+            release.set()
+            worker.join(10)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(errors, [])
+        self.assertEqual(len(completed), 1)
+        path = self.state / (value["id"] + ".json")
+        original = path.read_bytes()
+        count = len(self.fake.calls)
+        replay = self.go(value)
+        self.assertTrue(replay["replayed"])
+        self.assertNotIn("request_payload_sha256", replay)
+        self.denied("DEV_JOB_REPLAY_BINDING_DENIED", {**value, "session":"req_" + "d" * 24})
+        self.denied("DEV_JOB_REPLAY_PAYLOAD_MISMATCH", {**value, "argv":["git", "diff"]})
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(len(self.fake.calls), count)
+
+    def test_legacy_replay_without_request_digest_retains_exact_binding(self):
+        value = self.request()
+        self.go(value)
+        path = self.state / (value["id"] + ".json")
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record.pop("request_payload_sha256")
+        path.write_text(json.dumps(record), encoding="utf-8")
+        calls = len(self.fake.calls)
+        self.assertTrue(self.go(value)["replayed"])
+        self.denied("DEV_JOB_REPLAY_BINDING_DENIED", {**value, "session":"req_" + "e" * 24})
+        self.assertEqual(len(self.fake.calls), calls)
 
     def test_conflicting_writer_in_same_session_is_busy(self):
         self.go()

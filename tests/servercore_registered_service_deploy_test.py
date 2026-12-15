@@ -106,6 +106,111 @@ class DeployTests(unittest.TestCase):
                 m.deploy({}, "seigo-gace/debug-ai", SHA, "debug-ai", apply=True)
         self.assertFalse(any("up" in c.args[0] for c in run.call_args_list))
 
+    def test_control_first_placement_only_exact_approved_image(self):
+        service = "server-core-project-control"
+        image = "sha256:"+"b"*64
+        a = {**A, "root": "/home/admin1/server-core", "compose_file": "docker-compose.project-control.yml",
+             "compose_project_name": service, "service": service, "target_sha": SHA,
+             "project_control": True, "allow_initial_placement": True, "approved_image_id": image,
+             "owner_decision": {"decision_evidence": "https://example.invalid/test-only"}}
+        def answer(args, timeout=120):
+            if args[-2:] == ["config", "--services"]: return service+"\nserver-core-bounded-host"
+            if args[-4:] == ["ps", "--all", "--quiet", service]: return ""
+            if args[:2] == ["docker", "ps"]: return ""
+            if args[:3] == ["docker", "image", "inspect"]:
+                return SHA if "revision" in " ".join(args) else image
+            raise AssertionError(args)
+        with patch.object(m, "inspect_host", return_value=a), patch.object(m, "command", side_effect=answer) as run, patch.object(m,"verify_project_control_config"):
+            result = m.deploy({}, "G-ACE-inc/server-core", SHA, service)
+            self.assertEqual(result["placement"], "INITIAL")
+            self.assertEqual(result["image_id"], image)
+            self.assertFalse(any("up" in c.args[0] for c in run.call_args_list))
+        with patch.object(m, "inspect_host", return_value={**a, "allow_initial_placement":False}), patch.object(m,"command",side_effect=answer):
+            with self.assertRaisesRegex(m.AdmissionError,"EXISTING_COMPOSE_SERVICE_REQUIRED"):
+                m.deploy({}, "G-ACE-inc/server-core", SHA, service)
+        with patch.object(m,"inspect_host",return_value={**a,"approved_image_id":"sha256:"+"c"*64}), patch.object(m,"command",side_effect=answer), patch.object(m,"verify_project_control_config"):
+            with self.assertRaisesRegex(m.AdmissionError,"SERVICE_IMAGE_SOURCE_MISMATCH"):
+                m.deploy({}, "G-ACE-inc/server-core", SHA, service)
+        with patch.object(m, "inspect_host", return_value=a), patch.object(m, "command", side_effect=answer) as run, patch.object(m, "verify_project_control_config"):
+            with self.assertRaisesRegex(m.AdmissionError, "PROJECT_CONTROL_INITIAL_CONSUMPTION_REQUIRED"):
+                m.deploy({}, "G-ACE-inc/server-core", SHA, service, apply=True)
+            self.assertFalse(any("up" in c.args[0] for c in run.call_args_list))
+        with patch.object(m, "inspect_host", return_value=a), patch.object(m, "command", side_effect=answer) as run, patch.object(m, "verify_project_control_config"):
+            with self.assertRaisesRegex(m.AdmissionError, "PROJECT_CONTROL_INITIAL_CONSUMPTION_DENIED"):
+                m.deploy({}, "G-ACE-inc/server-core", SHA, service, apply=True, initial_consumer=lambda decision: False)
+            self.assertFalse(any("up" in c.args[0] for c in run.call_args_list))
+        with patch.object(m, "command", side_effect=["", "d"*64]):
+            with self.assertRaisesRegex(m.AdmissionError, "PROJECT_CONTROL_INITIAL_NAME_CONFLICT"):
+                m.verify_existing_project(["docker","compose"],a,service)
+
+    def test_control_initial_lost_response_only_recovers_exact_running_container(self):
+        service="server-core-project-control"; image="sha256:"+"b"*64; container="c"*64
+        a={**A,"root":"/home/admin1/server-core","compose_file":"docker-compose.project-control.yml",
+           "compose_project_name":service,"service":service,"target_sha":SHA,
+           "project_control":True,"allow_initial_placement":True,"approved_image_id":image,
+           "owner_decision":{"decision_evidence":"https://example.invalid/test-only"}}
+        from unittest.mock import Mock
+        for scenario in ("exact","absent","wrong_image","changed_config"):
+            with self.subTest(scenario=scenario):
+                consumed=Mock(return_value=True); placed=[False]
+                def answer(args,timeout=120):
+                    if args[-2:]==["config","--services"]:return service
+                    if args[:3]==["docker","image","inspect"]:return SHA if "revision" in " ".join(args) else image
+                    if "up" in args:
+                        placed[0]=True
+                        raise m.AdmissionError("HOST_EXECUTION_FAILED")
+                    if args[-3:]==["ps","--quiet",service]:return container
+                    if "{{.State.Status}}" in args:return "running"
+                    if any(".State.Health" in arg for arg in args):return "healthy"
+                    if "{{.Image}}" in args:return "sha256:"+"d"*64 if scenario=="wrong_image" else image
+                    if any("com.docker.compose.service" in arg for arg in args):return service
+                    raise AssertionError(args)
+                def existing(*args):
+                    return container if placed[0] and scenario!="absent" else None
+                def config(*args):
+                    return ("changed",) if placed[0] and scenario=="changed_config" else ("exact",)
+                with patch.object(m,"inspect_host",return_value=a),patch.object(m,"command",side_effect=answer) as run, \
+                     patch.object(m,"verify_existing_project",side_effect=existing),patch.object(m,"verify_project_control_config",side_effect=config):
+                    if scenario=="exact":
+                        result=m.deploy({},"G-ACE-inc/server-core",SHA,service,apply=True,initial_consumer=consumed)
+                        self.assertTrue(result["initial_placement_response_recovered"])
+                        self.assertEqual(result["container_id"],container)
+                        self.assertEqual(result["state"],"SERVICE_DEPLOY_RUNTIME_RUNNING")
+                    else:
+                        with self.assertRaises(m.AdmissionError):
+                            m.deploy({},"G-ACE-inc/server-core",SHA,service,apply=True,initial_consumer=consumed)
+                    consumed.assert_called_once_with(a["owner_decision"])
+                    self.assertEqual(sum("up" in call.args[0] for call in run.call_args_list),1)
+
+    def test_control_resolved_config_checks_mounts_network_and_no_public_ports(self):
+        import json, os, tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve(); gh=root/"gh";gh.mkdir(); secret=root/"secret";secret.write_text("fixture")
+            a={"target_sha":SHA, "configuration_refs":{"gh_config_dir":str(gh),"delivery_secret_file":str(secret)}}
+            service={"container_name":"server-core-project-control","image":"server-core-project-control:hostsha-"+SHA,
+                "user":f"{os.getuid()}:{os.getgid()}","read_only":True,
+                "environment":{"GH_CONFIG_DIR":"/run/gh","GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE":"/run/secrets/project-control-delivery"},
+                "networks":{"default":None,"gace-internal":None},
+                "volumes":[{"type":"bind","source":str(gh),"target":"/run/gh","read_only":True},
+                           {"type":"bind","source":str(secret),"target":"/run/secrets/project-control-delivery","read_only":True}]}
+            config={"services":{"server-core-project-control":service},"networks":{"gace-internal":{"name":"gace-internal","external":True}}}
+            with patch.object(m,"command",side_effect=[json.dumps(config),"gace-internal"]):
+                m.verify_project_control_config(["docker","compose"],a)
+            other=root/"other";other.write_text("other fixture")
+            service["volumes"][1]["source"]=str(other)
+            with patch.object(m,"command",return_value=json.dumps(config)):
+                with self.assertRaisesRegex(m.AdmissionError,"PROJECT_CONTROL_CONFIG_REFERENCE_MISMATCH"):
+                    m.verify_project_control_config(["docker","compose"],a)
+            service["volumes"][1]["source"]=str(secret)
+            service["ports"]=[{"published":"8788"}]
+            with patch.object(m,"command",return_value=json.dumps(config)):
+                with self.assertRaisesRegex(m.AdmissionError,"PROJECT_CONTROL_COMPOSE_TOPOLOGY_MISMATCH"):
+                    m.verify_project_control_config(["docker","compose"],a)
+            service.pop("ports");secret.unlink()
+            with patch.object(m,"command",return_value=json.dumps(config)):
+                with self.assertRaisesRegex(m.AdmissionError,"PROJECT_CONTROL_CONFIG_UNVERIFIED|PROJECT_CONTROL_MOUNT_UNAVAILABLE"):
+                    m.verify_project_control_config(["docker","compose"],a)
+
     def test_existing_project_workdir_mismatch_blocks_apply(self):
         a = {**A, "compose_project_name": "debug-ai"}
         with patch.object(m, "inspect_host", return_value=a), \
