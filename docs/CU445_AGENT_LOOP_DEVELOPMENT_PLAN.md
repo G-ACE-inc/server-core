@@ -1,6 +1,6 @@
 # CU40次世代版｜超時短・実装並列開発計画 v1.0
 
-> CU445 #445 / 2026-12-11 JST Master-directed relocation. On adoption of this documents-only PR and the corresponding CU445-scoped Rule #17 exception, this repository document is the adopted specification/plan for CU445; the Notion source below is historical. The original content is retained verbatim below, including historical statements about authority, proposals, and non-implementation. Only the authority location changes; all original requirements, IDs, dependencies, tests, old 12 missing-original condition, historical decisions and production cutover gates remain. No change to CU40 or other CUs. This document is not runtime evidence or adoption of the product.
+> CU445 #445 / 2026-12-11 JST Master-directed relocation. On adoption of this documents-only PR and the corresponding CU445-scoped Rule #17 exception, this repository document is the adopted specification/plan for CU445; the Notion source below is historical. The original content was retained verbatim at relocation; the scoped 2026-12-15 corrections are marked below, including historical statements about authority, proposals, and non-implementation. Only the authority location changes; all original requirements, IDs, dependencies, tests, old 12 missing-original condition, historical decisions and production cutover gates remain. No change to CU40 or other CUs. This document is not runtime evidence or adoption of the product.
 
 - Owning Current: [CU445 #445](https://github.com/G-ACE-inc/server-core/issues/445)
 - Corresponding canonical document: [Design](CU445_AGENT_LOOP_DESIGN.md)
@@ -8,14 +8,17 @@
 - Original last-edited timestamp: 2026-12-10T01:04:41.397Z
 - Original page content: 135 lines; exact Notion-flavored Markdown, no summary or requirement substitutions. Notion mentions retain their original URLs in the preserved content.
 
-<!-- BEGIN ORIGINAL NOTION CONTENT -->
+
+> 2026-12-15 JST Master確定訂正（[#7719578903](https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7719578903)、[#7719840902](https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7719840902)）：旧方式復帰・旧独立運用維持を目的とする条件を、同一CU445の安全な継続・復元・暫定依存解消へ変更。旧文言は[改訂前原本](https://github.com/G-ACE-inc/server-core/blob/aa04445c7ebe73e94b5c10acd63ed28a72ae82ac/docs/CU445_AGENT_LOOP_DEVELOPMENT_PLAN.md)および元Notion履歴に保全。T25/T26/T27/V14→D10/A14のID・依存・保護境界は維持。A01/V01の旧資産保護、139要求、42残存、6 pending、旧12原文MISSING、9規則、8残存、正式0/15・比較0/3を変更しない。本改訂自体は実装・受入・正式採用ではない。
+
+<!-- BEGIN ORIGINAL NOTION CONTENT (2026-12-15 scoped operative corrections applied; exact historical original linked above) -->
 対応する設計正本：<mention url="https://app.notion.com/p/432cdcf128e48163922acdb5c3b59962">CU40次世代版｜外部実行型Agent Loop 統合開発設計 v1.0（正本）</mention>。D/Aの定義は設計正本を参照する。
 
 版：v1.0／2026-12-10 JST／Master決定に基づく外部実行型Agent Loopの独立開発計画正本。現行CU40（PR415〜444と有効な後続成果）を維持し、次世代版を短期で実用完成させる。今回の作業は設計と計画の登録のみ。実開発・登録・本番変更は未実施。識別名・所要時間・閾値は本計画の技術提案、正式製品名は未確定。
 
 # 1. 成果物・実行原則
 
-成果物は通常GPTが既存GitHub/ServerTerminal経由で使用できる独立した外部実行型Agent Loop。既存CU40のPython部品と試験を取り込み、公開資産は必要な実装方式/関数のみ採用。既存製品の完成を目的とし、Loop改良自体を目的にしない。全旧要求・9規則・12正式受入・8残存投影・追加A01–15を維持。現行版破壊、新規DB/scheduler/外部AI、有料API、権限拡張、別製品の無断開発なし。設計・試験・実行の対応は本計画のW/T IDを既存Current/Work Graphに投影し、別台帳を作らない。採用済み設計と現在のSource/CI/Hostの証拠は[現行CU40 Current](https://github.com/G-ACE-inc/server-core/issues/40)・[PR444](https://github.com/G-ACE-inc/server-core/pull/444)・[Rule #17](https://github.com/G-ACE-inc/server-core/issues/17)・[Workspace §6](https://github.com/G-ACE-inc/server-core/blob/main/docs/G_ACE_WORKSPACE.md#6-development-routine)を参照。
+成果物は通常GPT内部Agent LoopとContabo外部Runtimeが既存GitHub/ServerTerminal経由で同一Goal・単一制御の双方向循環を形成する統合型CU445。旧CU40/Work Routineは不足能力の暫定補完資産として機能単位に再利用し、統合後は旧独立制御への依存を解消する。既存CU40のPython部品と試験を取り込み、公開資産は必要な実装方式/関数のみ採用。既存製品の完成を目的とし、Loop改良自体を目的にしない。全旧要求・9規則・12正式受入・8残存投影・追加A01–15を維持。現行版破壊、新規DB/scheduler/外部AI、有料API、権限拡張、別製品の無断開発なし。設計・試験・実行の対応は本計画のW/T IDを既存Current/Work Graphに投影し、別台帳を作らない。採用済み設計と現在のSource/CI/Hostの証拠は[現行CU40 Current](https://github.com/G-ACE-inc/server-core/issues/40)・[PR444](https://github.com/G-ACE-inc/server-core/pull/444)・[Rule #17](https://github.com/G-ACE-inc/server-core/issues/17)・[Workspace §6](https://github.com/G-ACE-inc/server-core/blob/main/docs/G_ACE_WORKSPACE.md#6-development-routine)を参照。
 
 # 2. 時短方式・工期
 
@@ -74,10 +77,10 @@
 | ID | 作業 | 依存 | 合格 |
 | --- | --- | --- | --- |
 | T24 | 原12・9規則・累積・8残存・追加A01–15の全対応/証拠を検証。旧12原文未取得・実CHAT/製品証拠不足なら正式切替不可 | T18–23/T01 | 全項目個別判定、未達を消さない |
-| T25 | canary/rollbackを隔離環境で実演。single writer、旧版pending drain、互換移行、失敗時旧入口復帰、未決ID保持、元証拠保存。現行本番を変更しない | T17/T20 | A01/A14、復旧後の実操作証拠 |
-| T26 | 最終比較・移行差分・保護境界・ロールバック条件をMasterに提示。旧CU40は残す。採用可否はMaster。未承認でlive切替しない | T24/T25 | 採否に必要な証拠、全Gate結果 |
-| T27 | Masterが正式採用を明示した後のみ、承認範囲の既存適用入口を限定切替、実稼働readback、問題時rollback。正常な限定実運用の確認後に全面切替を判断 | T26＋承認 | A14、運用後確認、旧版復帰可能 |
-| W6の採用準備と実切替は区別する。現行CU40を削除する工程は存在しない。新方式の実装完了を製品受入や切替完了に置き換えない。 |  |  |  |
+| T25 | canary/rollbackを隔離環境で実演。single writer、既存pending drain、互換移行、失敗時の同一CU445内の安全なcheckpoint/source/入口復元、未決ID保持、元証拠保存、旧独立制御への暫定依存解消。現行本番を変更しない | T17/T20 | A01/A14、復旧後の実操作と依存解消の証拠 |
+| T26 | 最終比較・移行差分・保護境界・同一CU445の安全復元条件・旧独立制御への暫定依存解消をMasterに提示。旧CU40のSource/履歴/証拠は保全し、旧独立運用維持を目的にしない。採用可否はMaster。未承認でlive切替しない | T24/T25 | 採否に必要な証拠、全Gate結果 |
+| T27 | Masterが正式採用を明示した後のみ、承認範囲の既存適用入口を限定切替、実稼働readback、問題時は同一CU445内の安全なrollback。正常な限定実運用の確認後に全面切替を判断 | T26＋承認 | A14、運用後確認、同一CU445の安全復元・旧独立制御への暫定依存解消 |
+| W6の採用準備と実切替は区別する。旧CU40のSource・履歴・証拠を無断削除する工程は存在しない。旧独立制御への恒久依存は完成条件にしない。新方式の実装完了を製品受入や切替完了に置き換えない。 |  |  |  |
 
 # 8. 検証マトリクス（Aは設計の追加受入。旧12とは別）
 
@@ -96,7 +99,7 @@
 | V11 | 別CHAT・中断復元後の本当に異なる次Toolと元Goal、元操作再実行ゼロ | A11/T20 |
 | V12 | 実認可済み製品課題の全受入と実利用、部分CIのみ拒否 | A12/T21/T22 |
 | V13 | baseline/nextの同等条件比較、時間/Tool/介入/品質、欠落分母を非合格とする | A13/T21/T23 |
-| V14 | canary・rollback・両版のsingle writerとpendingの安全移管、旧版実動 | A14/T25/T27 |
+| V14 | canary・rollback・移行前後のsingle writerとpendingの安全移管、同一CU445の復元後の実動、旧独立制御への暫定依存解消 | A14/T25/T27 |
 | V15 | Planner98・Continuation86相当と後続有効回帰、既存source/Host protection退行なし | A15/T17 |
 | 負試験は隔離された安全な入力で実施。旧実機合格が適用可能なら再実行しない。変更された境界のみ追加検証。全要件に対応するテストが揃うことと合格することを区別。V01〜V15は未実施。 |  |  |
 
