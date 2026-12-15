@@ -1521,6 +1521,89 @@ class OrdinaryCiArtifactRecoveryTests(unittest.TestCase):
 
 
 class CU445NativeOriginalCallerTests(unittest.TestCase):
+    def test_native_delivery_excludes_legacy_plan_and_measures_exchange(self):
+        import subprocess
+        goal = "g"
+        identity = {"goal_identity": goal, "operation_id": "op", "action_digest": "d"}
+        packet = {"action": "actual", "operation_id": "op", "candidate_identity": identity,
+                  "stage": "RECOVER_ORIGINAL_HOST_RESULT", "host_request_id": BASE["request_id"]}
+        cp = {**BASE, "cu_issue_url": continuation.CU445_CURRENT}
+        proof = {"request_id": BASE["request_id"], "output_complete": True}
+        calls = []
+        def exchange(envelope, operation):
+            calls.append(operation)
+            if len(calls) == 1:
+                return {"goal_identity": goal, "native_work": {"work": [packet], "progress_cursor": {}}}
+            if len(calls) == 2:
+                raise subprocess.TimeoutExpired(["cli"], 90)
+            return {"goal_identity": goal, "snapshot_revision": 9,
+                    "native_work": {"work": [{"action": "next"}], "returned_events": [
+                        {"result": {"action": "actual", "operation_id": "op", "kind": "OBSERVED"}}]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkpoint = root / "checkpoint.json"
+            checkpoint.write_text(json.dumps(cp))
+            context = root / "context.json"
+            context.write_text(json.dumps({"goal_identity": goal}))
+            receipt = root / "receipt.json"
+            turn, plan = root / "turn.json", root / "plan.json"
+            turn.write_text("legacy state must not be loaded")
+            plan.write_text("legacy plan must not be loaded")
+            with patch.object(continuation, "resume", return_value={"cu_issue_url": continuation.CU445_CURRENT,
+                    "request_id": BASE["request_id"], "source_sha": BASE["source_sha"],
+                    "run_id": BASE["run_id"], "verified_host_output": proof,
+                    "next_action": "VERIFY_CU_ACCEPTANCE"}) as recover, \
+                 patch.object(continuation, "cu445_native_exchange", return_value=exchange), \
+                 patch.object(continuation, "cu445_host_delivery_original", return_value=None), \
+                 redirect_stdout(io.StringIO()) as printed:
+                code = continuation.main(["--checkpoint-json", str(checkpoint), "--cu445-native-context", str(context),
+                    "--receipt-json", str(receipt), "--turn-state-json", str(turn), "--goal-plan-json", str(plan)])
+            self.assertEqual(code, 0)
+            self.assertIsNone(recover.call_args.kwargs["turn_state"])
+            self.assertIsNone(recover.call_args.kwargs["goal"])
+            saved = json.loads(receipt.read_text())
+            self.assertEqual(saved["continuation"]["work_authority"], "CU445_NATIVE_RUNTIME")
+            self.assertTrue(saved["continuation"]["legacy_plan_not_used"])
+            self.assertEqual(saved["continuation"]["next_action_scope"], "HOST_RECEIPT_ONLY")
+            self.assertNotIn("pending_reconciliation", saved["continuation"])
+            m = saved["cu445_native_delivery"]["receipt_measurement"]
+            self.assertEqual(m["scope"], "NATIVE_ORIGINAL_DELIVERY_ONLY")
+            self.assertEqual((m["native_status_calls"], m["native_resume_calls"]), (2, 1))
+            self.assertGreaterEqual(m["elapsed_seconds"], 0)
+            self.assertIsNone(m["mission_tool_roundtrips"])
+            self.assertIsNone(m["master_interventions"])
+            self.assertTrue(saved["cu445_native_delivery"]["submitted"])
+            self.assertEqual(json.loads(printed.getvalue())["cu445_native_delivery"]["native_result"]["native_work"]["work"],
+                             [{"action": "next"}])
+            self.assertEqual(calls, ["status", "resume-existing", "status"])
+            self.assertEqual(turn.read_text(), "legacy state must not be loaded")
+            self.assertEqual(plan.read_text(), "legacy plan must not be loaded")
+
+    def test_native_delivery_failure_keeps_original_without_legacy_plan(self):
+        cp = {**BASE, "cu_issue_url": continuation.CU445_CURRENT}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkpoint, context, receipt = (root / n for n in ("checkpoint.json", "context.json", "receipt.json"))
+            checkpoint.write_text(json.dumps(cp))
+            context.write_text(json.dumps({"goal_identity": "g"}))
+            args = ["--checkpoint-json", str(checkpoint), "--cu445-native-context", str(context),
+                    "--receipt-json", str(receipt), "--goal-plan-json", str(root / "unread-legacy.json")]
+            with patch.object(continuation, "resume", return_value={"cu_issue_url": continuation.CU445_CURRENT,
+                    "verified_host_output": None, "next_action": "RECOVER_HOST_LEDGER_PAYLOAD"}) as recover, \
+                 patch.object(continuation, "run_cu445_native_original", side_effect=ValueError("ADMISSION_DENIED")):
+                with self.assertRaisesRegex(ValueError, "ADMISSION_DENIED"):
+                    continuation.main(args)
+                self.assertIsNone(recover.call_args.kwargs["goal"])
+            saved = json.loads(receipt.read_text())
+            self.assertTrue(saved["continuation"]["legacy_plan_not_used"])
+            self.assertNotIn("cu445_native_delivery", saved)
+            self.assertNotIn("pending_reconciliation", saved["continuation"])
+            checkpoint.write_text(json.dumps(BASE))
+            with patch.object(continuation, "resume") as recover:
+                with self.assertRaisesRegex(ValueError, "CU445_CONTINUATION_SCOPE_MISMATCH"):
+                    continuation.main(args)
+                recover.assert_not_called()
+
     def test_original_delivery_uses_exact_existing_operation_and_no_replay(self):
         from scripts import chat_cu_continuation as continuation
         goal = "g"

@@ -897,7 +897,23 @@ def cu445_native_exchange(context, *, owner_context=None, owner_expected_head=No
 
 def run_cu445_native_original(context, continuation, *, owner_context=None, owner_expected_head=None):
     exchange = cu445_native_exchange(context, owner_context=owner_context, owner_expected_head=owner_expected_head)
-    return deliver_cu445_native_original(continuation, context["goal_identity"], exchange)
+    started = time.monotonic()
+    calls = {"status": 0, "resume-existing": 0}
+    def observed(envelope, operation):
+        calls[operation] += 1
+        return exchange(envelope, operation)
+    result = deliver_cu445_native_original(continuation, context["goal_identity"], observed)
+    result["receipt_measurement"] = {
+        "scope": "NATIVE_ORIGINAL_DELIVERY_ONLY",
+        "elapsed_seconds": time.monotonic() - started,
+        "native_status_calls": calls["status"],
+        "native_resume_calls": calls["resume-existing"],
+        "mission_elapsed_seconds": None,
+        "mission_tool_roundtrips": None,
+        "master_interventions": None,
+        "model": None, "load_band": None, "cost": None,
+    }
+    return result
 
 
 def _cu445_translated_operation(envelope):
@@ -1074,6 +1090,8 @@ def cu445_host_delivery_original(result, api=api_read):
 def return_cu445_native(args, result, *, owner_context=None, owner_expected_head=None):
     if args.cu445_native_context is None and owner_context is None:
         return
+    if "pending_reconciliation" in result["continuation"]:
+        raise ValueError("CU445_COMPETING_LEGACY_PLAN")
     if owner_context is not None:
         if args.cu445_native_context is not None:
             raise ValueError("CU445_OWNER_NATIVE_CONTEXT_INVALID")
@@ -1094,6 +1112,8 @@ def return_cu445_native(args, result, *, owner_context=None, owner_expected_head
     result["cu445_native_delivery"] = {
         "submitted": delivery["submitted"], "goal_identity": native["goal_identity"],
         "snapshot_revision": native["snapshot_revision"]}
+    if "receipt_measurement" in delivery:
+        result["cu445_native_delivery"]["receipt_measurement"] = delivery["receipt_measurement"]
     if "reconciled" in delivery:
         result["cu445_native_delivery"]["reconciled"] = delivery["reconciled"]
     if "submission_response_lost" in delivery:
@@ -1164,14 +1184,33 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
         return
     if (args.cu445_native_context or owner_context is not None) and (not args.receipt_json or (args.discover_head_sha and not args.request_id)):
         parser.error("native original delivery requires correlated recovery and receipt")
-    turn_state = (json.loads(args.turn_state_json.read_text(encoding="utf-8"))
-                  if args.turn_state_json is not None else None)
-    if args.turn_state_json is not None and turn_state is None:
-        parser.error("turn-state JSON must contain a state object")
-    goal = (json.loads(args.goal_plan_json.read_text(encoding="utf-8"))
-            if args.goal_plan_json is not None else None)
-    if args.goal_plan_json is not None and (goal is None or turn_state is None):
-        parser.error("goal-plan requires goal object and existing turn-state")
+    native_control = args.cu445_native_context is not None or owner_context is not None
+    # Retain compatibility with the old caller's optional file arguments, but
+    # never read or execute its independent plan under a native controller.
+    # The files remain untouched and the native Runtime owns all dispatch.
+    turn_state = goal = None
+    if not native_control:
+        turn_state = (json.loads(args.turn_state_json.read_text(encoding="utf-8"))
+                      if args.turn_state_json is not None else None)
+        if args.turn_state_json is not None and turn_state is None:
+            parser.error("turn-state JSON must contain a state object")
+        goal = (json.loads(args.goal_plan_json.read_text(encoding="utf-8"))
+                if args.goal_plan_json is not None else None)
+        if args.goal_plan_json is not None and (goal is None or turn_state is None):
+            parser.error("goal-plan requires goal object and existing turn-state")
+
+    def recover_original(checkpoint):
+        if native_control and checkpoint.get("cu_issue_url") != CU445_CURRENT:
+            raise ValueError("CU445_CONTINUATION_SCOPE_MISMATCH")
+        record = resume(checkpoint, host_output_zip=args.host_output_zip,
+                        private_output_run_id=args.private_output_run_id,
+                        recover_private_output=args.recover_private_output,
+                        turn_state=turn_state, goal=goal)
+        if native_control:
+            record["work_authority"] = "CU445_NATIVE_RUNTIME"
+            record["legacy_plan_not_used"] = True
+            record["next_action_scope"] = "HOST_RECEIPT_ONLY"
+        return record
     if args.discover_head_sha:
         if args.checkpoint_json or args.run_id or not args.repository:
             parser.error("discovery requires repository and no checkpoint/run-id")
@@ -1183,10 +1222,7 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
             if restored["source_sha"] != discovery["source_sha"]:
                 raise ValueError("DISCOVERY_RESTORE_SHA_MISMATCH")
             checkpoint = continuation_checkpoint(restored, args.cu_issue_url)
-            continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
-                                  private_output_run_id=args.private_output_run_id,
-                                  recover_private_output=args.recover_private_output,
-                                  turn_state=turn_state, goal=goal)
+            continuation = recover_original(checkpoint)
             result = {"discovery": discovery, "checkpoint": checkpoint,
                       "continuation": continuation}
             if continuation["verified_host_output"] is not None:
@@ -1203,7 +1239,7 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
             parser.error("receipt requires correlated recovery")
         return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
-        return _continuation_exit(result, explicit_goal=args.goal_plan_json is not None)
+        return _continuation_exit(result, explicit_goal=not native_control and args.goal_plan_json is not None)
     if args.checkpoint_json:
         if any([args.repository, args.run_id, args.request_id, args.cu_issue_url]):
             parser.error("--checkpoint-json cannot be combined with discovery flags")
@@ -1213,10 +1249,7 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
             parser.error("supply checkpoint file or all exact identifiers")
         checkpoint = continuation_checkpoint(
             restore(args.repository, args.run_id, args.request_id), args.cu_issue_url)
-    continuation = resume(checkpoint, host_output_zip=args.host_output_zip,
-                          private_output_run_id=args.private_output_run_id,
-                          recover_private_output=args.recover_private_output,
-                          turn_state=turn_state, goal=goal)
+    continuation = recover_original(checkpoint)
     result = {"checkpoint": checkpoint, "continuation": continuation}
     if continuation["verified_host_output"] is not None:
         result["verified_host_output"] = continuation["verified_host_output"]
@@ -1277,7 +1310,7 @@ def main(argv=None, *, owner_context=None, owner_expected_head=None):
         persist_receipt(args.receipt_json, result)
     return_cu445_native(args, result, owner_context=owner_context, owner_expected_head=owner_expected_head)
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
-    return _continuation_exit(result, explicit_goal=args.goal_plan_json is not None)
+    return _continuation_exit(result, explicit_goal=not native_control and args.goal_plan_json is not None)
 
 
 if __name__ == "__main__":
