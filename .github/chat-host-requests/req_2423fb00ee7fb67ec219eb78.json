@@ -1,0 +1,23 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\ncd /home/gace/server-core/.worktrees/cu445-adopted-7696898531\npython3 - <<'PY'\nimport subprocess,json,concurrent.futures\nrepo='repos/G-ACE-inc/server-core'\ncommits={\n'eeb36173f21581f2a064718f460b2fc62feae010':{'scripts/chat_cu_continuation.py':'a7cfd31ff20a2779f4be7eecdc70684ec6d74e22','scripts/chat_cu_continuation_test.py':'2def1d4f7d82d72c6fde1632f5f4a0a7ca600b85'},\n'5b83d4f51a9d4db70087dfdc4097049a70e5013b':{'scripts/servercore_dev_job_host_bootstrap.py':'d53a4a3fe99799623b6066f5f95283f0e3a05cca','tests/servercore_dev_job_host_bootstrap_test.py':'b1bdb0605cc5ddf4f477c723f2aea65a86e23701'}}\npaths=[]\nfor rev,files in commits.items():\n    paths.append(f'{repo}/commits/{rev}?per_page=100')\n    for path,blob in files.items():\n        paths += [f'{repo}/contents/{path}?ref={rev}',f'{repo}/git/blobs/{blob}']\nfor rid in (49443725317,49443725353,49443725300,49443731525,49443731507,49443731510):\n    paths += [f'{repo}/actions/runs/{rid}',f'{repo}/actions/runs/{rid}/attempts/1/jobs?per_page=100&page=1']\ndef get(path):\n    r=subprocess.run(['gh','api',path],capture_output=True,timeout=10,check=True)\n    return path,json.loads(r.stdout)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:\n    originals=dict(pool.map(get,paths))\nprint(json.dumps(originals,sort_keys=True,separators=(',',':')))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
