@@ -1,0 +1,46 @@
+{
+  "chat_decision_checkpoint": {
+    "scope": {
+      "current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "CU445 isolated dogfood: complete external execution Agent Loop; no production cutover or Project/Host writes before authorization"
+    },
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7722005855",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true,
+    "remaining_actions": [
+      "T02-T07-contabo-existing-management-context-readback-1175"
+    ],
+    "completed_actions": [],
+    "independent_actions": []
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "parallel_resources": [
+      "host:contabo/cu445-owner-readback"
+    ],
+    "host_target": "gserver",
+    "command": "set -eu\n/mnt/c/Windows/System32/OpenSSH/ssh.exe -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'python3 -B -' <<'PY'\nimport os, pwd, subprocess, json, pathlib, hashlib\nroot=pathlib.Path('/home/admin1/server-core')\ndef run(args,timeout=8):\n p=subprocess.run(args,capture_output=True,text=True,timeout=timeout,check=False);return p.returncode,p.stdout\nassert pwd.getpwuid(os.geteuid()).pw_name=='admin1' and root.resolve()==root and root.stat().st_uid==os.geteuid()\nrc,head=run(['git','-C',str(root),'rev-parse','HEAD']);assert rc==0\nrc,body=run(['git','-C',str(root),'show','HEAD:operations/github-project-bounded-host.json']);assert rc==0\np=json.loads(body)['dev_job']['registered_repositories']['G-ACE-inc/server-core'];rows=p.get('isolated_checkouts',[]);rows=[x for x in rows if x.get('owner_current')=='https://github.com/G-ACE-inc/server-core/issues/445'];print(json.dumps({'contabo_admin1':True,'host_head':head.strip(),'cu445_registrations':len(rows),'old_proposed_session_registered':any('req_0f1a53c9d8b42766e4450001' in x.get('sessions',[]) for x in rows),'registered_candidate_pins':[x.get('expected_sha') for x in rows]}))\nq='query($id:ID!){node(id:$id){... on ProjectV2Item{id content{... on Issue{url state}} fieldValues(first:100){nodes{... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{name}}}} pageInfo{hasNextPage}}}}}'\nrc,out=run(['gh','api','graphql','-f','query='+q,'-f','id=PVTI_lAHODOQFoM4BEJIIzhQLbT4'],10)\ntry:\n j=json.loads(out);n=j['data']['node'];fields={v['field']['name']:v.get('text',v.get('name')) for v in n['fieldValues']['nodes'] if v.get('field')};good=rc==0 and not j.get('errors') and n['id']=='PVTI_lAHODOQFoM4BEJIIzhQLbT4' and n['content']['url']=='https://github.com/G-ACE-inc/server-core/issues/445' and not n['fieldValues']['pageInfo']['hasNextPage'];print(json.dumps({'project_read_verified':good,'current_fields':{k:fields.get(k) for k in ('Mutation Owner','Change Unit','Gate','Wave')} if good else {}}))\nexcept (ValueError,KeyError,TypeError,AttributeError):print(json.dumps({'project_read_verified':False,'gh_exit':rc}))\nrc,out=run(['git','-C',str(root),'grep','-l','owner_context=','HEAD','--','scripts']);print(json.dumps({'committed_owner_context_call_sites':out.splitlines() if rc==0 else [],'grep_exit':rc}))\nledger=pathlib.Path('/home/admin1/logs/servercore-dev-jobs');old='req_0f1a53c9d8b42766e4450001';print(json.dumps({'devjob_ledger_dir_present':ledger.is_dir(),'old_session_metadata_exists':(ledger/(old+'.json')).is_file(),'write_performed':False}))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
