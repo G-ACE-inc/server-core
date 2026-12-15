@@ -106,6 +106,34 @@ class DeployTests(unittest.TestCase):
                 m.deploy({}, "seigo-gace/debug-ai", SHA, "debug-ai", apply=True)
         self.assertFalse(any("up" in c.args[0] for c in run.call_args_list))
 
+    def test_control_first_placement_only_exact_approved_image(self):
+        service = "server-core-project-control"
+        image = "sha256:"+"b"*64
+        a = {**A, "root": "/home/admin1/server-core", "compose_file": "docker-compose.project-control.yml",
+             "compose_project_name": service, "service": service, "target_sha": SHA,
+             "project_control": True, "allow_initial_placement": True, "approved_image_id": image}
+        def answer(args, timeout=120):
+            if args[-2:] == ["config", "--services"]: return service+"\nserver-core-bounded-host"
+            if args[-4:] == ["ps", "--all", "--quiet", service]: return ""
+            if args[:2] == ["docker", "ps"]: return ""
+            if args[:3] == ["docker", "image", "inspect"]:
+                return SHA if "revision" in " ".join(args) else image
+            raise AssertionError(args)
+        with patch.object(m, "inspect_host", return_value=a), patch.object(m, "command", side_effect=answer) as run:
+            result = m.deploy({}, "G-ACE-inc/server-core", SHA, service)
+            self.assertEqual(result["placement"], "INITIAL")
+            self.assertEqual(result["image_id"], image)
+            self.assertFalse(any("up" in c.args[0] for c in run.call_args_list))
+        with patch.object(m, "inspect_host", return_value={**a, "allow_initial_placement":False}), patch.object(m,"command",side_effect=answer):
+            with self.assertRaisesRegex(m.AdmissionError,"EXISTING_COMPOSE_SERVICE_REQUIRED"):
+                m.deploy({}, "G-ACE-inc/server-core", SHA, service)
+        with patch.object(m,"inspect_host",return_value={**a,"approved_image_id":"sha256:"+"c"*64}), patch.object(m,"command",side_effect=answer):
+            with self.assertRaisesRegex(m.AdmissionError,"SERVICE_IMAGE_SOURCE_MISMATCH"):
+                m.deploy({}, "G-ACE-inc/server-core", SHA, service)
+        with patch.object(m, "command", side_effect=["", "d"*64]):
+            with self.assertRaisesRegex(m.AdmissionError, "PROJECT_CONTROL_INITIAL_NAME_CONFLICT"):
+                m.verify_existing_project(["docker","compose"],a,service)
+
     def test_existing_project_workdir_mismatch_blocks_apply(self):
         a = {**A, "compose_project_name": "debug-ai"}
         with patch.object(m, "inspect_host", return_value=a), \

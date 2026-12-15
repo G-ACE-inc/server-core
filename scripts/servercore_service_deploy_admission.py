@@ -50,7 +50,22 @@ def require_registered(registry, repository, target_sha, service, *, permission=
             raise AdmissionError("DOCKER_OPERATION_NOT_REGISTERED")
     else:
         raise AdmissionError("OPERATION_PERMISSION_INVALID")
-    runtime = entry.get("runtime_target")
+    # A separately approved fixed service mapping; the existing Receiver
+    # grant does not confer Project Control deployment authority.
+    control = repository == "G-ACE-inc/server-core" and service == "server-core-project-control"
+    runtime = entry.get("project_control_runtime_target") if control else entry.get("runtime_target")
+    if control:
+        if permission != "deploy" or not isinstance(runtime, dict):
+            raise AdmissionError("SERVICE_NOT_REGISTERED")
+        if (runtime.get("services") != [service] or runtime.get("deploy_services") != [service]
+                or runtime.get("compose_file") != "docker-compose.project-control.yml"
+                or runtime.get("compose_project_name") != "server-core-project-control"
+                or runtime.get("health_service") != service
+                or runtime.get("compose_overrides") or "git_common_dir" in runtime
+                or runtime.get("approved_source_sha") != target_sha
+                or not re.fullmatch(r"sha256:[a-f0-9]{64}", str(runtime.get("approved_image_id", "")))
+                or type(runtime.get("allow_initial_placement")) is not bool):
+            raise AdmissionError("PROJECT_CONTROL_DEPLOY_REGISTRATION_INVALID")
     if not isinstance(runtime, dict) or not isinstance(runtime.get("services"), list):
         raise AdmissionError("DEPLOY_RUNTIME_NOT_REGISTERED")
     if service not in runtime["services"] or len(set(runtime["services"])) != len(runtime["services"]):
@@ -73,7 +88,8 @@ def require_registered(registry, repository, target_sha, service, *, permission=
                      and service == "receiver" and compose == "compose.chat-host.yml"
                      and runtime.get("compose_project_name") == "server-core-chat-host")
     if (not isinstance(path, str) or ".." in Path(path).parts
-            or not (path.startswith("/home/admin1/projects/") or core_receiver)):
+            or not (path.startswith("/home/admin1/projects/") or core_receiver
+                    or (control and path == "/home/admin1/server-core"))):
         raise AdmissionError("HOST_REPOSITORY_PATH_DENIED")
     # Existing protected Docker registry override schema, in exact declared order.
     overrides = runtime.get("compose_overrides", [])
@@ -112,7 +128,9 @@ def require_registered(registry, repository, target_sha, service, *, permission=
             "root": path, "compose_file": compose, "compose_digest": digest,
             "health_service": runtime.get("health_service"), "health_url": runtime.get("health_url"),
             "compose_overrides": [dict(item) for item in overrides], "git_common_dir": common,
-            "compose_project_name": project}
+            "compose_project_name": project,
+            **({"project_control": True, "approved_image_id": runtime["approved_image_id"],
+                "allow_initial_placement": runtime["allow_initial_placement"]} if control else {})}
 
 
 def registered_project_name(runtime, root):
@@ -137,6 +155,11 @@ def compose_prefix(admission):
         if not isinstance(target, str) or not SHA.fullmatch(target):
             raise AdmissionError("TARGET_SHA_INVALID")
         prefix = ["env", "GACE_CHAT_HOST_IMAGE=server-core-bounded-host:hostsha-" + target, *prefix]
+    if admission.get("project_control") is True:
+        target = admission.get("target_sha")
+        if not isinstance(target, str) or not SHA.fullmatch(target):
+            raise AdmissionError("TARGET_SHA_INVALID")
+        prefix = ["env", "GACE_PROJECT_CONTROL_IMAGE=server-core-project-control:hostsha-" + target, *prefix]
     if admission.get("compose_project_name"):
         prefix.extend(["--project-name", admission["compose_project_name"]])
     prefix.extend(["-f", str(Path(root) / admission["compose_file"])])

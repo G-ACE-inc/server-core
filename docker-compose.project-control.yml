@@ -1,5 +1,7 @@
 services:
   server-core-project-control:
+    container_name: server-core-project-control
+    image: "${GACE_PROJECT_CONTROL_IMAGE:-server-core-project-control:local}"
     build:
       context: .
       dockerfile: Dockerfile.project-control

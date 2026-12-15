@@ -70,6 +70,27 @@ class ServiceAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(mod.AdmissionError, "DOCKER_OPERATION_NOT_REGISTERED"):
             mod.require_registered(registry, "G-ACE-inc/server-core", SHA, "receiver", permission="docker.operation")
 
+    def test_control_separate_exact_registration(self):
+        import json
+        registry = json.loads((f.parents[1] / "operations/master-internal-repositories.json").read_text())
+        e = next(x for x in registry["repositories"] if x["repository"] == "G-ACE-inc/server-core")
+        service = "server-core-project-control"
+        with self.assertRaisesRegex(mod.AdmissionError, "SERVICE_NOT_REGISTERED"):
+            mod.require_registered(registry, e["repository"], SHA, service)
+        e["project_control_runtime_target"] = {"compose_file": "docker-compose.project-control.yml",
+            "compose_digest": "b"*64, "compose_project_name": service, "services": [service],
+            "deploy_services": [service], "health_service": service, "approved_source_sha": SHA,
+            "approved_image_id": "sha256:"+"c"*64, "allow_initial_placement": True}
+        a = mod.require_registered(registry, e["repository"], SHA, service)
+        self.assertTrue(a["project_control"])
+        self.assertEqual(mod.compose_prefix(a)[:2], ["env", "GACE_PROJECT_CONTROL_IMAGE=server-core-project-control:hostsha-"+SHA])
+        self.assertEqual(mod.require_registered(registry, e["repository"], SHA, "receiver")["compose_file"], "compose.chat-host.yml")
+        with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_DEPLOY_REGISTRATION_INVALID"):
+            mod.require_registered(registry, e["repository"], "d"*40, service)
+        e["project_control_runtime_target"]["deploy_services"].append("server-core-bounded-host")
+        with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_DEPLOY_REGISTRATION_INVALID"):
+            mod.require_registered(registry, e["repository"], SHA, service)
+
     def test_no_unregistered_service(self):
         with self.assertRaisesRegex(mod.AdmissionError,"SERVICE_NOT_REGISTERED"):
             mod.require_registered(registered(),"seigo-gace/debug-ai",SHA,"database")

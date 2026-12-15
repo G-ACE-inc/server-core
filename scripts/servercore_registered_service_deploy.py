@@ -54,6 +54,16 @@ def verify_existing_project(prefix, admission, service):
     if project is None:
         return None
     ids = command([*prefix, "ps", "--all", "--quiet", service], timeout=30).splitlines()
+    if not ids and admission.get("project_control") is True and admission.get("allow_initial_placement") is True:
+        # Only the exact approved service may be placed for the first time.
+        # Do not adopt another project's container or an existing name.
+        if command(["docker", "ps", "--all", "--quiet", "--filter",
+                    "name=^/server-core-project-control$"], timeout=15):
+            raise AdmissionError("PROJECT_CONTROL_INITIAL_NAME_CONFLICT")
+        if command(["docker", "ps", "--all", "--quiet", "--filter",
+                    "label=com.docker.compose.project=" + project], timeout=15):
+            raise AdmissionError("PROJECT_CONTROL_INITIAL_PROJECT_CONFLICT")
+        return None
     if len(ids) != 1 or not re.fullmatch(r"[a-f0-9]{12,64}", ids[0]):
         raise AdmissionError("EXISTING_COMPOSE_SERVICE_REQUIRED")
     fmt = ('{{index .Config.Labels "com.docker.compose.project"}}|'
@@ -76,21 +86,29 @@ def deploy(registry, repository, target_sha, service, *, apply=False):
     core = repository == "G-ACE-inc/server-core"
     image = None
     if core:
-        tag = "server-core-bounded-host:hostsha-" + target_sha
+        control = a.get("project_control") is True
+        tag = ("server-core-project-control:hostsha-" if control else "server-core-bounded-host:hostsha-") + target_sha
         image = command(["docker", "image", "inspect", "--format", "{{.Id}}", tag], timeout=15)
         revision = command(["docker", "image", "inspect", "--format",
                             '{{index .Config.Labels "org.opencontainers.image.revision"}}', image], timeout=15)
-        if not re.fullmatch(r"sha256:[a-f0-9]{64}", image) or revision != target_sha:
+        if (not re.fullmatch(r"sha256:[a-f0-9]{64}", image) or revision != target_sha
+                or (control and image != a["approved_image_id"])):
             raise AdmissionError("SERVICE_IMAGE_SOURCE_MISMATCH")
     if not apply:
         return {"state": "SERVICE_DEPLOY_PREFLIGHT_PASS", "repository": repository,
-                "service": service, "source_sha": target_sha, "mutation_performed": False}
+                "service": service, "source_sha": target_sha, "mutation_performed": False,
+                **({"placement": "INITIAL" if before_id is None else "UPDATE",
+                    "image_id": image} if a.get("project_control") is True else {})}
     # Exact source+Compose hash must still be stable after preflight.
     inspected = inspect_host(registry, repository, target_sha, service)
     if inspected != a:
         raise AdmissionError("COMPOSE_CHANGED_DURING_PREFLIGHT")
     if verify_existing_project(prefix, a, service) != before_id:
         raise AdmissionError("COMPOSE_SERVICE_CHANGED_DURING_PREFLIGHT")
+    if a.get("project_control") is True:
+        # Recheck the exact approved image tag immediately before Compose up.
+        if command(["docker", "image", "inspect", "--format", "{{.Id}}", tag], timeout=15) != image:
+            raise AdmissionError("SERVICE_IMAGE_SOURCE_MISMATCH")
     flags = ["--no-build", "--pull", "never"] if core else ["--build"]
     command([*prefix, "up", "--detach", "--no-deps", *flags, service], timeout=900)
     # Docker Compose ps ID must correspond to the registered service (not arbitrary docker ps).
