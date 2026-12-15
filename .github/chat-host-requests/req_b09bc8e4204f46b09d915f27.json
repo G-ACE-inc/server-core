@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7723307423",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "receipt:lord-runtime"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport subprocess,json,re,pathlib,hashlib\nd=json.loads(subprocess.check_output(['docker','inspect','ai-mimo9b']))[0]\nprint('BACKEND_ENTRYPOINT',d['Path'])\nargs=d['Args']\n# Only known runtime flags, no arbitrary environment/credentials.\nflags={'--ctx-size','-c','--threads','-t','--threads-batch','-tb','--batch-size','-b','--ubatch-size','-ub','--parallel','-np','--cache-type-k','-ctk','--cache-type-v','-ctv','--cache-reuse','--cache-prompt','--no-cache-prompt','--cache-ram','--slot-save-path','--ctx-checkpoints','--checkpoint-every-n-tokens','--flash-attn','-fa','--no-mmap','--mlock','--jinja','--n-gpu-layers','-ngl','--no-context-shift','--cont-batching','--no-cont-batching','--no-warmup','--no-slots','--chat-template','--chat-template-file','--reasoning-format','--reasoning-budget','--no-repack'}\nsafe={}\nfor i,x in enumerate(args):\n if x in flags:safe[x]=args[i+1] if i+1<len(args) and (not args[i+1].startswith('-') or re.fullmatch(r'-[0-9]+',args[i+1])) else True\nprint('CONFIG',json.dumps(safe))\nif pathlib.Path(d['Path']).name=='llama-server':\n r=subprocess.run(['docker','exec','ai-mimo9b',d['Path'],'--version'],capture_output=True,text=True)\n print('VERSION',r.returncode,(r.stdout+r.stderr)[:1000])\nelse:print('VERSION_UNKNOWN_ENTRYPOINT')\nfor window in [('2026-12-15T03:29:00Z','2026-12-15T03:47:00Z'),('2026-12-15T03:51:40Z','2026-12-15T04:09:00Z'),('2026-12-15T04:13:40Z',None)]:\n args=['docker','logs','--timestamps','--since',window[0]]\n if window[1]:args+=['--until',window[1]]\n args+=['ai-mimo9b']\n r=subprocess.run(args,capture_output=True,text=True)\n print('WINDOW',window,'rc',r.returncode)\n lines=(r.stdout+'\\n'+r.stderr).splitlines()\n for x in lines:\n  if re.search(r'(?i)slot.*(?:print_timing|prompt processing progress|prompt done|n_past|cache reuse|cache hit|checkpoint|cancel|new prompt|release)|cancel task|general\\.architecture|build: [0-9]+',x) and not re.search(r'(?i)authorization|bearer|api.key|messages|content|prompt[\"=:]\\s*[\"\\x27]',x):\n   print(x[:600])\nroot=pathlib.Path('/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs')\nfor n in ['e01-mimo-native-20261215','e01-mimo-integrated-20261215','e01-mimo-paged-20261215']:\n p=root/n/'candidate/receipt.json'\n if not p.is_file():print('RECEIPT',n,'NOT_TERMINAL');continue\n raw=p.read_bytes();j=json.loads(raw)\n print('RECEIPT',n,hashlib.sha256(raw).hexdigest(),json.dumps({k:j.get(k) for k in ('status','steps','model_calls','compactions','wall_seconds','token_usage','preflight','performance','failure','candidate','execution_identity')},ensure_ascii=False))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
