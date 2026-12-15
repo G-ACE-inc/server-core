@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7734188676",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -eu\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ncd \"$wt\"\ntest \"$(git rev-parse HEAD)\" = ce0dbf97836cb1286fc95b2333d122cb1145de05\nsed -n '140,208p;620,710p;1330,1435p;1480,1535p' runtime/mimo_harness.py\ngrep -n -E 'stream|unwrapped|preflight_and_wire|page_read|compaction' tests/test_mimo_harness.py\ndocker run --rm --network none --read-only --tmpfs /tmp:mode=1777,size=128m -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config --entrypoint python3 ai-core-mimo-harness:lord-gpt-ce0dbf978-ro -B -c 'import inspect; from mimoagent.models.openai_chat import OpenAIChatModel; print(inspect.getsource(OpenAIChatModel._query_streaming))'\nprintf '\\n--- GATE IDENTITY ---\\n'\ndocker inspect -f '{{.Image}} {{.State.Health.Status}}' ai-core-model-gate\ndocker exec ai-core-model-gate sh -c 'sha256sum /app/runtime/model_gate.py 2>/dev/null || true'\ndocker logs --since 2026-12-15T06:20:00Z --until 2026-12-15T06:36:00Z ai-core-model-gate 2>&1 | grep -E '89895a5838534308b8ab76d7646174a7|UPSTREAM_UNAVAILABLE|timed out|timeout' | tail -20 | cut -c1-1600 || true\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

@@ -52,7 +52,21 @@ assert progress["required"] is True
 entry_workspace = (ROOT / "docs/G_ACE_WORKSPACE.md").read_text(encoding="utf-8")
 assert "mandatory `rule_planes.gpt_chat.development_entry`" in entry_workspace
 assert "return to CU445 as soon as the capability becomes available" in entry_workspace
-assert "The completion-event contract is mandatory at available result boundaries" in entry_workspace
+# Keep the adopted every-turn progress contract checked, not the superseded wording.
+progress_section = entry_workspace.split("**Visible parallel-work status", 1)[1].split("### 6.4 Capacity-safe continuity", 1)[0]
+for marker in (
+    "Every development turn uses this contract, not only the initial turn",
+    "This contract applies at available result boundaries, not by timer",
+    "repeat the entire set at each actual terminal, recovery, failure, refill or reconnection boundary",
+    "Unchanged slots remain visible",
+    "🛠️ 実行中", "⏳ 結果待ち", "📥 結果回収済み（評価待ち）", "✅ 完了",
+    "❌ 失敗", "⏸️ 保留", "❓ 状態未確認", "⬜ 未着手", "▶️ 開始",
+    "Generated text, propagation through the actual caller, and actual CHAT delivery",
+    "never equating reservations, reads, CI or labels with parallel implementation",
+):
+    assert marker in progress_section, ("GPT_CHAT_PROGRESS_CONTRACT_MISSING", marker)
+for obsolete_icon in ("🟢", "🔵", "🟡", "⚪"):
+    assert obsolete_icon not in progress_section, ("OBSOLETE_PROGRESS_ICON", obsolete_icon)
 assert "mandatory development_entry on #開発モード" in (ROOT / "README.md").read_text(encoding="utf-8")
 assert "rule_planes.gpt_chat.development_entry" in (ROOT / "docs/LOAD_SCOPE.md").read_text(encoding="utf-8")
 assert p["authority_model"]["current_control_plane"] == "GITHUB_PROJECT"

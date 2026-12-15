@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7724746657",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/mimo-r2-focused"
+    ],
+    "command": "set -euo pipefail\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\ntest \"$(sha256sum \"$root/task.txt\" | cut -d' ' -f1)\" = bc25d71e6ba80947bdfc7a0f01e80f6bd65daf86ce29b48a40398eeba39aeea4\nimage=ai-core-mimo-harness:lord-gpt-03e351bb7-ro\ndocker image inspect -f '{{.Id}}' \"$image\"\nuid=$(stat -c %u:%g \"$root/source\")\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$uid\" --tmpfs /tmp:mode=1777,size=128m -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace -v \"$root/source:/workspace:ro\" -w /app --entrypoint python3 \"$image\" -B - <<'PY'\nfrom runtime.mimo_harness import _register_capability_tools,_mimocode_tool_specs\nfrom mimoagent.tools.mimocode import MimocodeToolRegistry,MIMOCODE_CORE_TOOL_NAMES\nimport json\nnames=_register_capability_tools();reg=MimocodeToolRegistry.from_config(_mimocode_tool_specs(tuple(dict.fromkeys((*MIMOCODE_CORE_TOOL_NAMES,*names)))))\np=json.loads(reg.get('repo_map').execute({'query':'server/control/work-graph-execution.js','max_chars':12000}).output)\nassert p['revision']=='12fc1bb6e76f359a0ac750f0569174caa85fe662'\nprint(json.dumps({'tool':'repo_map','revision':p['revision'],'impact':p.get('impact'),'truncated':p.get('truncated')},ensure_ascii=False))\nl=json.loads(reg.get('lsp_lookup').execute({'file_path':'server/control/work-graph-execution.js','operation':'references','symbol':'prepareGraphCandidate','timeout_seconds':8}).output)\nprint(json.dumps({'tool':'lsp_lookup','result':l},ensure_ascii=False))\nPY\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

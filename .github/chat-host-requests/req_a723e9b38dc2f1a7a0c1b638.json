@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7736977004",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "fixture:debug-ai/r2-focused"
+    ],
+    "command": "set -euo pipefail\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215\npython3 -B - \"$root\" <<'PY'\nimport sys,json,hashlib\nfrom pathlib import Path\nroot=Path(sys.argv[1]);d=root/'candidate-harness-40c8ceb28'\nr=json.loads((d/'receipt.json').read_text());o=json.loads((d/'independent-terminal-observation.json').read_text())['r2']\nassert o['receipt_sha256']==hashlib.sha256((d/'receipt.json').read_bytes()).hexdigest()\nassert r['source_revision']=='12fc1bb6e76f359a0ac750f0569174caa85fe662'\nassert r['candidate']['bytes']==0\n# Explicit operation outcomes; no raw content or secrets in public observations.\nstatus=r['status'];f=r.get('failure') or {}\nif status=='Idle' and o['container']['exit']==0 and not f:\n sys.exit(0 if o['final_answer'].strip() else 10)\nif 'limit' in status.lower() or 'step' in str(r.get('message','')).lower() and 'limit' in str(r.get('message','')).lower():sys.exit(11)\nif f.get('http_status') in (408,503,504) or 'TIMEOUT' in str(f.get('code','')).upper() or 'DEADLINE' in str(f.get('code','')).upper():sys.exit(12)\nif f.get('http_status') is not None:sys.exit(13)\nif status=='FAILED':sys.exit(14)\nif not o['final_answer'].strip():sys.exit(15)\nsys.exit(16)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

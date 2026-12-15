@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7725171326",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -euo pipefail\ncd /home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ntest \"$(git rev-parse HEAD)\" = 03e351bb7b484960f9105dd47439e3d6a5d2f361\ntest -z \"$(git status --porcelain)\"\ntest \"$(sha256sum runtime/mimo_harness.py | cut -d' ' -f1)\" = 2f4e00810560b24ed62e8fb9afa7f30bdd317d28565592df5a429d75c1e296c3\ntest \"$(sha256sum tests/test_mimo_harness.py | cut -d' ' -f1)\" = e85bd659168bc1f0c5d3269fa034ebe5649d65a9870e64f311566b196cb8a7dd\npython3 -B - <<'PY'\nfrom pathlib import Path\nimport re\np=Path('runtime/mimo_harness.py');t=Path('tests/test_mimo_harness.py')\ns=p.read_text();z=t.read_text()\nstart=s.index('def _page_read_observations(')\nend=s.index('\\ndef ',start+1)\nbody=s[start:end]\n# Order older complete rounds ahead of the current large-read fallback.\n# Keep failed/unknown Bash observations intact instead of assuming resolution.\nanchor='elif name == \"bash\" and i in historical:'\nassert body.count(anchor)==1\nbody=body.replace(anchor,'elif (name == \"bash\" and i in historical\\n              and content.startswith(\"[native bash observation; exit=0]\")):')\npat=r'(?m)^    for _, i, source, content in sorted\\(candidates.*\\):$'\nhits=list(re.finditer(pat,body))\nassert len(hits)==1,[m.group(0) for m in hits]\nbody=body[:hits[0].start()]+'    for _, i, source, content in sorted(candidates, key=lambda item: (item[1] in historical, item[0]), reverse=True):'+body[hits[0].end():]\nanchor='        if len(marker.encode(\"utf-8\")) >= len(raw):'\nassert body.count(anchor)==1\nbody=body.replace(anchor,'''        # The latest large read is only a last-resort reversible projection.\n        # Preserve its visible prefix and suffix, and keep the exact archive.\n        if i not in historical or messages[i][\"name\"] == \"bash\":\n            marker += \"\\\\nOriginal observation prefix:\\\\n\" + content[:512] + \"\\\\nOriginal observation suffix:\\\\n\" + content[-256:]\n'''+anchor)\ns=s[:start]+body+s[end:]\nmarker='    def test_registered_observation_read_checks_exact_bytes_and_range(self):'\nassert z.count(marker)==1\nz=z.replace(marker,'''    def test_latest_large_read_is_last_resort_and_failed_bash_is_not_paged(self):\n        from runtime.mimo_harness import _page_read_observations\n        def rnd(name, ident, body):\n            return [{\"role\":\"assistant\",\"tool_calls\":[{\"id\":ident,\"function\":{\"name\":name}}]},\n                    {\"role\":\"tool\",\"name\":name,\"tool_call_id\":ident,\"content\":body}]\n        old=\"<path>/workspace/a.js</path><type>file</type><content>\"+\"a\"*2600+\"</content>\"\n        failure=\"[native bash observation; exit=1]\\\\\\\\n\"+\"failure\"*900\n        latest=\"<path>/workspace/b.js</path><type>file</type><content>\"+\"b\"*6000+\"</content>\"\n        messages=[*rnd(\"read\",\"old\",old),*rnd(\"bash\",\"failure\",failure),*rnd(\"read\",\"latest\",latest)]\n        with tempfile.TemporaryDirectory() as d:\n            candidates=list(_page_read_observations(messages,Path(d)/\"archive\"))\n            self.assertEqual(len(candidates),2)\n            first,rows=candidates[0]\n            self.assertEqual(first[3],messages[3]);self.assertEqual(first[5],messages[5])\n            self.assertNotEqual(first[1],messages[1])\n            last,rows=candidates[-1]\n            self.assertEqual(last[3],messages[3])\n            self.assertIn(latest[:512],last[5][\"content\"])\n            self.assertIn(latest[-256:],last[5][\"content\"])\n            self.assertTrue(any(Path(r[\"archive_path\"]).read_text()==latest for r in rows))\n            self.assertEqual(messages[5][\"content\"],latest)\n\n'''+marker)\ncompile(s,str(p),'exec');compile(z,str(t),'exec')\np.write_text(s);t.write_text(z)\nPY\ngit diff --check\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/.config -v \"$PWD/runtime/mimo_harness.py:/app/runtime/mimo_harness.py:ro\" -v \"$PWD/tests/test_mimo_harness.py:/app/tests/test_mimo_harness.py:ro\" -w /app --entrypoint python3 ai-core-mimo-harness:lord-gpt-03e351bb7-ro -B -m unittest discover -s tests -p test_mimo_harness.py\ngit commit -m 'Preserve current MiMo evidence and prioritize older reversible observation paging' -- runtime/mimo_harness.py tests/test_mimo_harness.py\ngit rev-parse HEAD\ngit status --porcelain\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

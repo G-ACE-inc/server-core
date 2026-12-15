@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7724746657",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "ai-core",
+      "debug-ai"
+    ],
+    "command": "set -euo pipefail\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215\ntest \"$(git -C \"$wt\" rev-parse HEAD)\" = 03e351bb7b484960f9105dd47439e3d6a5d2f361\ntest -z \"$(git -C \"$wt\" status --porcelain)\"\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\ntest \"$(docker image inspect ai-core-mimo-harness:lord-gpt-03e351bb7 --format '{{.Id}}')\" = sha256:b876dc47ccd66ef7161175e84e441d54569370c0dda078c60b4f9227ceb2adae\ntmp=$(mktemp -d); trap 'rm -rf \"$tmp\"' EXIT\nfor p in mimo_harness.py mimo_capabilities.py mimo_repository.py mimo_lsp.py; do cp \"$wt/runtime/$p\" \"$tmp/$p\"; done\nprintf '%s\\n' 'FROM ai-core-mimo-harness:lord-gpt-03e351bb7' 'COPY --chmod=0444 mimo_harness.py mimo_capabilities.py mimo_repository.py mimo_lsp.py /app/runtime/' >\"$tmp/Dockerfile\"\ndocker build --network none -q -t ai-core-mimo-harness:lord-gpt-03e351bb7-ro \"$tmp\"\nimg=ai-core-mimo-harness:lord-gpt-03e351bb7-ro\ndocker image inspect \"$img\" --format '{{.Id}}'\nfor p in mimo_harness.py mimo_capabilities.py mimo_repository.py mimo_lsp.py; do sha256sum \"$wt/runtime/$p\"; done\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$(stat -c %u:%g \"$root/source\")\" --tmpfs /tmp:mode=1777,size=128m -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace -v \"$root/source:/workspace:ro\" -w /app --entrypoint python3 \"$img\" -B - <<'PY'\nimport hashlib,json,os,inspect\nfrom pathlib import Path\nfor p in ('mimo_harness.py','mimo_capabilities.py','mimo_repository.py','mimo_lsp.py'):\n f=Path('/app/runtime')/p\n print('MODULE',p,oct(f.stat().st_mode&0o777),hashlib.sha256(f.read_bytes()).hexdigest())\nfrom runtime.mimo_harness import _register_capability_tools,_mimocode_tool_specs\nfrom mimoagent.tools.mimocode import MimocodeToolRegistry,MIMOCODE_CORE_TOOL_NAMES\nprint('REGISTRY',inspect.signature(MimocodeToolRegistry),inspect.signature(_register_capability_tools))\nprint('METHODS', [x for x in dir(MimocodeToolRegistry) if not x.startswith('_')])\nprint('SPECS',inspect.signature(_mimocode_tool_specs))\nPY\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

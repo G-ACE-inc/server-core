@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7735059381",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated",
+      "fixture:debug-ai/r2-focused"
+    ],
+    "command": "set -euo pipefail\ncd /home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ntest \"$(git rev-parse HEAD)\" = 40c8ceb28c00096b9c09b21e355eea1d85468bec\ntest -z \"$(git status --porcelain)\"\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215\nsrc=\"$root/source\"\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest -d \"$src/.git\"\ntest -z \"$(git -C \"$src\" status --porcelain)\"\nbase=ai-core-mimo-harness:lord-gpt-2b58af43b-ro\ntest \"$(docker image inspect -f '{{.Id}}' \"$base\")\" = sha256:46531f801340f329c17f0409d9527f9e6e79e571c6356c8e956ccfa250473223\ntmp=$(mktemp -d \"$root/.lsp-verify.XXXXXXXX\")\ntrap 'rm -rf -- \"$tmp\"' EXIT\nmkdir \"$tmp/build\" \"$tmp/work\" \"$tmp/deps\"\nchmod 0755 \"$tmp\"\ncp runtime/mimo_lsp.py \"$tmp/build/\"\nprintf 'FROM ai-core-mimo-harness:lord-gpt-2b58af43b-ro\\nCOPY mimo_lsp.py /app/runtime/\\n' > \"$tmp/build/Dockerfile\"\nimage=ai-core-mimo-harness:lord-gpt-40c8ceb28-ro\ndocker build --network none --pull=false -t \"$image\" \"$tmp/build\"\nexpected=$(sha256sum runtime/mimo_harness.py runtime/mimo_repository.py runtime/mimo_lsp.py runtime/mimo_capabilities.py)\nactual=$(docker run --rm --network none --read-only --entrypoint sh \"$image\" -c 'cd /app; sha256sum runtime/mimo_harness.py runtime/mimo_repository.py runtime/mimo_lsp.py runtime/mimo_capabilities.py')\ntest \"$expected\" = \"$actual\"\ndocker image inspect -f '{{.Id}}' \"$image\"\nprintf '%s\\n' \"$actual\"\nnodeimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v \"$tmp/deps:/deps:rw\" --entrypoint sh \"$nodeimage\" -c 'set -eu; cp -R /app/node_modules/. /deps/'\nchmod -R a+rX \"$tmp/deps\"\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config -v \"$src:/source:ro\" -v \"$tmp/work:/workspace:rw\" -v \"$tmp/deps:/deps:ro\" -w /app --entrypoint python3 \"$image\" -B - <<'PY'\nfrom pathlib import Path\nimport json,shutil,subprocess\nfrom runtime.mimo_harness import _prepare_workspace\nfrom runtime.mimo_lsp import lookup_lsp\nworkspace=Path('/workspace')\nrevision=_prepare_workspace(Path('/source'),workspace)\nassert revision=='12fc1bb6e76f359a0ac750f0569174caa85fe662',revision\nassert (workspace/'.git').is_dir()\nshutil.copytree('/deps',workspace/'node_modules',symlinks=True)\nprint('NODE',subprocess.check_output(['node','--version'],text=True).strip())\nprint('TS',subprocess.check_output(['node','-p','require(\"/workspace/node_modules/typescript/package.json\").version'],text=True).strip())\nfor symbol in ['executeWorkGraph','prepareGraphCandidate','graphDispatchPolicy']:\n    result=lookup_lsp(workspace,file_path='server/control/work-graph-execution.js',operation='references',symbol=symbol,timeout_seconds=30)\n    print(symbol,json.dumps(result,ensure_ascii=False))\n    assert result['available'] and result['reverse_coverage']['candidates']>0,result\n    assert any(x.get('reference_kind') in ('call_syntax','member_call_syntax') and x.get('path')=='server/workflow.js' for x in result['results']),result\nassert lookup_lsp(workspace,file_path='server/workflow.js',operation='definition',symbol='prepareGraphCandidate',offset_chars=0)['available'] is False\nprint('ACTUAL_LSP_REFERENCE_AND_NEGATIVE_PASS')\nPY\ntest -z \"$(git -C \"$src\" status --porcelain)\"\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7733237981",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -euo pipefail\ncd /home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ntest \"$(git rev-parse HEAD)\" = 1642a72e5d86e0900032b8d785b03fe2d9cbb929\ntest -z \"$(git status --porcelain)\"\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('runtime/mimo_lsp.py');s=p.read_text()\na='    const ext = require(\"node:path\").extname(request.filePath).toLowerCase();\\n    client.open(request.filePath, [\".js\",\".cjs\",\".mjs\",\".jsx\"].includes(ext) ? \"javascript\" : \"typescript\");'\nb='''    // MiMo-Code language.ts (044040f9): use the same didOpen language for\n    // the requested source and each reverse-definition candidate.\n    const languageId = file => {\n      const ext = require(\"node:path\").extname(file).toLowerCase();\n      if (ext === \".jsx\") return \"javascriptreact\";\n      if (ext === \".tsx\") return \"typescriptreact\";\n      return [\".js\",\".cjs\",\".mjs\"].includes(ext) ? \"javascript\" : \"typescript\";\n    };\n    client.open(request.filePath, languageId(request.filePath));'''\nassert s.count(a)==1;s=s.replace(a,b)\na='            const ext = require(\"node:path\").extname(item.path).toLowerCase();\\n            client.open(item.path, [\".js\",\".cjs\",\".mjs\",\".jsx\"].includes(ext) ? \"javascript\" : \"typescript\");'\nassert s.count(a)==1;s=s.replace(a,'            client.open(item.path, languageId(item.path));')\ncompile(s,str(p),'exec')\nt=Path('tests/test_mimo_lsp.py');z=t.read_text()\n# Run the actual embedded Node language selection against both open sites.\nz+='''\n    \nclass BridgeLanguageIdRegression(unittest.TestCase):\n    def test_actual_bridge_language_ids_and_both_open_sites(self):\n        import pathlib, subprocess, json, re, shutil\n        source = (pathlib.Path(__file__).resolve().parents[1] / \"runtime\" / \"mimo_lsp.py\").read_text()\n        match = re.search(r\"const languageId = file => \\\\\\\\{[\\\\\\\\s\\\\\\\\S]*?\\\\\\\\n    \\\\\\\\};\", source)\n        self.assertIsNotNone(match)\n        self.assertEqual(source.count(\"client.open(request.filePath, languageId(request.filePath));\"), 1)\n        self.assertEqual(source.count(\"client.open(item.path, languageId(item.path));\"), 1)\n        node = shutil.which(\"node\")\n        self.assertIsNotNone(node, \"Node required for actual bridge language mapping\")\n        extensions = [\".js\", \".cjs\", \".mjs\", \".jsx\", \".ts\", \".cts\", \".mts\", \".tsx\", \".JSX\", \".TSX\"]\n        script = match.group(0) + \"\\\\\\\\nconsole.log(JSON.stringify(\" + json.dumps(extensions) + \".map(ext=>languageId('sample'+ext))));\"\n        observed = json.loads(subprocess.check_output([node, \"-e\", script], text=True))\n        self.assertEqual(observed, [\"javascript\", \"javascript\", \"javascript\", \"javascriptreact\", \"typescript\", \"typescript\", \"typescript\", \"typescriptreact\", \"javascriptreact\", \"typescriptreact\"])\n'''\ncompile(z,str(t),'exec')\np.write_text(s);t.write_text(z)\nPY\ngit diff --check\n# Use the existing fixed Harness image, with only the two changed source files\n# mounted. The model and current R2 container remain untouched.\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/.config -v \"$PWD/runtime/mimo_lsp.py:/app/runtime/mimo_lsp.py:ro\" -v \"$PWD/tests/test_mimo_lsp.py:/app/tests/test_mimo_lsp.py:ro\" -w /app --entrypoint python3 ai-core-mimo-harness:lord-gpt-03e351bb7-ro -B -m unittest discover -s tests -p test_mimo_lsp.py\ngit commit -m 'Use shared MiMo-Code language IDs for direct and reverse LSP documents' -- runtime/mimo_lsp.py tests/test_mimo_lsp.py\ngit rev-parse HEAD\ngit status --porcelain\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

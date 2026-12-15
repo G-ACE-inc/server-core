@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7737182856",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -euo pipefail\nowner=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215\ncd \"$owner\"\ntest \"$(git rev-parse HEAD)\" = 40c8ceb28c00096b9c09b21e355eea1d85468bec\ntest -z \"$(git status --porcelain)\"\n# The existing R2 actually returned a non-idle native status. The previous\n# CLI accepted every status except FAILED; only Idle is a normal native exit.\npython3 -B - \"$root\" <<'PY'\nimport json,sys\nfrom pathlib import Path\np=Path(sys.argv[1])/'candidate-harness-40c8ceb28'\nr=json.loads((p/'receipt.json').read_text());o=json.loads((p/'independent-terminal-observation.json').read_text())['r2']\nassert r['status'] in ('ModelQueryError','LimitsExceeded'),'NATIVE_EXCEPTIONAL_TERMINAL_NOT_ESTABLISHED'\nassert o['container']['exit']==0,'INCORRECT_SUCCESS_EXIT_NOT_ESTABLISHED'\nPY\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('runtime/mimo_harness.py');s=p.read_text()\nassert s.count('    return 1 if receipt.get(\"status\") == \"FAILED\" else 0')==1\nassert s.count('        \"message\": message,')==1\nanchor='def build_receipt('\nassert s.count(anchor)==1\nhelper='''def _native_terminal(status: str, message, failure=None) -> dict[str, Any]:\n    \"\"\"Use the pinned BaseAgent.run status contract, not the presence of tool text.\"\"\"\n    normal = status == \"Idle\" and failure is None\n    return {\n        \"native_status\": status,\n        \"normal_completion\": normal,\n        \"message_kind\": \"final_answer\" if normal else \"terminal_error\",\n        \"public_answer_present\": normal and isinstance(message, str) and bool(message.strip()),\n    }\n\n\ndef _native_terminal_exit_code(receipt: dict[str, Any]) -> int:\n    # Idle is loop completion, not independent semantic/candidate acceptance.\n    return 0 if _native_terminal(receipt.get(\"status\"), receipt.get(\"message\"), receipt.get(\"failure\"))[\"normal_completion\"] else 1\n\n\n'''\ns=s.replace(anchor,helper+anchor)\ns=s.replace('        \"message\": message,','        \"message\": message,\\n        \"native_terminal\": _native_terminal(status, message, failure),')\ns=s.replace('    return 1 if receipt.get(\"status\") == \"FAILED\" else 0','    return _native_terminal_exit_code(receipt)')\nq=Path('tests/test_mimo_harness.py');t=q.read_text();anchor='class MimoHarnessTests(unittest.TestCase):\\n'\nassert t.count(anchor)==1\nt=t.replace(anchor,anchor+'''    def test_native_terminal_exit_matches_pinned_base_agent(self):\n        from runtime.mimo_harness import _native_terminal, _native_terminal_exit_code\n        for status in (\"ModelQueryError\", \"LimitsExceeded\", \"FAILED\"):\n            terminal = _native_terminal(status, \"actual failure message\")\n            self.assertFalse(terminal[\"normal_completion\"])\n            self.assertFalse(terminal[\"public_answer_present\"])\n            self.assertEqual(terminal[\"message_kind\"], \"terminal_error\")\n            self.assertEqual(_native_terminal_exit_code({\"status\": status, \"message\": \"failure\"}), 1)\n        terminal = _native_terminal(\"Idle\", \"read-only result\")\n        self.assertTrue(terminal[\"normal_completion\"])\n        self.assertTrue(terminal[\"public_answer_present\"])\n        self.assertEqual(_native_terminal_exit_code({\"status\": \"Idle\", \"message\": \"result\"}), 0)\n        self.assertFalse(_native_terminal(\"Idle\", \"\")[\"public_answer_present\"])\n        self.assertEqual(_native_terminal_exit_code({\"status\": \"Idle\", \"failure\": {\"code\": \"FAILED\"}}), 1)\n\n''')\np.write_text(s);q.write_text(t)\nPY\ngit diff --check\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e PYTHONPATH=/app:/app/tests -v \"$owner/runtime:/app/runtime:ro\" -v \"$owner/tests:/app/tests:ro\" -w /app --entrypoint python3 ai-core-mimo-harness:lord-gpt-40c8ceb28-ro -B -m unittest test_mimo_harness.MimoHarnessTests.test_native_terminal_exit_matches_pinned_base_agent\ngit add runtime/mimo_harness.py tests/test_mimo_harness.py\ngit -c user.name=seigo-gace -c user.email=info@g-acebot.com commit -m 'Honor native MiMo exceptional terminal status in Harness exit contract'\ngit rev-parse HEAD\ngit status --porcelain\n# The already running model uses its unchanged fixed image and is not interrupted.\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

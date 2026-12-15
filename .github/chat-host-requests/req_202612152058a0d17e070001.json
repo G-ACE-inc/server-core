@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7733237981",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\ncd /home/admin1/server-core\npython3 -B scripts/servercore_host_output_private_artifact_publish.py req_f80d6a7c19b84fd79c4d592e --writer-ledger\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nr=\"$base/e07-mimo-bound-20261215\"\necho E07_STATE\nif [ -d \"$r\" ]; then find \"$r\" -maxdepth 2 -type f -printf '%P %s bytes\\n' | head -80; else echo ROOT_ABSENT; fi\ndocker inspect -f '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.Image}} {{.State.StartedAt}} {{.State.FinishedAt}}' lord-e07-mimo-bound-20261215 2>/dev/null || echo NO_E07_CONTAINER\ndocker ps --filter label=com.docker.compose.service=mimo-harness --format '{{.Names}} {{.Status}}'\nfor pair in 'ai-core/.worktrees/lord-gpt-integrated-20261215 ce0dbf97836cb1286fc95b2333d122cb1145de05' 'debug-ai/.worktrees/lord-c-continuation-20261215 636ad01be6c5a45199770aba4d84e1ef1b795df6'; do\n set -- $pair\n p=\"/home/admin1/projects/$1\"\n git -C \"$p\" rev-parse HEAD\n git -C \"$p\" status --porcelain\n git -C \"$p\" show --stat --oneline \"$2\"\n git -C \"$p\" show --format= --no-ext-diff \"$2\"\ndone\npython3 -B - \"$base/mimo-r2-focused-20261215/candidate/receipt.json\" <<'PY'\nimport sys,json,hashlib\nfrom pathlib import Path\np=Path(sys.argv[1]); b=p.read_bytes(); r=json.loads(b)\nprint('R2_RECEIPT_SHA',hashlib.sha256(b).hexdigest())\nfor k in ('status','wall_seconds','steps','token_usage','failure','generation','performance','compactions'):\n v=r.get(k)\n if isinstance(v,(list,dict)): print(k,json.dumps(v,ensure_ascii=False)[:12000])\n else: print(k,v)\nprint('R2_ORIGINAL_TASK',str(r.get('task',''))[:16000])\nfor i,c in enumerate(r.get('model_calls',[])):\n if isinstance(c,dict): print('MODEL_CALL',i,{k:v for k,v in c.items() if k in ('status','phase','elapsed_seconds','input_tokens','output_tokens','cache_read_input_tokens','requested_max_tokens','effective_max_tokens','failure','error_code','admission','finish_reason','correlation_id','token_usage','usage')})\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

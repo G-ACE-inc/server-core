@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7724746657",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail\nwt=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nsrc=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215/source\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest \"$(git -C \"$wt\" rev-parse HEAD)\" = 03e351bb7b484960f9105dd47439e3d6a5d2f361\ntest -z \"$(git -C \"$src\" status --porcelain)\"\ntest -z \"$(git -C \"$wt\" status --porcelain)\"\nsnapshot=$(mktemp -d); trap 'rm -rf \"$snapshot\"' EXIT\ngit -C \"$src\" archive HEAD | tar -x -C \"$snapshot\"\nimage=$(docker inspect --format '{{.Image}}' lord-dev-sandbox-runner-1)\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$(stat -c %u:%g \"$snapshot\")\" --tmpfs /tmp:mode=1777,size=768m -v \"$snapshot:/source:ro\" -v \"$wt:/repo:ro\" -w /repo --entrypoint sh \"$image\" -c 'set -eu; cp -R /source /tmp/lord; ln -s /app/node_modules /tmp/lord/node_modules; export PYTHONPATH=/repo HOME=/tmp; python3 -B -' <<'PY'\nimport json,re\nfrom pathlib import Path\nfrom runtime.mimo_lsp import lookup_lsp\nroot=Path('/tmp/lord')\nversion=json.loads(Path('/app/node_modules/typescript/package.json').read_text())['version']\nassert version=='7.0.2',version\nprint('TYPESCRIPT_VERSION',version,flush=True)\nfile='server/control/work-graph-execution.js'\nraw=(root/file).read_text()\nfor sym in ('executeWorkGraph','prepareGraphCandidate','graphDispatchPolicy'):\n m=re.search(r'\\bfunction\\s+('+sym+r')\\s*\\(',raw)\n assert m,sym\n off=len(raw[:m.start(1)].encode('utf-16-le'))//2\n result=lookup_lsp(root,file_path=file,operation='references',symbol=sym,offset_chars=off,timeout_seconds=8)\n print(json.dumps({'symbol':sym,'reference_result':result},ensure_ascii=False),flush=True)\nworkflow='server/workflow.js'; body=(root/workflow).read_text()\nfor m in re.finditer(r'\\b(prepareGraphCandidate)\\s*\\(',body):\n off=len(body[:m.start(1)].encode('utf-16-le'))//2\n result=lookup_lsp(root,file_path=workflow,operation='definition',symbol=m.group(1),offset_chars=off,timeout_seconds=8)\n print(json.dumps({'symbol':m.group(1),'source_line':body.count('\\n',0,m.start(1))+1,'definition_result':result},ensure_ascii=False),flush=True)\nPY\ntest -z \"$(git -C \"$src\" status --porcelain)\"\n",
+    "parallel_resources": [
+      "checkout:debug-ai/mimo-r2-focused"
+    ]
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7737017886",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,sys,hashlib\nfrom pathlib import Path\nbase=Path('/home/gace/server-core')\nbody=base/'.worktrees/cu445-runtime-projection-7736283963'\nsys.path[:0]=[str(body/'scripts'),str(body)]\nfrom cu40_next_isolated_store import IsolatedStore\nfrom scripts.servercore_host_output_export import load_record\nfrom scripts.chat_cu_continuation import execute_cu445_native_caller\nstate=Path.home()/'.local/state/cu445-t19-projection-proof-7736283963'\nname='prove-gpt-projection-recovery'\nraw=load_record('req_e21dda0270337683533f76b2',Path.home()/'.local/state/gserver-terminal/results')['stdout']\nassert len(raw.encode())==2134 and hashlib.sha256(raw.encode()).hexdigest()=='c7a3e678fb1caf5ad33dea34c284226a7b20051527cd93d874281546f5f46bcd'\nrows=raw.splitlines()\nfirst,last=json.loads(rows[0]),json.loads(rows[1])\ns=IsolatedStore(state).load()\nassert first['goal_identity']==last['goal_identity']==s['goal_identity']\nassert first['operation']==last['operation'] and first['operation']['operation_id']==s['intents'][name]['id']\nassert s['candidates'][name]['result']['source_revision']=='1f0941cb09aca15e7c33f3c7b3ab15b57bd46d8d'\nctx=dict(candidate_root=str(body),candidate_sha='ce0cb7ec3b8e72983247813dec6f1759dfab4f01',adopted_source_root=str(base/'.worktrees/cu445-adopted-7696898531'),isolated_dir=str(state),goal_identity=s['goal_identity'])\nstatus=execute_cu445_native_caller(ctx,{'goal_identity':s['goal_identity']},'status')\nassert status['snapshot_revision']==s['revision']\nprint(json.dumps({'original_marker':rows[-1],'original_revision':last['revision'],'current_revision':s['revision'],'phase':s['phase'],'acceptance':s['acceptance_status'],'observation':s['observations'].get(name),'pending':s['turn']['pending_actions'],'next_work':status['native_work']['work']},ensure_ascii=False))\nif s['phase']=='ISOLATED_COMPLETE' and s['acceptance_status']=={'gpt-projection-recovery-proof':'VERIFIED'} and not s['turn']['pending_actions']:print('SAME_OPERATION_ACCEPTED')\nelse:raise SystemExit('ORIGINAL_ACCEPTANCE_PENDING')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

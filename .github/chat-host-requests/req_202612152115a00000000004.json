@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7734188676",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -euo pipefail\ncd /home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\ntest \"$(git rev-parse HEAD)\" = ce0dbf97836cb1286fc95b2333d122cb1145de05\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('runtime/mimo_harness.py');s=p.read_text()\na='key=lambda item: (item[1] in historical, item[1]), reverse=True'\nassert s.count(a)==1\ns=s.replace(a,'key=lambda item: (item[1] in historical, item[1] if item[1] in historical else item[0]), reverse=True')\np.write_text(s)\np=Path('tests/test_mimo_harness.py');s=p.read_text();rows=s.splitlines()\nhits=0\nfor i,l in enumerate(rows):\n if 'self.wfile.write((\"data: \"+json.dumps(data)+' in l:\n  rows[i]='                        self.wfile.write((\"data: \"+json.dumps(data)+chr(10)*2).encode())';hits+=1\n if 'self.wfile.write(b\"data: [DONE]' in l:\n  rows[i]='                    self.wfile.write((\"data: [DONE]\"+chr(10)*2).encode())';hits+=1\nassert hits==2,hits\ns='\\n'.join(rows)+'\\n'\ns+='''\n    def test_suffix_first_preserves_earliest_complete_round(self):\n        import tempfile\n        from pathlib import Path\n        from runtime.mimo_harness import _page_read_observations\n        messages=[{\"role\":\"user\",\"content\":\"original\"}]\n        for i,n in enumerate([8000,4000,100]):\n            ident=\"call_\"+str(i)\n            messages.extend([{\"role\":\"assistant\",\"tool_calls\":[{\"id\":ident}]},\n                {\"role\":\"tool\",\"name\":\"read\",\"tool_call_id\":ident,\n                 \"content\":\"<path>/workspace/f\"+str(i)+\"</path><type>file</type><content>\"+(\"x\"*n)+\"</content>\"}])\n        with tempfile.TemporaryDirectory() as d:\n            projected,archived=next(_page_read_observations(messages,Path(d)))\n            self.assertEqual(projected[:4],messages[:4])\n            self.assertEqual(archived[0][\"tool_call_id\"],\"call_1\")\n            self.assertEqual(Path(archived[0][\"archive_path\"]).read_text(),messages[4][\"content\"])\n            self.assertEqual(projected[-1],messages[-1])\n'''\ncompile(s,str(p),'exec');p.write_text(s)\nPY\ngit diff --check\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config -v \"$PWD:/repo:ro\" -w /repo --entrypoint python3 ai-core-mimo-harness:lord-gpt-ce0dbf978-ro -B -m unittest discover -s tests -p 'test_mimo_harness.py' -v\ngit -c user.name=seigo-gace -c user.email=info@g-acebot.com commit -m 'Reuse native streaming collector with terminal guard and suffix-first reversible observation paging' -- runtime/mimo_harness.py tests/test_mimo_harness.py\ngit rev-parse HEAD\ngit diff --stat HEAD^ HEAD\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

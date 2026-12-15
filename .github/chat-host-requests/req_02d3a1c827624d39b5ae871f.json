@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7737182856",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation",
+      "fixture:debug-ai/deepseek-p2-preflight"
+    ],
+    "command": "set -euo pipefail\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nout=\"$base/deepseek-p2-preflight-20261215\"\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\nrevision=$(git -C \"$lord\" rev-parse HEAD)\ntest ! -e \"$out\"\numask 077\nmkdir \"$out\"\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e NODE_PATH=/app/node_modules -e \"LORD_SOURCE_REVISION=$revision\" -v \"$lord/orchestrator:/app/orchestrator:ro\" -v \"$lord/server:/app/server:ro\" -v \"$out:/output:rw\" -w /app --entrypoint node \"$image\" <<'JS'\nconst fs=require(\"node:fs\"),crypto=require(\"node:crypto\"),assert=require(\"node:assert/strict\");\nconst modules=[[\"causal_scout\",require(\"/app/server/control/causal-scout-skill-effect-benchmark.js\")],[\"diagnoser\",require(\"/app/server/control/diagnoser-skill-effect-benchmark.js\")]];\nconst inputs=[],privateOracle=[],checks=[];\nfor(const [role,m] of modules){\n assert(m.CASES.length>0);\n for(const c of m.CASES){\n  const reference=role===\"causal_scout\"?{failure_family:c.expected.family,causal_chain:c.expected.chain,unsupported_links:[c.expected.unsupported],alternate_hypotheses:[c.expected.alternate],confidence:\"low\"}:c.expected;\n  const valid=m.scoreCase(c,reference),invalid=m.scoreCase(c,{});\n  assert.equal(valid.score,valid.max_score);assert(invalid.score<invalid.max_score);\n  const input={role,id:c.id,input:c.input,output_policy:m.OUTPUT_POLICY};\n  const binding=crypto.createHash(\"sha256\").update(JSON.stringify(input)).digest(\"hex\");\n  inputs.push({...input,binding});privateOracle.push({role,id:c.id,binding,expected:c.expected});\n  checks.push({role,id:c.id,positive:valid.score,max:valid.max_score,negative:invalid.score});\n }\n}\nconst revision=process.env.LORD_SOURCE_REVISION;\nassert(/^[0-9a-f]{40}$/.test(revision));\nconst write=(name,value)=>fs.writeFileSync(\"/output/\"+name,JSON.stringify(value,null,2)+\"\\n\",{flag:\"wx\",mode:0o600});\nwrite(\"inputs.json\",{revision,classification:\"P2_DIAGNOSTIC_PREPARATION_ONLY\",cases:inputs});\nwrite(\"oracle.private.json\",{revision,cases:privateOracle});\nwrite(\"fixture-scoring-preflight.json\",{revision,classification:\"SCORER_SELF_CHECK_NOT_MODEL_ACCEPTANCE\",checks});\nconsole.log(\"P2_EXISTING_DIAGNOSTIC_FIXTURES_PREPARED_NO_INFERENCE\",checks.length);\nJS\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

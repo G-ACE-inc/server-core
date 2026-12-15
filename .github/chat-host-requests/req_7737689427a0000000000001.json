@@ -1,0 +1,32 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/445#issuecomment-7737689427",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "host_target": "gserver",
+    "parallel_resources": [
+      "checkout:gserver/server-core"
+    ],
+    "command": "set -eu\npython3 -B - <<'PY'\nimport os,json,subprocess,sys,tempfile,time,hashlib\nfrom pathlib import Path\nbase=Path('/home/gace/server-core');pin='58bb6bb750604e9b0e9df0ae17d1751201c5e7f9';old='2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60';start='e470c6719c2f93694eb40963e9f5f39965522159'\ndef git(p,*a):return subprocess.check_output(['git','-C',str(p),*a],text=True,timeout=20).strip()\nassert git(base,'remote','get-url','origin') in ('https://github.com/G-ACE-inc/server-core','https://github.com/G-ACE-inc/server-core.git','git@github.com:G-ACE-inc/server-core.git')\ndef checkout(name,sha):\n    p=base/'.worktrees'/name\n    if not p.exists():\n        git(base,'fetch','--no-tags','origin',sha)\n        assert git(base,'rev-parse','FETCH_HEAD')==sha\n        git(base,'worktree','add','--detach',str(p),sha)\n    assert p.resolve(strict=True)==p and git(p,'rev-parse','HEAD')==sha and not git(p,'status','--porcelain','--untracked-files=all')\n    return p\nbody=checkout('cu445-real-cycle-7737689427',pin);adopted=checkout('cu445-adopted-7696898531',old)\nrows=json.loads((body/'operations/cu40-next-isolated-criteria.json').read_text())[-3:]\nowner=rows[0]['condition']['owner_current'];scope={'current':owner,'intent':rows[0]['condition']['intent']}\nkeys=['independent-claim','deferred-review','projection-floor'];actions={}\nfor key,row in zip(keys,rows):\n    c=row['condition'];e=c['effects'][0];name=e['action']\n    assert c['owner_current']==owner and c['intent']==scope['intent'] and e['base_revision']==start\n    deps=list(actions)[-1:]\n    actions[name]=dict(requirements=[key],depends_on=deps,resources=['repo:g-ace-inc/server-core'],owner_current=owner,intent=c['intent'],effect='mutate',runtime_route=None,verification_route='native_effect_readback',source_revision=start,work_paths=e['work_paths'],required_ci=e['required_ci'],work_kind='IMPLEMENTATION_TOOL',expected_tests=[x['test_name'] for x in e['tests']],description=row['requirement']['description'])\ngoal=dict(scope=scope,objective='Deliver three actual scoped fixes to the CU445 native entry without repeating the completed proof',requirements={k:row['requirement'] for k,row in zip(keys,rows)},actions=actions)\nturn=dict(scope=scope,phase='START',profile='GPT_CHAT',manifest_verified=True,rule_plane_read=True,current_verified=True,purpose_verified=True,cu_verified=True,purpose_cu_aligned=True,source_evidence=owner+'#issuecomment-7737689427',mutation_scope='routine_fix',design_status='DESIGN_VERIFIED',design_adoption='ADOPTED_MAIN',implementation_context='proposed_pr_staging',source_design_aligned=True,remaining_actions=list(actions),independent_actions=[],completed_actions=[])\npayload={'goal':goal,'turn':turn};os.umask(0o077)\nstate=Path.home()/'.local/state/cu445-real-cycle-7737689427';state.mkdir(mode=0o700);(state/'.cu40-next-test-only').write_text('TEST ONLY\\n')\n# Retain actual pre-execution comparison conditions, not guessed measurements.\ndef dg(v):return hashlib.sha256(json.dumps(v,sort_keys=True,separators=(',',':')).encode()).hexdigest()\ncomparison=dict(start_sha=start,requirements_digest=dg(goal['requirements']),model='GPT-6.2 (reported model family; exact effort unavailable)',tools_digest=dg(['existing GitHub connector','Gserver ServerTerminal','native caller','public exact-head CI']),authority_digest=dg(turn),load_band='UNKNOWN',cost_policy_digest=dg({'new_paid_use':False,'private_visibility_change':False}))\n(state/'comparison-start.json').write_text(json.dumps({'condition':comparison,'host_loadavg':os.getloadavg(),'host_cpu_count':os.cpu_count(),'started_unix':time.time(),'scope':'CANDIDATE_ONLY','formal_comparison_eligible':False},sort_keys=True))\nargs=[sys.executable,'-B',str(body/'scripts/cu40_next_cli.py'),'--isolated-dir',str(state),'--source-root',str(adopted),'--manifest',str(body/'operations/cu40-next-adopted-source-manifest.json'),'--live-read-only']\nwith tempfile.TemporaryDirectory() as tmp:\n    p=Path(tmp)/'goal.json';p.write_text(json.dumps(payload));run=subprocess.run(args+['--input',str(p),'start'],cwd=body,text=True,capture_output=True,timeout=80)\nassert run.returncode==0,run.stdout[-1000:]\nstatus=json.loads(run.stdout.strip().splitlines()[-1]);goalid=status['goal_identity'];sys.path.insert(0,str(body))\nfrom scripts.chat_cu_continuation import execute_cu445_native_caller\nctx=dict(candidate_root=str(body),candidate_sha=pin,adopted_source_root=str(adopted),isolated_dir=str(state),goal_identity=goalid)\ns=execute_cu445_native_caller(ctx,{'goal_identity':goalid},'status');name=list(actions)[0];p=next(w for w in s['native_work']['work'] if w['action']==name)\nif p['stage']=='CLAIM_BEFORE_WORK':\n    s=execute_cu445_native_caller(ctx,{'goal_identity':goalid,'work_command':{'action':name,'stage':p['stage'],'snapshot_revision':s['snapshot_revision']}},'resume-existing')\n    p=next(w for w in s['native_work']['work'] if w['action']==name)\nassert p['stage']=='EXECUTE_MAPPED_WORK' and p['source_revision']==start and p['work_paths']==actions[name]['work_paths']\nprint(json.dumps({'goal_identity':goalid,'action':name,'identity':p['candidate_identity'],'revision':s['snapshot_revision'],'work_paths':p['work_paths'],'comparison_start_retained':True}),flush=True)\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

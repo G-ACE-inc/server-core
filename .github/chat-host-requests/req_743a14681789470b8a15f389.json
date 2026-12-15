@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7737182856",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation",
+      "fixture:debug-ai/e07-bound"
+    ],
+    "command": "set -euo pipefail\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e07-mimo-bound-20261215\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 666237e44fb782068c52cc6f6f5f519fac1041a9\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\ntest \"$(sha256sum \"$root/binding.json\"|cut -d' ' -f1)\" = c37473c83dd85cc5223bb4e5a2fb614a97e343cbf6f348701b9f2838d4aabb3f\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\numask 077\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e NODE_PATH=/app/node_modules -v \"$lord/orchestrator:/app/orchestrator:ro\" -v \"$lord/server:/app/server:ro\" -v \"$lord/scripts:/app/scripts:ro\" -v \"$root:/case:rw\" -w /app --entrypoint node \"$image\" - <<'JS'\nconst fs=require(\"node:fs\"),assert=require(\"node:assert/strict\"),crypto=require(\"node:crypto\");\nconst suite=require(\"/app/scripts/real-debug-suite.cjs\"),root=\"/case\";\nconst contract=fs.readFileSync(root+\"/source/README.md\",\"utf8\"),pub=fs.readFileSync(root+\"/source/reproduce.cjs\",\"utf8\");\nconst matches=suite.corpus.cases.filter(x=>x.contract+\"\\n\"===contract&&suite.testSource(x.public_checks)===pub);\nconst sha=x=>crypto.createHash(\"sha256\").update(x).digest(\"hex\");\nconst record={schema:\"lord.e07.holdout-binding-preparation/v1\",source_revision:\"666237e44fb782068c52cc6f6f5f519fac1041a9\",original_binding_sha256:sha(fs.readFileSync(root+\"/binding.json\")),readme_sha256:sha(contract),public_test_sha256:sha(pub),match_count:matches.length};\nif(matches.length===1){const c=matches[0];record.fixture_id=c.id;record.holdout_sha256=sha(suite.testSource(c.holdout_checks));record.marker=suite.marker(c.holdout_checks);record.payload_paths=Object.keys(suite.payload(c));}\nfs.writeFileSync(root+\"/protected-holdout-binding-20261215.json\",JSON.stringify(record,null,2)+\"\\n\",{flag:\"wx\",mode:0o600});\nassert.equal(matches.length,1,\"EXACT_EXISTING_HOLDOUT_CASE_REQUIRED\");\nconsole.log(\"E07_EXISTING_PROTECTED_HOLDOUT_BOUND_NO_TEST_REPLAY\");\nJS\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

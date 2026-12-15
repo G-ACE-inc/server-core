@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7735059381",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nai=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nfor p in \"$lord\" \"$ai\"; do\n git -C \"$p\" rev-parse HEAD\n git -C \"$p\" status --porcelain\n git -C \"$p\" log -3 --format='%H %s'\ndone\ngit -C \"$lord\" show --format= --no-ext-diff HEAD -- server/workflow.js server/control/role-work-item/adapters/patch-engineer-work-item-adapter.js server/tests/graph-repair-predispatch-policy.test.cjs\ndocker inspect -f '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.Image}} {{.State.StartedAt}} {{.State.FinishedAt}}' lord-r2-focused-mimo-40c8ceb28-20261215\ndocker inspect -f '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.State.StartedAt}} {{.State.FinishedAt}}' lord-e07-bound-repair-20261215\nr=\"$base/mimo-r2-focused-20261215\"\ngit -C \"$r/source\" rev-parse HEAD\ngit -C \"$r/source\" status --porcelain\nfind \"$r/candidate-harness-40c8ceb28\" -maxdepth 2 -type f -printf '%P %s bytes\\n' | head -80\npython3 -B - \"$r/candidate-harness-40c8ceb28/receipt.json\" <<'PY'\nimport sys,json,hashlib\nfrom pathlib import Path\np=Path(sys.argv[1])\nif not p.is_file():\n print('R2_RECEIPT_NOT_YET_PRESENT')\nelse:\n b=p.read_bytes(); r=json.loads(b)\n print('R2_RECEIPT',len(b),hashlib.sha256(b).hexdigest())\n for k in ('status','wall_seconds','steps','model_calls','token_usage','failure','generation','performance','compactions','final_answer','answer','result','agent_result','source_revision','candidate_diff_bytes'):\n  if k in r: print(k,json.dumps(r[k],ensure_ascii=False)[:32000])\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

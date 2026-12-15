@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7734188676",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation"
+    ],
+    "command": "set -euo pipefail\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e07-mimo-bound-20261215\ncd \"$lord\"\ntest \"$(git rev-parse HEAD)\" = ceca2dde92139db04d173bf93c50be309bef09ee\ntest -z \"$(git status --porcelain)\"\ntest -f \"$root/binding.json\"\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path(\"server/workflow.js\")\ns=p.read_text()\na='const repair=prior=>repairIsolatedSyntax({runId,analysis:{diagnosis:null},selectedPaths:packet.payload.paths,task:input.rawRequest,generated:prior,stage:\"personal-development-graph-refix\",graphRepair:true,requireDiagnosis:compoundPlanning,allowedConsultRoles:plan.candidate.model_selection.roles});'\nb='const repair=graphCandidateRepairPort({runId,packet,task:input.rawRequest,requireDiagnosis:compoundPlanning,allowedConsultRoles:plan.candidate.model_selection.roles});'\nassert s.count(a)==1,s.count(a)\ns=s.replace(a,b)\na='  async function repairIsolatedSyntax('\nb='''  // Shared internal port for production graph continuation and same-run isolated qualification.\n  // The existing admitted candidate work item owns dispatch, binding and replay policy.\n  function graphCandidateRepairPort({runId,packet,task,requireDiagnosis=false,allowedConsultRoles=[]}){\n    if(!authority?.durableEnabled?.()||packet?.payload?.run_id!==runId||typeof task!==\"string\"||!task.trim())throw Error(\"GRAPH_REPAIR_PORT_BINDING_INVALID\");\n    return prior=>{\n      if(prior?.patchPacket?.packet_digest!==packet.packet_digest||prior?.candidate?.requirement_binding?.packet_digest!==packet.packet_digest)throw Error(\"GRAPH_REPAIR_PORT_CANDIDATE_MISMATCH\");\n      return repairIsolatedSyntax({runId,analysis:{diagnosis:null},selectedPaths:packet.payload.paths,task,generated:prior,stage:\"personal-development-graph-refix\",graphRepair:true,requireDiagnosis,allowedConsultRoles});\n    };\n  }\n  async function repairIsolatedSyntax('''\nassert s.count(a)==1\ns=s.replace(a,b)\na='return{commandModuleStatus:'\nassert s.count(a)==1\ns=s.replace(a,'return{graphCandidateRepairPort,commandModuleStatus:')\np.write_text(s)\nPY\ngit diff --check\nnodeimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -e NODE_PATH=/app/node_modules -v \"$lord:/candidate:ro\" -w /candidate --entrypoint node \"$nodeimage\" --check server/workflow.js\ngit -c user.name=seigo-gace -c user.email=info@g-acebot.com commit -m 'Share actual graph repair invocation port with isolated same-run qualification' -- server/workflow.js\ngit rev-parse HEAD\n# Only presence and network names; never expose authentication values.\npython3 -B - <<'PY'\nimport subprocess,json\nfor name in [\"lord-dev-debug-ai-1\",\"independent-chat-20261128-debug-ai-1\",\"ai-core-model-gate\"]:\n r=subprocess.run([\"docker\",\"inspect\",name],capture_output=True,text=True)\n if r.returncode:\n  print(name,\"ABSENT\");continue\n d=json.loads(r.stdout)[0];e=dict(x.split(\"=\",1) for x in d[\"Config\"][\"Env\"] if \"=\" in x)\n print(name,\"running\",d[\"State\"][\"Running\"],\"networks\",list(d[\"NetworkSettings\"][\"Networks\"]),\"route_keys\",{k:bool(e.get(k)) for k in [\"DEBUG_AI_PERSONAL_DEVELOPMENT\",\"DEBUG_AI_CHAT_ENABLED\",\"DEBUG_AI_CORE_GATE_DISPATCH_MODE\",\"DEBUG_AI_CORE_CONTEXT_TOKENS\",\"DEBUG_AI_CORE_URL\",\"AI_CORE_API_KEY\",\"DEBUG_AI_COMMAND_MODEL_GATES\"]})\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

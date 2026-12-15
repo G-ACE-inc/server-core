@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7736376616",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "fixture:debug-ai/r2-focused",
+      "fixture:debug-ai/e07-bound"
+    ],
+    "command": "set -euo pipefail\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nroot=\"$base/mimo-r2-focused-20261215\"\ncase=\"$base/e07-mimo-bound-20261215\"\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\ntest \"$(git -C \"$case/source\" rev-parse HEAD)\" = 666237e44fb782068c52cc6f6f5f519fac1041a9\ntest -z \"$(git -C \"$case/source\" status --porcelain)\"\npython3 -B - \"$root\" \"$case\" <<'PY'\nimport json,hashlib,subprocess,sys,re\nfrom pathlib import Path\nfrom datetime import datetime\nroot,case=map(Path,sys.argv[1:])\ndef inspect(name):\n d=json.loads(subprocess.check_output(['docker','inspect',name]))[0]\n return {'id':d['Id'],'image':d['Image'],'status':d['State']['Status'],'exit':d['State']['ExitCode'],'started_at':d['State']['StartedAt'],'finished_at':d['State']['FinishedAt']}\ndef sha(b):return hashlib.sha256(b).hexdigest()\na=inspect('lord-r2-focused-mimo-40c8ceb28-20261215')\nc=inspect('lord-e07-bound-repair-recovered-20261215')\nassert a['id']=='682ec62348194e0b0d6b704f4e3a3a2463a71044ad697730dd9799fb1c8af171'\nassert a['image']=='sha256:40a9438c3f61a7c2ab24f9345053502b809beca60dcb11a1b0b6415e629a3169'\nassert a['status']=='exited'\np=root/'candidate-harness-40c8ceb28/receipt.json'\nb=p.read_bytes();r=json.loads(b)\nassert r['schema']=='ai-core.mimo-harness-receipt/v1'\nassert r['source_revision']=='12fc1bb6e76f359a0ac750f0569174caa85fe662'\nassert r['execution_identity']['harness_source_revision']=='40c8ceb28c00096b9c09b21e355eea1d85468bec'\nassert r['execution_identity']['harness_image_digest']==a['image']\nassert sha((root/'task.txt').read_bytes())=='bc25d71e6ba80947bdfc7a0f01e80f6bd65daf86ce29b48a40398eeba39aeea4'\nassert r['candidate']['bytes']==0\nmsgs=r.get('messages',[])\nassert isinstance(msgs,list)\nfinals=[m for m in msgs if m.get('role')=='assistant' and isinstance(m.get('content'),str) and m['content'].strip() and not m.get('tool_calls')]\nanswer=finals[-1]['content'] if finals else ''\nmetrics=r.get('performance',{}).get('request_metrics',[])\nassert isinstance(metrics,list)\ntool_names=[]\nfor m in msgs:\n for x in m.get('tool_calls') or []:\n  tool_names.append(x.get('function',{}).get('name'))\nc_log=subprocess.check_output(['docker','logs',c['id']],stderr=subprocess.STDOUT).decode()\nc_enter='ACTUAL_PRODUCTION_REPAIR_ENTER run_mxonn5tb_3f9a2eadb4 candidate-repair-8242573f08c8293f3950a82dd17fe08463070ce87aeb92452754057fb7e7bce0 patch_42f1c92b1c68c575133e80f4' in c_log\ncp=case/'production-repair-recovered-result.json'\ncp_data=json.loads(cp.read_text()) if cp.is_file() else None\nreport={'r2':{'container':a,'receipt_sha256':sha(b),'receipt_bytes':len(b),'status':r['status'],'message':r.get('message'),'wall_seconds':r.get('wall_seconds'),'steps':r.get('steps'),'model_calls':r.get('model_calls'),'token_usage':r.get('token_usage'),'generation':r.get('generation'),'performance':r.get('performance'),'failure':r.get('failure'),'tool_calls':tool_names,'final_answer':answer,'candidate_bytes':0},'e07':{'container':c,'actual_repair_entered':c_enter,'saved_result':cp_data is not None,'child':cp_data.get('child',{}).get('status') if cp_data else None,'parent':cp_data.get('parent',{}).get('status') if cp_data else None}}\nout=root/'candidate-harness-40c8ceb28/independent-terminal-observation.json'\nwith out.open('x') as f:json.dump(report,f,ensure_ascii=False,indent=2)\nprint(json.dumps(report,ensure_ascii=False))\n# This is a real terminal/binding test, NOT a claim of semantic acceptance.\nassert c_enter,'E07 did not reach actual production repair'\nassert a['exit']==0 and r['status']=='Idle' and not r.get('failure') and answer.strip(),'R2_NORMAL_COMPLETION_NOT_ESTABLISHED'\nassert r.get('generation',{}).get('stream') is True,'R2_STREAM_NOT_ESTABLISHED'\nassert metrics and isinstance(r.get('wall_seconds'),(int,float)) and r['wall_seconds']>0\nprint('R2_NATIVE_HARNESS_TERMINAL_BINDING_PASS_SEMANTIC_REVIEW_SEPARATE')\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

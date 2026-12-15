@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7734188676",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/mimo-r2-focused"
+    ],
+    "command": "set -euo pipefail\nsrc=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215/source\ntest \"$(git -C \"$src\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest -z \"$(git -C \"$src\" status --porcelain)\"\nsnapshot=$(mktemp -d)\ntrap 'rm -rf \"$snapshot\"' EXIT\ngit -C \"$src\" archive HEAD | tar -x -C \"$snapshot\"\nmkdir \"$snapshot/node_modules\"\nnodeimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v \"$snapshot/node_modules:/deps:rw\" --entrypoint sh \"$nodeimage\" -c 'set -eu; cp -RL /app/node_modules/. /deps/; ls -ld /deps/typescript /deps/.bin/tsc; node -e \"console.log(require(\\\"/app/node_modules/typescript/package.json\\\").version)\"'\nimage=ai-core-mimo-harness:lord-gpt-ce0dbf978-ro\ntest \"$(docker image inspect -f '{{.Id}}' \"$image\")\" = sha256:4fbd812a7450539fcddf3f48c7b5a82e1ca3b3b723e2e6f5fdd9fd9b1d9fbfa4\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config -v \"$snapshot:/workspace:ro\" -w /app --entrypoint python3 \"$image\" -B - <<'PY'\nimport json,subprocess\nfrom runtime.mimo_lsp import lookup_lsp\nfrom pathlib import Path\nprint(\"WORKSPACE_DEPS\",[(str(p),p.exists(),p.is_symlink()) for p in (Path(\"/workspace/node_modules\"),Path(\"/workspace/node_modules/typescript/package.json\"),Path(\"/workspace/node_modules/.bin/tsc\"))])\nprint('NODE',subprocess.check_output(['node','--version'],text=True).strip())\nprint('TS',subprocess.check_output(['node','-p','require(\"/workspace/node_modules/typescript/package.json\").version'],text=True).strip())\npath='server/control/work-graph-execution.js'\nfor symbol in ['executeWorkGraph','prepareGraphCandidate','graphDispatchPolicy']:\n r=lookup_lsp('/workspace',file_path=path,operation='references',symbol=symbol,timeout_seconds=30)\n print(symbol,json.dumps(r,ensure_ascii=False))\n assert r['available'],r\n assert any(x.get('reference_kind') in ('call_syntax','member_call_syntax') and x.get('path')=='server/workflow.js' for x in r['results']),r\nassert lookup_lsp('/workspace',file_path='server/workflow.js',operation='definition',symbol='prepareGraphCandidate',offset_chars=0)['available'] is False\nprint('ACTUAL_LSP_REFERENCE_AND_NEGATIVE_PASS')\nPY\ntest -z \"$(git -C \"$src\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

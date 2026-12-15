@@ -558,6 +558,30 @@ class CandidateNativeContractTests(unittest.TestCase):
         snapshot['observations']['test']['work_execution']['receipt_id']=snapshot['observations']['code']['work_execution']['receipt_id']
         self.assertEqual(measured_work(snapshot)['all_kinds_by_scope']['ISOLATED_TOOL']['observed_count'],3)
 
+    def test_protected_projection_floor_cannot_be_lowered_by_cas(self):
+        import tempfile
+        from cu40_next_protected_store import ProtectedStore,local_host_identity
+        from cu40_next_runtime import Conflict,digest
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);st=root.stat()
+            owner='https://github.com/G-ACE-inc/server-core/issues/445'
+            binding=dict(owner_current=owner,project_item_id='fixture',mutation_owner='GPT_CHAT',change_unit='CU445',root=tmp,
+                root_device=st.st_dev,root_inode=st.st_ino,host_identity=local_host_identity(),namespace='a'*64,writer_epoch=1,authority_evidence=owner)
+            store=ProtectedStore(owner,lambda _:binding)
+            initial=dict(snapshot_schema='cu40-next.snapshot.v2',owner_current=owner,phase='ACTIVE',goal_identity='b'*64,
+                goal_digest='c'*64,revision=0,revision_lineage=[],projection_release_floor=0)
+            store.cas(-1,initial)
+            paused={**initial,'phase':'MASTER_PAUSED','revision':1,'revision_lineage':[{'revision':0,'sha256':digest(initial)}]}
+            store.cas(0,paused)
+            resumed={**paused,'phase':'ACTIVE','revision':2,'projection_release_floor':2,'revision_lineage':[*paused['revision_lineage'],{'revision':1,'sha256':digest(paused)}]}
+            with self.assertRaisesRegex(Conflict,'PROTECTED_PROJECTION_RELEASE_FLOOR_INVALID'):
+                store.cas(1,{**resumed,'projection_release_floor':0})
+            store.cas(1,resumed)
+            next_state={**resumed,'revision':3,'revision_lineage':[*resumed['revision_lineage'],{'revision':2,'sha256':digest(resumed)}]}
+            with self.assertRaisesRegex(Conflict,'PROTECTED_PROJECTION_RELEASE_FLOOR_INVALID'):
+                store.cas(2,{**next_state,'projection_release_floor':0})
+            self.assertEqual(store.load(),resumed)
+
     def test_protected_advance_projects_accepted_dependency_before_successor(self):
         """Actual protected CAS, independent evaluation, lost projection, same-ID recovery."""
         import tempfile, hashlib

@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7737182856",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "fixture:debug-ai/r2-focused"
+    ],
+    "command": "set -euo pipefail\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/mimo-r2-focused-20261215\nout=\"$root/candidate-harness-residual-20261215\"\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 12fc1bb6e76f359a0ac750f0569174caa85fe662\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\ntest -s \"$out/independent-source-review.py\"\nif test \"$(docker inspect -f '{{.State.Status}}' lord-r2-residual-mimo-20261215)\" != exited; then\n timeout 20 docker wait lord-r2-residual-mimo-20261215 >/dev/null || true\nfi\ntest \"$(docker inspect -f '{{.State.Status}}' lord-r2-residual-mimo-20261215)\" = exited\ntest -s \"$out/receipt.json\"\ntest ! -e \"$out/independent-source-review.json\"\npython3 -B \"$out/independent-source-review.py\" \"$root\"\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

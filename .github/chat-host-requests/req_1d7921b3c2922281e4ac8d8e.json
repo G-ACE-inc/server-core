@@ -1,0 +1,31 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7733237981",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/mimo-r2-focused"
+    ],
+    "command": "set -u\nbase=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs\nroot=\"$base/mimo-r2-focused-20261215\"\ndocker inspect --format '{{.Id}} {{.State.Status}} {{.State.ExitCode}} {{.Image}} {{.State.StartedAt}} {{.State.FinishedAt}}' lord-r2-focused-mimo-20261215\ndocker ps --filter label=com.docker.compose.service=mimo-harness --format '{{.Names}} {{.Status}}'\ngit -C \"$root/source\" rev-parse HEAD\ngit -C \"$root/source\" status --porcelain\nfind \"$root/candidate\" -maxdepth 2 -type f -printf '%P %s\\n'\npython3 -B - \"$root/candidate/receipt.json\" <<'PY'\nimport sys,json,hashlib\nfrom pathlib import Path\np=Path(sys.argv[1])\nif p.is_file():\n b=p.read_bytes();r=json.loads(b);print('R2',hashlib.sha256(b).hexdigest(),len(b),sorted(r))\n for k in ['status','agent_status','wall_seconds','failure','source_revision','run_id','finish_reason']:\n  if k in r: print(k,repr(r[k])[:1000])\nelse: print('R2_RECEIPT_MISSING')\nPY\nfind \"$base\" -maxdepth 2 -iname '*e07*' -print\ngit -C /home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215 grep -n -i 'E07' -- scripts docs/LORD_DEVELOPMENT_PLAN_V1_4.md | cut -c1-500 | head -40\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}

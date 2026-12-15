@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7724746657",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -eu\npython3 -B - <<'PY'\nimport json,hashlib\nfrom pathlib import Path\np=Path('/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-resume-20261215/candidate/receipt.json')\nraw=p.read_bytes();assert hashlib.sha256(raw).hexdigest()=='0be04d6dcc2189d55811942c495625c92ca68eca67171956f9e1959dd2ca9898'\nr=json.loads(raw)\nprint(json.dumps({k:r.get(k) for k in ('status','steps','compactions','generation','preflight','performance','failure','resume_binding','paged_read_observations','native_observations')},ensure_ascii=False))\nfor i,m in enumerate(r['messages']):\n c=m.get('content');print(json.dumps({'index':i,'role':m.get('role'),'name':m.get('name'),'content_bytes':len(str(c).encode()),'tool_call_id':m.get('tool_call_id'),'calls':[x.get('function',{}).get('name') for x in m.get('tool_calls',[])]}))\nPY\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
