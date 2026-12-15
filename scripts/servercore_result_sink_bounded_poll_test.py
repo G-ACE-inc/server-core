@@ -31,6 +31,50 @@ class PublisherLookupTest(unittest.TestCase):
                                     lambda *_: json.dumps(pages))
 
 
+class DevlogPublicationTests(unittest.TestCase):
+    def test_only_enrolled_new_receipt_retries_existing_comment(self):
+        rid="req_"+"f"*24
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            body="metadata-only receipt"
+            import hashlib
+            found={"comment_id":42,"url":"https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-42"}
+            record={"request_id":rid,"state":"PASS","published":None,"recorded_at":"2026-12-15T05:00:00Z"}
+            sink._write(root/(rid+".json"),record)
+            calls=[]
+            delivered=[]
+            def producer(value,url):
+                delivered.append((value,url))
+                return {"accepted":len(delivered)>1,"event_id":"a"*64}
+            def runner(args,stdin=None):
+                calls.append(args)
+                if "-X" in args:
+                    self.assertEqual(json.loads(stdin)["body"],body)
+                    return json.dumps({"id":42,"html_url":found["url"]})
+                return json.dumps({"id":42,"html_url":found["url"],"body":body})
+            target={"repository":"G-ACE-inc/server-core","issue_number":376}
+            with patch.object(sink,"current_publish_target",return_value=target), \
+                 patch.object(sink,"candidate_targets",return_value=[target]), \
+                 patch.object(sink,"find_published",return_value=None), \
+                 patch.object(sink,"comment_body",return_value=body):
+                with self.assertRaisesRegex(sink.SinkError,"DEVLOG_PRODUCER_PENDING"):
+                    sink.publish_record(rid,result_dir=root,runner=runner,producer=producer)
+                saved=sink.read_record(rid,root)
+                self.assertEqual(saved["published"]["comment_id"],42)
+                self.assertEqual(saved["devlog_pending"]["body_sha256"],hashlib.sha256(body.encode()).hexdigest())
+                self.assertEqual(sink.pending_ids(root,include_devlog=True),[rid])
+                sink.publish_record(rid,result_dir=root,runner=runner,producer=producer)
+                self.assertEqual(len([c for c in calls if "-X" in c]),1)
+                self.assertEqual(delivered,[(body,found["url"])]*2)
+                self.assertNotIn("devlog_pending",sink.read_record(rid,root))
+                sink.publish_record(rid,result_dir=root,runner=runner,producer=producer)
+                self.assertEqual(len(delivered),2)
+            old="req_"+"a"*24
+            sink._write(root/(old+".json"),{**record,"request_id":old,"published":found})
+            sink.publish_record(old,result_dir=root,runner=runner,producer=producer)
+            self.assertEqual(len(delivered),2)
+
+
 class DurableLedgerTests(unittest.TestCase):
     def test_atomic_record_is_synced_before_and_after_rename(self):
         with tempfile.TemporaryDirectory() as directory:

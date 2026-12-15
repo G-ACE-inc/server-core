@@ -406,9 +406,50 @@ def current_publish_target():
         raise SinkError("RESULT_TARGET_CONTRACT_UNAVAILABLE") from None
 
 
-def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_dir=HOST_WRITER_RESULT_DIR):
+def deliver_pending_devlog(record, producer, *, result_dir=None, runner=_gh):
+    """Only a receipt enrolled before its first publication can be forwarded."""
+    pending=record.get("devlog_pending")
+    published=record.get("published")
+    if pending is None or not published or producer is None:
+        return
+    rid=record["request_id"]
+    if (not isinstance(pending,dict) or set(pending)!={"body_sha256"}
+            or not re.fullmatch(r"[0-9a-f]{64}",str(pending["body_sha256"]))):
+        raise SinkError("DEVLOG_PENDING_INVALID")
+    cid=published.get("comment_id")
+    issue=record.get("publication_issue")
+    if type(cid) is not int or cid<=0 or type(issue) is not int:
+        raise SinkError("DEVLOG_RECEIPT_IDENTITY_INVALID")
+    expected=f"https://github.com/{RESULT_REPOSITORY}/issues/{issue}#issuecomment-{cid}"
+    if published.get("url")!=expected:
+        raise SinkError("DEVLOG_RECEIPT_IDENTITY_INVALID")
+    original=json.loads(runner(["api",f"repos/{RESULT_REPOSITORY}/issues/comments/{cid}"]))
+    body=original.get("body")
+    if (original.get("id")!=cid or original.get("html_url")!=expected
+            or not isinstance(body,str) or hashlib.sha256(body.encode()).hexdigest()!=pending["body_sha256"]):
+        raise SinkError("DEVLOG_RECEIPT_ORIGINAL_UNVERIFIED")
+    try:
+        delivery=producer(body,expected)
+    except Exception:
+        raise SinkError("DEVLOG_PRODUCER_PENDING") from None
+    if (not isinstance(delivery,dict) or delivery.get("accepted") is not True
+            or not re.fullmatch(r"[a-f0-9]{64}",str(delivery.get("event_id","")))):
+        raise SinkError("DEVLOG_PRODUCER_PENDING")
+    with _LOCK:
+        current=read_record(rid,result_dir)
+        if current.get("published")!=published or current.get("devlog_pending")!=pending:
+            raise SinkError("DEVLOG_RECEIPT_CHANGED")
+        current["devlog_delivery"]=delivery
+        current.pop("devlog_pending")
+        _write(record_path(rid,result_dir),current)
+
+
+def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_dir=HOST_WRITER_RESULT_DIR, producer=None):
     record = read_record(request_id, result_dir)
-    if not record or record.get("state") not in TERMINAL or record.get("published") or record.get("discarded"):
+    if not record or record.get("state") not in TERMINAL or record.get("discarded"):
+        return None
+    if record.get("published"):
+        deliver_pending_devlog(record,producer,result_dir=result_dir,runner=runner)
         return None
     # The canonical source controls the candidate set. A receipt pin is
     # written BEFORE any POST, so a crash/unknown response cannot silently
@@ -446,13 +487,19 @@ def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_
             target = chosen
             found = find_published(request_id, since, runner, target=target)
     if not found:
+        body=comment_body(record, writer_dir=writer_dir)
         with _LOCK:
             current = read_record(request_id, result_dir)
             if current.get("published"):
                 return current["published"]
             current["publication_issue"] = target["issue_number"]
+            if producer is not None:
+                pending={"body_sha256":hashlib.sha256(body.encode()).hexdigest()}
+                if current.get("devlog_pending",pending)!=pending:
+                    raise SinkError("DEVLOG_RECEIPT_ORIGINAL_CHANGED")
+                current["devlog_pending"]=pending
             _write(record_path(request_id, result_dir), current)
-        payload = json.dumps({"body": comment_body(record, writer_dir=writer_dir)})
+        payload = json.dumps({"body": body})
         out = runner(["api", "-X", "POST", f"repos/{target['repository']}/issues/{target['issue_number']}/comments",
                       "--input", "-"], stdin=payload)
         data = json.loads(out)
@@ -461,10 +508,11 @@ def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_
         current = read_record(request_id, result_dir)
         current["published"] = {**found, "at": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")}
         _write(record_path(request_id, result_dir), current)
+    deliver_pending_devlog(current,producer,result_dir=result_dir,runner=runner)
     return found
 
 
-def pending_ids(result_dir=None, *, settled=None):
+def pending_ids(result_dir=None, *, settled=None, include_devlog=False):
     """Scan the ledger, re-reading changed or unfinished receipts only.
 
     The optional process-local cache is not authority: atomic replacement or
@@ -496,7 +544,8 @@ def pending_ids(result_dir=None, *, settled=None):
             if not isinstance(data, dict) or data.get("request_id") != path.stem:
                 continue
             if data.get("state") in TERMINAL:
-                if not data.get("published") and not data.get("discarded"):
+                if (not data.get("discarded") and (not data.get("published")
+                        or (include_devlog and data.get("devlog_pending") is not None))):
                     ids.append(path.stem)
                 elif settled is not None and len(settled) < 20000:
                     settled[key] = stamp
@@ -579,7 +628,7 @@ def recover_accepted_host_results(result_dir=None, writer_dir=HOST_WRITER_RESULT
             print("ACCEPTED_HOST_RESULT_RECOVERY_PENDING request_id=" + rid, flush=True)
 
 
-def publisher_loop(result_dir=None, runner=_gh, interval=15):
+def publisher_loop(result_dir=None, runner=_gh, interval=15, *, producer=None):
     failures = {}
     retry_at = {}
     settled = {}
@@ -587,11 +636,11 @@ def publisher_loop(result_dir=None, runner=_gh, interval=15):
         _WAKE.wait(interval)
         _WAKE.clear()
         recover_accepted_host_results(result_dir)
-        for request_id in pending_ids(result_dir, settled=settled):
+        for request_id in pending_ids(result_dir, settled=settled, include_devlog=producer is not None):
             if time.monotonic() < retry_at.get(request_id, 0):
                 continue
             try:
-                publish_record(request_id, result_dir=result_dir, runner=runner)
+                publish_record(request_id, result_dir=result_dir, runner=runner, producer=producer)
                 failures.pop(request_id, None)
                 retry_at.pop(request_id, None)
             except (SinkError, ValueError, KeyError, OSError) as exc:
@@ -644,7 +693,7 @@ def watch_socket(path, inode):
             os._exit(75)
 
 
-def serve(path=SOCKET_PATH):
+def serve(path=SOCKET_PATH, *, producer=None):
     path = Path(path)
     if path != SOCKET_PATH:
         raise SinkError("SOCKET_PATH_DENIED")
@@ -661,7 +710,7 @@ def serve(path=SOCKET_PATH):
             if stat.S_IMODE(info.st_mode) & 0o007:
                 raise SinkError("SOCKET_WORLD_ACCESS_DENIED")
             threading.Thread(target=watch_socket, args=(path, info.st_ino), daemon=True).start()
-            threading.Thread(target=publisher_loop, daemon=True).start()
+            threading.Thread(target=publisher_loop, kwargs={"producer":producer}, daemon=True).start()
             _WAKE.set()  # publish anything left unpublished before a restart
             server.serve_forever()
     finally:
@@ -670,9 +719,69 @@ def serve(path=SOCKET_PATH):
             path.unlink()
 
 
+def bind_existing_devlog_producer(outbox, approved_revision):
+    """Owner-local opt-in: reuse the already adopted TGserver source/outbox.
+    The existing delivery owner flushes it; no new sender, credential or DB.
+    """
+    import importlib.util
+    import sqlite3
+    root=Path("/home/admin1/projects/TGserver")
+    source=root/"collector/devlog_producer.py"
+    if (not SHA.fullmatch(approved_revision or "") or root.resolve(strict=True)!=root
+            or source.resolve(strict=True)!=source or not source.is_file()):
+        raise SinkError("DEVLOG_PRODUCER_SOURCE_UNVERIFIED")
+    def git(*args):
+        return subprocess.check_output(["git","-C",str(root),*args],timeout=15)
+    if (git("rev-parse","HEAD").decode().strip()!=approved_revision
+            or git("remote","get-url","origin").decode().strip() not in
+            ("https://github.com/seigo-gace/TGserver.git","git@github.com:seigo-gace/TGserver.git")
+            or git("show",approved_revision+":collector/devlog_producer.py")!=source.read_bytes()):
+        raise SinkError("DEVLOG_PRODUCER_SOURCE_UNVERIFIED")
+    path=Path(outbox)
+    def existing_db():
+        if (not path.is_absolute() or path.resolve(strict=True)!=path or not path.is_file()
+                or path.stat().st_uid!=os.geteuid() or stat.S_IMODE(path.stat().st_mode)&0o077):
+            raise SinkError("DEVLOG_EXISTING_OUTBOX_REQUIRED")
+        with sqlite3.connect(path.as_uri()+"?mode=ro",uri=True) as db:
+            if db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='devlog_outbox'").fetchone() is None:
+                raise SinkError("DEVLOG_EXISTING_OUTBOX_REQUIRED")
+    existing_db()
+    spec=importlib.util.spec_from_file_location("approved_tgserver_devlog_producer",source)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    if not all(callable(getattr(module,k,None)) for k in ("host_receipt_event","open_outbox","enqueue")):
+        raise SinkError("DEVLOG_PRODUCER_CONTRACT_UNVERIFIED")
+    def submit(body,url):
+        existing_db()
+        if (git("rev-parse","HEAD").decode().strip()!=approved_revision
+                or git("show",approved_revision+":collector/devlog_producer.py")!=source.read_bytes()):
+            raise SinkError("DEVLOG_PRODUCER_SOURCE_CHANGED")
+        event=module.host_receipt_event(body,url)
+        db=module.open_outbox(path)
+        try:
+            identity=module.enqueue(db,event)
+            row=db.execute("SELECT event_id,gateway_accepted,gateway_receipt FROM devlog_outbox WHERE identity=?",(identity,)).fetchone()
+            if not row or row[0]!=event["event_id"] or row[1]!=1 or not row[2]:
+                return {"accepted":False,"event_id":event["event_id"]}
+            receipt=json.loads(row[2])
+            if (receipt.get("event_id")!=event["event_id"] or not re.fullmatch(
+                    r"[a-f0-9-]{36}",str(receipt.get("gateway_event_id","")))):
+                raise SinkError("DEVLOG_GATEWAY_RECEIPT_UNVERIFIED")
+            return {"accepted":True,"event_id":event["event_id"],"gateway_event_id":receipt["gateway_event_id"]}
+        finally:
+            db.close()
+    return submit
+
+
 def main():
-    argparse.ArgumentParser(description="Bounded Host result sink and publisher").parse_args()
-    serve()
+    parser=argparse.ArgumentParser(description="Bounded Host result sink and publisher")
+    parser.add_argument("--devlog-outbox",type=Path)
+    parser.add_argument("--devlog-producer-revision")
+    args=parser.parse_args()
+    if bool(args.devlog_outbox)!=bool(args.devlog_producer_revision):
+        parser.error("existing approved producer revision and outbox must be supplied together")
+    producer=bind_existing_devlog_producer(args.devlog_outbox,args.devlog_producer_revision) if args.devlog_outbox else None
+    serve(producer=producer)
 
 
 if __name__ == "__main__":
