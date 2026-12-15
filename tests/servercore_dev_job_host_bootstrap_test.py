@@ -651,6 +651,77 @@ class BootstrapTests(unittest.TestCase):
                 m.compose_registered_owner(HEAD,context)
             self.assertEqual(control.bind_registered_owner_capabilities.call_count,4)
 
+    def test_owner_original_locators_read_existing_records_and_committed_source(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        import hashlib, json, subprocess, time
+        root = m.ROOT / ".worktrees/cu445"
+        (root / "scripts").mkdir(parents=True)
+        def digest(value):
+            return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(root), *args]).decode().strip()
+        git("init")
+        git("config", "user.email", "fixture@example.invalid")
+        git("config", "user.name", "fixture")
+        raw = b"print('owner original')\\n"
+        (root / "command.py").write_bytes(raw)
+        git("add", "command.py")
+        git("commit", "-m", "original")
+        rev = git("rev-parse", "HEAD")
+        blob = git("rev-parse", "HEAD:command.py")
+        owner = "https://github.com/G-ACE-inc/server-core/issues/445"
+        entry = {"owner_current":owner, "project_item":"item", "mutation_owner":"GPT_CHAT", "change_unit":"CU445"}
+        job = SimpleNamespace(check_head=Mock())
+        ledger = root / "originals"
+        ledger.mkdir(mode=0o700)
+        decision = {"record":{"independent":"existing decision"}, "source_revision":rev}
+        snapshot = {"owner_current":owner, "revision":5}
+        binding = {**entry,"project_item_id":"item","namespace":"a"*64,"writer_epoch":2}
+        projection = {"original":"projection"}
+        record = {"projection":projection, "revision":5, "snapshot_sha256":digest(snapshot),
+                  "protected_store_readback_verified":True, "atomic_writer_verified":False,
+                  "dispatch_authorized":False, "current_body_sha256":"d"*64}
+        def saved(name, value):
+            path = ledger / name
+            path.write_text(json.dumps(value))
+            path.chmod(0o600)
+            return {"root":str(ledger), "name":name, "record_sha256":digest(value)}
+        decision_pin = saved("decision.json", decision)
+        projection_pin = saved("projection.json", record)
+        source_pin = {"source_ref":"c"*64,"revision":rev,"path":"command.py","blob_sha":blob}
+        candidate = SimpleNamespace(_read_owner_private_record=lambda directory,path:json.loads(path.read_text()))
+        rt = SimpleNamespace(__file__=str(root/"scripts/cu40_next_runtime.py"),digest=digest)
+        frozen = Mock(return_value={"snapshot":snapshot,"binding":binding})
+        store = SimpleNamespace(__file__=str(root/"scripts/cu40_next_protected_store.py"),
+                               ProtectedStore=SimpleNamespace(read_frozen_original=frozen))
+        current = SimpleNamespace(__file__=str(root/"scripts/cu40_next_current.py"),
+                                 validate_projection=lambda p:p,host_projection=lambda s,l:projection)
+        context = SimpleNamespace(admission_decision_locator_reader=Mock(return_value=decision_pin),
+                     checkpoint_original_locator_reader=Mock(return_value={"binding":binding,"projection_original":projection_pin}),
+                     owner_host_source_locator_reader=Mock(return_value=source_pin))
+        action = {"owner_current":owner,"source_revision":rev,"owner_host_source_ref":"c"*64,
+                  "host_request":{"source_sha256":hashlib.sha256(raw).hexdigest()}}
+        intent = {"payload_digest":digest(action)}
+        facts = {"owner_current":owner,"snapshot_sha256":digest(snapshot),"snapshot_revision":5,"goal_identity":"b"*64}
+        with patch.dict(sys.modules,{"cu40_next_runtime":rt,"cu40_next_protected_store":store,"cu40_next_current":current}):
+            caps = m._bind_owner_original_readers(context,candidate,root,entry,rev,job)
+            self.assertEqual(caps["admission_original_reader"](action,intent,{}),decision)
+            self.assertEqual(caps["checkpoint_original_reader"](facts),{"snapshot":snapshot,"record":record})
+            frozen.assert_called_once_with(binding,snapshot_sha256=digest(snapshot),snapshot_revision=5,goal_identity="b"*64)
+            (root/"command.py").write_text("changed working copy")
+            self.assertEqual(caps["owner_host_source_reader"](action,intent,time.monotonic()+10),raw.decode())
+            self.assertEqual(job.check_head.call_count,2)
+            context.owner_host_source_locator_reader.return_value={**source_pin,"blob_sha":"a"*40}
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_HOST_SOURCE_DIGEST_MISMATCH"):
+                caps["owner_host_source_reader"](action,intent,time.monotonic()+10)
+            (ledger/"projection.json").write_text("{}")
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_ORIGINAL_LEDGER_DIGEST_MISMATCH"):
+                caps["checkpoint_original_reader"](facts)
+            context.admission_original_reader=Mock()
+            with self.assertRaisesRegex(m.AdmissionError,"OWNER_ORIGINAL_CAPABILITY_BINDING_MISMATCH"):
+                m._bind_owner_original_readers(context,candidate,root,entry,rev,job)
+
     def test_fixed_candidate_loader_uses_only_committed_modules(self):
         from types import SimpleNamespace
         from unittest.mock import Mock

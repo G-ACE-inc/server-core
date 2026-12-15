@@ -741,6 +741,137 @@ def _load_fixed_owner_candidate(root, entry, revision, owner_job):
         _imp.release_lock()
 
 
+# Existing protected readers can consume an exact original selected by the
+# trusted owner without requiring the owner to implement a second file reader.
+_OWNER_ORIGINAL_LOCATORS = {
+    "admission_original_reader": "admission_decision_locator_reader",
+    "checkpoint_original_reader": "checkpoint_original_locator_reader",
+    "owner_host_source_reader": "owner_host_source_locator_reader",
+}
+
+
+def _owner_original_capability_available(context, name):
+    direct = getattr(context, name, None)
+    locator = getattr(context, _OWNER_ORIGINAL_LOCATORS.get(name, ""), None)
+    return ((callable(direct) and locator is None) or
+            (direct is None and callable(locator)))
+
+
+def _bind_owner_original_readers(context, candidate, root, entry, revision, owner_job):
+    """Resolve actual owner-selected originals through existing read-only routes.
+
+    Locators are trusted in-process capabilities, never caller JSON. Neither
+    finding a file nor reading a frozen snapshot provides a decision or grant.
+    Missing originals stay unresolved; no ledger, new writer or fallback is made.
+    """
+    import hashlib
+    from copy import deepcopy
+    runtime = sys.modules.get("cu40_next_runtime")
+    store = sys.modules.get("cu40_next_protected_store")
+    current = sys.modules.get("cu40_next_current")
+    result = {}
+    for name, locator_name in _OWNER_ORIGINAL_LOCATORS.items():
+        direct = getattr(context, name, None)
+        locator = getattr(context, locator_name, None)
+        if locator is None:
+            result[name] = direct
+            continue
+        if direct is not None or not callable(locator):
+            raise AdmissionError("OWNER_ORIGINAL_CAPABILITY_BINDING_MISMATCH")
+        if (runtime is None or not callable(getattr(runtime, "digest", None))
+                or Path(getattr(runtime, "__file__", "")).resolve() != root / "scripts/cu40_next_runtime.py"):
+            raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+        if name in ("admission_original_reader", "checkpoint_original_reader"):
+            if not callable(getattr(candidate, "_read_owner_private_record", None)):
+                raise AdmissionError("OWNER_ORIGINAL_LEDGER_READER_UNAVAILABLE")
+        def ledger(pin):
+            if (not isinstance(pin, dict) or set(pin) != {"root", "name", "record_sha256"}
+                    or not isinstance(pin["root"], str) or not Path(pin["root"]).is_absolute()
+                    or not isinstance(pin["name"], str) or not re.fullmatch(r"[A-Za-z0-9_.-]+[.]json", pin["name"])
+                    or not re.fullmatch(r"[a-f0-9]{64}", str(pin["record_sha256"]))):
+                raise AdmissionError("OWNER_ORIGINAL_LEDGER_LOCATOR_INVALID")
+            directory = Path(pin["root"])
+            record = candidate._read_owner_private_record(directory, directory / pin["name"])
+            if runtime.digest(record) != pin["record_sha256"]:
+                raise AdmissionError("OWNER_ORIGINAL_LEDGER_DIGEST_MISMATCH")
+            return record
+        if name == "admission_original_reader":
+            def read_admission(action, intent, candidate_result, locate=locator):
+                if action.get("owner_current") != entry["owner_current"] or intent.get("payload_digest") != runtime.digest(action):
+                    raise AdmissionError("OWNER_ADMISSION_ORIGINAL_SCOPE_MISMATCH")
+                pin = locate(deepcopy(action), deepcopy(intent), deepcopy(candidate_result))
+                if pin is None:
+                    return None
+                proof = ledger(pin)
+                # The existing registered_admission_original_reader independently
+                # joins this decision with actual registration and intent facts.
+                if set(proof) != {"record", "source_revision"} or proof["source_revision"] != action.get("source_revision"):
+                    raise AdmissionError("OWNER_ADMISSION_ORIGINAL_SCOPE_MISMATCH")
+                return proof
+            result[name] = read_admission
+        elif name == "checkpoint_original_reader":
+            if (store is None or current is None or
+                    Path(getattr(store, "__file__", "")).resolve() != root / "scripts/cu40_next_protected_store.py" or
+                    Path(getattr(current, "__file__", "")).resolve() != root / "scripts/cu40_next_current.py"):
+                raise AdmissionError("OWNER_RUNTIME_SOURCE_UNVERIFIED")
+            def read_checkpoint(facts, locate=locator):
+                if facts.get("owner_current") != entry["owner_current"]:
+                    raise AdmissionError("OWNER_CHECKPOINT_ORIGINAL_SCOPE_MISMATCH")
+                pin = locate(deepcopy(facts))
+                if (not isinstance(pin, dict) or set(pin) != {"binding", "projection_original"}
+                        or not isinstance(pin["binding"], dict) or pin["binding"].get("owner_current") != entry["owner_current"]
+                        or pin["binding"].get("project_item_id") != entry["project_item"]
+                        or pin["binding"].get("mutation_owner") != entry["mutation_owner"]
+                        or pin["binding"].get("change_unit") != entry["change_unit"]):
+                    raise AdmissionError("OWNER_CHECKPOINT_ORIGINAL_LOCATOR_INVALID")
+                original = store.ProtectedStore.read_frozen_original(pin["binding"],
+                    snapshot_sha256=facts["snapshot_sha256"], snapshot_revision=facts["snapshot_revision"],
+                    goal_identity=facts["goal_identity"])
+                record = ledger(pin["projection_original"])
+                projection = current.validate_projection(record.get("projection"))
+                loc = {"namespace": pin["binding"]["namespace"], "writer_epoch": pin["binding"]["writer_epoch"],
+                       "snapshot_sha256": facts["snapshot_sha256"]}
+                if (projection != current.host_projection(original["snapshot"], loc)
+                        or record.get("revision") != facts["snapshot_revision"] or record.get("snapshot_sha256") != facts["snapshot_sha256"]
+                        or record.get("protected_store_readback_verified") is not True
+                        or record.get("atomic_writer_verified") is not False or record.get("dispatch_authorized") is not False
+                        or not re.fullmatch(r"[a-f0-9]{64}", str(record.get("current_body_sha256")))):
+                    raise AdmissionError("OWNER_CHECKPOINT_ORIGINAL_PROJECTION_MISMATCH")
+                # Pass the retained independent record unchanged, not a
+                # projection reconstructed from the frozen snapshot.
+                return {"snapshot": original["snapshot"], "record": record}
+            result[name] = read_checkpoint
+        else:
+            def read_source(action, intent, deadline, locate=locator):
+                if (action.get("owner_current") != entry["owner_current"]
+                        or action.get("source_revision") != revision
+                        or intent.get("payload_digest") != runtime.digest(action)
+                        or not isinstance(action.get("host_request"), dict)
+                        or not re.fullmatch(r"[a-f0-9]{64}", str(action.get("owner_host_source_ref")))):
+                    raise AdmissionError("OWNER_HOST_SOURCE_SCOPE_MISMATCH")
+                pin = locate(deepcopy(action), deepcopy(intent))
+                if (not isinstance(pin, dict) or set(pin) != {"source_ref", "revision", "path", "blob_sha"}
+                        or pin["source_ref"] != action["owner_host_source_ref"] or pin["revision"] != revision
+                        or not isinstance(pin["path"], str) or not re.fullmatch(r"[A-Za-z0-9_./-]{1,512}", pin["path"])
+                        or any(v in ("", ".", "..", ".git") for v in pin["path"].split("/"))
+                        or not SHA.fullmatch(str(pin["blob_sha"]))):
+                    raise AdmissionError("OWNER_HOST_SOURCE_LOCATOR_INVALID")
+                owner_job.check_head(root, entry, revision)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise AdmissionError("OWNER_HOST_SOURCE_DEADLINE_EXCEEDED")
+                # Read the committed blob, never a mutable checkout file.
+                raw = subprocess.run(["git", "-C", str(root), "show", revision + ":" + pin["path"]],
+                    check=True, capture_output=True, timeout=min(10, remaining)).stdout
+                if (not 0 < len(raw) <= 180000 or hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\\0" + raw).hexdigest() != pin["blob_sha"]
+                        or hashlib.sha256(raw).hexdigest() != action["host_request"].get("source_sha256")):
+                    raise AdmissionError("OWNER_HOST_SOURCE_DIGEST_MISMATCH")
+                owner_job.check_head(root, entry, revision)
+                return raw.decode("utf-8")
+            result[name] = read_source
+    return result
+
+
 def compose_registered_owner(expected_head, context):
     """Compose the existing owner-local operation from its actual authority.
 
@@ -782,7 +913,7 @@ def compose_registered_owner(expected_head, context):
         required = ("store_authority_reader", "route_authorizer", "projection_authorizer",
                     "transfer_authorizer", "admission_original_reader", "checkpoint_original_reader",
                     "work_receipt_reader", "owner_host_source_reader")
-        if (any(not callable(getattr(context, k, None)) for k in required)
+        if (any(not _owner_original_capability_available(context, k) for k in required)
                 or not isinstance(getattr(context, "acceptance_verifiers", None), dict)
                 or not context.acceptance_verifiers
                 or any(not callable(v) for v in context.acceptance_verifiers.values())):
@@ -821,6 +952,7 @@ def compose_registered_owner(expected_head, context):
         "acceptance_verifiers": getattr(context, "acceptance_verifiers", None),
         "deploy_owner": deploy_owner,
     }
+    capabilities.update(_bind_owner_original_readers(context, candidate, root, entry, revision, owner_job))
     # These are the same actual owner capabilities already used by the
     # explicit delivery producer. Carry both into ordinary native exchange
     # so its settled children can return to independent parent evaluation.
