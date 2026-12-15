@@ -1,0 +1,36 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7735059381",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:debug-ai/lord-c-continuation"
+    ],
+    "command": "set -euo pipefail\nlord=/home/admin1/projects/debug-ai/.worktrees/lord-c-continuation-20261215\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e07-mimo-bound-20261215\ntest \"$(git -C \"$lord\" rev-parse HEAD)\" = 685227ab535b69ba218d6ab03737209fe83edfe1\ntest -z \"$(git -C \"$lord\" status --porcelain)\"\ntest \"$(git -C \"$root/source\" rev-parse HEAD)\" = 666237e44fb782068c52cc6f6f5f519fac1041a9\ntest -z \"$(git -C \"$root/source\" status --porcelain)\"\ntest \"$(sha256sum \"$root/binding.json\"|cut -d' ' -f1)\" = c37473c83dd85cc5223bb4e5a2fb614a97e343cbf6f348701b9f2838d4aabb3f\ntest \"$(docker inspect -f '{{.State.Status}}' lord-e07-bound-repair-20261215)\" = exited\nimage=$(docker inspect -f '{{.Image}}' lord-dev-debug-ai-1)\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:mode=1777,size=256m --user \"$(id -u):$(id -g)\" -e HOME=/tmp -e NODE_PATH=/app/node_modules -v \"$lord/orchestrator:/app/orchestrator:ro\" -v \"$lord/server:/app/server:ro\" -v \"$root:/case:ro\" -v \"$root/runtime:/case/runtime:rw\" -w /app --entrypoint node \"$image\" - <<'JS'\nconst fs=require(\"node:fs\"),assert=require(\"node:assert/strict\"),crypto=require(\"node:crypto\");\nconst {RunAuthority}=require(\"/app/server/run-authority.js\");\nconst {DurableWriterLock}=require(\"/app/orchestrator/durable-writer-lock.js\");\nconst {DurableFileIO}=require(\"/app/orchestrator/durable-file-io.js\");\nconst {RepoPolicy}=require(\"/app/server/repo-policy.js\");\nconst {loadDurableWorkflowStage}=require(\"/app/server/control/durable-workflow-stage.js\");\nconst {makeRoleWorkItemDurableStore}=require(\"/app/server/control/role-work-item/durable-store.js\");\n(async()=>{\nconst root=\"/case\",runtimeRoot=root+\"/runtime\",proof=JSON.parse(fs.readFileSync(root+\"/binding.json\"));\nconst {runId,identity}=proof;assert.equal(runId,\"run_mxonn5tb_3f9a2eadb4\");\nconst policy=new RepoPolicy({workspaceRoot:root,allowlist:\"source\"});\nassert.equal(policy.assertRepo(root+\"/source\"),root+\"/source\");\nassert.throws(()=>policy.assertRepo(root+\"/runtime\"),/REPO_NOT_ALLOWLISTED/);\nconsole.log(\"SCOPED_FIXTURE_POLICY_PASS\");\nconst lock=DurableWriterLock.acquire({root:runtimeRoot+\"/durable\"});\ntry{\nconst authority=new RunAuthority({runtimeRoot,repoPolicy:policy,durableIo:new DurableFileIO({writerLock:lock})});\nconst {state,manifest}=authority.loadDurable(runId),refs=manifest.workflow_input_refs;\nconst hits=[];\nfor(const [index,ref] of Object.entries(refs)) {\n if(!index.startsWith(\"role_work_item_\"))continue;\n const item=authority.readDurableRecord(ref);\n if(!item?.key)continue;\n const key=JSON.parse(item.key);\n if(key[0]===runId&&key[2]===identity.workItemId)hits.push(item);\n}\nassert.equal(hits.length,1);\nconst child=hits[0];assert.equal(child.input_binding,identity.inputBinding);\nconst hash=crypto.createHash(\"sha256\").update(child.key).digest(\"hex\"),stepIndex=\"role_step_\"+hash.slice(0,48);\nconst step=refs[stepIndex]?loadDurableWorkflowStage({authority,recordPath:refs[stepIndex],expectedKey:stepIndex}).payload:null;\nconst parent=loadDurableWorkflowStage({authority,recordPath:refs.e07_parent_verification,expectedKey:\"e07_parent_verification\"}).payload;\nconst canResume=await makeRoleWorkItemDurableStore({authority,runId}).canResume(child.key,child);\nconsole.log(JSON.stringify({runId,manifest_id:state.execution_ref.manifest_id,child_status:child.status,child_revision:child.revision,child_steps:child.steps,step:step?{prior_revision:step.prior_revision,step:step.step,input_binding_match:step.input_binding===identity.inputBinding}:null,parent_status:parent.status,parent_code:parent.code,analysis_input_present:!!refs.analysis_input,canResume}));\n}finally{lock.close()}\n})().catch(e=>{console.error(e.stack);process.exitCode=1});\nJS\nprintf '\\n--- ACTUAL STORE ---\\n'\ncat \"$lord/server/control/role-work-item/durable-store.js\"\nprintf '\\n--- ACTUAL ADAPTER ---\\n'\ncat \"$lord/server/control/role-work-item/adapters/patch-engineer-work-item-adapter.js\"\nprintf '\\n--- ACTUAL EVIDENCE CONTRACT ---\\n'\ngrep -nE 'class RuntimeEvidenceStore|constructor|list\\(|read\\(|graph_candidate_refix_(attempt|result)|record\\(' \"$lord/server/runtime-evidence.js\" \"$lord/server/workflow.js\" | grep -E 'runtime-evidence.js|graph_candidate_refix_' | head -45\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
