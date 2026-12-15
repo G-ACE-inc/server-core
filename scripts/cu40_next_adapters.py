@@ -1005,9 +1005,18 @@ def zero_search_route(api_read, download_archive):
                 if not isinstance(actual_rev,str) or not SHA.fullmatch(actual_rev):
                     return Observation('UNKNOWN',url,rev,'ZERO_ORIGINAL_RUN_REVISION_UNVERIFIED')
                 rev=actual_rev
+            # PR159 introduces typed exact filters. Do not turn a bare 64-hex
+            # legacy event query into a sha256 search: it is only valid as
+            # historical evidence if the original reader did not infer sha256.
+            typed_keys={'event_id','hash','sha256','request_id'}
+            present=typed_keys & body.keys()
+            expected_key='event_id' if event is not None else 'request_id'
+            typed=bool(present)
+            exact_query=(present=={expected_key} and body[expected_key]==query
+                         and body.get('query','') in ('',None)) if typed else body.get('query')==query
             if (req.get('number')!=issue or req.get('user',{}).get('login')!='seigo-gace' or not req.get('title','').startswith('[TGZERO]')
                 or body.get('kind')!='tgserver-zero-search' or body.get('repo')!=REPO or body.get('stream')!='default'
-                or body.get('query')!=query or body.get('mode')!='search' or not body.get('purpose')
+                or not exact_query or body.get('mode')!='search' or not body.get('purpose')
                 or run.get('id')!=run_id or run.get('head_sha')!=rev or run.get('repository',{}).get('full_name')!=repo
                 or run.get('path')!='.github/workflows/tgserver-zero-search.yml' or run.get('event')!='issues'
                 or run.get('actor',{}).get('login')!='seigo-gace' or run.get('display_title')!=req['title']):
@@ -1039,6 +1048,16 @@ def zero_search_route(api_read, download_archive):
                 or result.get('project_id')!='P008' or meta.get('project_id')!='P008' or result.get('mode')!='search' or meta.get('mode')!='search'
                 or result.get('purpose')!=body['purpose'] or meta.get('purpose')!=body['purpose'] or not isinstance(result.get('hits'),list)
                 or result.get('RETURNED_COUNT')!=len(result['hits'])):return Observation('UNKNOWN',url,rev,'ZERO_RESULT_CORRELATION_UNVERIFIED')
+            if event is not None and meta.get('inferred_identity_query')=='sha256':
+                return Observation('UNKNOWN',url,rev,'ZERO_EVENT_QUERY_IS_SHA256')
+            if typed and (meta.get('inferred_identity_query') is not None
+                          or result.get('IDENTITY_LOOKUP_MODE') not in (
+                              'STRUCTURED_EXACT_VERIFICATION','SCOPED_LEGACY_EXACT_SCAN','LEGACY_KEYWORD_EXACT_VERIFICATION')):
+                return Observation('UNKNOWN',url,rev,'ZERO_TYPED_IDENTITY_UNVERIFIED')
+            # Pending raw-confirmed data may be a useful recovery lead but is
+            # not an indexed original. Keep both obligations open.
+            if result.get('RESULT_SOURCE')=='RAW_CONFIRMED_PENDING_INDEX' or result.get('PENDING_LOOKUP_COMPLETE') is False:
+                return Observation('UNKNOWN',url,rev,'ZERO_PENDING_INDEX_NOT_SETTLED')
             if result.get('COMPLETE') is not True or result.get('SEARCH_COMPLETENESS')!='FULL_COMPLETE' or result.get('INDEX_SEARCH_VERIFIED') is not True:
                 return Observation('UNKNOWN',url,rev,'ZERO_SEARCH_INCOMPLETE')
             if not result['hits']:
@@ -1063,6 +1082,7 @@ def zero_search_route(api_read, download_archive):
                 if (digest(original)!=event['event_sha256'] or original.get('schema')!='gace.development.event.v1'
                         or original.get('project')!={'repository':REPO,'stream':'default'}
                         or original.get('source_surface')!='chat' or hit.get('project_id')!='P008'
+                        or ('event_id' in hit and hit['event_id']!=event['event_id'])
                         or any(original.get(k)!=event[k] for k in ('commit_sha','workflow_run_id','session_id','task_issue'))
                         or hit.get('telegram_message_id')!=event['telegram_message_id']
                         or event['telegram_message_id'] not in hit.get('telegram_message_ids',[])):
@@ -1073,7 +1093,11 @@ def zero_search_route(api_read, download_archive):
                         'archive_sha256':expected.removeprefix('sha256:'),'canonical_source_delivery_verified':False,
                         'formal_acceptance':False})
             # Only explicit exact request identifiers count, not substring matches.
-            exact=[h for h in result['hits'] if isinstance(h,dict) and h.get('request_id')==rid]
+            exact=[h for h in result['hits'] if isinstance(h,dict) and h.get('project_id')=='P008'
+                   and (h.get('request_id')==rid or
+                        (isinstance(h.get('request_ids'),list) and rid in h['request_ids']
+                         and all(isinstance(v,str) and re.fullmatch(r'req_[0-9a-f]{24}',v)
+                                 for v in h['request_ids'])))]
             if not exact:return Observation('UNKNOWN',url,rev,'ZERO_EXACT_REQUEST_NOT_INDEXED')
             return Observation('OBSERVED',url,rev,'ZERO_INDEX_HIT_ONLY:'+expected)
         except Exception:
