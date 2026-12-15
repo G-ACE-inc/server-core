@@ -1,0 +1,37 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41#issuecomment-7722809127",
+    "mutation_scope": "routine_fix",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "PROPOSED_PR",
+    "implementation_context": "proposed_pr_staging",
+    "source_design_aligned": true,
+    "rule_full_read": true
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "parallel_resources": [
+      "checkout:ai-core/lord-gpt-b",
+      "checkout:ai-core/lord-gpt-integrated"
+    ],
+    "command": "set -eu\nowner=/home/admin1/projects/ai-core/.worktrees/lord-gpt-integrated-20261215\nb=/home/admin1/projects/ai-core/.worktrees/lord-gpt-b-20261215\ntest \"$(git -C \"$owner\" rev-parse HEAD)\" = 5eb2b782b25648e39ad5b74860069b56209cc2c0\ntest \"$(git -C \"$b\" rev-parse HEAD)\" = 77518ec3244772e7da632f00546fff1f67c22679\ntest \"$(git -C \"$b\" diff --name-only | sort)\" = \"$(printf '%s\\n' runtime/mimo_lsp.py tests/test_mimo_lsp.py | sort)\"\ncd \"$b\"\npython3 -B - <<'PY'\nfrom pathlib import Path\np=Path('runtime/mimo_lsp.py');s=p.read_text()\nold='''    for row in repo.get(\"symbol_references\", []):\n        if (row.get(\"symbol\") != symbol'''\nnew='''    # The existing bounded map can rank test callers first. Do not let a\n    # long test file consume the whole semantic verification allowance before\n    # real production callers. Keep test candidates after production evidence.\n    def priority(row):\n        source = str(row.get(\"source\") or \"\")\n        path = Path(source)\n        test = any(part in {\"test\", \"tests\", \"__tests__\"} for part in path.parts)\n        test = test or \".test.\" in path.name or \".spec.\" in path.name\n        return (test, source, row.get(\"line\") or 0, row.get(\"column\") or 0)\n    for row in sorted(repo.get(\"symbol_references\", []), key=priority):\n        if (row.get(\"symbol\") != symbol'''\nassert s.count(old)==1;s=s.replace(old,new)\nold='''      let checked = 0, matched = 0, incomplete = false;'''\nnew='''      let checked = 0, matched = 0, incomplete = (request.reverseCandidates || []).length >= 24;'''\nassert s.count(old)==1;s=s.replace(old,new)\np.write_text(s)\np=Path('tests/test_mimo_lsp.py');s=p.read_text()\nanchor='    def test_path_escape_is_rejected(self):'\nassert s.count(anchor)==1\ns=s.replace(anchor,'''    def test_reverse_candidates_prioritize_production_before_test_budget(self):\n        from runtime.mimo_lsp import _reverse_candidates\n        from unittest.mock import patch\n        with tempfile.TemporaryDirectory() as value:\n            root=Path(value)\n            target=root/\"a.cjs\";target.write_text(\"function alpha() {}\")\n            (root/\"tests\").mkdir()\n            rows=[]\n            for i in range(30):\n                path=f\"tests/{i:02}.test.cjs\"\n                (root/path).write_text(\"alpha();\")\n                rows.append({\"symbol\":\"alpha\",\"target\":\"a.cjs\",\"reference_kind\":\"call_syntax_candidate\",\"binding_resolution\":\"direct_import_syntax\",\"source\":path,\"line\":1,\"column\":1,\"local_name\":\"alpha\"})\n            (root/\"workflow.cjs\").write_text(\"alpha();\")\n            rows.append({**rows[0],\"source\":\"workflow.cjs\"})\n            with patch(\"runtime.mimo_repository.build_repo_map\",return_value={\"symbol_references\":rows}):\n                got=_reverse_candidates(root,target,\"alpha\")\n            self.assertEqual(len(got),24)\n            self.assertEqual(Path(got[0][\"path\"]).name,\"workflow.cjs\")\n\n'''+anchor)\np.write_text(s)\nPY\ngit diff --check\ndocker run --rm --network none --read-only --tmpfs /tmp:mode=1777,size=256m -v \"$b:/repo:ro\" -w /repo --entrypoint python3 ai-core-mimo-harness:lord-gpt-5eb2b782 -B -m unittest discover -s tests -p 'test_mimo_lsp.py' -v\nroot=/home/admin1/projects/debug-ai/.worktrees/independent-chat-20261128/artifacts/benchmark-runs/e01-mimo-native-20261215/source\ntest \"$(git -C \"$root\" rev-parse HEAD)\" = 53366ad363a3eafa525790e72d0c61ffb2b46f2d\ntest -z \"$(git -C \"$root\" status --porcelain)\"\nasset=/home/admin1/projects/ai-core/artifacts/lord-lsp-existing-assets-20261215-v2\ntest -f \"$asset/node_modules/typescript/bin/tsc\"\ntest -d \"$asset/node_modules/@typescript/typescript-linux-x64\"\ndocker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user \"$(stat -c %u:%g \"$root\")\" --tmpfs /tmp:mode=1777,size=768m -v \"$root:/source:ro\" -v \"$b:/repo:ro\" -v \"$asset/node_modules:/opt/lord/node_modules:ro\" -w /repo --entrypoint sh ai-core-mimo-harness:lord-gpt-5eb2b782 -c 'set -eu; cp -R /source /tmp/lord; ln -s /opt/lord/node_modules /tmp/lord/node_modules; /tmp/lord/node_modules/.bin/tsc --version; export PYTHONPATH=/repo HOME=/tmp; python3 -B -' <<'PY'\nimport json\nfrom pathlib import Path\nfrom runtime.mimo_lsp import lookup_lsp\nroot=Path(\"/tmp/lord\")\nfile=\"server/control/work-graph-execution.js\"\nraw=(root/file).read_text()\nfor sym,decl,expected in [(\"prepareGraphCandidate\",\"async function \",[1530,3100]),(\"executeWorkGraph\",\"async function \",[1243,1773,1854,1916,1970,2067]),(\"graphJobStatus\",\"function \",[2105])]:\n pos=raw.index(decl+sym)+len(decl)\n offset=len(raw[:pos].encode(\"utf-16-le\"))//2\n r=lookup_lsp(root,file_path=file,operation=\"references\",symbol=sym,offset_chars=offset,timeout_seconds=15)\n calls=sorted(x[\"range\"][\"start\"][\"line\"]+1 for x in r[\"results\"] if x[\"path\"]==\"server/workflow.js\" and x[\"reference_kind\"]==\"call_syntax\")\n print(json.dumps({\"symbol\":sym,\"actual\":calls,\"expected\":expected,\"coverage\":r.get(\"reverse_coverage\"),\"truncated\":r.get(\"truncated\")}),flush=True)\n assert calls==expected,(sym,r)\n assert not any(x[\"path\"]==\"server/control/durable-workflow-stage.js\" and x[\"reference_kind\"]==\"call_syntax\" for x in r[\"results\"])\nprint(\"REAL_LORD_SEMANTIC_MATCH_9_OF_9\")\nPY\ngit -C \"$b\" diff --check\ngit -C \"$b\" add runtime/mimo_lsp.py tests/test_mimo_lsp.py\ngit -C \"$b\" -c user.name=seigo-gace -c user.email=info@g-acebot.com commit -m 'fix(mimo): recover cross-file calls by exact LSP reverse definitions'\nprintf 'B_HEAD=%s\\n' \"$(git -C \"$b\" rev-parse HEAD)\"\ngit -C \"$owner\" -c user.name=seigo-gace -c user.email=info@g-acebot.com merge --no-ff --no-edit \"$(git -C \"$b\" rev-parse HEAD)\"\nprintf 'INTEGRATED_HEAD=%s\\n' \"$(git -C \"$owner\" rev-parse HEAD)\"\ngit -C \"$owner\" diff --check 5eb2b782 HEAD\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
