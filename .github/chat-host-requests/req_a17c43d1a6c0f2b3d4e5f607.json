@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_full_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/GateApp-Bot/issues/7"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "command": "set -eu\nroot=/home/gace/Project/Gserver/projects/TGtumbler/GateApp-Bot\nif ! cd \"$root\" 2>/dev/null; then printf GAYBBS_ROOT_UNAVAILABLE; exit 0; fi\npgcid=\"$(docker compose -f deploy/gserver-compose.yaml ps -q postgres 2>/dev/null || true)\"\nif [ -z \"$pgcid\" ]; then printf GAYBBS_PG_UNAVAILABLE; exit 0; fi\nstatus=\"$(docker exec \"$pgcid\" psql -X -U gace -d gaybbs -Aqt -v ON_ERROR_STOP=1 -c \"WITH actor AS (\\n SELECT owner_user_id uid FROM gaybbs_bug_reports WHERE id=43\\n), candidates AS (\\n SELECT CASE WHEN p.step='cancelled' THEN NULL ELSE 'profile' END module,p.updated_at,1 priority\\n FROM profile_drafts p JOIN actor a ON p.owner_user_id=a.uid\\n UNION ALL\\n SELECT CASE WHEN p.step IN ('cancelled','published','saved') THEN NULL ELSE p.module END,p.updated_at,2\\n FROM public_post_drafts p JOIN actor a ON p.owner_user_id=a.uid\\n UNION ALL\\n SELECT 'bug_report',b.updated_at,5 FROM gaybbs_bug_reports b JOIN actor a ON b.owner_user_id=a.uid\\n WHERE b.state='pending' AND b.prompt_message_id IS NOT NULL\\n UNION ALL\\n SELECT 'search',s.updated_at,6 FROM gaybbs_search_sessions s JOIN actor a ON s.owner_user_id=a.uid\\n UNION ALL\\n SELECT 'help',s.updated_at,7 FROM gaybbs_help_sessions s JOIN actor a ON s.owner_user_id=a.uid\\n UNION ALL\\n SELECT 'notice_dm',s.updated_at,8 FROM notice_dm_sessions s JOIN actor a ON s.owner_user_id=a.uid\\n WHERE s.expires_at>NOW() AND s.screen_message_id IS NOT NULL\\n UNION ALL\\n SELECT 'room_application',s.created_at,4 FROM announcement_application_sessions s JOIN actor a ON s.applicant_user_id=a.uid\\n WHERE s.expires_at>NOW() AND s.draft_step='awaiting_text'\\n UNION ALL\\n SELECT 'room_host',s.updated_at,3 FROM room_host_sessions s JOIN actor a ON s.owner_user_id=a.uid\\n WHERE s.expires_at>NOW()\\n), top AS (SELECT module FROM candidates ORDER BY updated_at DESC,priority DESC LIMIT 1)\\nSELECT CASE\\n WHEN NOT EXISTS(SELECT 1 FROM actor) THEN 'REPORT_MISSING'\\n WHEN (SELECT module FROM top) IS NULL AND EXISTS(SELECT 1 FROM candidates WHERE module IS NOT NULL) THEN 'STALE_MASK'\\n WHEN NOT EXISTS(SELECT 1 FROM top) OR (SELECT module FROM top) IS NULL THEN 'NO_ACTIVE'\\n ELSE 'OWNER_'||(SELECT module FROM top) END;\" 2>/dev/null)\" || { printf GAYBBS_SQL_UNAVAILABLE; exit 0; }\ncase \"$status\" in\n REPORT_MISSING|STALE_MASK|NO_ACTIVE|OWNER_profile|OWNER_announcement|OWNER_room|OWNER_link|OWNER_search|OWNER_help|OWNER_notice_dm|OWNER_room_host|OWNER_room_application|OWNER_bug_report) printf '%s' \"$status\" ;;\n *) printf GAYBBS_DIAG_UNCLASSIFIED ;;\nesac"
+  }
+}
