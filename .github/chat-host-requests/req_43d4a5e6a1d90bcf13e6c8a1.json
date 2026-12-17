@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_full_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/GateApp-Bot/issues/7"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "command": "set -eu\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\nbase=\"$root/deploy/gserver-compose.yaml\"\noverlay=\"$HOME/.config/tgtumbler/gaybbs-mtproto.compose.yaml\"\ncid=deploy-gaybbs-1\ncaseflag=\"\"\nmark(){ printf '%s=%s\\n' \"$1\" \"$2\"; }\ntest -d \"$root\" && mark ROOT YES || mark ROOT NO\ntest -f \"$base\" && mark BASE YES || mark BASE NO\ntest -f \"$overlay\" && mark OVERLAY YES || mark OVERLAY NO\ntest -f \"$root/deploy/state/.gaybbs-report43-release.lock\" && mark LOCKFILE YES || mark LOCKFILE NO\nif cd \"$root\" 2>/dev/null;then\n test -z \"$(git status --porcelain --untracked-files=no 2>/dev/null)\" && mark TREE CLEAN || mark TREE DIRTY\nfi\narchive=\"$HOME/.local/share/tgtumbler/runtime-errors\"\ntest \"$(stat -c '%u:%g:%a:%F' \"$archive\" 2>/dev/null || true)\" = \"1000:1000:700:directory\" && mark ARCHIVE YES || mark ARCHIVE NO\nold=\"$(docker inspect -f '{{.Image}}' \"$cid\" 2>/dev/null || true)\"\nlocal=\"$(docker image inspect -f '{{.Id}}' gace-tgtumbler-gaybbs:local 2>/dev/null || true)\"\ntest -n \"$old\" && mark IMAGE_AVAILABLE YES || mark IMAGE_AVAILABLE NO\ntest -n \"$old\" && test \"$old\" = \"$local\" && mark IMAGE_TAG_MATCH YES || mark IMAGE_TAG_MATCH NO\nactual=\"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs 2>/dev/null|cut -d' ' -f1 || true)\"\ntest \"$actual\" = fa3f3a5907f35952415ffc9ff8268e9e75d4b8bd90b5a013e52e2d184047e65e && mark BUNDLE_PIN MATCH || mark BUNDLE_PIN DIFFERENT\ntest \"$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' \"$cid\" 2>/dev/null||true)\" = \"true 0\" && mark RUNTIME YES || mark RUNTIME NO\ntest \"$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project.config_files\"}}' \"$cid\" 2>/dev/null||true)\" = \"$base,$overlay\" && mark COMPOSE_FILES YES || mark COMPOSE_FILES NO\ntest \"$(docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/app/runtime-errors\"}}{{.Source}} {{.RW}}{{end}}{{end}}' \"$cid\" 2>/dev/null||true)\" = \"$archive true\" && mark MOUNT YES || mark MOUNT NO\ntest \"$(systemctl --user is-active gace-userbot-verify.service 2>/dev/null||true)\" = active && mark USERBOT YES || mark USERBOT NO\ntest -d \"$root/deploy/state/gaybbs-report43-673c7ad8\" && mark STAGE EXISTS || mark STAGE NEW\nfor run in 49970659430 49970659371 49970659508 49970659380;do\n state=\"$(gh run view \"$run\" -R seigo-gace/GateApp-Bot --json headSha,status,conclusion --jq '[.headSha,.status,.conclusion]|join(\" \")' 2>/dev/null||true)\"\n test \"$state\" = \"673c7ad86fd28de13e83a03713b51c2c60b917ca completed success\" && mark CI VERIFIED || mark CI FAIL\ndone\n"
+  }
+}
