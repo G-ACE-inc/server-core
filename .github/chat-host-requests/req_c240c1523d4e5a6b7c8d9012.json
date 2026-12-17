@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_full_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/GateApp-Bot/issues/7"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "command": "set -eu\nroot=/home/gace/Project/Gserver/projects/TGtumbler/GateApp-Bot\ncd \"$root\" 2>/dev/null || { printf ROOT_MISSING; exit 0; }\ncid=\"$(docker compose -f deploy/gserver-compose.yaml ps -q postgres 2>/dev/null || true)\"\n[ -n \"$cid\" ] || { printf PG_MISSING; exit 0; }\ndb(){ docker exec -i \"$cid\" psql -X -U gace -d gaybbs -Atq -v ON_ERROR_STOP=1 2>/dev/null; }\nbase=\"$(printf 'SELECT 1;\\n' | db)\" || { printf PG_CONNECT_FAILED; exit 0; }\n[ \"$base\" = 1 ] || { printf PG_QUERY_UNEXPECTED; exit 0; }\ntestsql=\"$(printf \"SELECT CASE WHEN to_regclass('public.gaybbs_bug_reports') IS NOT NULL THEN 'TABLE_PRESENT' ELSE 'TABLE_MISSING' END;\\n\" | db)\" || { printf META_QUERY_FAILED; exit 0; }\n[ \"$testsql\" = TABLE_PRESENT ] || { printf REPORT_TABLE_MISSING; exit 0; }\nstatus=\"$(printf \"SELECT CASE WHEN EXISTS(SELECT 1 FROM gaybbs_bug_reports WHERE id=43) THEN 'REPORT_PRESENT' ELSE 'REPORT_MISSING' END;\\n\" | db)\" || { printf REPORT_QUERY_FAILED; exit 0; }\ncase \"$status\" in REPORT_PRESENT|REPORT_MISSING) printf \"%s\" \"$status\";; *) printf BAD_SQL_OUTPUT;; esac"
+  }
+}
