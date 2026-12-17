@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_full_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/GateApp-Bot/issues/7"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "command": "set -euo pipefail\nroot=\"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot\"\ncd \"$root\"\ncid=deploy-gaybbs-1\ncandidate=gace-tgtumbler-gaybbs:debug-report43-673c7ad8\nold=gace-tgtumbler-gaybbs:rollback-report43-673c7ad8\nbase=\"$root/deploy/gserver-compose.yaml\"\noverlay=\"$HOME/.config/tgtumbler/gaybbs-mtproto.compose.yaml\"\narchive=\"$HOME/.local/share/tgtumbler/runtime-errors\"\nbundle=\"$root/deploy/state/gaybbs-report43-673c7ad8/bundle/gaybbs.mjs\"\ntest -s \"$bundle\"\nnewsha=\"$(sha256sum \"$bundle\"|cut -d' ' -f1)\"\ntest \"$(docker exec \"$cid\" sha256sum /app/gaybbs.mjs | cut -d' ' -f1)\" = \"$newsha\"\nliveimage=\"$(docker inspect -f '{{.Image}}' \"$cid\")\"\ntest \"$liveimage\" = \"$(docker image inspect -f '{{.Id}}' \"$candidate\")\"\ntest \"$liveimage\" = \"$(docker image inspect -f '{{.Id}}' gace-tgtumbler-gaybbs:local)\"\ntest \"$(docker image inspect -f '{{.Id}}' \"$old\")\" = \"sha256:70746e74250ac4dcd10ec11ae5afa27219368255fc6d64a75318fa6560d30c09\"\ntest \"$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' \"$cid\")\" = \"true 0\"\ntest \"$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project.config_files\"}}' \"$cid\")\" = \"$base,$overlay\"\ntest \"$(docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/app/runtime-errors\"}}{{.Source}} {{.RW}}{{end}}{{end}}' \"$cid\")\" = \"$archive true\"\ntest \"$(systemctl --user is-active gace-userbot-verify.service)\" = active\ndocker logs \"$cid\" 2>&1 | grep -Fq GAYBBS_POLLING_READY\ndocker logs \"$cid\" 2>&1 | grep -Fq GAYBBS_ERROR_ARCHIVE_READY\necho GAYBBS_REPORT43_INDEPENDENT_READBACK=PASS"
+  }
+}
