@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_full_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/GateApp-Bot/issues/7"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu\ncd \"$HOME/Project/Gserver/projects/TGtumbler/GateApp-Bot/scripts\" || exit 21\nsystemctl --user is-active --quiet gace-userbot-verify.service || exit 22\nsystemctl --user is-enabled --quiet gace-userbot-verify.service || exit 23\npython3 -B - <<'PY'\nimport asyncio,re,sys\ntry:\n from userbot_test_client import invoke\nexcept ImportError:\n sys.exit(24)\ntry:\n r=asyncio.run(invoke(\"health\"))\nexcept RuntimeError as e:\n sys.exit({\"RESIDENT_USERBOT_IPC_NOT_AVAILABLE\":25,\"RESIDENT_USERBOT_IPC_PERMISSIONS_INVALID\":26}.get(str(e),27))\nexcept Exception:\n sys.exit(28)\nif r.get(\"status\")!=\"PASS\":sys.exit(29)\nif r.get(\"authorized\") is not True:sys.exit(30)\nif r.get(\"connected\") is not True:sys.exit(31)\nif not re.fullmatch(\"[a-f0-9]{16}\",str(r.get(\"account_fingerprint\",\"\"))):sys.exit(32)\nif r.get(\"gaybbs_acceptance_protocol\")!=1:sys.exit(33)\nprint(\"USERBOT_IDENTITY_READY\")\nPY"
+  }
+}
