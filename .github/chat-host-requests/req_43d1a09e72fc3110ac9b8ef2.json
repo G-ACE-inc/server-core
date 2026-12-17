@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "rule_plane_profile": "GPT_CHAT",
+    "rule_full_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "mutation_scope": "read_only",
+    "design_status": "DESIGN_VERIFIED",
+    "design_adoption": "ADOPTED_MAIN",
+    "implementation_context": "adopted_main_implementation",
+    "source_design_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/GateApp-Bot/issues/7"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "command": "set -eu\ncd /home/gace/Project/Gserver/projects/TGtumbler/GateApp-Bot 2>/dev/null || { printf ROOT_MISSING; exit 0; }\ncid=\"$(docker compose -f deploy/gserver-compose.yaml ps -q postgres 2>/dev/null || true)\"\n[ -n \"$cid\" ] || { printf PG_MISSING; exit 0; }\nreport_state=\"$(docker exec -i \"$cid\" psql -X -U gace -d gaybbs -Atq -v ON_ERROR_STOP=1 <<'SQL' 2>/dev/null\nSELECT CASE\n WHEN state='pending' THEN 'REPORT_PENDING'\n WHEN state='queued' THEN 'REPORT_QUEUED'\n WHEN state='delivered' THEN 'REPORT_DELIVERED'\n WHEN state='uncertain' THEN 'REPORT_UNCERTAIN'\n WHEN state='cancelled' THEN 'REPORT_CANCELLED'\n ELSE 'REPORT_OTHER' END\nFROM gaybbs_bug_reports WHERE id=43;\nSQL\n)\" || { printf REPORT_STATE_QUERY_FAIL; exit 0; }\ncase \"$report_state\" in REPORT_PENDING|REPORT_QUEUED|REPORT_DELIVERED|REPORT_UNCERTAIN|REPORT_CANCELLED|REPORT_OTHER) :;; *) printf REPORT_STATE_UNKNOWN; exit 0;; esac\nif owner=\"$(docker exec -i \"$cid\" psql -X -U gace -d gaybbs -Atq -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate <<'SQL' 2>&1\nWITH actor AS (SELECT owner_user_id uid FROM gaybbs_bug_reports WHERE id=43),\ncandidates AS (\n SELECT CASE WHEN p.step='cancelled' THEN NULL ELSE 'profile' END AS module,p.updated_at,1 AS priority\n FROM profile_drafts p JOIN actor a ON p.owner_user_id=a.uid\n UNION ALL\n SELECT CASE WHEN p.step IN ('cancelled','published','saved') THEN NULL ELSE p.module END,p.updated_at,2\n FROM public_post_drafts p JOIN actor a ON p.owner_user_id=a.uid\n UNION ALL\n SELECT 'bug_report'::text,b.updated_at,5 FROM gaybbs_bug_reports b JOIN actor a ON b.owner_user_id=a.uid\n WHERE b.state='pending' AND b.prompt_message_id IS NOT NULL\n UNION ALL\n SELECT 'search'::text,s.updated_at,6 FROM gaybbs_search_sessions s JOIN actor a ON s.owner_user_id=a.uid\n UNION ALL\n SELECT 'help'::text,s.updated_at,7 FROM gaybbs_help_sessions s JOIN actor a ON s.owner_user_id=a.uid\n UNION ALL\n SELECT 'notice_dm'::text,s.updated_at,8 FROM notice_dm_sessions s JOIN actor a ON s.owner_user_id=a.uid\n WHERE s.expires_at>NOW() AND s.screen_message_id IS NOT NULL\n UNION ALL\n SELECT 'room_application'::text,s.created_at,4 FROM announcement_application_sessions s JOIN actor a ON s.applicant_user_id=a.uid\n WHERE s.expires_at>NOW() AND s.draft_step='awaiting_text'\n UNION ALL\n SELECT 'room_host'::text,s.updated_at,3 FROM room_host_sessions s JOIN actor a ON s.owner_user_id=a.uid\n WHERE s.expires_at>NOW()\n), top AS (SELECT module FROM candidates ORDER BY updated_at DESC,priority DESC LIMIT 1)\nSELECT CASE\n WHEN (SELECT module FROM top) IS NULL AND EXISTS (SELECT 1 FROM candidates WHERE module IS NOT NULL) THEN 'STALE_MASK'\n WHEN NOT EXISTS(SELECT 1 FROM top) OR (SELECT module FROM top) IS NULL THEN 'NO_ACTIVE'\n ELSE 'OWNER_'||(SELECT module FROM top) END;\nSQL\n)\"; then\n case \"$owner\" in STALE_MASK|NO_ACTIVE|OWNER_profile|OWNER_announcement|OWNER_room|OWNER_link|OWNER_search|OWNER_help|OWNER_notice_dm|OWNER_room_application|OWNER_room_host|OWNER_bug_report) printf '%s__%s' \"$report_state\" \"$owner\";; *) printf OWNER_UNCLASSIFIED;; esac\nelse\n code=\"$(printf '%s' \"$owner\" | grep -oE '[0-9]{2}[0-9A-Z]{3}' | head -1 || true)\"\n case \"$code\" in 42P01|42703|42804|42601|22023|23502) printf 'SQLSTATE_%s' \"$code\";; *) printf SQLSTATE_OTHER;; esac\nfi"
+  }
+}
