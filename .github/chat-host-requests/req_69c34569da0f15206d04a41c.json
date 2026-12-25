@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8069974102",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; log=\"$root/round18-exact-source-validation.log\"; [[ -d \"$root\" && ! -e \"$log\" ]]; for spec in 'ai-core|b6814df4f58ee7e5f2336d11c8fe354dbae223be|0d6b277d66efa448d1e7d5f59399bf6eb9eef799|e54e2698dcbb04d86b52eca2c5afef4b853d3bb6' 'debug-ai|5a732c360cab6e8b1ba71bda96ab12da5a770467|356c36171f25fcc483310e3803c0fe4cb6f11634|615afa9635514ad7a7f0d9c8acc8dddecd8d03ca'; do IFS='|' read -r name before sha tree <<< \"$spec\"; repo=\"$root/$name\"; [[ -d \"$repo/.git\" && $(git -C \"$repo\" rev-parse HEAD) == \"$before\" && -z $(git -C \"$repo\" status --porcelain) ]]; timeout 18s git -C \"$repo\" fetch -q --depth=1 origin \"$sha\" >>\"$log\" 2>&1; git -C \"$repo\" checkout --detach FETCH_HEAD -q >>\"$log\" 2>&1; [[ $(git -C \"$repo\" rev-parse HEAD) == \"$sha\" && $(git -C \"$repo\" rev-parse HEAD^{tree}) == \"$tree\" && -z $(git -C \"$repo\" status --porcelain) ]]; done; cd \"$root/ai-core\"; PYTHONDONTWRITEBYTECODE=1 timeout 30s python3 -B -m unittest discover -s tests -p test_host_shared_admission_metrics_acceptance.py -v >>\"$log\" 2>&1; PYTHONDONTWRITEBYTECODE=1 timeout 35s python3 -B -m unittest discover -s tests -p test_small_concurrency_probe.py -v >>\"$log\" 2>&1; grep -Eq '^Ran 5 tests in ' \"$log\"; grep -Eq '^Ran 8 tests in ' \"$log\"; [[ $(grep -c '^OK$' \"$log\") == 2 ]]; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=lord-ai-core\\nACTION=ISOLATED_SOURCE_AND_CORE_HTTP_FIXTURE_VALIDATION\\nCORE=0d6b277d66efa448d1e7d5f59399bf6eb9eef799\\nLORD=356c36171f25fcc483310e3803c0fe4cb6f11634\\nSOURCE_TREES=EXACT_CLEAN\\nCORE_E09_FIXTURE=5/5\\nCORE_CONCURRENCY_FIXTURE=8/8\\nLORD_HOST_RUNTIME=NOT_EXECUTED\\nPHYSICAL_MODEL=NOT_EXECUTED\\nPRODUCTION_CHANGED=false\\nEXIT_CODE=0\\nPROJECT_END=lord-ai-core\\n========== GACE_RESULT_END ==========\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
