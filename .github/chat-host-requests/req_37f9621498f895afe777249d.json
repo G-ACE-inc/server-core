@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074419411",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; log=\"$root/round28-wrapper-exec-fixture-only.log\"; [[ ! -e \"$log\" && $(git -C \"$repo\" rev-parse HEAD) == e32d8853b2d33aee24eaf3632f3fb083a77bacc5 && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 7c4823f97c777e6a96c81419958a5a27a293d9b6 ]]; image=ai-core-mimo-harness:local; docker image inspect \"$image\" --format '{{.Id}}' >\"$log\"; timeout 10s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 512m --memory-swap 512m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --entrypoint python3 \"$image\" -B -c 'import os; assert os.statvfs(\"/tmp\").f_flag & os.ST_NOEXEC; print(\"ORIGINAL_TEST_TMPFS_NOEXEC=VERIFIED\")' >>\"$log\" 2>&1; set +e; timeout 25s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 512m --memory-swap 512m --read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --workdir /candidate -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/candidate:/candidate/tests -e HOME=/tmp --mount \"type=bind,source=$repo,target=/candidate,readonly\" --entrypoint python3 \"$image\" -P -B -c 'import importlib.util,pathlib,sys,unittest,os; root=pathlib.Path(\"/candidate\"); mods=[\"runtime.mimo_supervision\",\"test_mimo_supervision\"]; assert all(pathlib.Path(importlib.util.find_spec(m).origin).resolve().is_relative_to(root) for m in mods); assert not (os.statvfs(\"/tmp\").f_flag & os.ST_NOEXEC); p=\"test_mimo_supervision.SupervisionTests.\"; names=[p+\"test_timeout_wrapper_is_opt_in\",p+\"test_timeout_wrapper_signals_detached_container_before_kill\"]; r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(names)); assert all(not getattr(m,\"__file__\",None) or pathlib.Path(m.__file__).resolve().is_relative_to(root/\"runtime\") for k,m in tuple(sys.modules.items()) if k==\"runtime\" or k.startswith(\"runtime.\")); print(f\"WRAPPER_FIXTURE_COUNTS={r.testsRun},{len(r.failures)},{len(r.errors)},{len(r.skipped)}\"); raise SystemExit(0 if r.testsRun==2 and r.wasSuccessful() and not r.skipped else 1)' >>\"$log\" 2>&1; rc=$?; set -e; sha256sum \"$log\" >\"$log.sha256\"; counts=$(grep -E '^WRAPPER_FIXTURE_COUNTS=[0-9]+,[0-9]+,[0-9]+,[0-9]+$' \"$log\" || :); if [[ \"$rc\" == 0 && \"$counts\" == 'WRAPPER_FIXTURE_COUNTS=2,0,0,0' ]]; then printf 'ORIGINAL_TEST_TMPFS_NOEXEC=VERIFIED\\nWRAPPER_FIXTURE_COUNTS=2,0,0,0\\nEXEC_TMP_FIXTURE_ONLY_NO_REAL_DOCKER_SOCKET=true\\nNO_PRODUCT_OR_PRODUCTION_CHANGE=true\\n'; else printf '%s\\n' \"${counts:-WRAPPER_FIXTURE_COUNTS=UNKNOWN}\"; printf 'EXIT=%d\\n' \"$rc\"; exit 1; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
