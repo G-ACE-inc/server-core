@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074549615",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/debug-ai\"; log=\"$root/round29-domain-oracle-native.log\"; exact=false; if [[ $(git -C \"$repo\" rev-parse HEAD) == c64775f9392e67f852e8bbc9a466e49f7f58ebdc && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 6a26931cb385af4743feea3eae1967d92f9ed925 ]]; then exact=true; fi; ids=$(docker ps --filter label=com.docker.compose.service=sandbox-runner --format '{{.ID}}'); [[ -n \"$ids\" ]]; id=$(printf '%s\\n' \"$ids\"|sort|head -1); img=$(docker inspect --format '{{.Image}}' \"$id\"); distinct=0; for v in $ids; do [[ $(docker inspect --format '{{.Image}}' \"$v\") == \"$img\" ]] || distinct=1; done; printf 'EXACT_LORD=%s\\nSAME_SANDBOX_IMAGE=%s\\n' \"$exact\" \"$([ \"$distinct\" == 0 ] && printf true || printf false)\"; python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); t=p.read_text(errors=\"replace\") if p.is_file() else \"\"; print(\"LOG_EXISTS=\"+str(p.is_file())); print(\"IMAGE_ID_RECORDED=\"+str(\"IMAGE_ID=\" in t)); print(\"NATIVE_HELPER_AND_SOURCE_IDENTITY=\"+str(\"NATIVE_HELPER_AND_SOURCE_IDENTITY=PASS\" in t)); print(\"ORIGINAL_CASE=\"+str(\"NATIVE_ORIGINAL_READ_ONLY=PASS\" in t)); print(\"CANDIDATE_CASE=\"+str(\"NATIVE_CANDIDATE_NORMAL=PASS\" in t)); print(\"DRIFT_CASE=\"+str(\"NATIVE_CANDIDATE_GREEN_EXIT_ORACLE_DRIFT_REJECTED=PASS\" in t)); print(\"STAGED_CASE=\"+str(\"NATIVE_STAGED_ORACLE_ORIGINAL_MISMATCH_REJECTED=PASS\" in t)); print(\"ASSERTION=\"+str(\"AssertionError:\" in t)); print(\"MODULE_MISSING=\"+str(\"MODULE_NOT_FOUND\" in t or \"Cannot find module\" in t)); print(\"PERMISSION=\"+str(\"Permission denied\" in t or \"EACCES\" in t or \"EPERM\" in t)); print(\"NO_TEST_REPLAY=true\")' \"$log\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
