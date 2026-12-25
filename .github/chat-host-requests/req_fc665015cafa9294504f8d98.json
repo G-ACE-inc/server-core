@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074290466",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; log=\"$root/round28-exact-harness-broad-regression.log\"; [[ ! -e \"$log\" && $(git -C \"$repo\" rev-parse HEAD) == 393cfb7fc55110a43742c1f70f0d02e2aa003aef && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 7f2de172c99c7e3d82fd65f15cf7e9e7d0cde33f ]]; image=ai-core-mimo-harness:local; docker image inspect \"$image\" --format '{{.Id}}' >\"$log\"; [[ $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge 2097152 ]]; set +e; timeout 45s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 768m --memory-swap 768m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --workdir /candidate -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/candidate:/candidate/tests -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config -e XDG_CACHE_HOME=/tmp/cache --mount \"type=bind,source=$repo,target=/candidate,readonly\" --entrypoint python3 \"$image\" -P -B -c 'import importlib.util,pathlib,sys,unittest; root=pathlib.Path(\"/candidate\"); mods=[\"runtime.mimo_harness\",\"runtime.mimo_supervision\",\"runtime.mimo_capabilities\",\"test_mimo_harness\",\"test_mimo_harness_image_entrypoint\",\"test_mimo_stage2_preflight_bounds\",\"test_native_compaction_admission\"]; assert all(pathlib.Path(importlib.util.find_spec(m).origin).resolve().is_relative_to(root) for m in mods); suite=unittest.defaultTestLoader.loadTestsFromNames(mods[3:]); r=unittest.TextTestRunner(verbosity=2).run(suite); assert all(not getattr(m,\"__file__\",None) or pathlib.Path(m.__file__).resolve().is_relative_to(root/\"runtime\") for k,m in tuple(sys.modules.items()) if k==\"runtime\" or k.startswith(\"runtime.\")); print(f\"EXACT_HARNESS_REGRESSION_COUNTS={r.testsRun},{len(r.failures)},{len(r.errors)},{len(r.skipped)}\"); raise SystemExit(0 if r.testsRun==89 and r.wasSuccessful() and not r.skipped else 1)' >>\"$log\" 2>&1; rc=$?; set -e; sha256sum \"$log\" >\"$log.sha256\"; counts=$(grep -E '^EXACT_HARNESS_REGRESSION_COUNTS=[0-9]+,[0-9]+,[0-9]+,[0-9]+$' \"$log\" || :); if [[ \"$rc\" == 0 && \"$counts\" == 'EXACT_HARNESS_REGRESSION_COUNTS=89,0,0,0' ]]; then printf 'EXACT_HARNESS_REGRESSION_COUNTS=89,0,0,0\\nCANDIDATE_RUNTIME_ORIGINS=PASS\\nNO_PHYSICAL_MODEL_OR_PRODUCTION_CHANGE=true\\n'; else printf '%s\\n' \"${counts:-EXACT_HARNESS_REGRESSION_COUNTS=UNKNOWN}\"; printf 'EXIT=%d\\n' \"$rc\"; exit 1; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
