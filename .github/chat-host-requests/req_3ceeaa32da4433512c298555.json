@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075527114",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; base=/home/admin1/projects/ai-core/models; python3 -c 'from pathlib import Path; import json,hashlib,sys; root=Path(sys.argv[1]); specs=[(\"QWEN35\",\"Qwen3.5-4B-hf-851bf6e8\",None),(\"CODER7B\",\"Qwen2.5-Coder-7B-Instruct-hf-c03e6d35\",\"c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539\")]; files=(\"config.json\",\"tokenizer.json\",\"tokenizer_config.json\"); ok=lambda p:p.is_file() and not p.is_symlink(); fsha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest(); exec(\"for label,name,pin in specs:\\n p=root/name; m=p.with_name(p.name+\\x27.manifest.json\\x27)\\n if not (p.is_dir() and not p.is_symlink() and ok(m) and all(ok(p/f) for f in files)): print(label+\\x27_TOKENIZER_ORIGINAL=UNAVAILABLE\\x27); continue\\n try:\\n  j=json.loads(m.read_text()); h=j[\\x27sha256\\x27]; good=all(fsha(p/f)==h.get(f) for f in files) and (pin is None or h.get(\\x27tokenizer.json\\x27)==pin); print(label+\\x27_TOKENIZER_ORIGINAL=\\x27+(\\x27VERIFIED\\x27 if good else \\x27MISMATCH\\x27))\\n except (ValueError,OSError,KeyError,TypeError):print(label+\\x27_TOKENIZER_ORIGINAL=UNVERIFIED\\x27)\"); print(\"NO_WEIGHTS_READ_NO_MODEL_GENERATION=true\")' \"$base\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
