@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8068517284",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; export GIT_OPTIONAL_LOCKS=0; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=lord-ai-core\\nACTION=READ_ONLY_PHYSICAL_OWNER_BOUNDARY\\n'; for p in /home/admin1/projects/ai-core/.worktrees/qwen35-decision-distill-20261203 /home/admin1/projects/ai-core/.worktrees/mimo-stage2-standalone-20261219; do printf 'WORKTREE=%s HEAD=' \"$p\"; git -C \"$p\" rev-parse HEAD; printf 'TRACKED_DIRTY_COUNT='; git -C \"$p\" status --porcelain -uno | wc -l; if [[ -f \"$p/runtime/model_gate.py\" ]]; then printf 'MODEL_GATE_SOURCE_SHA256='; sha256sum \"$p/runtime/model_gate.py\" | awk '{print $1}'; fi; done; cg=$(systemctl show ai-core.slice --property=ControlGroup --value); printf 'PARENT_CONTROL_GROUP=%s\\n' \"$cg\"; [[ $cg == /ai.slice/ai-core.slice || $cg == /ai-core.slice ]]; for f in cpu.max cpuset.cpus.effective memory.current memory.high memory.max memory.swap.current memory.events; do printf 'PARENT_%s=' \"$f\"; cat \"/sys/fs/cgroup$cg/$f\"; done; for n in ai-core-model-gate ai-mimo9b ai-qwen38 ai-deepseek4b cursor-lord-mimo9b-dev; do docker inspect --format '{{.Name}} image={{.Image}} health={{if .State.Health}}{{.State.Health.Status}} streak={{.State.Health.FailingStreak}}{{end}} cgroup={{.HostConfig.CgroupParent}} cpuset={{.HostConfig.CpusetCpus}} cpu_quota={{.HostConfig.NanoCpus}} memory={{.HostConfig.Memory}} swap={{.HostConfig.MemorySwap}} network={{.HostConfig.NetworkMode}} ports={{json .NetworkSettings.Ports}}' \"$n\"; done; docker inspect --format '{{range .Mounts}}{{if or (eq .Destination \"/app/runtime\") (eq .Destination \"/app/runtime/model-policy.yaml\") (eq .Destination \"/app/compose.runtime.yml\") (eq .Destination \"/models\")}}{{.Destination}} rw={{.RW}}{{println}}{{end}}{{end}}' ai-core-model-gate; timeout 15s docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} memory={{.MemUsage}} pids={{.PIDs}}' ai-core-model-gate ai-mimo9b ai-qwen38 ai-deepseek4b cursor-lord-mimo9b-dev; printf 'VERIFY=READ_ONLY_PHYSICAL_OWNER_BOUNDARY_RETURNED\\nEXIT_CODE=0\\nPROJECT_END=lord-ai-core\\n========== GACE_RESULT_END ==========\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
