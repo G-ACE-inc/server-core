@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8068558856",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "host_target": "gserver",
+    "command": "set -euo pipefail; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=Gserver\\nACTION=READ_ONLY_EXISTING_FACTORY_ASSET_FOLDER_CHECK\\n'; if [[ -d '/mnt/g/My Drive/PROJECT/open factory' && -r '/mnt/g/My Drive/PROJECT/open factory/Skills-main.zip' ]]; then printf 'EXISTING_DRIVE_ASSET_FOLDER_READABLE=PASS\\nPATH=/mnt/g/My Drive/PROJECT/open factory\\n'; elif [[ -d '/mnt/g/マイドライブ/PROJECT/open factory' && -r '/mnt/g/マイドライブ/PROJECT/open factory/Skills-main.zip' ]]; then printf 'EXISTING_DRIVE_ASSET_FOLDER_READABLE=PASS\\nPATH=/mnt/g/マイドライブ/PROJECT/open factory\\n'; else printf 'EXISTING_DRIVE_ASSET_FOLDER_NOT_FOUND_AT_EXPECTED_MOUNT\\n'; exit 3; fi; printf 'VERIFY=READ_ONLY_EXISTING_ASSET_FOLDER\\nEXIT_CODE=0\\nPROJECT_END=Gserver\\n========== GACE_RESULT_END ==========\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
