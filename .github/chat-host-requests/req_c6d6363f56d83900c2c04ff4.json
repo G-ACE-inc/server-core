@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074600501",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/debug-ai\"; [[ $(git -C \"$repo\" rev-parse HEAD) == c64775f9392e67f852e8bbc9a466e49f7f58ebdc && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 6a26931cb385af4743feea3eae1967d92f9ed925 ]]; ids=$(docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -Ei 'pydantic|python:3\\.11' || :); printf 'PYDANTIC_NAMED_EXISTING_IMAGE=%s\\n' \"$([ -n \"$(printf '%s\\n' \"$ids\" | grep -i pydantic || :)\" ] && printf YES || printf NO)\"; printf 'PY311_NAMED_EXISTING_BASE=%s\\n' \"$([ -n \"$(printf '%s\\n' \"$ids\" | grep -Ei 'python:3\\.11' || :)\" ] && printf YES || printf NO)\"; running=$(docker ps --filter label=com.docker.compose.service=debug-ai --format '{{.ID}}'); printf 'EXISTING_DEBUG_AI_RUNNING=%s\\n' \"$([ -n \"$running\" ] && printf YES || printf NO)\"; if [[ -n \"$running\" ]]; then count=0; for c in $running; do [[ \"$c\" =~ ^[a-f0-9]{12,64}$ ]] || continue; if docker exec \"$c\" test -x /opt/lord-pydantic/bin/python >/dev/null 2>&1; then count=$((count+1)); fi; done; printf 'EXISTING_DEBUG_AI_PYDANTIC_RUNTIME=%s\\n' \"$([ \"$count\" -gt 0 ] && printf YES || printf NO)\"; else printf 'EXISTING_DEBUG_AI_PYDANTIC_RUNTIME=NOT_OBSERVED\\n'; fi; printf 'NO_BUILD_PULL_OR_MODEL_GENERATION=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
