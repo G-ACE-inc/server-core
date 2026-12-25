@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8070412230",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; evidence=\"$root/mimo-physical-weight-readback.sha256\"; [[ -d \"$root\" && ! -e \"$evidence\" ]]; [[ $(docker inspect --format '{{.Image}}' ai-core-model-gate) == sha256:ad9cf9bd5fb445208743c3b026c523f6dac2f0829ff5df0a296bf1d6c2d4f712 ]]; [[ $(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/models\"}}{{.Source}} {{.RW}}{{end}}{{end}}' ai-mimo9b) == '/home/admin1/projects/ai-core/models false' ]]; model=/home/admin1/projects/ai-core/models/MiMo-V2.6-Distill-Qwen-9B-Q4_K_M.gguf; [[ -f \"$model\" && -r \"$model\" ]]; docker image inspect sha256:bb30a85b3f1963cb1b731c0dc989a6762a5e9cfbb19005796aa0ee9cd8e01ba1 --format '{{.Id}}' | grep -Fxq sha256:bb30a85b3f1963cb1b731c0dc989a6762a5e9cfbb19005796aa0ee9cd8e01ba1; printf %s 'aW1wb3J0IG9zLGpzb24sdXJsbGliLnJlcXVlc3QKY2xhc3MgTm9SZWRpcmVjdCh1cmxsaWIucmVxdWVzdC5IVFRQUmVkaXJlY3RIYW5kbGVyKToKIGRlZiByZWRpcmVjdF9yZXF1ZXN0KHNlbGYsKmFyZ3MsKiprd2FyZ3MpOnJldHVybiBOb25lCm9wPXVybGxpYi5yZXF1ZXN0LmJ1aWxkX29wZW5lcih1cmxsaWIucmVxdWVzdC5Qcm94eUhhbmRsZXIoe30pLE5vUmVkaXJlY3QoKSk7a2V5PW9zLmVudmlyb24uZ2V0KCdBSV9DT1JFX0FQSV9LRVknLCcnKQppZiBsZW4oa2V5KTwxNjpyYWlzZSBTeXN0ZW1FeGl0KCdPV05FUl9BVVRIX1VOQVZBSUxBQkxFJykKZGVmIGdldChwYXRoKToKIHJlcT11cmxsaWIucmVxdWVzdC5SZXF1ZXN0KCdodHRwOi8vMTI3LjAuMC4xOjE4MTg5JytwYXRoLGhlYWRlcnM9eydBdXRob3JpemF0aW9uJzonQmVhcmVyICcra2V5fSxtZXRob2Q9J0dFVCcpCiB3aXRoIG9wLm9wZW4ocmVxLHRpbWVvdXQ9MykgYXMgcmVzcG9uc2U6CiAgaWYgcmVzcG9uc2Uuc3RhdHVzIT0yMDA6cmFpc2UgU3lzdGVtRXhpdCgnR0FURV9SRUFEQkFDS19OT1RfT0snKQogIHJldHVybiBqc29uLmxvYWRzKHJlc3BvbnNlLnJlYWQoMTA0ODU3NikpCnNvdXJjZT1nZXQoJy9pbnRlcm5hbC9zb3VyY2Uvc3RhdHVzJyk7aD1nZXQoJy9pbnRlcm5hbC9oYW5kb2ZmL3N0YXR1cycpO3I9Z2V0KCcvaW50ZXJuYWwvcmVzb3VyY2VzL3N0YXR1cycpO2FsbG93ZWQ9eydjb2RlcicsJ2Rhc2Q0YicsJ2RlZXBzZWVrNGInLCdtaW1vOWInLCdxd2VuMzUnLCdxd2VuMzgnfQppZiBzb3VyY2UuZ2V0KCdzb3VyY2Vfc2hhMjU2JykhPSc2OTY4ZGNkMWM4YzUyMmJiMWRhYzQ3Zjk0YTk5YjYzN2MzMTIxMGYwZDI0MDk1NTZlZmNiYjhmYTI1NzY5NTM3JzpyYWlzZSBTeXN0ZW1FeGl0KCdHQVRFX1NPVVJDRV9DSEFOR0VEJykKaWYgc2V0KGguZ2V0KCdhY3RpdmUnLHt9KSkhPWFsbG93ZWQgb3Igc2V0KHIuZ2V0KCdhY3RpdmUnLHt9KSkhPWFsbG93ZWQgb3IgYW55KHR5cGUodikgaXMgbm90IGludCBvciB2IT0wIGZvciB2IGluIFsqaFsnYWN0aXZlJ10udmFsdWVzKCksKnJbJ2FjdGl2ZSddLnZhbHVlcygpXSk6cmFpc2UgU3lzdGVtRXhpdCgnR0FURV9BQ1RJVkVfT1JfVU5WRVJJRklFRCcpCmlmIGguZ2V0KCdoYW5kb2ZmJywnVU5LTk9XTicpIGlzIG5vdCBOb25lIG9yIGguZ2V0KCdyZWNvdmVyeV9wZW5kaW5nJykhPVtdIG9yIHIuZ2V0KCdxdWV1ZWQnKSE9MCBvciByLmdldCgnYWRtaXNzaW9uX2luZmxpZ2h0JykhPTAgb3Igci5nZXQoJ3RyYW5zaXRpb25pbmcnKSE9W10gb3Igci5nZXQoJ3JlY292ZXJ5X3BlbmRpbmcnKSE9W106cmFpc2UgU3lzdGVtRXhpdCgnR0FURV9OT1RfSURMRScpCnByaW50KCdDVVJSRU5UX0dBVEVfSURMRV9TT1VSQ0VfTUFUQ0g9UEFTUycpCgppbXBvcnQganNvbix1cmxsaWIucmVxdWVzdApjbGFzcyBOb1JlZGlyZWN0KHVybGxpYi5yZXF1ZXN0LkhUVFBSZWRpcmVjdEhhbmRsZXIpOgogZGVmIHJlZGlyZWN0X3JlcXVlc3Qoc2VsZiwqYXJncywqKmt3YXJncyk6cmV0dXJuIE5vbmUKb3A9dXJsbGliLnJlcXVlc3QuYnVpbGRfb3BlbmVyKHVybGxpYi5yZXF1ZXN0LlByb3h5SGFuZGxlcih7fSksTm9SZWRpcmVjdCgpKQp3aXRoIG9wLm9wZW4oJ2h0dHA6Ly8xMjcuMC4wLjE6MTg0Mjcvc2xvdHMnLHRpbWVvdXQ9MykgYXMgcmVzOgogc2xvdHM9anNvbi5sb2FkcyhyZXMucmVhZCg2NTUzNikpO2Fzc2VydCByZXMuc3RhdHVzPT0yMDAKaWYgbm90IGlzaW5zdGFuY2Uoc2xvdHMsbGlzdCkgb3Igbm90IHNsb3RzIG9yIG5vdCBhbGwodHlwZSh4LmdldCgnaXNfcHJvY2Vzc2luZycpKSBpcyBib29sIGFuZCBub3QgeFsnaXNfcHJvY2Vzc2luZyddIGZvciB4IGluIHNsb3RzIGlmIGlzaW5zdGFuY2UoeCxkaWN0KSkgb3Igbm90IGFsbChpc2luc3RhbmNlKHgsZGljdCkgZm9yIHggaW4gc2xvdHMpOnJhaXNlIFN5c3RlbUV4aXQoJ0NVUlNPUl9TTE9UU19OT1RfUFJPVkVOX0lETEUnKQpwcmludCgnQ1VSU09SX05BVElWRV9TTE9UU19JRExFPVBBU1MnKQoKaW1wb3J0IGh0dHAuY2xpZW50LHNvY2tldCxqc29uCmNsYXNzIFUoaHR0cC5jbGllbnQuSFRUUENvbm5lY3Rpb24pOgogZGVmIF9faW5pdF9fKHNlbGYsbik6c2VsZi5uPW47c3VwZXIoKS5fX2luaXRfXygibG9jYWxob3N0Iix0aW1lb3V0PTMpCiBkZWYgY29ubmVjdChzZWxmKToKICBzZWxmLnNvY2s9c29ja2V0LnNvY2tldChzb2NrZXQuQUZfVU5JWCxzb2NrZXQuU09DS19TVFJFQU0pO3NlbGYuc29jay5zZXR0aW1lb3V0KDMpO3NlbGYuc29jay5jb25uZWN0KCIvcnVuL2FpLWNvcmUtYmFja2VuZC8iK3NlbGYubisiLnNvY2siKQpmb3IgbiBpbiAoIm1pbW85YiIsInF3ZW4zOCIsImRlZXBzZWVrNGIiKToKIHRyeToKICBjPVUobik7Yy5yZXF1ZXN0KCJHRVQiLCIvc2xvdHMiKTtyPWMuZ2V0cmVzcG9uc2UoKTt2PWpzb24ubG9hZHMoci5yZWFkKDY1NTM3KSk7YXNzZXJ0IHIuc3RhdHVzPT0yMDAgYW5kIGlzaW5zdGFuY2UodixsaXN0KSBhbmQgbGVuKHYpPjAgYW5kIGFsbChpc2luc3RhbmNlKHgsZGljdCkgYW5kIHguZ2V0KCJpc19wcm9jZXNzaW5nIikgaXMgRmFsc2UgZm9yIHggaW4gdik7Yy5jbG9zZSgpO3ByaW50KG4udXBwZXIoKSsiX05BVElWRV9TTE9UUz1JRExFIikKIGV4Y2VwdCBFeGNlcHRpb246cHJpbnQobi51cHBlcigpKyJfTkFUSVZFX1NMT1RTPVVOVkVSSUZJRUQiKQo=' | base64 -d | docker exec -i ai-core-model-gate python3 -B -; stat -Lc '%d %i %s %Y %Z' \"$model\" > \"$evidence.stat-before\"; timeout 45s nice -n 19 ionice -c3 sha256sum \"$model\" > \"$evidence.tmp\"; stat -Lc '%d %i %s %Y %Z' \"$model\" > \"$evidence.stat-after\"; cmp -s \"$evidence.stat-before\" \"$evidence.stat-after\"; mv \"$evidence.tmp\" \"$evidence\"; printf 'PHYSICAL_MODEL_BIND_PATH_MATCH=PASS\\nLOCAL_IMAGE_ID_MATCH=PASS\\nWEIGHT_SHA256_AND_STAT_CAPTURED_PRIVATE=PASS\\nPRODUCTION_CHANGED=false\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
