@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8071292125",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; ids=$(docker ps -a --filter label=com.docker.compose.service=debug-ai --format '{{.ID}}'); [[ -n \"$ids\" ]]; declare -A seen=(); checked=0; matches=0; skipped=0; while IFS= read -r id; do [[ \"$id\" =~ ^[a-f0-9]{12,64}$ ]] || exit 3; [[ $(docker inspect --format '{{.State.Running}}' \"$id\") == false ]] || continue; vol=$(docker inspect --format '{{range .Mounts}}{{if and (eq .Destination \"/app/runtime\") (eq .Type \"volume\")}}{{.Name}}{{end}}{{end}}' \"$id\"); if [[ ! \"$vol\" =~ ^[A-Za-z0-9_.-]+$ ]]; then skipped=$((skipped+1)); continue; fi; if [[ ${seen[$vol]+set} ]]; then continue; fi; seen[$vol]=1; docker volume inspect \"$vol\" --format '{{.Name}}' | grep -Fxq \"$vol\"; img=$(docker inspect --format '{{.Image}}' \"$id\"); [[ \"$img\" =~ ^sha256:[a-f0-9]{64}$ ]]; [[ $(docker image inspect --format '{{.Id}}' \"$img\") == \"$img\" ]]; [[ $(docker image inspect --format '{{json .Config.Volumes}}' \"$img\") == null ]] || { skipped=$((skipped+1)); continue; }; checked=$((checked+1)); v=$(timeout 12s docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --cpuset-cpus 8-11 --cpus 0.5 --memory 128m --memory-swap 128m --user 1000:1000 --mount \"type=volume,source=$vol,target=/evidence,readonly\" --entrypoint node \"$img\" -e 'const fs=require(\"fs\"),p=\"/evidence/durable/run-state-v2/run_mxfpo6db_26b912fd5d.json\"; let s;try{s=fs.lstatSync(p)}catch(e){if(e.code===\"ENOENT\"){console.log(\"ABSENT\");process.exit(0)}throw e}if(!s.isFile()||s.isSymbolicLink())throw Error(\"STATE_TYPE\");console.log(\"PRESENT\");'); if [[ \"$v\" == PRESENT ]]; then matches=$((matches+1)); elif [[ \"$v\" != ABSENT ]]; then exit 3; fi; done <<<\"$ids\"; printf 'STOPPED_RUNTIME_VOLUMES_CHECKED=%s\\nEXACT_HISTORICAL_R2_MATCHES=%s\\nUNSUPPORTED_SKIPPED=%s\\nNO_EXISTING_CONTAINER_STARTED_OR_CHANGED=true\\n' \"$checked\" \"$matches\" \"$skipped\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
