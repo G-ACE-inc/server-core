@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074590175",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; log=\"$root/round30-legacy-owner-checkpoint.log\"; deps=/home/admin1/projects/ai-core/.ai-core/distillation-venv/lib/python3.12/site-packages; [[ ! -e \"$log\" && $(git -C \"$repo\" rev-parse HEAD) == e32d8853b2d33aee24eaf3632f3fb083a77bacc5 && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 7c4823f97c777e6a96c81419958a5a27a293d9b6 && -d \"$deps\" ]]; [[ $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge 4194304 ]]; image=ai-core-model-gate:local; docker image inspect \"$image\" --format '{{.Id}}' >\"$log\"; set +e; timeout 40s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 1g --memory-swap 1g --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --workdir /candidate -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/candidate:/candidate/tests:/opt/ai-core-training-packages -e HOME=/tmp -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 --mount \"type=bind,source=$repo,target=/candidate,readonly\" --mount \"type=bind,source=$deps,target=/opt/ai-core-training-packages,readonly\" --entrypoint python3 \"$image\" -P -B -c 'import importlib.util,pathlib,sys,unittest; root=pathlib.Path(\"/candidate\"); mods=[\"runtime.decision_job\",\"runtime.training_job\",\"runtime.training_writer\",\"test_decision_job\",\"test_training_job\"]; assert all(pathlib.Path(importlib.util.find_spec(m).origin).resolve().is_relative_to(root) for m in mods); names=[\"test_decision_job\",\"test_training_job.FormalJobTests.test_automatic_resource_recovery_prelease_preserves_checkpoint\"]; r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(names)); assert all(not getattr(m,\"__file__\",None) or pathlib.Path(m.__file__).resolve().is_relative_to(root/\"runtime\") for k,m in tuple(sys.modules.items()) if k==\"runtime\" or k.startswith(\"runtime.\")); print(f\"LEGACY_CHECKPOINT_CONTRACT_COUNTS={r.testsRun},{len(r.failures)},{len(r.errors)},{len(r.skipped)}\"); raise SystemExit(0 if r.testsRun==16 and r.wasSuccessful() and not r.skipped else 1)' >>\"$log\" 2>&1; rc=$?; set -e; sha256sum \"$log\" >\"$log.sha256\"; counts=$(grep -E '^LEGACY_CHECKPOINT_CONTRACT_COUNTS=[0-9]+,[0-9]+,[0-9]+,[0-9]+$' \"$log\" || :); if [[ \"$rc\" == 0 && \"$counts\" == 'LEGACY_CHECKPOINT_CONTRACT_COUNTS=16,0,0,0' ]]; then printf 'LEGACY_CHECKPOINT_CONTRACT_COUNTS=16,0,0,0\\nCANDIDATE_RUNTIME_ORIGINS=PASS\\nNO_REAL_OWNER_MODEL_TRAINING_OR_PRODUCTION_CHANGE=true\\n'; else printf '%s\\n' \"${counts:-LEGACY_CHECKPOINT_CONTRACT_COUNTS=UNKNOWN}\"; printf 'EXIT=%d\\n' \"$rc\"; exit 1; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
