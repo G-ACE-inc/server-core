@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075455798",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; python3 -c 'exec('\"'\"'from pathlib import Path\\nimport os,hashlib\\nbase=Path(\"/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36\")\\nproject=Path(\"/home/admin1/projects/debug-ai\")\\nname=\"Lord-Pydantic-Coder-CP311-offline-wheelbundle-round12.zip\"\\nexpected=\"98c570df9d7a3cdfb0a4b426512db501fb0ea0aa5473a04273807b3b684b086f\"\\nroots=(base,project)\\nmatch=0; mismatch=0; examined=0\\nfor root in roots:\\n    if not root.is_dir() or root.is_symlink(): continue\\n    for d,dirs,files in os.walk(root,followlinks=False):\\n        rel=Path(d).relative_to(root)\\n        dirs[:]=sorted(x for x in dirs if not x.startswith(\".\") and x not in (\"node_modules\",\"models\",\"data\",\"logs\",\"build\",\"dist\",\"runtime\") and not (Path(d)/x).is_symlink()) if len(rel.parts)<3 else []\\n        if name in files:\\n            f=Path(d)/name\\n            if not f.is_file() or f.is_symlink(): continue\\n            examined+=1\\n            if f.stat().st_size>40*1024*1024: mismatch+=1;continue\\n            with f.open(\"rb\") as src: h=hashlib.file_digest(src,\"sha256\").hexdigest()\\n            if h==expected: match+=1\\n            else: mismatch+=1\\nprint(\"PROJECT_OR_ISOLATED_FIXED_BUNDLE=\"+(\"VERIFIED\" if match else \"NO_MATCH\"))\\nprint(\"SCOPE_BUNDLE_MISMATCH=\"+(\"YES\" if mismatch else \"NO\"))\\nprint(\"NO_INSTALL_OR_MODEL_OR_SERVICE_MUTATION=true\")\\n'\"'\"')'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
