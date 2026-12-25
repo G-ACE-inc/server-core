@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8071095863",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; log=\"$root/round20-exact-source-validation.log\"; [[ -d \"$root\" && ! -e \"$log\" ]]; for spec in 'ai-core|0d6b277d66efa448d1e7d5f59399bf6eb9eef799|925226635eeb034bf867057564ab31f53877202b|34d5d366f3f22977c7c641753c63f5139a72fd15' 'debug-ai|356c36171f25fcc483310e3803c0fe4cb6f11634|2679c87f48cd09691f15143fa3f75bf827e234db|00a855e4104c70422ce0cd2c9fcce271612cc23e'; do IFS='|' read -r name before sha tree <<< \"$spec\"; repo=\"$root/$name\"; [[ -d \"$repo/.git\" && $(git -C \"$repo\" rev-parse HEAD) == \"$before\" && -z $(git -C \"$repo\" status --porcelain) ]]; timeout 18s git -C \"$repo\" fetch -q --depth=1 origin \"$sha\" >>\"$log\" 2>&1; git -C \"$repo\" checkout --detach FETCH_HEAD -q >>\"$log\" 2>&1; [[ $(git -C \"$repo\" rev-parse HEAD) == \"$sha\" && $(git -C \"$repo\" rev-parse HEAD^{tree}) == \"$tree\" && -z $(git -C \"$repo\" status --porcelain) ]]; done; cd \"$root/ai-core\"; PYTHONDONTWRITEBYTECODE=1 timeout 45s python3 -B -m unittest discover -s tests -p test_personal_probe_comparison.py -v >>\"$log\" 2>&1; grep -Eq '^Ran 8 tests in ' \"$log\"; [[ $(grep -c '^OK$' \"$log\") == 1 ]]; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=lord-ai-core\\nACTION=ROUND20_EXACT_SOURCE_AND_COMPARATOR_HTTP_FIXTURE\\nCORE=925226635eeb034bf867057564ab31f53877202b\\nLORD=2679c87f48cd09691f15143fa3f75bf827e234db\\nSOURCE_TREES=EXACT_CLEAN\\nQUALITY_SPEED_COMPARATOR_FIXTURE=8/8\\nLORD_HOST_RUNTIME=NOT_EXECUTED\\nPHYSICAL_MODEL=NOT_EXECUTED\\nPRODUCTION_CHANGED=false\\nEXIT_CODE=0\\nPROJECT_END=lord-ai-core\\n========== GACE_RESULT_END ==========\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
