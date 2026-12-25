@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8069720386",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=lord-ai-core\\nACTION=READ_ONLY_CPU_RESOURCE_POLICY_ORIGIN\\n'; for u in ai.slice ai-core.slice; do printf 'UNIT=%s\\n' \"$u\"; systemctl show \"$u\" -p Id -p ControlGroup -p FragmentPath -p DropInPaths -p CPUQuotaPerSecUSec -p CPUQuotaPeriodUSec -p AllowedCPUs -p EffectiveCPUs -p MemoryHigh -p MemoryMax; printf 'RESOURCE_DIRECTIVES_WITH_ORIGIN\\n'; systemctl cat \"$u\" | awk '/^# \\//{src=$0;next} /^[[:space:]]*(CPUQuota|CPUQuotaPeriodSec|AllowedCPUs|MemoryHigh|MemoryMax)[[:space:]]*=/{print src;print}'; done; python3 -B -c 'exec(\"from pathlib import Path\\nimport re,json,sys\\np=Path('\"'\"'/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36/core-native-isolated24.log'\"'\"')\\nif not p.is_file() or p.is_symlink(): print('\"'\"'ISOLATED_TEST_LOG_MISSING'\"'\"');raise SystemExit(0)\\ns=p.read_text(encoding='\"'\"'utf-8'\"'\"',errors='\"'\"'replace'\"'\"')\\nprint('\"'\"'HOST_PYTHON_VERSION='\"'\"'+sys.version.split()[0])\\nfor line in s.splitlines():\\n    if re.match(r'\"'\"'^(FAIL|ERROR):\\\\s+test_[A-Za-z0-9_.]+'\"'\"',line) or re.match(r'\"'\"'^(Ran \\\\d+ tests? in |FAILED \\\\(|OK$)'\"'\"',line):print(line[:200])\\n    elif re.match(r'\"'\"'^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Timeout):'\"'\"',line):\\n        # Export only exception class and sanitized diagnostic message, not stack or model data.\\n        msg=line.split('\"'\"':'\"'\"',1)[1].strip(); msg=re.sub(r'\"'\"'(?i)(?:bearer|token|api[_-]?key|password|secret)\\\\s*[=: ]\\\\s*\\\\S+'\"'\"','\"'\"'[REDACTED]'\"'\"',msg);print(line.split('\"'\"':'\"'\"',1)[0]+'\"'\"': '\"'\"'+msg[:160])\\nprint('\"'\"'ISOLATED_TEST_LOG_SUMMARY_ONLY'\"'\"')\\n\")'; printf 'VERIFY=READ_ONLY_CPU_RESOURCE_POLICY_ORIGIN_RETURNED\\nEXIT_CODE=0\\nPROJECT_END=lord-ai-core\\n========== GACE_RESULT_END ==========\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
