@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8072553060",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; log=\"$root/round27-harness-import-origin.log\"; [[ ! -e \"$log\" && $(git -C \"$repo\" rev-parse HEAD) == 393cfb7fc55110a43742c1f70f0d02e2aa003aef ]]; image=ai-core-mimo-harness:local; image_id=$(docker image inspect \"$image\" --format '{{.Id}}'); printf '%s\\n' \"$image_id\" >\"$log\"; for p in round23-gold-s12-four-tests-final.log round25-exact-source-decision-owner-tests.log round25-gold-budget-plan.log round26-exact-source-cache-off-fixture.log; do [[ -f \"$root/$p\" && ! -L \"$root/$p\" ]]; grep -Fxq \"$image_id\" \"$root/$p\"; done; timeout 15s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 512m --memory-swap 512m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/candidate:/candidate/tests -e HOME=/tmp --mount \"type=bind,source=$repo,target=/candidate,readonly\" --entrypoint python3 \"$image\" -B -c 'import importlib.util, pathlib; names=[\"runtime.training_control\",\"runtime.training_owner\",\"runtime.model_gate\",\"runtime.mimo_stage1_dynamic_budget_measurement_runner\",\"runtime.mimo_stage1_bc_combined_runner\",\"scripts.host_small_disposable_slot_probe\",\"test_small_concurrency_probe\",\"test_training_control\",\"test_decision_route\",\"test_mimo_stage1_dynamic_budget_measurement_runner\",\"test_mimo_stage1_bc_combined_runner\"]; paths=[pathlib.Path(importlib.util.find_spec(n).origin).resolve() for n in names]; assert all(p.is_relative_to(pathlib.Path(\"/candidate\")) for p in paths); print(\"HARNESS_ALL_11_MODULE_ORIGINS_CANDIDATE=PASS\")' >>\"$log\" 2>&1; grep -Fxq 'HARNESS_ALL_11_MODULE_ORIGINS_CANDIDATE=PASS' \"$log\"; printf 'SAME_HARNESS_IMAGE_4_SAVED_RUNS=PASS\\nHARNESS_ALL_11_MODULE_ORIGINS_CANDIDATE=PASS\\nNO_TEST_REEXECUTION_OR_MODEL_GENERATION=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
