@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075722649",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; python3 -c 'exec('\"'\"'from pathlib import Path\\nimport re,hashlib\\nroot=Path(\"/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36\")\\np=root/\"round31-original-tokenizer-tests.log\"\\nassert p.is_file() and not p.is_symlink()\\ndata=p.read_bytes()\\nassert (root/(p.name+\".sha256\")).read_text().split()[0]==hashlib.sha256(data).hexdigest()\\ns=data.decode(\"utf-8\",\"replace\")\\nm=re.findall(r\"^ERROR: (test_[A-Za-z0-9_]+) \\\\((test_[A-Za-z0-9_.]+)\\\\)\",s,re.M)\\nassert len(m)==1\\nname,case=m[0]\\nassert name in (\"test_coder_evaluation_rejects_missing_actual_weights\",\"test_tool_trajectory\",\"test_actual_training_input_encoding_accepts_v2_and_preserves_holdout_isolation\") or re.fullmatch(r\"test_[a-z0-9_]+\",name)\\nexc=re.findall(r\"^([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Warning))(?::|$)\",s,re.M)\\nk=exc[-1] if exc else \"UNKNOWN\"\\nassert re.fullmatch(r\"[A-Za-z_][A-Za-z0-9_.]*\",k)\\nreason=\"OTHER\"\\nfor k2,pattern in ((\"MISSING_DEPENDENCY\",r\"No module named\"),(\"CHECKPOINT_FILES_INVALID\",r\"CHECKPOINT_FILES_INVALID\"),(\"TOKENIZER_BINDING\",r\"TOKENIZER_BINDING\"),(\"JINJA\",r\"jinja\"),(\"TORCH\",r\"torch\"),(\"READ_ONLY\",r\"Read-only file system\"),(\"PERMISSION\",r\"Permission denied\"),(\"OOM\",r\"Cannot allocate memory\")):\\n    if re.search(pattern,s,re.I):reason=k2;break\\nprint(\"FAIL_CASE=\"+case+\".\"+name)\\nprint(\"FAIL_EXCEPTION=\"+k)\\nprint(\"FAIL_CATEGORY=\"+reason)\\nprint(\"PRIVATE_LOG_SHA256_VERIFIED=true\")\\n'\"'\"')'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
