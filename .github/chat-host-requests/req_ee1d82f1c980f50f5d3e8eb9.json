@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8071567107",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; printf %s 'aW1wb3J0IHBhdGhsaWIsanNvbix6aXBmaWxlLGlvLGhhc2hsaWIKcm9vdD1wYXRobGliLlBhdGgoIi90bXAvbG9yZC1mYWN0b3J5LWlzb2xhdGVkLTIwMjYxMjI2LTA1YjMzYzZlLTVhNzMyYzM2L3IyLWF1dGhvcml0YXRpdmUtYXJ0aWZhY3QtY2FuZGlkYXRlcyIpO209anNvbi5sb2Fkcygocm9vdC8ibWFuaWZlc3QucHJpdmF0ZS5qc29uIikucmVhZF90ZXh0KCkpO2V4YWN0PTA7bWVudGlvbnM9MDtjaGVja2VkPTA7bmVzdGVkPTA7bWF0Y2hlcz1bXQp0YXJnZXQ9InJ1bl9teGZwbzZkYl8yNmI5MTJmZDVkLmpzb24iO25lZWRsZT1iInJ1bl9teGZwbzZkYl8yNmI5MTJmZDVkIgpmb3IgciBpbiBtOgogaWYgci5nZXQoInN0YXR1cyIpIT0iVkVSSUZJRURfWklQIjpjb250aW51ZQogZj1yb290LyhzdHIoclsiYXJ0aWZhY3RfaWQiXSkrIi56aXAiKTtiPWYucmVhZF9ieXRlcygpO2Fzc2VydCBoYXNobGliLnNoYTI1NihiKS5oZXhkaWdlc3QoKT09clsiemlwX3NoYTI1NiJdO2NoZWNrZWQrPTEKIHdpdGggemlwZmlsZS5aaXBGaWxlKGYpIGFzIHo6CiAgYnVkZ2V0PTgqMTAyNCoxMDI0CiAgZm9yIGkgaW4gei5pbmZvbGlzdCgpOgogICBpZiBpLmlzX2RpcigpOmNvbnRpbnVlCiAgIGlmIGkuZmlsZW5hbWUuZW5kc3dpdGgoIi9ydW4tc3RhdGUtdjIvIit0YXJnZXQpIG9yIGkuZmlsZW5hbWU9PXRhcmdldDpleGFjdCs9MTttYXRjaGVzLmFwcGVuZCh7ImFydGlmYWN0X2lkIjpyWyJhcnRpZmFjdF9pZCJdLCJtZW1iZXIiOmkuZmlsZW5hbWUsInR5cGUiOiJydW5fc3RhdGUifSkKICAgaWYgaS5maWxlbmFtZS5sb3dlcigpLmVuZHN3aXRoKCIuemlwIikgYW5kIDA8aS5maWxlX3NpemU8PTMyKjEwMjQqMTAyNDoKICAgIHRyeToKICAgICB3aXRoIHppcGZpbGUuWmlwRmlsZShpby5CeXRlc0lPKHoucmVhZChpKSkpIGFzIG56OgogICAgICBuZXN0ZWQrPTEKICAgICAgZm9yIG5pIGluIG56LmluZm9saXN0KCk6CiAgICAgICBpZiBuaS5maWxlbmFtZS5lbmRzd2l0aCgiL3J1bi1zdGF0ZS12Mi8iK3RhcmdldCkgb3IgbmkuZmlsZW5hbWU9PXRhcmdldDpleGFjdCs9MTttYXRjaGVzLmFwcGVuZCh7ImFydGlmYWN0X2lkIjpyWyJhcnRpZmFjdF9pZCJdLCJuZXN0ZWQiOmkuZmlsZW5hbWUsIm1lbWJlciI6bmkuZmlsZW5hbWUsInR5cGUiOiJydW5fc3RhdGUifSkKICAgIGV4Y2VwdCB6aXBmaWxlLkJhZFppcEZpbGU6cGFzcwogICBlbGlmIGkuZmlsZW5hbWUubG93ZXIoKS5lbmRzd2l0aCgoIi50eHQiLCIuanNvbiIsIi5qc29ubCIsIi5tZCIsIi5sb2ciKSkgYW5kIDA8aS5maWxlX3NpemU8PW1pbihidWRnZXQsMTAyNCoxMDI0KToKICAgIGJ1ZGdldC09aS5maWxlX3NpemUKICAgIGlmIG5lZWRsZSBpbiB6LnJlYWQoaSk6bWVudGlvbnMrPTE7bWF0Y2hlcy5hcHBlbmQoeyJhcnRpZmFjdF9pZCI6clsiYXJ0aWZhY3RfaWQiXSwibWVtYmVyIjppLmZpbGVuYW1lLCJ0eXBlIjoiZXhhY3RfcmVmZXJlbmNlIn0pCndpdGggKHJvb3QvInIyLW1lbWJlci1yZWFkYmFjay1wcml2YXRlLmpzb24iKS5vcGVuKCJ4IikgYXMgdzpqc29uLmR1bXAobWF0Y2hlcyx3KQpwcmludCgiVkVSSUZJRURfQVJDSElWRVNfSU5TUEVDVEVEPSIrc3RyKGNoZWNrZWQpKTtwcmludCgiTkVTVEVEX0FSQ0hJVkVTX0lOU1BFQ1RFRD0iK3N0cihuZXN0ZWQpKTtwcmludCgiRVhBQ1RfUjJfU1RBVEVfTUVNQkVSUz0iK3N0cihleGFjdCkpO3ByaW50KCJFWEFDVF9SMl9URVhUX1JFRkVSRU5DRVM9IitzdHIobWVudGlvbnMpKTtwcmludCgiTk9fQVJUSUZBQ1RfRVhFQ1VURURfT1JfUFVCTElTSEVEPXRydWUiKQo=' | base64 -d | timeout 40s python3 -B -\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
