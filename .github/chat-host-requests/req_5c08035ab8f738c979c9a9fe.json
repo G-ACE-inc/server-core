@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-7398669015",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "host_target": "gserver",
+    "command": "set -euo pipefail; p=/mnt/c/Windows/System32/OpenSSH/ssh.exe; [[ -x \"$p\" ]]; timeout 25s \"$p\" -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=yes contabo 'set -euo pipefail; [[ $(id -un) == admin1 ]]; printf '\"'\"'CONTABO_EXISTING_ADMIN_SSH=PASS\\n'\"'\"'; command -v systemctl >/dev/null; command -v systemd-run >/dev/null; if [[ $(id -u) == 0 ]]; then printf '\"'\"'EXISTING_ROOT_OWNER=PASS\\n'\"'\"'; else sudo -n -l /usr/bin/systemctl set-property --runtime ai-core.slice CPUQuota=800% AllowedCPUs=0-7 >/dev/null 2>&1 || { printf '\"'\"'TEMPORARY_RESOURCE_SETTING_AUTHORITY_NOT_VERIFIED\\n'\"'\"'; exit 3; }; sudo -n -l /usr/bin/systemctl set-property --runtime ai-core.slice CPUQuota=600% AllowedCPUs= >/dev/null 2>&1 || { printf '\"'\"'RESTORE_RESOURCE_SETTING_AUTHORITY_NOT_VERIFIED\\n'\"'\"'; exit 3; }; sudo -n -l /usr/bin/systemd-run >/dev/null 2>&1 || { printf '\"'\"'INDEPENDENT_ROLLBACK_TIMER_AUTHORITY_NOT_VERIFIED\\n'\"'\"'; exit 3; }; printf '\"'\"'TEMPORARY_RESOURCE_AND_ROLLBACK_QUERY=PASS\\n'\"'\"'; fi; printf '\"'\"'READ_ONLY_CAPABILITY_PREFLIGHT=PASS\\n'\"'\"''\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
