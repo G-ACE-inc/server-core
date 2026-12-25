@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; ids=$(docker ps --filter label=com.docker.compose.service=debug-ai --format '{{.ID}}'); [[ $(printf '%s\\n' \"$ids\" | grep -c '^[a-f0-9]\\{12,64\\}$') == 1 ]]; id=\"$ids\"; [[ $(docker inspect --format '{{range .Mounts}}{{if eq .Destination \"/app/runtime\"}}PRESENT{{end}}{{end}}' \"$id\") == PRESENT ]]; docker exec \"$id\" node -e 'const fs=require(\"fs\"),crypto=require(\"crypto\");const p=\"/app/runtime/durable/run-state-v2/run_mxfpo6db_26b912fd5d.json\";if(!fs.existsSync(p)){console.log(\"ORIGINAL_R2_STATE_EXACT_PATH=NOT_PRESENT\");process.exit(0)}const s=fs.lstatSync(p);if(!s.isFile()||s.isSymbolicLink())throw Error(\"STATE_TYPE\");const b=fs.readFileSync(p);const {decodeEnvelope}=require(\"/app/orchestrator/durable-primitives.js\");const st=decodeEnvelope(b);if(st.run_id!==\"run_mxfpo6db_26b912fd5d\")throw Error(\"RUN_ID\");console.log(\"ORIGINAL_R2_STATE_EXACT_PATH=PRESENT\");console.log(\"ORIGINAL_R2_GENERATION_26=\"+String(st.generation===26));console.log(\"ORIGINAL_R2_BLOCKED=\"+String(st.job_status===\"BLOCKED\"));console.log(\"ORIGINAL_R2_STATE_SHA256=\"+crypto.createHash(\"sha256\").update(b).digest(\"hex\"));'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
