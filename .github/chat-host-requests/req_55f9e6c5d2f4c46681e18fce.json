@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074398848",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; p=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36/round28-gold-map-supervision-regression.log; [[ -f \"$p\" && ! -L \"$p\" ]]; python3 -c 'import pathlib,re,sys; t=pathlib.Path(sys.argv[1]).read_text(errors=\"replace\"); p=re.split(r\"(?m)^={60,}\\n\",t); sections=[x for x in p if x.startswith(\"FAIL: test_timeout_wrapper\")]; assert len(sections)==2; rows=[]; known=[\"Permission denied\",\"Operation not permitted\",\"command not found\",\"MIMO_HARNESS_CONTAINER_ID_MISSING\",\"AssertionError: 126 != 0\",\"AssertionError: 126 != 143\",\"AssertionError: 127 != 0\",\"AssertionError: 127 != 143\"]; cats=[\"PERMISSION_DENIED\",\"OPERATION_NOT_PERMITTED\",\"COMMAND_MISSING\",\"CONTAINER_ID_MISSING\",\"EXIT126_EXPECT0\",\"EXIT126_EXPECT143\",\"EXIT127_EXPECT0\",\"EXIT127_EXPECT143\"]; [(rows.append(re.match(r\"FAIL: (test_[a-z0-9_]+)\",x).group(1)+\":\"+\",\".join(c for v,c in zip(known,cats) if v in x))) for x in sections]; print(\"CAUSES=\"+\",\".join(sorted(rows))); print(\"NO_REPLAY=true\")' \"$p\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
