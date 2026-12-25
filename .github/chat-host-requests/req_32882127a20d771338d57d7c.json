@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8072202207",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; log=\"$root/round25-exact-source-decision-owner-tests.log\"; [[ -d \"$root\" && ! -e \"$log\" ]]; for spec in 'ai-core|5605351d10ad0cd1de6334b6d6310bd21734e1b7|9f24927fa3110787c9e7b4db3b3e8c1d97915ab1|1a3e3fa64fb8ec811b184f32e28a1aad3f92e90c' 'debug-ai|c23369352da1caeb8c4dc99f34c7a048200c9bb2|5ea2b872d23a8c64f3f6200c5a2fb33e62ca4f31|67e81a92ca17fa7fc322d7121da174c236ebca0b'; do IFS='|' read -r name before sha tree <<< \"$spec\"; repo=\"$root/$name\"; [[ -d \"$repo/.git\" && $(git -C \"$repo\" rev-parse HEAD) == \"$before\" && -z $(git -C \"$repo\" status --porcelain) ]]; timeout 18s git -C \"$repo\" fetch -q --depth=1 origin \"$sha\" >>\"$log\" 2>&1; git -C \"$repo\" checkout --detach FETCH_HEAD -q >>\"$log\" 2>&1; [[ $(git -C \"$repo\" rev-parse HEAD) == \"$sha\" && $(git -C \"$repo\" rev-parse HEAD^{tree}) == \"$tree\" && -z $(git -C \"$repo\" status --porcelain) ]]; done; image=ai-core-mimo-harness:local; docker image inspect \"$image\" --format '{{.Id}}' >>\"$log\"; timeout 35s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 512m --memory-swap 512m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/candidate:/candidate/tests -e HOME=/tmp --mount \"type=bind,source=$root/ai-core,target=/candidate,readonly\" --entrypoint python3 \"$image\" -B -m unittest -v test_training_control test_decision_route >>\"$log\" 2>&1; grep -Eq '^Ran 19 tests in ' \"$log\"; [[ $(grep -c '^OK$' \"$log\") == 1 ]]; printf 'ROUND25_EXACT_BOTH_SOURCES=PASS\\nACTUAL_DOCKER_LOOPBACK_HTTP_UNIX_OWNER_TRAINING_GUARD=19/19\\nNO_MODEL_GENERATION_OR_PRODUCTION_CHANGE=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
