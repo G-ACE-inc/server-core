@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074373723",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; log=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36/round28-gold-map-supervision-regression.log; [[ -f \"$log\" && ! -L \"$log\" ]]; python3 -c 'import pathlib,re,sys; t=pathlib.Path(sys.argv[1]).read_text(errors=\"replace\"); names=re.findall(r\"^FAIL: (test_[a-z0-9_]+) \\(test_(?:mimo_supervision|mimo_repository|mimo_public_inference|mimo_stage1_given_input_disposable_wire)\\.\",t,re.M); assert len(names)==2; print(\"FAILURES=\"+\",\".join(sorted(names))); print(\"SAVED_LOG_ONLY_NO_REPLAY=true\")' \"$log\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
