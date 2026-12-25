@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8071745817",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; log=\"$root/round22-corrected-tree-test.log\"; [[ -d \"$root\" && ! -e \"$log\" ]]; for spec in 'ai-core|5605351d10ad0cd1de6334b6d6310bd21734e1b7|aa97500b8085872c5eed0625873d71fcca5e06ff' 'debug-ai|bc46da777b0bb6744b3875d1a14611857d97a122|cc709ea6303d73ee7249c7b6f9d76e88e81f0d46'; do IFS='|' read -r name sha tree <<< \"$spec\"; repo=\"$root/$name\"; [[ $(git -C \"$repo\" rev-parse HEAD) == \"$sha\" && $(git -C \"$repo\" rev-parse HEAD^{tree}) == \"$tree\" && -z $(git -C \"$repo\" status --porcelain) ]] || { printf 'CURRENT_ISOLATED_SOURCE_NOT_EXACT_NO_MUTATION\\n'; exit 3; }; done; cd \"$root/ai-core\"; PYTHONDONTWRITEBYTECODE=1 timeout 45s python3 -B -m unittest discover -s tests -p test_personal_probe_ablation.py -v >>\"$log\" 2>&1; grep -Eq '^Ran 7 tests in ' \"$log\"; [[ $(grep -c '^OK$' \"$log\") == 1 ]]; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=lord-ai-core\\nACTION=ROUND22_EXACT_TREE_RECONCILED_AND_CACHE_ABLATION_HTTP_FIXTURE\\nCORE=5605351d10ad0cd1de6334b6d6310bd21734e1b7\\nLORD=bc46da777b0bb6744b3875d1a14611857d97a122\\nSOURCE_TREES=EXACT_CLEAN\\nCACHE_ABLATION_FIXTURE=7/7\\nLORD_HOST_RUNTIME=NOT_EXECUTED\\nPHYSICAL_MODEL=NOT_EXECUTED\\nPRODUCTION_CHANGED=false\\nEXIT_CODE=0\\nPROJECT_END=lord-ai-core\\n========== GACE_RESULT_END ==========\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
