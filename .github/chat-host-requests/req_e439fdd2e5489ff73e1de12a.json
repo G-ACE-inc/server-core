@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8071364759",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; ids=$(docker ps --filter label=com.docker.compose.service=sandbox-runner --format '{{.ID}}'); [[ -n \"$ids\" ]] || { printf 'REGISTERED_RUNNING_SANDBOX_RUNNERS=NONE\\n'; exit 3; }; checked=0; pass=0; policy=0; while IFS= read -r id; do [[ \"$id\" =~ ^[a-f0-9]{12,64}$ ]] || exit 3; checked=$((checked+1)); if [[ $(docker inspect --format '{{.HostConfig.NetworkMode}} {{.HostConfig.ReadonlyRootfs}}' \"$id\") == 'none true' ]]; then policy=$((policy+1)); fi; if timeout 8s docker exec \"$id\" /usr/local/bin/debugai-sandbox-exec --probe >/dev/null 2>&1; then pass=$((pass+1)); fi; done <<<\"$ids\"; printf 'REGISTERED_RUNNING_SANDBOX_RUNNERS=%s\\nEXISTING_NETWORK_NONE_READONLY=%s\\nACTUAL_SANDBOX_HELPER_PROBE_PASS=%s\\nNO_SANDBOX_JOB_DISPATCHED=true\\n' \"$checked\" \"$policy\" \"$pass\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
