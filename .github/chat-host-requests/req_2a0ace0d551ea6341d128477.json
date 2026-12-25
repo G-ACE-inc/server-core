@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8076638947",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; log=\"$root/round39-continuation-cache-fixture.log\"; [[ -f \"$log\" && ! -L \"$log\" && -f \"$log.sha256\" && ! -L \"$log.sha256\" ]]; sha256sum -c \"$log.sha256\" >/dev/null; python3 -B -c 'import pathlib,re,sys; s=pathlib.Path(sys.argv[1]).read_text(errors=\"replace\"); print(\"LOG_HASH_VERIFIED=true\"); print(\"TEST_COUNT=\"+str(len(re.findall(r\"^test_.*? \\.\\.\\. \",s,re.M)))); print(\"TEST_SUMMARY=\"+next(iter(re.findall(r\"^EXACT_R39_CONTINUATION_CACHE_COUNTS=[0-9,]+$\",s,re.M)),\"ABSENT\")); print(\"EXCEPTION_TYPES=\"+\",\".join(sorted(set(re.findall(r\"^(?:[A-Za-z0-9_.]+\\.)?([A-Z][A-Za-z]*(?:Error|Exception)):\",s,re.M))))); print(\"FAILED_CASES=\"+\",\".join(re.findall(r\"^(?:FAIL|ERROR): (test_[A-Za-z0-9_]+)\",s,re.M))); print(\"TIMEOUT_MARKER=\"+str(\"timed out\" in s.lower()).lower()); print(\"RUN_SUMMARY=\"+next(iter(re.findall(r\"^Ran [0-9]+ tests? in [0-9.]+s$\",s,re.M)),\"ABSENT\")); print(\"TEST_FINAL=\"+next(iter(re.findall(r\"^(?:OK|FAILED)(?: \\([a-z0-9=, ]+\\))?$\",s,re.M)),\"ABSENT\")); print(\"READ_ONLY_NO_MODEL=true\")' \"$log\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
