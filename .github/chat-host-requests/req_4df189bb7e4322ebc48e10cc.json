@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8072161434",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/debug-ai\"; log=\"$root/round24-exact-source-regression.log\"; [[ ! -e \"$log\" && $(git -C \"$repo\" rev-parse HEAD) == f4c7cf62bb41b571d63afc3bb3f69fc75d0dc78e && -z $(git -C \"$repo\" status --porcelain) ]]; timeout 18s git -C \"$repo\" fetch -q --depth=1 origin c23369352da1caeb8c4dc99f34c7a048200c9bb2 >>\"$log\" 2>&1; git -C \"$repo\" checkout --detach FETCH_HEAD -q >>\"$log\" 2>&1; [[ $(git -C \"$repo\" rev-parse HEAD) == c23369352da1caeb8c4dc99f34c7a048200c9bb2 && $(git -C \"$repo\" rev-parse HEAD^{tree}) == b41bca8b9a167043532473558297d8ec23865e9a && -z $(git -C \"$repo\" status --porcelain) ]]; image=node:24.20.0-bookworm-slim; docker image inspect \"$image\" --format '{{.Id}}' >/dev/null; timeout 25s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 512m --memory-swap 512m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --mount \"type=bind,source=$repo,target=/candidate,readonly\" --entrypoint node \"$image\" --test /candidate/server/tests/real-debug-benchmark.test.cjs >>\"$log\" 2>&1; grep -Eq '^# pass 13$|^ℹ pass 13$' \"$log\"; grep -Eq '^# fail 0$|^ℹ fail 0$' \"$log\"; printf 'ROUND24_LORD_SOURCE_EXACT=PASS\\nACTUAL_ISOLATED_EXISTING_BENCHMARK_REGRESSION=13/13\\nPHYSICAL_MODEL_AND_DOM=NOT_EXECUTED\\nNO_PRODUCTION_CHANGE=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
