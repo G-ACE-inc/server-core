@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074290466",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; gold=/home/admin1/mimo-phase-b-20261217/bench/stage1_published_appendix_gold_lock.json; s12=/home/admin1/mimo-phase-b-20261217/bench/results/20261218T150628Z; log=\"$root/round30-saved-continuation-private.log\"; bench=/home/admin1/mimo-phase-b-20261217/bench/results/20261218T105835Z; payload=\"$bench/payload_candidate_t04.json\"; completion=\"$bench/completion_mimo_t6_0-7_candidate_t04.json\"; if [[ ! -f \"$payload\" || -L \"$payload\" || ! -f \"$completion\" || -L \"$completion\" ]]; then printf 'ORIGINAL_SAVED_CONTINUATION_INPUT_UNAVAILABLE\\n'; exit 3; fi; [[ ! -e \"$log.inputs.sha256\" ]]; [[ ! -e \"$log\" && -f \"$gold\" && ! -L \"$gold\" && -d \"$s12\" && ! -L \"$s12\" && $(git -C \"$repo\" rev-parse HEAD) == e32d8853b2d33aee24eaf3632f3fb083a77bacc5 && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 7c4823f97c777e6a96c81419958a5a27a293d9b6 ]]; sha256sum -c \"$root/original-stage1-gold-private.sha256\" >\"$log\"; sha256sum \"$payload\" \"$completion\" >\"$log.inputs.sha256\"; image=ai-core-mimo-harness:local; image_id=$(docker image inspect \"$image\" --format '{{.Id}}'); [[ -f \"$root/round23-gold-s12-four-tests-final.log\" && ! -L \"$root/round23-gold-s12-four-tests-final.log\" ]]; grep -Fxq \"$image_id\" \"$root/round23-gold-s12-four-tests-final.log\"; printf '%s\\n' \"$image_id\" >>\"$log\"; [[ $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge 2097152 ]]; set +e; timeout 35s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 768m --memory-swap 768m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/candidate:/candidate/tests -e HOME=/tmp -e XDG_CONFIG_HOME=/tmp/config -e XDG_CACHE_HOME=/tmp/cache --mount \"type=bind,source=$repo,target=/candidate,readonly\" --mount \"type=bind,source=$gold,target=$gold,readonly\" --mount \"type=bind,source=$s12,target=$s12,readonly\" --workdir /candidate --mount \"type=bind,source=$payload,target=$payload,readonly\" --mount \"type=bind,source=$completion,target=$completion,readonly\" --entrypoint python3 \"$image\" -P -B -c 'exec('\"'\"'import importlib.util,pathlib,sys,unittest\\nmods=[\"runtime.mimo_stage1_given_input_accuracy_support_runner\", \"runtime.mimo_stage1_given_input_accuracy_support\", \"runtime.mimo_stage1_given_input_accuracy_support_http\", \"runtime.mimo_stage1_gold_lock_given_input\", \"runtime.mimo_stage1_given_input_continuation\", \"test_mimo_stage1_given_input_continuation\"]\\nroot=pathlib.Path(\"/candidate\")\\nassert all(pathlib.Path(importlib.util.find_spec(m).origin).resolve().is_relative_to(root) for m in mods)\\nnames=[\"test_mimo_stage1_given_input_continuation.Stage1GivenInputContinuationTests.test_prepare_reduces_chars_and_appends_continuation_turn\", \"test_mimo_stage1_given_input_continuation.Stage1GivenInputContinuationTests.test_no_duplicate_continuation_tail_when_input_already_had_it\", \"test_mimo_stage1_given_input_continuation.Stage1GivenInputContinuationTests.test_slice_receipt_recorded\", \"test_mimo_stage1_given_input_continuation.Stage1GivenInputContinuationTests.test_tool_call_only_body_is_not_usable_stage1_continuation\", \"test_mimo_stage1_given_input_continuation.Stage1GivenInputContinuationTests.test_input_tokens_body_includes_enable_thinking\"]\\nsuite=unittest.defaultTestLoader.loadTestsFromNames(names)\\nassert suite.countTestCases()==5\\nr=unittest.TextTestRunner(verbosity=2).run(suite)\\nassert all(not getattr(m,\"__file__\",None) or pathlib.Path(m.__file__).resolve().is_relative_to(root/\"runtime\") for k,m in tuple(sys.modules.items()) if k==\"runtime\" or k.startswith(\"runtime.\"))\\nprint(f\"EXACT_SAVED_CONTINUATION_COUNTS={r.testsRun},{len(r.failures)},{len(r.errors)},{len(r.skipped)}\")\\nraise SystemExit(0 if r.testsRun==5 and r.wasSuccessful() and not r.skipped else 1)'\"'\"')' >>\"$log\" 2>&1; rc=$?; set -e; sha256sum -c \"$log.inputs.sha256\" >>\"$log\"; sha256sum \"$log\" >\"$log.sha256\"; counts=$(grep -E '^EXACT_SAVED_CONTINUATION_COUNTS=[0-9]+,[0-9]+,[0-9]+,[0-9]+$' \"$log\" || :); if [[ \"$rc\" == 0 && \"$counts\" == 'EXACT_SAVED_CONTINUATION_COUNTS=5,0,0,0' ]]; then printf 'EXACT_SAVED_CONTINUATION_COUNTS=5,0,0,0\\nCANDIDATE_RUNTIME_ORIGINS=PASS\\nORIGINAL_INPUT_BYTES_UNCHANGED=true\\nNO_MODEL_GENERATION_OR_PRODUCTION_CHANGE=true\\n'; else printf '%s\\n' \"${counts:-EXACT_SAVED_CONTINUATION_COUNTS=UNKNOWN}\"; printf 'EXIT=%d\\n' \"$rc\"; exit 1; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
