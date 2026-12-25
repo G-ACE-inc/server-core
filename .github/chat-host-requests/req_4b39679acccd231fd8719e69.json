@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8072406259",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; p=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36/round25-existing-decision-dependencies-test.log; [[ -f \"$p\" && ! -L \"$p\" ]]; python3 -c 'import pathlib,re,sys; t=pathlib.Path(sys.argv[1]).read_text(errors=\"replace\"); attrs=re.findall(r\"^AttributeError: .*?has no attribute .([A-Za-z_][A-Za-z0-9_]*)\",t,re.M); locs=re.findall(r\"File .[^\\n]*?/(decision_inference\\.py|training_writer\\.py|test_decision_inference\\.py)., line (\\d+)\",t); assert attrs; print(\"ATTRIBUTE=\"+attrs[-1]); print(\"LAST_PROJECT_FRAME=\"+(\":\".join(locs[-1]) if locs else \"NONE\")); print(\"NO_REPLAY=true\")' \"$p\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
