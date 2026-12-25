@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/tree/dot-factory-isolated-20261226",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; if [[ -e \"$root\" ]]; then printf 'ISOLATED_PATH_ALREADY_EXISTS_NO_REPLAY\\n'; exit 3; fi; mkdir -m 700 \"$root\"; for spec in 'ai-core|https://github.com/seigo-gace/ai-core.git|05b33c6e65b7e815c61d4d6ca8b737f53465e6ee|bf34a784e29362788984e711f3f492a653a9653b' 'debug-ai|https://github.com/seigo-gace/debug-ai.git|5a732c360cab6e8b1ba71bda96ab12da5a770467|a4156aa1a924ecd6b4e70caee9f7cd8ed50591e1'; do IFS='|' read -r repo url sha tree <<< \"$spec\"; mkdir -m 700 \"$root/$repo\"; git -C \"$root/$repo\" init -q >> \"$root/setup.log\" 2>&1; git -C \"$root/$repo\" remote add origin \"$url\" >> \"$root/setup.log\" 2>&1; timeout 30s git -C \"$root/$repo\" fetch -q --depth=1 origin \"$sha\" >> \"$root/setup.log\" 2>&1; git -C \"$root/$repo\" checkout --detach FETCH_HEAD -q >> \"$root/setup.log\" 2>&1; [[ $(git -C \"$root/$repo\" rev-parse HEAD) == \"$sha\" && $(git -C \"$root/$repo\" rev-parse HEAD^{tree}) == \"$tree\" && -z $(git -C \"$root/$repo\" status --porcelain) ]]; done; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=lord-ai-core\\nACTION=ISOLATED_VERIFICATION_SOURCE_TRANSFER_ONLY\\nROOT=%s\\nCORE=05b33c6e65b7e815c61d4d6ca8b737f53465e6ee\\nLORD=5a732c360cab6e8b1ba71bda96ab12da5a770467\\nVERIFY=EXACT_BOTH_SOURCE_TREES_CLEAN\\nPHYSICAL_MODEL_STARTED=false\\nPRODUCTION_CHANGED=false\\nEXIT_CODE=0\\nPROJECT_END=lord-ai-core\\n========== GACE_RESULT_END ==========\\n' \"$root\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
