@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8072307341",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; log=\"$root/round26-exact-source-cache-off-fixture.log\"; [[ ! -e \"$log\" && $(git -C \"$repo\" rev-parse HEAD) == 9f24927fa3110787c9e7b4db3b3e8c1d97915ab1 && -z $(git -C \"$repo\" status --porcelain) ]]; timeout 18s git -C \"$repo\" fetch -q --depth=1 origin 393cfb7fc55110a43742c1f70f0d02e2aa003aef >>\"$log\" 2>&1; git -C \"$repo\" checkout --detach FETCH_HEAD -q >>\"$log\" 2>&1; [[ $(git -C \"$repo\" rev-parse HEAD) == 393cfb7fc55110a43742c1f70f0d02e2aa003aef && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 7f2de172c99c7e3d82fd65f15cf7e9e7d0cde33f && -z $(git -C \"$repo\" status --porcelain) ]]; image=ai-core-mimo-harness:local; docker image inspect \"$image\" --format '{{.Id}}' >>\"$log\"; timeout 30s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 512m --memory-swap 512m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/candidate:/candidate/tests -e HOME=/tmp --mount \"type=bind,source=$repo,target=/candidate,readonly\" --entrypoint python3 \"$image\" -B -m unittest -v test_small_concurrency_probe.DisposableSlotHttpTests >>\"$log\" 2>&1; grep -Eq '^Ran 3 tests in ' \"$log\"; [[ $(grep -c '^OK$' \"$log\") == 1 ]]; printf 'ROUND26_CORE_EXACT_SOURCE=PASS\\nACTUAL_DOCKER_CACHE_OFF_SLOT_HTTP_FIXTURE=3/3\\nNO_PHYSICAL_MODEL_OR_PRODUCTION_CHANGE=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
