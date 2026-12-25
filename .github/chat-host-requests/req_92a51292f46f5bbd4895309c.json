@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075537726",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; : round40-readonly-readiness; printf %s 'aW1wb3J0IGpzb24sb3MsdXJsbGliLnJlcXVlc3QsdXJsbGliLmVycm9yCmNsYXNzIE5vUmVkaXJlY3QodXJsbGliLnJlcXVlc3QuSFRUUFJlZGlyZWN0SGFuZGxlcik6CiBkZWYgcmVkaXJlY3RfcmVxdWVzdChzZWxmLCphLCoqayk6cmV0dXJuIE5vbmUKb3A9dXJsbGliLnJlcXVlc3QuYnVpbGRfb3BlbmVyKHVybGxpYi5yZXF1ZXN0LlByb3h5SGFuZGxlcih7fSksTm9SZWRpcmVjdCgpKQpyZXE9dXJsbGliLnJlcXVlc3QuUmVxdWVzdCgiaHR0cDovLzEyNy4wLjAuMToxODE4OS9pbnRlcm5hbC90cmFpbmluZy9zdGF0dXMiLGhlYWRlcnM9eyJBdXRob3JpemF0aW9uIjoiQmVhcmVyICIrb3MuZW52aXJvblsiQUlfQ09SRV9BUElfS0VZIl19KQp3aXRoIG9wLm9wZW4ocmVxLHRpbWVvdXQ9NCkgYXMgcjoKIGQ9anNvbi5sb2FkcyhyLnJlYWQoMTA0ODU3NikpO2Fzc2VydCByLnN0YXR1cz09MjAwCiB3PWRbIndyaXRlciJdOyBzdD13LmdldCgic3RhdGUiKQogcHJpbnQoIkdBVEVfU09VUkNFX01BVENIPSIrc3RyKGQuZ2V0KCJzb3VyY2Vfc2hhMjU2Iik9PSI2OTY4ZGNkMWM4YzUyMmJiMWRhYzQ3Zjk0YTk5YjYzN2MzMTIxMGYwZDI0MDk1NTZlZmNiYjhmYTI1NzY5NTM3IikpCiBwcmludCgiV1JJVEVSX1NUQVRFPSIrKHN0IGlmIHN0IGluICgiTk9fUkVDT1JEIiwiUkVMRUFTRUQiLCJBQ1RJVkUiLCJSRUNPVkVSWV9SRVFVSVJFRCIsIkZBSUxFRCIsIlNUT1BQRUQiKSBlbHNlICJPVEhFUiIpKQogcHJpbnQoIldSSVRFUl9JRExFX1NJR05BTFM9IitzdHIody5nZXQoImtlcm5lbF9sb2NrIik9PSJTSEFSRURfQVZBSUxBQkxFIiBhbmQgdy5nZXQoImRpc3BhdGNoIiwibWlzc2luZyIpIGlzIE5vbmUgYW5kIHcuZ2V0KCJzdG9wX3JlcXVlc3RlZCIpIGlzIEZhbHNlKSkKIGFjdGl2ZT1kLmdldCgiYWN0aXZlIikKIHByaW50KCJBTExfR0FURV9JRExFPSIrc3RyKGlzaW5zdGFuY2UoYWN0aXZlLGRpY3QpIGFuZCBib29sKGFjdGl2ZSkgYW5kIGFsbCh0eXBlKHYpaXMgaW50IGFuZCB2PT0wIGZvciB2IGluIGFjdGl2ZS52YWx1ZXMoKSkgYW5kIGQuZ2V0KCJwZW5kaW5nIik9PVtdIGFuZCBkLmdldCgidHJhbnNpdGlvbmluZyIpPT1bXSBhbmQgZC5nZXQoInF1ZXVlZCIpPT0wIGFuZCBkLmdldCgiaGFuZG9mZiIpIGlzIEZhbHNlKSkK' | base64 -d | docker exec -i ai-core-model-gate python3 -B -; c=/sys/fs/cgroup/ai.slice/ai-core.slice; [[ -d \"$c\" ]]; printf 'PARENT_CPU_QUOTA_FIXED800=%s\\n' \"$([ \"$(cat \"$c/cpu.max\")\" = \"800000 100000\" ] && printf true || printf false)\"; printf 'PARENT_CPUSET_0_7=%s\\n' \"$([ \"$(cat \"$c/cpuset.cpus.effective\")\" = \"0-7\" ] && printf true || printf false)\"; printf 'PARENT_MEMORY_34_36=%s\\n' \"$([[ $(cat \"$c/memory.high\") == 36507222016 && $(cat \"$c/memory.max\") == 38654705664 ]] && printf true || printf false)\"; printf 'NO_ADMIN_OR_MODEL_GENERATION=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
