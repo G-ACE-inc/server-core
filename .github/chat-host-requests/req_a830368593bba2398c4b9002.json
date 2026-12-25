@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074600501",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/debug-ai\"; log=\"$root/round30-lord-artifact-authority-fixtures.log\"; [[ ! -e \"$log\" && $(git -C \"$repo\" rev-parse HEAD) == c64775f9392e67f852e8bbc9a466e49f7f58ebdc && -z $(git -C \"$repo\" status --porcelain) ]]; timeout 18s git -C \"$repo\" fetch -q --depth=1 origin 902bf54dab1d505d97e4c75e1e6df4e3ec820d31 >>\"$log\" 2>&1; git -C \"$repo\" checkout --detach FETCH_HEAD -q >>\"$log\" 2>&1; [[ $(git -C \"$repo\" rev-parse HEAD) == 902bf54dab1d505d97e4c75e1e6df4e3ec820d31 && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 27a5948791861134aef39e78226f59e24c8a0c69 && -z $(git -C \"$repo\" status --porcelain) ]]; image=node:24.20.0-bookworm-slim; docker image inspect \"$image\" --format '{{.Id}}' >>\"$log\"; timeout 30s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 512m --memory-swap 512m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --workdir /candidate --mount \"type=bind,source=$repo,target=/candidate,readonly\" --entrypoint node \"$image\" --test /candidate/server/tests/actions-artifact-evidence.test.cjs >>\"$log\" 2>&1; grep -Eq '^# pass 42$|^ℹ pass 42$' \"$log\"; grep -Eq '^# fail 0$|^ℹ fail 0$' \"$log\"; printf 'ROUND30_LORD_EXACT_SOURCE=PASS\\nACTUAL_ARTIFACT_AUTHORITY_HTTP_FIXTURE=42/42\\nNO_REAL_GITHUB_TGSERVER_OR_PRODUCTION_CHANGE=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
