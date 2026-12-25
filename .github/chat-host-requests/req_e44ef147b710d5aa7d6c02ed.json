@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/ai-core/commit/b6814df4f58ee7e5f2336d11c8fe354dbae223be",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; log=\"$root/core-resource-8c-preflight.log\"; [[ -d \"$repo\" && ! -e \"$log\" ]] ; [[ $(git -C \"$repo\" rev-parse HEAD) == 05b33c6e65b7e815c61d4d6ca8b737f53465e6ee && -z $(git -C \"$repo\" status --porcelain) ]]; timeout 30s git -C \"$repo\" fetch -q --depth=1 origin b6814df4f58ee7e5f2336d11c8fe354dbae223be >> \"$root/setup.log\" 2>&1; git -C \"$repo\" checkout --detach FETCH_HEAD -q >> \"$root/setup.log\" 2>&1; [[ $(git -C \"$repo\" rev-parse HEAD) == b6814df4f58ee7e5f2336d11c8fe354dbae223be && $(git -C \"$repo\" rev-parse HEAD^{tree}) == d3ab797574da8650c47e8f717521c52fda4d5683 && -z $(git -C \"$repo\" status --porcelain) ]]; cd \"$repo\"; dir=docs/candidates/contabo-personal-resource; for f in \"$dir\"/model-policy*.yaml; do PYTHONDONTWRITEBYTECODE=1 python3 -B -m runtime.model_gate --preflight --policy \"$f\" --compose \"$dir/compose.runtime.contabo-8c.source-only.yml\" >> \"$log\" 2>&1; done; [[ $(grep -c '^MODEL_GATE_PREFLIGHT=PASS MODEL_COUNT=4' \"$log\") == 5 ]]; PYTHONDONTWRITEBYTECODE=1 python3 -B -c 'exec(\"from pathlib import Path\\nfrom runtime.model_gate import load_policy,model_specs_from_compose,verify_parent_budget,AdmissionError\\nbase=Path('\"'\"'docs/candidates/contabo-personal-resource'\"'\"');p=load_policy(base/'\"'\"'model-policy.contabo-8c.normal-source-only.yaml'\"'\"');s=model_specs_from_compose(base/'\"'\"'compose.runtime.contabo-8c.source-only.yml'\"'\"',p)\\ntry:\\n    result=verify_parent_budget(s,p)\\nexcept AdmissionError as exc:\\n    if exc.code!='\"'\"'SHARED_PARENT_BUDGET_INVALID'\"'\"':raise\\n    print('\"'\"'ACTUAL_PARENT_GUARD=BLOCKED_SHARED_PARENT_BUDGET_INVALID'\"'\"')\\nelse:\\n    print('\"'\"'ACTUAL_PARENT_GUARD=PASS_READ_ONLY_SNAPSHOT_ONLY'\"'\"')\\n\")' >> \"$log\" 2>&1; grep -Eq '^ACTUAL_PARENT_GUARD=(BLOCKED_SHARED_PARENT_BUDGET_INVALID|PASS_READ_ONLY_SNAPSHOT_ONLY)$' \"$log\"; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=lord-ai-core\\nACTION=ISOLATED_8C_SOURCE_PREFLIGHT_ONLY\\nSOURCE=b6814df4f58ee7e5f2336d11c8fe354dbae223be\\nSOURCE_CONFIGS=5\\nPASSED=5\\n'; grep '^ACTUAL_PARENT_GUARD=' \"$log\"; printf 'PHYSICAL_MODEL_STARTED=false\\nPRODUCTION_CHANGED=false\\nEXIT_CODE=0\\nPROJECT_END=lord-ai-core\\n========== GACE_RESULT_END ==========\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
