@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8069849042",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=lord-ai-core\\nACTION=CONDITIONAL_MAINTENANCE_READ_ONLY_PREFLIGHT\\n'; for n in ai-core-model-gate ai-mimo9b ai-qwen38 ai-deepseek4b cursor-lord-mimo9b-dev; do [[ $(docker inspect --format '{{.State.Running}}' \"$n\") == true ]]; done; [[ $(docker inspect --format '{{.Image}}' ai-core-model-gate) == sha256:ad9cf9bd5fb445208743c3b026c523f6dac2f0829ff5df0a296bf1d6c2d4f712 ]]; [[ $(docker inspect --format '{{.Image}}' cursor-lord-mimo9b-dev) == sha256:bb30a85b3f1963cb1b731c0dc989a6762a5e9cfbb19005796aa0ee9cd8e01ba1 ]]; [[ $(docker inspect --format '{{(index (index .NetworkSettings.Ports \"8080/tcp\") 0).HostPort}}' cursor-lord-mimo9b-dev) == 18427 ]]; docker exec ai-core-model-gate python3 -B -c 'exec(\"import os,json,urllib.request\\nclass NoRedirect(urllib.request.HTTPRedirectHandler):\\n def redirect_request(self,*args,**kwargs):return None\\nop=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect());key=os.environ.get('\"'\"'AI_CORE_API_KEY'\"'\"','\"'\"''\"'\"')\\nif len(key)<16:raise SystemExit('\"'\"'OWNER_AUTH_UNAVAILABLE'\"'\"')\\ndef get(path):\\n req=urllib.request.Request('\"'\"'http://127.0.0.1:18189'\"'\"'+path,headers={'\"'\"'Authorization'\"'\"':'\"'\"'Bearer '\"'\"'+key},method='\"'\"'GET'\"'\"')\\n with op.open(req,timeout=3) as response:\\n  if response.status!=200:raise SystemExit('\"'\"'GATE_READBACK_NOT_OK'\"'\"')\\n  return json.loads(response.read(1048576))\\nsource=get('\"'\"'/internal/source/status'\"'\"');h=get('\"'\"'/internal/handoff/status'\"'\"');r=get('\"'\"'/internal/resources/status'\"'\"');allowed={'\"'\"'coder'\"'\"','\"'\"'dasd4b'\"'\"','\"'\"'deepseek4b'\"'\"','\"'\"'mimo9b'\"'\"','\"'\"'qwen35'\"'\"','\"'\"'qwen38'\"'\"'}\\nif source.get('\"'\"'source_sha256'\"'\"')!='\"'\"'6968dcd1c8c522bb1dac47f94a99b637c31210f0d2409556efcbb8fa25769537'\"'\"':raise SystemExit('\"'\"'GATE_SOURCE_CHANGED'\"'\"')\\nif set(h.get('\"'\"'active'\"'\"',{}))!=allowed or set(r.get('\"'\"'active'\"'\"',{}))!=allowed or any(type(v) is not int or v!=0 for v in [*h['\"'\"'active'\"'\"'].values(),*r['\"'\"'active'\"'\"'].values()]):raise SystemExit('\"'\"'GATE_ACTIVE_OR_UNVERIFIED'\"'\"')\\nif h.get('\"'\"'handoff'\"'\"','\"'\"'UNKNOWN'\"'\"') is not None or h.get('\"'\"'recovery_pending'\"'\"')!=[] or r.get('\"'\"'queued'\"'\"')!=0 or r.get('\"'\"'admission_inflight'\"'\"')!=0 or r.get('\"'\"'transitioning'\"'\"')!=[] or r.get('\"'\"'recovery_pending'\"'\"')!=[]:raise SystemExit('\"'\"'GATE_NOT_IDLE'\"'\"')\\nprint('\"'\"'CURRENT_GATE_IDLE_SOURCE_MATCH=PASS'\"'\"')\\n\")'; python3 -B -c 'exec(\"import json,urllib.request\\nclass NoRedirect(urllib.request.HTTPRedirectHandler):\\n def redirect_request(self,*args,**kwargs):return None\\nop=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())\\nwith op.open('\"'\"'http://127.0.0.1:18427/slots'\"'\"',timeout=3) as res:\\n slots=json.loads(res.read(65536));assert res.status==200\\nif not isinstance(slots,list) or not slots or not all(type(x.get('\"'\"'is_processing'\"'\"')) is bool and not x['\"'\"'is_processing'\"'\"'] for x in slots if isinstance(x,dict)) or not all(isinstance(x,dict) for x in slots):raise SystemExit('\"'\"'CURSOR_SLOTS_NOT_PROVEN_IDLE'\"'\"')\\nprint('\"'\"'CURSOR_NATIVE_SLOTS_IDLE=PASS'\"'\"')\\n\")'; running=$(docker ps --format '{{.Names}}'); for n in ai-dasd4b ai-core-training-owner ai-granite ai-qwen3 ai-ministral ai-coder ai-qwen35; do if grep -Fxq \"$n\" <<< \"$running\"; then printf 'UNEXPECTED_OWNER_RUNNING\\n'; exit 3; fi; done; [[ -z $(docker ps -a --filter name=^/mimo-bench-stage1-per-request-budget-check$ --format '{{.Names}}') ]]; [[ -z $(ss -H -ltn 'sport = :18710') ]]; docker image inspect sha256:bb30a85b3f1963cb1b731c0dc989a6762a5e9cfbb19005796aa0ee9cd8e01ba1 --format '{{.Id}}'; printf 'RUNTIME_CPU_SETTING_AUTHORIZATION='; if sudo -n -l /usr/bin/systemctl set-property --runtime ai-core.slice CPUQuota=800% AllowedCPUs=0-7 >/dev/null 2>&1; then printf 'AVAILABLE\\n'; else printf 'UNVERIFIED\\n'; fi; printf 'VERIFY=READ_ONLY_PREFLIGHT_NO_MUTATION\\nEXIT_CODE=0\\nPROJECT_END=lord-ai-core\\n========== GACE_RESULT_END ==========\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
