@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8071804599",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; log=\"$root/round22-corrected-tree-test.log\"; [[ -f \"$log\" && ! -L \"$log\" ]]; [[ $(git -C \"$root/ai-core\" rev-parse HEAD) == 5605351d10ad0cd1de6334b6d6310bd21734e1b7 && $(git -C \"$root/ai-core\" rev-parse HEAD^{tree}) == aa97500b8085872c5eed0625873d71fcca5e06ff && $(git -C \"$root/debug-ai\" rev-parse HEAD) == bc46da777b0bb6744b3875d1a14611857d97a122 && $(git -C \"$root/debug-ai\" rev-parse HEAD^{tree}) == cc709ea6303d73ee7249c7b6f9d76e88e81f0d46 ]]; grep -Eq '^Ran 8 tests in ' \"$log\"; [[ $(grep -c '^OK$' \"$log\") == 1 && $(grep -c '^test_.*\\.\\.\\. ok$' \"$log\") == 8 ]]; printf 'ROUND22_PREEXISTING_TEST_LOG=8/8_PASS\\nEXACT_BOTH_SOURCE_TREES=PASS\\nORIGINAL_WRONG_EXPECTED_COUNT_CORRECTED=true\\nTEST_NOT_REEXECUTED=true\\nPRODUCTION_CHANGED=false\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
