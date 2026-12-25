@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8071324027",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; out=\"$root/historical-r2-stopped-runtime-map.json\"; [[ ! -e \"$out\" ]]; python3 -B -c 'exec(\"import json,subprocess,pathlib,os\\ndef docker(*a):return subprocess.check_output([\\\"docker\\\",*a],timeout=8,text=True).strip()\\nids=docker(\\\"ps\\\",\\\"-a\\\",\\\"--filter\\\",\\\"label=com.docker.compose.service=debug-ai\\\",\\\"--format\\\",\\\"{{.ID}}\\\").splitlines(); result=[];found=0;inaccessible=0;unknown=0\\nfor ident in ids:\\n if docker(\\\"inspect\\\",\\\"--format\\\",\\\"{{.State.Running}}\\\",ident)==\\\"true\\\":continue\\n mounts=json.loads(docker(\\\"inspect\\\",\\\"--format\\\",\\\"{{json .Mounts}}\\\",ident)); candidates=[m for m in mounts if m.get(\\\"Destination\\\") in (\\\"/app/runtime\\\",\\\"/runtime\\\")];\\n if len(candidates)!=1:unknown+=1;continue\\n m=candidates[0];src=pathlib.Path(m[\\\"Source\\\"]);p=src/\\\"durable/run-state-v2/run_mxfpo6db_26b912fd5d.json\\\";status=\\\"ABSENT\\\"\\n try:\\n  st=p.lstat();assert p.is_file() and not p.is_symlink(); status=\\\"FOUND\\\";found+=1\\n except PermissionError:status=\\\"INACCESSIBLE\\\";inaccessible+=1\\n except FileNotFoundError:pass\\n result.append({\\\"container_id\\\":ident,\\\"runtime_destination\\\":m[\\\"Destination\\\"],\\\"mount_type\\\":m[\\\"Type\\\"],\\\"source\\\":str(src),\\\"status\\\":status})\\nout=pathlib.Path(\\\"/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36/historical-r2-stopped-runtime-map.json\\\");f=out.open(\\\"x\\\");json.dump(result,f);f.close();print(\\\"EXACT_R2_PATH_ACCESSIBLE_MATCHES=\\\"+str(found));print(\\\"ACTUAL_RUNTIME_MOUNTS_INACCESSIBLE=\\\"+str(inaccessible));print(\\\"UNRECOGNIZED_RUNTIME_MOUNT=\\\"+str(unknown));print(\\\"NO_RUNTIME_EXECUTION_OR_CHANGE=true\\\")\")'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
