@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8071219521",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; f=\"$root/historical-r2-location.readonly\"; [[ -f \"$f\" && ! -L \"$f\" ]]; n=$(wc -l < \"$f\"); if [[ \"$n\" == 1 ]]; then printf 'SAVED_SEARCH_EXACT_MATCH=ONE\\n'; elif [[ \"$n\" == 0 ]]; then printf 'SAVED_SEARCH_EXACT_MATCH=NONE_OBSERVED_INCOMPLETE_SEARCH\\n'; else printf 'SAVED_SEARCH_EXACT_MATCH=MULTIPLE\\n'; fi; all=$(docker ps -a --filter label=com.docker.compose.service=debug-ai --format '{{.ID}}'); if [[ -z \"$all\" ]]; then printf 'DEBUG_AI_COMPOSE_CONTAINERS=NONE\\n'; else printf 'DEBUG_AI_COMPOSE_CONTAINERS=PRESENT\\n'; fi; v=$(docker volume ls --filter label=com.docker.compose.volume=debug_ai_runtime --format '{{.Name}}'); if [[ -z \"$v\" ]]; then printf 'DEBUG_AI_RUNTIME_VOLUMES=NONE\\n'; else printf 'DEBUG_AI_RUNTIME_VOLUMES=PRESENT\\n'; fi; printf 'NO_RUN_EXECUTED_OR_CHANGED=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
