@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8072053247",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; log=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36/round23-gold-missing-tests-recovery.log; base=/home/admin1/mimo-phase-b-20261217/bench/results/20261218T150628Z; if grep -q 'FileNotFoundError:.*20261218T150628Z' \"$log\"; then printf 'MISSING_CONTAINER_BIND_IS_SAVED_S12_RESULTS=YES\\n'; else printf 'MISSING_CONTAINER_BIND_IS_SAVED_S12_RESULTS=NO_OR_UNKNOWN\\n'; fi; if [[ -d \"$base\" && -r \"$base\" && ! -L \"$base\" ]]; then printf 'ORIGINAL_S12_RESULTS_DIRECTORY=READABLE\\n'; else printf 'ORIGINAL_S12_RESULTS_DIRECTORY=UNAVAILABLE\\n'; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
