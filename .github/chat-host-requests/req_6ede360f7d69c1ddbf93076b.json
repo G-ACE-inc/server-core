@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8076638947",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; log=\"$root/round38-native-json-fixture.log\"; [[ ! -e \"$log\" && $(git -C \"$repo\" rev-parse HEAD) == e32d8853b2d33aee24eaf3632f3fb083a77bacc5 && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 7c4823f97c777e6a96c81419958a5a27a293d9b6 ]]; stage=\"$root/round38-core-130aca77\"; [[ ! -e \"$stage\" ]]; mkdir -m 700 \"$stage\"; timeout 18s git -C \"$repo\" fetch -q --depth=1 origin 130aca770ad6a28f5d9e06505f25104df8cbda9f >\"$log\" 2>&1; [[ $(git -C \"$repo\" rev-parse FETCH_HEAD) == 130aca770ad6a28f5d9e06505f25104df8cbda9f && $(git -C \"$repo\" rev-parse FETCH_HEAD^{tree}) == 575c8f4d64b98cbf171e2731e1ca70f4b09dddeb ]]; git -C \"$repo\" archive FETCH_HEAD | tar -x -C \"$stage\"; chmod 755 \"$stage\"; [[ $(git hash-object \"$stage/runtime/model_gate.py\") == cb14cab4f7ad35e374a9247de03b0defc68437e6 && $(git hash-object \"$stage/tests/test_native_transport_recovery.py\") == dbb131f329a3828774146bbdfe6d70fa59268efb && $(git hash-object \"$stage/tests/test_independent_cove_gate.py\") == a4051a584c298b7016fb1198d9fdb0553bb4eaea && $(git hash-object \"$stage/tests/test_reflection_gate.py\") == 91b9fb78bf6a368c9ce636dc1c1e42e80f99c693 ]]; [[ $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge 2097152 ]]; image=ai-core-mimo-harness:local; docker image inspect \"$image\" --format '{{.Id}}' >>\"$log\"; set +e; timeout 45s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 768m --memory-swap 768m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --workdir /candidate -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/candidate:/candidate/tests -e HOME=/tmp --mount \"type=bind,source=$stage,target=/candidate,readonly\" --entrypoint python3 \"$image\" -P -B -c 'exec('\"'\"'import importlib.util,pathlib,os,unittest,sys\\nroot=pathlib.Path(\"/candidate\")\\nmods=[\"runtime.model_gate\",\"test_native_transport_recovery\",\"test_native_terminal_metrics\",\"test_inference_support_gate\",\"test_personal_native_gate\",\"test_model_gate\"]\\nassert all(pathlib.Path(importlib.util.find_spec(m).origin).resolve().is_relative_to(root) for m in mods)\\nassert os.statvfs(\"/candidate/runtime\").f_flag & os.ST_RDONLY\\nnames=[\"test_native_transport_recovery.NativeTransportRecoveryTests\",\"test_independent_cove_gate.IndependentCoveGateTests\",\"test_reflection_gate.ReflectionGateTests\"]\\nsuite=unittest.defaultTestLoader.loadTestsFromNames(names)\\nassert suite.countTestCases()==25\\nr=unittest.TextTestRunner(verbosity=2).run(suite)\\nassert all(not getattr(m,\"__file__\",None) or pathlib.Path(m.__file__).resolve().is_relative_to(root/\"runtime\") for k,m in tuple(sys.modules.items()) if k==\"runtime\" or k.startswith(\"runtime.\"))\\nprint(f\"EXACT_R38_NATIVE_JSON_COUNTS={r.testsRun},{len(r.failures)},{len(r.errors)},{len(r.skipped)}\")\\nraise SystemExit(0 if r.testsRun==25 and r.wasSuccessful() and not r.skipped else 1)\\n'\"'\"')' >>\"$log\" 2>&1; rc=$?; set -e; git -C \"$repo\" diff --quiet HEAD --; sha256sum \"$log\" >\"$log.sha256\"; counts=$(grep -E '^EXACT_R38_NATIVE_JSON_COUNTS=[0-9]+,[0-9]+,[0-9]+,[0-9]+$' \"$log\" || :); if [[ \"$rc\" == 0 && \"$counts\" == 'EXACT_R38_NATIVE_JSON_COUNTS=25,0,0,0' ]]; then printf 'EXACT_R38_NATIVE_JSON_COUNTS=25,0,0,0\\nCANDIDATE_RUNTIME_ORIGINS=PASS\\nOLD_CHECKOUT_PRESERVED=true\\nNO_MODEL_OR_PRODUCTION_CHANGE=true\\n'; else printf '%s\\n' \"${counts:-EXACT_R38_NATIVE_JSON_COUNTS=UNKNOWN}\"; printf 'EXIT=%d\\n' \"$rc\"; exit 1; fi\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
