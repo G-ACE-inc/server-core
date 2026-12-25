@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075430182",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; ids=$(docker ps --filter label=com.docker.compose.service=sandbox-runner --format '{{.ID}}'); [[ -n \"$ids\" ]]; selected=; for c in $(printf '%s\\n' \"$ids\"|sort); do [[ \"$c\" =~ ^[a-f0-9]{12,64}$ && $(docker inspect --format '{{.HostConfig.NetworkMode}} {{.HostConfig.ReadonlyRootfs}}' \"$c\") == 'none true' ]] || continue; img=$(docker inspect --format '{{.Image}}' \"$c\"); [[ \"$img\" =~ ^sha256:[a-f0-9]{64}$ && $(docker image inspect --format '{{json .Config.Volumes}}' \"$img\") == null ]] || continue; [[ $(docker exec \"$c\" /usr/local/bin/node --version) == v24.20.0 ]] || continue; if docker exec \"$c\" python3 -B -c 'import sys,platform; assert sys.version_info[:2]==(3,11) and platform.machine()==\"x86_64\"' >/dev/null 2>&1; then selected=\"$img\"; break; fi; done; if [[ -z \"$selected\" ]]; then printf 'EXISTING_SIDECAR_COMPATIBLE_CP311=NOT_OBSERVED\\nNO_INSTALL_OR_MODEL=true\\n'; exit 0; fi; timeout 15s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 0.5 --memory 256m --memory-swap 256m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --entrypoint python3 \"$selected\" -P -B -c 'import sys,platform,sysconfig,venv,ctypes; assert sys.version_info[:2]==(3,11) and platform.machine()==\"x86_64\" and sysconfig.get_platform()==\"linux-x86_64\"; f=ctypes.CDLL(None).gnu_get_libc_version; f.restype=ctypes.c_char_p; glibc=tuple(map(int,f().decode().split(\".\")[:2])); assert glibc>=(2,36); print(\"EXISTING_SIDECAR_COMPATIBLE_CP311=PASS\"); print(\"CP311_X86_64_GLIBC_GE_2_36=true\"); print(\"NO_INSTALL_OR_MODEL=true\")'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
