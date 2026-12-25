@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8068233677",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; cd /home/admin1/server-core; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=lord-ai-core\\nACTION=GATE_READ_ONLY_OWNER_STATUS\\n'; docker inspect --format '{{.Name}} project={{index .Config.Labels \"com.docker.compose.project\"}} workdir={{index .Config.Labels \"com.docker.compose.project.working_dir\"}} files={{index .Config.Labels \"com.docker.compose.project.config_files\"}} cgroup={{.HostConfig.CgroupParent}}' ai-core-model-gate ai-mimo9b cursor-lord-mimo9b-dev ai-qwen38 ai-deepseek4b; printf 'PARENT_CONTROL_GROUP='; systemctl show ai-core.slice --property=ControlGroup --value; cg=$(systemctl show ai-core.slice --property=ControlGroup --value); if [[ $cg == /ai-core.slice ]]; then for f in cpu.max cpuset.cpus.effective memory.current memory.high memory.max memory.swap.current memory.events; do printf 'PARENT_%s=' \"$f\"; cat \"/sys/fs/cgroup$cg/$f\"; done; else printf 'PARENT_UNVERIFIED\\n'; fi; timeout 55s docker exec ai-core-model-gate python3 -B -c 'exec(\"import json, os, urllib.request, urllib.error\\nclass NoRedirect(urllib.request.HTTPRedirectHandler):\\n    def redirect_request(self,*args,**kwargs): return None\\nop=urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())\\nkey=os.environ.get('\"'\"'AI_CORE_API_KEY'\"'\"','\"'\"''\"'\"')\\nports={'\"'\"'deepseek4b'\"'\"':18187,'\"'\"'qwen38'\"'\"':18188,'\"'\"'mimo9b'\"'\"':18189,'\"'\"'dasd4b'\"'\"':18190}\\npaths={'\"'\"'/health'\"'\"':('\"'\"'status'\"'\"','\"'\"'gate_model'\"'\"'),'\"'\"'/v1/models'\"'\"':('\"'\"'data'\"'\"',),'\"'\"'/internal/source/status'\"'\"':('\"'\"'source_sha256'\"'\"','\"'\"'gate_model'\"'\"'),'\"'\"'/internal/handoff/status'\"'\"':('\"'\"'resident'\"'\"','\"'\"'active'\"'\"','\"'\"'handoff'\"'\"','\"'\"'recovery_pending'\"'\"'),'\"'\"'/internal/resources/status'\"'\"':('\"'\"'memory'\"'\"','\"'\"'cpu_max'\"'\"','\"'\"'cpu_stat'\"'\"','\"'\"'memory_events'\"'\"','\"'\"'active'\"'\"','\"'\"'queued'\"'\"','\"'\"'admission_inflight'\"'\"','\"'\"'transitioning'\"'\"','\"'\"'recovery_pending'\"'\"','\"'\"'parent_cpu_shared'\"'\"','\"'\"'personal_model_resource_profile'\"'\"','\"'\"'max_active'\"'\"','\"'\"'max_resident'\"'\"')}\\nfor model,port in ports.items():\\n    for path,fields in paths.items():\\n        if path!='\"'\"'/health'\"'\"' and len(key)<16:\\n            print(json.dumps({'\"'\"'model'\"'\"':model,'\"'\"'path'\"'\"':path,'\"'\"'status'\"'\"':'\"'\"'LOCAL_AUTH_NOT_AVAILABLE'\"'\"'}));continue\\n        try:\\n            headers={} if path=='\"'\"'/health'\"'\"' else {'\"'\"'Authorization'\"'\"':'\"'\"'Bearer '\"'\"'+key}\\n            req=urllib.request.Request(f'\"'\"'http://127.0.0.1:{port}'\"'\"'+path,headers=headers,method='\"'\"'GET'\"'\"')\\n            with op.open(req,timeout=2) as res:\\n                data=json.loads(res.read(1048576)); selected={k:data[k] for k in fields if k in data};\\n                if path=='\"'\"'/v1/models'\"'\"': selected={'\"'\"'ids'\"'\"':[x.get('\"'\"'id'\"'\"') for x in data.get('\"'\"'data'\"'\"',[]) if isinstance(x,dict)][:16]}\\n                print(json.dumps({'\"'\"'model'\"'\"':model,'\"'\"'path'\"'\"':path,'\"'\"'status'\"'\"':res.status,'\"'\"'observed'\"'\"':selected},ensure_ascii=False,sort_keys=True))\\n        except urllib.error.HTTPError as e: print(json.dumps({'\"'\"'model'\"'\"':model,'\"'\"'path'\"'\"':path,'\"'\"'status'\"'\"':e.code}))\\n        except (OSError,ValueError,TypeError) as e: print(json.dumps({'\"'\"'model'\"'\"':model,'\"'\"'path'\"'\"':path,'\"'\"'status'\"'\"':type(e).__name__}))\\nprint('\"'\"'GATE_READ_ONLY_STATUS_COMPLETED'\"'\"')\\n\")'; printf 'VERIFY=READ_ONLY_OWNER_STATUS_RETURNED\\nEXIT_CODE=0\\nPROJECT_END=lord-ai-core\\n========== GACE_RESULT_END ==========\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
