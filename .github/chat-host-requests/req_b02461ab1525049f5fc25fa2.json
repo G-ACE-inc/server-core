@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8070849513",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; printf %s 'aW1wb3J0IGpzb24sb3MsdXJsbGliLnJlcXVlc3QsdXJsbGliLmVycm9yLHNvY2tldCxodHRwLmNsaWVudApjbGFzcyBOKHVybGxpYi5yZXF1ZXN0LkhUVFBSZWRpcmVjdEhhbmRsZXIpOgogZGVmIHJlZGlyZWN0X3JlcXVlc3Qoc2VsZiwqYSwqKmspOnJldHVybiBOb25lCm9wPXVybGxpYi5yZXF1ZXN0LmJ1aWxkX29wZW5lcih1cmxsaWIucmVxdWVzdC5Qcm94eUhhbmRsZXIoe30pLE4oKSk7cmVxPXVybGxpYi5yZXF1ZXN0LlJlcXVlc3QoImh0dHA6Ly8xMjcuMC4wLjE6MTgxODkvaW50ZXJuYWwvdHJhaW5pbmcvc3RhdHVzIixoZWFkZXJzPXsiQXV0aG9yaXphdGlvbiI6IkJlYXJlciAiK29zLmVudmlyb25bIkFJX0NPUkVfQVBJX0tFWSJdfSkKd2l0aCBvcC5vcGVuKHJlcSx0aW1lb3V0PTQpIGFzIHI6CiBzPWpzb24ubG9hZHMoci5yZWFkKDEwNDg1NzYpKTthc3NlcnQgci5zdGF0dXM9PTIwMCBhbmQgcy5nZXQoInNvdXJjZV9zaGEyNTYiKT09IjY5NjhkY2QxYzhjNTIyYmIxZGFjNDdmOTRhOTliNjM3YzMxMjEwZjBkMjQwOTU1NmVmY2JiOGZhMjU3Njk1MzciCiB3PXNbIndyaXRlciJdO3N0PXdbInN0YXRlIl07cHJpbnQoIldSSVRFUl9TVEFURT0iKyhzdCBpZiBzdCBpbiAoIk5PX1JFQ09SRCIsIlJFTEVBU0VEIiwiQUNUSVZFIiwiUkVDT1ZFUllfUkVRVUlSRUQiLCJGQUlMRUQiLCJTVE9QUEVEIikgZWxzZSAiVU5SRUNPR05JWkVEIikpO3ByaW50KCJXUklURVJfSURMRV9TSUdOQUxTPSIrKCJQQVNTIiBpZiB3WyJrZXJuZWxfbG9jayJdPT0iU0hBUkVEX0FWQUlMQUJMRSIgYW5kIHdbImRpc3BhdGNoIl0gaXMgTm9uZSBhbmQgd1sic3RvcF9yZXF1ZXN0ZWQiXSBpcyBGYWxzZSBlbHNlICJVTlZFUklGSUVEIikpCmNsYXNzIFUoaHR0cC5jbGllbnQuSFRUUENvbm5lY3Rpb24pOgogZGVmIF9faW5pdF9fKHNlbGYsbik6c2VsZi5uPW47c3VwZXIoKS5fX2luaXRfXygibG9jYWxob3N0Iix0aW1lb3V0PTMpCiBkZWYgY29ubmVjdChzZWxmKToKICBzZWxmLnNvY2s9c29ja2V0LnNvY2tldChzb2NrZXQuQUZfVU5JWCxzb2NrZXQuU09DS19TVFJFQU0pO3NlbGYuc29jay5zZXR0aW1lb3V0KDMpO3NlbGYuc29jay5jb25uZWN0KCIvcnVuL2FpLWNvcmUtYmFja2VuZC8iK3NlbGYubisiLnNvY2siKQpmb3IgbiBpbiAoInF3ZW4zOCIsImRlZXBzZWVrNGIiKToKIHRyeToKICBjPVUobik7Yy5yZXF1ZXN0KCJHRVQiLCIvaGVhbHRoIik7cj1jLmdldHJlc3BvbnNlKCk7dj1qc29uLmxvYWRzKHIucmVhZCg2NTUzNikpO2MuY2xvc2UoKTtwcmludChuLnVwcGVyKCkrIl9OQVRJVkVfSEVBTFRIPSIrKCJQQVNTIiBpZiByLnN0YXR1cz09MjAwIGFuZCB2LmdldCgic3RhdHVzIik9PSJvayIgZWxzZSAiVU5WRVJJRklFRCIpKQogZXhjZXB0IEV4Y2VwdGlvbjpwcmludChuLnVwcGVyKCkrIl9OQVRJVkVfSEVBTFRIPVVOVkVSSUZJRUQiKQo=' | base64 -d | docker exec -i ai-core-model-gate python3 -B -\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
