@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/41",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; out=\"$root/r2-original-issue41-exact-matches.jsonl\"; [[ ! -e \"$out\" ]] && command -v gh >/dev/null; timeout 50s gh api --paginate 'repos/seigo-gace/debug-ai/issues/41/comments?per_page=100' --jq '.[] | select(.body | contains(\"run_mxfpo6db_26b912fd5d\")) | {id,html_url,body}' > \"$out\"; python3 -B -c 'import json,sys; rows=[json.loads(x) for x in open(sys.argv[1]) if x.strip()]; assert all(\"run_mxfpo6db_26b912fd5d\" in x[\"body\"] for x in rows); print(\"ISSUE41_EXACT_R2_COMMENT_MATCHES=\"+str(len(rows))); print(\"FULL_PAGINATED_SEARCH_COMPLETE=true\"); print(\"MATCHES_PRIVATE_SAVED=true\")' \"$out\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
