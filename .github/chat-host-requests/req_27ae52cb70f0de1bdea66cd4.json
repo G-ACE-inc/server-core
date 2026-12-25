@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8072504639",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; log=\"$root/round27-exact-source-decision-dependency-test.log\"; deps=/home/admin1/projects/ai-core/.ai-core/distillation-venv/lib/python3.12/site-packages; [[ ! -e \"$log\" && $(git -C \"$repo\" rev-parse HEAD) == 393cfb7fc55110a43742c1f70f0d02e2aa003aef && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 7f2de172c99c7e3d82fd65f15cf7e9e7d0cde33f && -d \"$deps/torch\" && -d \"$deps/safetensors\" ]]; [[ $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge 4194304 ]]; image=ai-core-model-gate:local; docker image inspect \"$image\" --format '{{.Id}}' >\"$log\"; timeout 45s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 1g --memory-swap 1g --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --workdir /candidate -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/candidate:/candidate/tests:/opt/ai-core-training-packages -e HOME=/tmp -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 --mount \"type=bind,source=$repo,target=/candidate,readonly\" --mount \"type=bind,source=$deps,target=/opt/ai-core-training-packages,readonly\" --entrypoint python3 \"$image\" -P -B -c 'import importlib.util,pathlib,hashlib,sys,unittest; from pathlib import Path; bindings={'\"'\"'runtime/training_writer.py'\"'\"': '\"'\"'380c49bd47ae6efac0bd937bc3f0fd95a58f94642b6633451cd786e615448797'\"'\"', '\"'\"'runtime/decision_inference.py'\"'\"': '\"'\"'699415bedeff81161c1b2746c7ea4e99b08a46b3b424d8f438b1803e09f74d43'\"'\"', '\"'\"'runtime/decision_artifacts.py'\"'\"': '\"'\"'0da5fe29256447ab72456e877ad0aad3fb22065af54ab134211cca8402286097'\"'\"', '\"'\"'runtime/decision_fern.py'\"'\"': '\"'\"'4df1873f802e1e88894f95a05a3c998d22008dfc6e92f0b70db3398294032f08'\"'\"', '\"'\"'tests/test_decision_artifacts.py'\"'\"': '\"'\"'f9abd1fb2be8956a888c37c665e909acfdd98a7f7d356f743f9c7ce44cc602fa'\"'\"', '\"'\"'tests/test_decision_inference.py'\"'\"': '\"'\"'d2c70bdd64b7bca3a46f2f7c42371c40ca0a4ffcc73fd47ea2b9e09fd44a60ab'\"'\"', '\"'\"'tests/test_decision_fern.py'\"'\"': '\"'\"'51c63e9a9ff6b1e2aa739314c5de5c37fe42e70797ca9c745ca3316153bfe235'\"'\"'}; root=Path(\"/candidate\"); names=[\"runtime.training_writer\",\"runtime.decision_inference\",\"runtime.decision_artifacts\",\"runtime.decision_fern\",\"test_decision_artifacts\",\"test_decision_inference\",\"test_decision_fern\"]; assert all(Path(importlib.util.find_spec(n).origin).resolve()==root / f and hashlib.sha256((root/f).read_bytes()).hexdigest()==bindings[f] for n,f in zip(names,bindings)); suite=unittest.defaultTestLoader.loadTestsFromNames(names[4:]); result=unittest.TextTestRunner(verbosity=2).run(suite); assert all(not getattr(m,\"__file__\",None) or Path(m.__file__).resolve().is_relative_to(root/\"runtime\") for k,m in tuple(sys.modules.items()) if k==\"runtime\" or k.startswith(\"runtime.\")); assert result.testsRun==13 and result.wasSuccessful() and not result.skipped; print(\"CANDIDATE_IMPORTS_AND_FILE_SHA_VERIFIED=PASS\")' >>\"$log\" 2>&1; grep -Eq '^Ran 13 tests in ' \"$log\"; [[ $(grep -c '^OK$' \"$log\") == 1 && $(grep -c '^CANDIDATE_IMPORTS_AND_FILE_SHA_VERIFIED=PASS$' \"$log\") == 1 ]]; printf 'CANDIDATE_IMPORTS_AND_FILE_SHA_VERIFIED=PASS\\nACTUAL_ISOLATED_DECISION_REGRESSION=13/13\\nNO_REGISTERED_MODEL_WEIGHT_OR_OWNER_SOCKET_MOUNT=true\\nNO_PRODUCTION_CHANGE=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
