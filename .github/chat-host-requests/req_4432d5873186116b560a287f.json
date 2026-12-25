@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8071118119",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; cd /home/admin1/server-core; printf %s 'aW1wb3J0IGpzb24saGFzaGxpYixvcyxwYXRobGliCmZyb20gc2NyaXB0cy5zZXJ2ZXJjb3JlX2hvc3Rfb3V0cHV0X2V4cG9ydCBpbXBvcnQgbG9hZF9yZWNvcmQsUkVTVUxUX0RJUgpyb290PXBhdGhsaWIuUGF0aCgiL3RtcC9sb3JkLWZhY3RvcnktaXNvbGF0ZWQtMjAyNjEyMjYtMDViMzNjNmUtNWE3MzJjMzYvcm91bmQyMC1hY3R1YWwtbGVnYWN5LXJlcG9ydHMiKQpyb290Lm1rZGlyKG1vZGU9MG83MDApCnJvd3M9WygibWltbzY0IiwicmVxX2ZkMTQ5YzEzOGNmYmViNTVjNWM5MTdjNiIsMTc0NywiN2YxMTE1MDdhMjA5NWYxNjgxYmM1YjZjMzc2NzRhYzYxZTNhMDQwOThmYTRiNDA4ZGE3ZTM3ODNjZTgzMzA3NSIpLCgicXdlbjY0IiwicmVxX2IzMTBmZWEyOWIyM2Q0NTY3YmQxZjg1NiIsMTIwNiwiOTg0ODZkNjU3MTI2ZDljN2JkNTE4NTIxMGZlZjk2MjkwYmJlMTAxYzljNWZkMmZlOTcyMDcxYzViN2M1OGZkYyIpLCgiZGVlcHNlZWs2NCIsInJlcV83YmIxMzUzN2FjYzBiMmNmMDY2YjRlNmEiLDEyMTQsIjc1NzdlN2EzZmMwMGNkOWRlN2EwOTAyZDU0MDA1ZmM5MzgwYjA4YTRiMDM5YjYwZjVkMDg0MDc5ZDAzZjU1ZmIiKSwoIm1pbW8xMjgiLCJyZXFfMWZhNjlkYTdmZjdmNmJiNTdkNzIyYTQ1IiwxNzU1LCI0ZjZhMTAxNTJjYjM4ZDM3MDMwNzNmMWRkMTBhMDk1NGE2NDZlZmM3NmVlZDVlNmJlYzFmOWIwMzU3MWM4MTJlIildCmZvciBuYW1lLHJlcSxuLHNoYSBpbiByb3dzOgogcj1sb2FkX3JlY29yZChyZXEsUkVTVUxUX0RJUik7Yj1yWyJzdGRvdXQiXS5lbmNvZGUoKTthc3NlcnQgbGVuKGIpPT1uIGFuZCBoYXNobGliLnNoYTI1NihiKS5oZXhkaWdlc3QoKT09c2hhIGFuZCByWyJzdGRlcnIiXT09IiIKIHJlY29yZHM9W2pzb24ubG9hZHMoeCkgZm9yIHggaW4gclsic3Rkb3V0Il0uc3BsaXRsaW5lcygpIGlmIHguc3RhcnRzd2l0aCgieyIpXTthc3NlcnQgbGVuKHJlY29yZHMpPT0xCiB2PXJlY29yZHNbMF07YXNzZXJ0IHZbInByb2JlIl09PSJPTERfR0FURV9CQVNFTElORSIgYW5kIHZbImNhc2VfZml4dHVyZV9zaGEyNTYiXT09ImQ1ZTQ3MDc3M2M2NGIzNGUwYzBjNmZhMmQ0OTM5NWUxYjE5MzgzMjM3OTFmMjhiMWViOTBjZTcyZTIwMjRkMDkiIGFuZCB2WyJhY3R1YWxfcGFyZW50X2NwdV9wZXJjZW50Il09PTYwMCBhbmQgdlsiZm9ybWFsX2FjY2VwdGFuY2VfY2xhaW1lZCJdIGlzIEZhbHNlCiBpZiBuYW1lPT0icXdlbjY0Ijphc3NlcnQgdlsibW9kZWxfcm9sZSJdPT0icXdlbjM4IgogaWYgbmFtZT09ImRlZXBzZWVrNjQiOmFzc2VydCB2WyJtb2RlbF9yb2xlIl09PSJkZWVwc2VlazRiIgogZGVzdD1yb290LyhuYW1lKyIuanNvbiIpO3dpdGhfb3Blbj1kZXN0Lm9wZW4oIngiKTt3aXRoX29wZW4ud3JpdGUoanNvbi5kdW1wcyh2LHNvcnRfa2V5cz1UcnVlLGFsbG93X25hbj1GYWxzZSkrIlxuIik7d2l0aF9vcGVuLmNsb3NlKCkKcHJpbnQoIk9SSUdJTkFMX1dSSVRFUl9SRVBPUlRTX0VYQUNUPTQvNCIpCg==' | base64 -d | python3 -B -; dir=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36/round20-actual-legacy-reports; cd /tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36/ai-core; [[ $(git rev-parse HEAD) == 925226635eeb034bf867057564ab31f53877202b ]]; PYTHONPATH=\"$PWD\" python3 -B scripts/evaluate_personal_probe_comparison.py \"$dir/mimo64.json\" \"$dir/mimo128.json\" > \"$dir/mimo-budget-comparison.json\"; python3 -B -c 'import json,sys; v=json.load(open(sys.argv[1])); c=v[\"comparison\"]; assert c[\"status\"]==\"NOT_COMPARABLE\" and c[\"jobs_per_s_ratio\"] is None and c[\"output_tokens_per_s_ratio\"] is None and v[\"formal_acceptance_claimed\"] is False; assert v[\"left\"][\"quality_complete\"] is False and v[\"right\"][\"quality_complete\"] is False; print(\"ACTUAL_MIMO_64_AND_128_BOTH_QUALITY_UNQUALIFIED\"); print(\"PERFORMANCE_RATIO_NOT_COMPUTED\"); print(\"FORMAL_800_ACCEPTANCE_NOT_CLAIMED\"); print(\"PRIVATE_MEASUREMENTS_PRESERVED\")' \"$dir/mimo-budget-comparison.json\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
