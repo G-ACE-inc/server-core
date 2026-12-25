@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8071729585",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; ids=$(docker ps --filter label=com.docker.compose.service=sandbox-runner --format '{{.ID}}'); [[ -n \"$ids\" ]]; id=$(printf '%s\\n' \"$ids\" | head -1); [[ \"$id\" =~ ^[a-f0-9]{12,64}$ ]]; [[ $(docker inspect --format '{{.HostConfig.NetworkMode}} {{.HostConfig.ReadonlyRootfs}}' \"$id\") == 'none true' ]]; img=$(docker inspect --format '{{.Image}}' \"$id\"); [[ \"$img\" =~ ^sha256:[a-f0-9]{64}$ && $(docker image inspect --format '{{.Id}}' \"$img\") == \"$img\" && $(docker image inspect --format '{{json .Config.Volumes}}' \"$img\") == null ]]; binsha=$(docker exec \"$id\" sha256sum /usr/local/bin/debugai-sandbox-exec | awk '{print $1}'); [[ \"$binsha\" =~ ^[a-f0-9]{64}$ ]]; timeout 20s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 0.5 --memory 256m --memory-swap 256m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 -e EXPECTED_SANDBOX_SHA=\"$binsha\" --entrypoint /bin/sh \"$img\" -c 'set -eu; test \"$(sha256sum /usr/local/bin/debugai-sandbox-exec | cut -d \" \" -f1)\" = \"$EXPECTED_SANDBOX_SHA\"; printf SANDBOX_BINARY_IDENTITY=PASS\\\\n; mkdir -p /tmp/sandbox-fixture /tmp/sandbox-write /tmp/sandbox-outside; printf sentinel > /tmp/sandbox-outside/private.txt; /usr/local/bin/debugai-sandbox-exec --snapshot /tmp/sandbox-fixture --tmp /tmp/sandbox-write --timeout-ms 5000 -- /usr/local/bin/node -e '\"'\"'const fs=require(\"node:fs\"),net=require(\"node:net\"),assert=require(\"node:assert/strict\");fs.writeFileSync(\"allowed.txt\",\"ok\");assert.equal(fs.readFileSync(\"allowed.txt\",\"utf8\"),\"ok\");fs.writeFileSync(\"/tmp/sandbox-write/allowed.txt\",\"ok\");for(const f of [()=>fs.readFileSync(\"/tmp/sandbox-outside/private.txt\"),()=>fs.writeFileSync(\"/tmp/sandbox-outside/should-not-write\",\"x\")])assert.throws(f,e=>[\"EACCES\",\"EPERM\"].includes(e.code));const srv=net.createServer();srv.on(\"error\",e=>{assert.ok([\"EACCES\",\"EPERM\"].includes(e.code));console.log(\"SNAPSHOT_AND_PRIVATE_TMP_WRITE=PASS\");console.log(\"OUTSIDE_SCOPE_READ_WRITE_DENIED=PASS\");console.log(\"LOOPBACK_SOCKET_DENIED=PASS\")});srv.on(\"listening\",()=>{srv.close();process.exitCode=3});srv.listen(0,\"127.0.0.1\")'\"'\"''\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
