@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8072161434",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; gold=/home/admin1/mimo-phase-b-20261217/bench/stage1_published_appendix_gold_lock.json; s12=/home/admin1/mimo-phase-b-20261217/bench/results/20261218T150628Z; file=\"$root/round25-gold-budget-intents-private.json\"; log=\"$root/round25-gold-budget-plan.log\"; [[ ! -e \"$file\" && ! -e \"$log\" && -f \"$gold\" && ! -L \"$gold\" && -d \"$s12\" && ! -L \"$s12\" && $(git -C \"$root/ai-core\" rev-parse HEAD) == 9f24927fa3110787c9e7b4db3b3e8c1d97915ab1 && $(git -C \"$root/ai-core\" rev-parse HEAD^{tree}) == 1a3e3fa64fb8ec811b184f32e28a1aad3f92e90c ]]; sha256sum -c \"$root/original-stage1-gold-private.sha256\" >\"$log\"; image=ai-core-mimo-harness:local; docker image inspect \"$image\" --format '{{.Id}}' >>\"$log\"; timeout 25s docker run --rm --pull never --network none --cpuset-cpus 8-11 --cpus 1 --memory 512m --memory-swap 512m --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/candidate:/candidate/tests -e HOME=/tmp --mount \"type=bind,source=$root/ai-core,target=/candidate,readonly\" --mount \"type=bind,source=$gold,target=$gold,readonly\" --mount \"type=bind,source=$s12,target=$s12,readonly\" --entrypoint python3 \"$image\" -B -c 'import json; from runtime.mimo_stage1_dynamic_budget_measurement_runner import prepare_dynamic_budget_measurement_dry_run; p=prepare_dynamic_budget_measurement_dry_run(env={}); assert p[\"item_count\"]==16 and p[\"launch_performed\"] is False and p[\"application_claimed\"] is False; r=[{\"id\":i[\"item_id\"],\"budget_intent\":i[\"server_cli_reasoning_budget_intent\"]} for i in p[\"item_runs\"]]; assert len({i[\"id\"] for i in r})==16 and all(type(i[\"budget_intent\"]) is int and i[\"budget_intent\"]>0 for i in r); print(json.dumps({\"count\":len(r),\"items\":r,\"scope\":\"DRY_RUN_NOT_MEASURED\"},sort_keys=True))' >\"$file\" 2>>\"$log\"; python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p[\"count\"]==16 and p[\"scope\"]==\"DRY_RUN_NOT_MEASURED\" and len(p[\"items\"])==16; assert all(set(i)=={\"id\",\"budget_intent\"} for i in p[\"items\"])' \"$file\"; sha256sum \"$file\" >>\"$log\"; printf 'ORIGINAL_GOLD_DRY_BUDGET_INTENT_PLAN=16/16\\nPRIVATE_NO_RAW_QUESTIONS_OR_ANSWERS=true\\nACTUAL_APPLICATION_AND_PHYSICAL_GENERATION=NOT_EXECUTED\\nNO_PRODUCTION_CHANGE=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
