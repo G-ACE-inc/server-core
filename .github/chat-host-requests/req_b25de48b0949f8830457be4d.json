@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8069679283",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; log=\"$root/core-native-isolated24.log\"; [[ -d \"$repo\" && ! -e \"$log\" ]]; [[ $(git -C \"$repo\" rev-parse HEAD) == 05b33c6e65b7e815c61d4d6ca8b737f53465e6ee && $(git -C \"$repo\" rev-parse HEAD^{tree}) == bf34a784e29362788984e711f3f492a653a9653b && -z $(git -C \"$repo\" status --porcelain) ]]; command -v python3 >/dev/null; command -v taskset >/dev/null; cd \"$repo\"; python3 -B -c 'import yaml'; PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:tests timeout 70s nice -n 19 taskset -c 0 python3 -B -m unittest -v test_native_preflight_framing test_personal_native_qualification_probe test_lane_resource_observation test_dasd_on_demand_gate > \"$log\" 2>&1; grep -Eq '^Ran 24 tests? in ' \"$log\"; grep -qx 'OK' \"$log\"; printf '========== GACE_RESULT_BEGIN ==========\\nPROJECT=lord-ai-core\\nACTION=ISOLATED_CORE_HTTP_FIXTURE_TEST\\nSOURCE=05b33c6e65b7e815c61d4d6ca8b737f53465e6ee\\nUNIT_CASES=24\\nPASSED=24\\nFAILURES=0\\nPHYSICAL_MODEL_STARTED=false\\nPRODUCTION_CHANGED=false\\nEXIT_CODE=0\\nPROJECT_END=lord-ai-core\\n========== GACE_RESULT_END ==========\\n';\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
