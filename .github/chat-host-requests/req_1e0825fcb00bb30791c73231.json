@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075537726",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; src=\"$root/w1-native-original-0d6b277\"; probe=\"$root/mimo-window-fixed64-probe.py\"; timer=lord-cpu8-owner-window-P5e5OTEh; cid=f1c2951c963e454ca2db653c7bac1e0d62120f06665ce5c0f8db36667ac78ab0; [[ $(sha256sum \"$probe\" | cut -d' ' -f1) == 3aa4e4ff7e0dcd8a543a45ec33653305d6ecde6efff422b28f103b9a97a66f6c && $(git hash-object \"$src/runtime/model_gate.py\") == 5bb6934176622f5b27b1e711404632d831ce03e3 && $(git hash-object \"$src/runtime/mimo_stage1_measurement_http.py\") == f8b95a53a7e92488099c94f7c14ecb5d4bf4ec5e && $(git hash-object \"$src/scripts/host_uds_inference_probe.py\") == 61393ee31010e272438c5de1613557e621bfc4b9 ]]; [[ $(systemctl is-active \"$timer.timer\") == active && $(docker inspect --format '{{.Id}} {{index .Config.Labels \"lord-dot-maintenance\"}} {{.State.Running}}' mimo-bench-stage1-per-request-budget-check) == \"$cid $timer true\" ]]; log=\"$root/physical-window-fixed64-${timer}.json\"; (set -o noclobber; : > \"$log\"); cd \"$src\"; set +e; AI_CORE_MIMO_PHYSICAL_WINDOW_AUTHORIZED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=\"$PWD\" timeout 76s python3 -B \"$probe\" --timer \"$timer\" --id \"$cid\" >\"$log\" 2>&1; rc=$?; set -e; cat \"$log\"; exit \"$rc\";"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
