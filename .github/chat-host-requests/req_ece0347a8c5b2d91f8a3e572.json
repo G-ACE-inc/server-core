@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075537726",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; timeout 20s python3 -B -c 'import subprocess,re\nu=\"lord-cpu8-owner-window-P5e5OTEh.service\"\nr=subprocess.run([\"journalctl\",\"--no-pager\",\"-u\",u,\"-n\",\"40\",\"-o\",\"cat\"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=8)\nmatches=re.findall(r\"^FAIL:([A-Z0-9_]{1,80})$\",r.stdout,re.M)\nknown=[\"RESTORE_LOCK\",\"BAD_RESTORE_STATE\",\"RESTORE_MANAGER_COMMAND\",\"RESTORE_MANAGER_READBACK\",\"RESTORE_RECHECK\",\"ORIGINAL_RECHECK\",\"BENCH_OWNER_UNKNOWN\",\"BENCH_CLEANUP_UNKNOWN_ORIGINAL_RESTART_BLOCKED\",\"ORIGINAL_HEALTH_RESTORE_UNVERIFIED\",\"ORIGINAL_GATE_SOURCE_RESTORE_UNVERIFIED\",\"RUNTIME_FILE_TYPE_CHANGED\",\"ALLOWED_FILE_TYPE_CHANGED\",\"ORIGINAL_ID_CHANGED\",\"ORIGINAL_START_UNVERIFIED\",\"NO_MUTATION_EXTERNAL_STATE_CHANGED\"]\nlast=matches[-1] if matches and matches[-1] in known else (\"OTHER\" if matches else \"NONE\")\ns=subprocess.check_output([\"systemctl\",\"--no-pager\",\"show\",u,\"-p\",\"ActiveState\",\"-p\",\"SubState\",\"-p\",\"Result\",\"-p\",\"ExecMainStatus\"],text=True)\nd=dict(x.split(\"=\",1) for x in s.splitlines() if \"=\" in x)\nfor k in [\"ActiveState\",\"SubState\",\"Result\",\"ExecMainStatus\"]:\n v=d.get(k,\"UNKNOWN\");print(k+\"=\"+(v if re.fullmatch(r\"[A-Za-z0-9_-]{1,60}\",v) else \"UNKNOWN\"))\nprint(\"JOURNAL_READ=\"+(\"true\" if r.returncode==0 and bool(r.stdout.strip()) else \"false\"))\nprint(\"LAST_FAIL=\"+last)\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
