@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075537726",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; timeout 70s python3 -B -c 'import pathlib,hashlib,subprocess,time\ndef run(*a,t=8):\n return subprocess.check_output(a,text=True,timeout=t,stderr=subprocess.DEVNULL).strip()\ndef require(ok,reason):\n if not ok:raise SystemExit(reason)\ndef prop(n):return run(\"systemctl\",\"--no-pager\",\"show\",\"ai-core.slice\",\"-p\",n,\"--value\")\ndef r(p):return pathlib.Path(p).read_text().strip()\nbase=\"/sys/fs/cgroup/ai.slice/ai-core.slice/\"\nrt=pathlib.Path(\"/run/systemd/system.control/ai-core.slice.d\")\ndef sha(p):return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()\ndef ready():\n require(prop(\"CPUQuotaPerSecUSec\")==\"6s\" and prop(\"CPUQuotaPeriodUSec\")==\"infinity\" and prop(\"AllowedCPUs\")==\"\" and prop(\"EffectiveCPUs\")==\"0-11\",\"MANAGER_NOT_ORIGINAL\")\n require(r(base+\"cpu.max\")==\"600000 100000\" and r(base+\"cpuset.cpus.effective\")==\"0-11\" and r(base+\"memory.high\")==\"36507222016\" and r(base+\"memory.max\")==\"38654705664\",\"CGROUP_NOT_ORIGINAL\")\n require(sorted(x.name for x in rt.iterdir())==[\"50-CPUQuota.conf\"] and sha(rt/\"50-CPUQuota.conf\")==\"237b945a1be1f4d88f8a16eabda5a923dc46250f08c4e2510f0635a1aa7f7408\" and sha(\"/etc/systemd/system/ai-core.slice.d/50-resource.conf\")==\"f879d5b89da9b4db84ea01bf3b93efa25d5a1c3ab557c7980fa7683a39968b34\",\"ORIGINAL_DROPINS_NOT_VERIFIED\")\n require(run(\"systemctl\",\"--no-pager\",\"show\",\"lord-cpu8-owner-window-P5e5OTEh.timer\",\"-p\",\"ActiveState\",\"--value\")==\"inactive\" and run(\"systemctl\",\"--no-pager\",\"show\",\"lord-cpu8-owner-window-P5e5OTEh.service\",\"-p\",\"ActiveState\",\"--value\")==\"inactive\",\"ROLLBACK_SERVICE_ACTIVE\")\n ps=run(\"ps\",\"-eo\",\"comm,args\");require(not any(x.split(None,1)[0] in (\"bash\",\"sh\") and \"/run/lord-cpu8-owner-window.P5e5OTEh/rollback.sh --rollback\" in x for x in ps.splitlines() if x.strip()),\"MASTER_ROLLBACK_IN_PROGRESS\")\n listed=run(\"docker\",\"ps\",\"-a\",\"--filter\",\"name=^/mimo-bench-stage1-per-request-budget-check$\",\"--format\",\"{{.Names}}\");require(listed==\"\",\"DISPOSABLE_STILL_EXISTS\")\n running=set(run(\"docker\",\"ps\",\"--format\",\"{{.Names}}\").splitlines());require(not running.intersection({\"ai-core-training-owner\",\"ai-dasd4b\",\"ai-coder\",\"ai-qwen35\",\"ai-granite\",\"ai-qwen3\",\"ai-ministral\"}),\"UNEXPECTED_OWNER_OR_MODEL_ACTIVE\")\nids=[(\"ai-mimo9b\",\"9a9273a0124368c51f77dc744a0a36390478bc5856b7ad55985383ff44153c25\"),(\"ai-core-model-gate\",\"d4469f87a2df819ee0154f56aa335672f8d7d241ae3b91d7b2f377c0bc054d08\"),(\"cursor-lord-mimo9b-dev\",\"6f542d67357de3e95b9304f50dcfc7ce42d74acb6e41ca6877e6c58f78561587\"),(\"ai-qwen38\",\"480bde7be6927b9d01064853b25a43082b1de82da952c154a47cadf03544d73c\"),(\"ai-deepseek4b\",\"6c1c0f023dfeed5075c5b8c5e9818a89c984ad73a8d496049596b9ba946088a7\")]\ndef state(n,i):\n v=run(\"docker\",\"inspect\",\"--format\",\"{{.Id}} {{.State.Running}}\",n).split();require(len(v)==2 and v[0]==i and v[1] in (\"true\",\"false\"),\"ORIGINAL_CONTAINER_ID_CHANGED\");return v[1]==\"true\"\nready()\nfor n,i in ids:state(n,i)\nrequire(all(state(n,i) for n,i in ids[3:]),\"ORIGINAL_SMALL_MODEL_CHANGED\")\nfor n,i in ids[:3]:\n ready()\n if not state(n,i):\n  run(\"docker\",\"start\",i,t=15)\n  require(state(n,i),\"ORIGINAL_CONTAINER_START_UNCONFIRMED\")\n  print(\"ORIGINAL_STARTED=\"+n,flush=True)\n else:print(\"ORIGINAL_ALREADY_RUNNING=\"+n,flush=True)\nready()\nrequire(all(state(n,i) for n,i in ids),\"ORIGINAL_RUNNING_UNVERIFIED\")\nprint(\"ORIGINAL_ALL_IDS_RUNNING=true\")\nprint(\"ORIGINAL_RESOURCE_DROPINS_VERIFIED=true\")\nprint(\"NO_NEW_MODEL_OR_PRODUCTION_CONFIG_CHANGE=true\")\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
