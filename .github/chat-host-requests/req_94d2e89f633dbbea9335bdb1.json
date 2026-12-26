@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075537726",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; timeout 45s python3 -B -c 'import subprocess,pathlib,json\ndef run(*a):\n try:return subprocess.check_output(a,text=True,timeout=6,stderr=subprocess.DEVNULL).strip()\n except:return None\ndef f(x):return \"2\" if x is None else \"1\" if x else \"0\"\ndef prop(name):return run(\"systemctl\",\"show\",\"ai-core.slice\",\"-p\",name,\"--value\")\ndef cmp(a,b):return None if a is None else a==b\nflags=[cmp(prop(\"CPUQuotaPerSecUSec\"),\"6s\"),cmp(prop(\"CPUQuotaPeriodUSec\"),\"infinity\"),cmp(prop(\"AllowedCPUs\"),\"\"),cmp(prop(\"EffectiveCPUs\"),\"0-11\")]\nfor n,val in [(\"cpu.max\",\"600000 100000\"),(\"cpuset.cpus.effective\",\"0-11\"),(\"memory.high\",\"36507222016\"),(\"memory.max\",\"38654705664\")]:\n try:flags.append(pathlib.Path(\"/sys/fs/cgroup/ai.slice/ai-core.slice\",n).read_text().strip()==val)\n except:flags.append(None)\nfor n in [\"ai-core-model-gate\",\"cursor-lord-mimo9b-dev\",\"ai-mimo9b\",\"ai-qwen38\",\"ai-deepseek4b\"]:\n flags.append(cmp(run(\"docker\",\"inspect\",\"--format\",\"{{.State.Running}}\",n),\"true\"))\nfor unit in [\"lord-cpu8-owner-window-P5e5OTEh.timer\",\"lord-cpu8-owner-window-P5e5OTEh.service\"]:\n state=run(\"systemctl\",\"show\",unit,\"-p\",\"ActiveState\",\"--value\");flags.append(cmp(state,\"active\"))\nprint(\"RESTORE_FLAGS=\"+'\"'\"''\"'\"'.join(map(f,flags)))\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
