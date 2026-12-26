@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074574028",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; log=\"$root/round49-native-generic-http-residual-ff5f3f93.log\"; out=\"$root/round49-native-generic-http-residual-ff5f3f93.stdout\"; [[ -f \"$log\" && ! -L \"$log\" && -f \"$out\" && ! -L \"$out\" ]]; observed=$(sha256sum \"$out\"|cut -d' ' -f1); private_sha=$(sha256sum \"$log\"|cut -d' ' -f1); [[ $(sed -n 's/^FIXTURE_STDOUT_SHA256=//p' \"$log\") == \"$observed\" && $(sed -n 's/^FIXTURE_EXIT=//p' \"$log\") == 0 ]]; [[ $( { cat \"$out\"; printf 'EXACT_LORD=ff5f3f93a8a72ee7fead292b73fa76b871dffee1;TREE=aa33508671e5785dae35dca4b3ca4ab14cf9b58d;STDOUT_SHA256=%s;PRIVATE_LOG_SHA256=%s\\n' \"$observed\" \"$private_sha\"; } | sha256sum|cut -d' ' -f1) == 438ff40dcffbe880ebc10f2517092bc5aeefba513adea34afc081b8af408e005 ]]; idx=0; for h in 7abf8590abb5cc1e4deb9ba5b31cff2105692f908088e4e250b2a2ed9429b94f ff1be191f28c19e474191d7cfbaba82478399807047e6b5a2d5da102f8848256 e86504a2a538e2201857aac7b2bfd2e4bd4638304e0bd37c707d80ed3c720b89 5d6538c03447cd535f9ff47a0ec81f91caa6868710c34b0a17938ef15dec2ef9 03e80148a49261da51c5c1876a25f9312814da78422a054ce639d7fb98a5aafe ba2a415bc75fcecce59e61d8c2b15875cc3fc4df4dca786e87c33fb2f05bfeee 97650e20bccab4084c5773232102827b5363f6193dd25657b84d835147f6e55b cb896eded0e437227fccc363174bd8d0b1e91ac78f851b0748372f5f8303f15d 6088628d02b1a0c8b5f288771a8f7ac29bbe4cb4481ed5999a6838bdd9b1e3f9 03b568238212c50ff278ce892d3b4da4344e19b2b83bc8ea0512dc1180681eb8 0ac4c507276ed12eb1c2363361e70d491d80b44155d95ecf13b6d96235e526a6 a5f9d719531949a3965b1ba5676df8f6663cfcd37bfb1544ee6364605b8ea5dd 2d637a6acef28509f3ee4e8830db397788110196998a96d249d23e52d110d7b9 6b067cb488888f70f4495bea2920b25e423b1baeb76d8ea589dce4be1a76c1f2 ecc05701afd40f4023812bca699f4abacdc1d87b918863e122b051d6d4d24b13 0c63947fef60a94edf515171c5b7b744d703fa39d25f1292e289b2e0a3c98e4b 6f6e6dcebb8d47977e2c7c46385db1fd6045a81bd795d5a96cb07c490e308d21 b8e5a82d36630b783adc5526842069ffd20cbeda3b03f3e25f51d2cb0a5454ec 14c569c72fc58073dbc6a362c74b07c44e3a0714d069f91a99d782cd6029ab48 bff5086e83c06c7a80a44a259e37b018ac7cf29c8a0370811c70c4587a466afb 4fd581c437bab5679dcbf3e4699b381900147f0db9e391809ddbea601e0e599c 89371a6d41e75a221c71b2a4428e7c25d5e0bdce9d42de012c5d062244cfc059 62105fb01bed26a47b945a82a592540b85c1623ef32fb790cac45ca3d47db0d0 6b4388abc73fc658910326b259ed9c2bdfa4f8b627f941da1f6e1275d95b248b 489f81547a07408d372904f453587bab4acd621ad2b715e7337fcf9a23ab4f2d 03228408752577662d8f191109fd52d481f5dd6a3f8990b4e8cb29fe7d6e485d ac93feea531b695977d215b04f8d5b93f2f9421cdd88ffc0ce1eb5dcf3a099c0; do if [[ \"$h\" == \"$observed\" ]]; then printf 'RESIDUAL_VARIANT_INDEX=%d\\nEXACT_RECEIPT_HASH_MATCH=true\\nNO_MODEL_OR_ADMIN_CHANGE=true\\n' \"$idx\"; exit 0; fi; idx=$((idx+1)); done; exit 1;\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
