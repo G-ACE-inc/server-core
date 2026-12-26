@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075537726",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; repo=\"$root/ai-core\"; stage=\"$root/w1-native-original-0d6b277\"; commit=0d6b277d66efa448d1e7d5f59399bf6eb9eef799; [[ ! -e \"$stage\" && $(git -C \"$repo\" rev-parse HEAD) == e32d8853b2d33aee24eaf3632f3fb083a77bacc5 && $(git -C \"$repo\" rev-parse HEAD^{tree}) == 7c4823f97c777e6a96c81419958a5a27a293d9b6 && $(sha256sum \"$root/mimo-window-fixed64-probe.py\" | cut -d' ' -f1) == 3aa4e4ff7e0dcd8a543a45ec33653305d6ecde6efff422b28f103b9a97a66f6c ]]; mkdir -m 700 \"$stage\"; if ! git -C \"$repo\" cat-file -e \"$commit^{commit}\" 2>/dev/null; then timeout 18s git -C \"$repo\" fetch -q --depth=1 origin \"$commit\"; fi; [[ $(git -C \"$repo\" rev-parse \"$commit^{commit}\") == \"$commit\" ]]; git -C \"$repo\" archive \"$commit\" | tar -x -C \"$stage\"; (cd \"$stage\" && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=\"$stage\" timeout 10s python3 -B -c 'from runtime.model_gate import local_chat_token_budget, observed_provider_metrics; from runtime.mimo_stage1_measurement_http import build_measurement_http_request_body; from scripts.host_uds_inference_probe import _probe_case; assert _probe_case(\"fixed_percentage_chain_v1\")[1]; print(\"W1_EXACT_LEGACY_SOURCE_IMPORT=PASS\")'); git -C \"$repo\" diff --quiet HEAD --; printf 'EXISTING_PROBE_SHA=PASS\\nNO_MODEL_OR_PRODUCTION_CHANGE=true\\n'\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
