@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075537726",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; timeout 45s python3 -B -c 'import subprocess,pathlib\ndef run(*a):\n try:return subprocess.check_output(a,text=True,timeout=6,stderr=subprocess.DEVNULL).strip()\n except:return None\ndef flag(a,b):return '\"'\"'2'\"'\"' if a is None else '\"'\"'1'\"'\"' if a==b else '\"'\"'0'\"'\"'\ndef prop(p):return run('\"'\"'systemctl'\"'\"','\"'\"'--no-pager'\"'\"','\"'\"'show'\"'\"','\"'\"'ai-core.slice'\"'\"','\"'\"'-p'\"'\"',p,'\"'\"'--value'\"'\"')\ndef read(p):\n try:return pathlib.Path(p).read_text().strip()\n except:return None\nbase='\"'\"'/sys/fs/cgroup/ai.slice/ai-core.slice/'\"'\"'\nout=[flag(prop('\"'\"'CPUQuotaPerSecUSec'\"'\"'),'\"'\"'6s'\"'\"'),flag(prop('\"'\"'CPUQuotaPeriodUSec'\"'\"'),'\"'\"'infinity'\"'\"'),flag(prop('\"'\"'AllowedCPUs'\"'\"'),'\"'\"''\"'\"'),flag(prop('\"'\"'EffectiveCPUs'\"'\"'),'\"'\"'0-11'\"'\"'),flag(read(base+'\"'\"'cpu.max'\"'\"'),'\"'\"'600000 100000'\"'\"'),flag(read(base+'\"'\"'cpuset.cpus.effective'\"'\"'),'\"'\"'0-11'\"'\"'),flag(read(base+'\"'\"'memory.high'\"'\"'),'\"'\"'36507222016'\"'\"'),flag(read(base+'\"'\"'memory.max'\"'\"'),'\"'\"'38654705664'\"'\"'),flag(read('\"'\"'/sys/fs/cgroup/ai.slice/cpuset.cpus.effective'\"'\"'),'\"'\"'0-11'\"'\"')]\nids={'\"'\"'ai-core-model-gate'\"'\"':'\"'\"'d4469f87a2df819ee0154f56aa335672f8d7d241ae3b91d7b2f377c0bc054d08'\"'\"','\"'\"'cursor-lord-mimo9b-dev'\"'\"':'\"'\"'6f542d67357de3e95b9304f50dcfc7ce42d74acb6e41ca6877e6c58f78561587'\"'\"','\"'\"'ai-mimo9b'\"'\"':'\"'\"'9a9273a0124368c51f77dc744a0a36390478bc5856b7ad55985383ff44153c25'\"'\"','\"'\"'ai-qwen38'\"'\"':'\"'\"'480bde7be6927b9d01064853b25a43082b1de82da952c154a47cadf03544d73c'\"'\"','\"'\"'ai-deepseek4b'\"'\"':'\"'\"'6c1c0f023dfeed5075c5b8c5e9818a89c984ad73a8d496049596b9ba946088a7'\"'\"'}\nfor n,i in ids.items():\n out.append(flag(run('\"'\"'docker'\"'\"','\"'\"'inspect'\"'\"','\"'\"'--format'\"'\"','\"'\"'{{.Id}} {{.State.Running}}'\"'\"',n),i+'\"'\"' true'\"'\"'))\nfor n in ['\"'\"'ai-core-model-gate'\"'\"','\"'\"'cursor-lord-mimo9b-dev'\"'\"','\"'\"'ai-mimo9b'\"'\"']:\n out.append(flag(run('\"'\"'docker'\"'\"','\"'\"'inspect'\"'\"','\"'\"'--format'\"'\"','\"'\"'{{.State.Health.Status}}'\"'\"',n),'\"'\"'healthy'\"'\"'))\nfor n in ['\"'\"'lord-cpu8-owner-window-P5e5OTEh.timer'\"'\"','\"'\"'lord-cpu8-owner-window-P5e5OTEh.service'\"'\"']:\n out.append(flag(run('\"'\"'systemctl'\"'\"','\"'\"'--no-pager'\"'\"','\"'\"'show'\"'\"',n,'\"'\"'-p'\"'\"','\"'\"'ActiveState'\"'\"','\"'\"'--value'\"'\"'),'\"'\"'active'\"'\"'))\nprint('\"'\"'RESTORE_CURRENT_FLAGS='\"'\"'+'\"'\"''\"'\"'.join(out))\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
