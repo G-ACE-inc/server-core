@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8075537726",
+    "mutation_scope": "read_only"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; timeout 40s python3 -B -c 'import subprocess,json,re\nnames=[\"ai-mimo9b\",\"ai-core-model-gate\",\"cursor-lord-mimo9b-dev\"]\nfor n in names:\n raw=subprocess.check_output([\"docker\",\"inspect\",\"--format\",\"[{{json .State.Status}},{{json .State.Error}},{{json .State.ExitCode}},{{json .State.OOMKilled}},{{json .State.Running}},{{json .State.Health.Status}}]\",n],text=True,timeout=8)\n status,err,exitcode,oom,running,health=json.loads(raw)\n p=subprocess.run([\"docker\",\"logs\",\"--tail\",\"40\",n],capture_output=True,text=True,timeout=8)\n e=(err+\"\\n\"+p.stdout+\"\\n\"+p.stderr).lower()\n reason=\"NONE\"\n for k,v in [(\"cpuset\",\"CPUSET\"),(\"requested cpu\",\"CPUSET\"),(\"cgroup\",\"CGROUP\"),(\"address already in use\",\"PORT\"),(\"port is already allocated\",\"PORT\"),(\"no space left\",\"DISK\"),(\"permission denied\",\"PERMISSION\"),(\"failed to load model\",\"MODEL_LOAD\"),(\"error loading\",\"MODEL_LOAD\"),(\"no such file\",\"FILE\"),(\"out of memory\",\"MEMORY\"),(\"oom\",\"MEMORY\"),(\"invalid argument\",\"INVALID\"),(\"traceback\",\"PYTHON\"),(\"error:\",\"OTHER\")]:\n  if k in e:reason=v;break\n print(n+\"=\"+str(status)+\",\"+str(exitcode)+\",\"+str(int(oom))+\",\"+str(health)+\",\"+reason)\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
