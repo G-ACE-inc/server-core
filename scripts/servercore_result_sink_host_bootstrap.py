@@ -60,7 +60,26 @@ def git(*args):
     return result.stdout.strip()
 
 
-def preflight(expected_head):
+def configured_unit(devlog_outbox=None, devlog_producer_revision=None):
+    """Explicit existing owner-local configuration; no inferred outbox or revision."""
+    if devlog_outbox is None and devlog_producer_revision is None:
+        return UNIT_TEXT
+    if (devlog_outbox is None or not isinstance(devlog_producer_revision,str)
+            or not SHA.fullmatch(devlog_producer_revision)):
+        raise AdmissionError("DEVLOG_OWNER_CONFIG_PAIR_REQUIRED")
+    outbox=str(devlog_outbox)
+    # systemd ExecStart argument syntax must not reinterpret path characters.
+    # The producer binding separately verifies the actual private existing DB.
+    if not re.fullmatch(r"/[A-Za-z0-9_./-]+",outbox) or Path(outbox).resolve()!=Path(outbox):
+        raise AdmissionError("DEVLOG_OWNER_OUTBOX_PATH_INVALID")
+    return UNIT_TEXT.replace(
+        "ExecStart=/usr/bin/python3 /home/admin1/server-core/scripts/servercore_result_sink.py\n",
+        "ExecStart=/usr/bin/python3 /home/admin1/server-core/scripts/servercore_result_sink.py"
+        + " --devlog-outbox " + outbox + " --devlog-producer-revision "
+        + devlog_producer_revision + "\n")
+
+
+def preflight(expected_head, *, devlog_outbox=None, devlog_producer_revision=None):
     if not isinstance(expected_head, str) or not SHA.fullmatch(expected_head):
         raise AdmissionError("EXPECTED_SHA_INVALID")
     if not ROOT.is_dir() or ROOT.is_symlink() or ROOT.resolve() != ROOT:
@@ -84,6 +103,18 @@ def preflight(expected_head):
         raise AdmissionError("ROOT_INSTALL_DENIED")
     if UNIT.is_symlink():
         raise AdmissionError("UNIT_SYMLINK_DENIED")
+    desired=configured_unit(devlog_outbox,devlog_producer_revision)
+    if UNIT.exists() and UNIT.read_text() not in (UNIT_TEXT,desired):
+        raise AdmissionError("EXISTING_UNIT_CONFLICT")
+    if devlog_outbox is not None:
+        # Reuse the existing producer's exact-source and existing-outbox checks.
+        # No install, restart, new DB or credentials in preflight.
+        from servercore_result_sink import bind_existing_devlog_producer
+        try:
+            bind_existing_devlog_producer(devlog_outbox,devlog_producer_revision)
+        except Exception:
+            raise AdmissionError("DEVLOG_OWNER_BINDING_UNVERIFIED") from None
+    return desired
 
 
 def systemctl_user(*args):
@@ -125,16 +156,45 @@ def remount_bounded_host_consumer():
     return {"state": "BOUNDED_HOST_REMOUNTED"}
 
 
-def install(expected_head):
-    preflight(expected_head)
+def install_unit_file(desired):
+    # Only the exact old unit can migrate. Already configured units may not
+    # silently change revision, outbox, or disable the producer.
+    if UNIT.is_symlink():
+        raise AdmissionError("UNIT_SYMLINK_DENIED")
     if UNIT.exists():
-        if UNIT.read_text() != UNIT_TEXT:
+        existing=UNIT.read_text()
+        if existing==desired:
+            return
+        if existing!=UNIT_TEXT or desired==UNIT_TEXT:
             raise AdmissionError("EXISTING_UNIT_CONFLICT")
+        tmp=UNIT.with_suffix(".service.cu445-new")
+        fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o644)
+        try:
+            with os.fdopen(fd,"w",encoding="utf-8") as stream:
+                stream.write(desired)
+                stream.flush()
+                os.fsync(stream.fileno())
+            if UNIT.is_symlink() or UNIT.read_text()!=existing:
+                raise AdmissionError("EXISTING_UNIT_CHANGED")
+            os.replace(tmp,UNIT)
+            directory=os.open(UNIT.parent,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        finally:
+            tmp.unlink(missing_ok=True)
     else:
-        UNIT.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(UNIT, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            stream.write(UNIT_TEXT)
+        UNIT.parent.mkdir(parents=True,exist_ok=True)
+        fd=os.open(UNIT,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o644)
+        with os.fdopen(fd,"w",encoding="utf-8") as stream:
+            stream.write(desired)
+
+
+def install(expected_head, *, devlog_outbox=None, devlog_producer_revision=None):
+    desired=preflight(expected_head,devlog_outbox=devlog_outbox,
+                      devlog_producer_revision=devlog_producer_revision)
+    install_unit_file(desired)
     systemctl_user("daemon-reload")
     systemctl_user("enable", "--now", SERVICE)
     systemctl_user("restart", SERVICE)
@@ -148,6 +208,7 @@ def install(expected_head):
     if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o007:
         raise AdmissionError("HOST_SOCKET_ACCESS_INVALID")
     result = {"state": "RESULT_SINK_READY", "sha": expected_head, "socket": str(SOCKET)}
+    result["devlog_configured"] = devlog_outbox is not None
     result["bounded_host"] = remount_bounded_host_consumer()
     return result
 
@@ -156,13 +217,19 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--expected-head", required=True)
     parser.add_argument("--install", action="store_true")
+    parser.add_argument("--devlog-outbox",type=Path,
+                        help="owner-supplied existing private TGserver outbox, never created here")
+    parser.add_argument("--devlog-producer-revision",
+                        help="owner-supplied adopted exact TGserver revision")
     args = parser.parse_args()
+    config={"devlog_outbox":args.devlog_outbox,"devlog_producer_revision":args.devlog_producer_revision}
     try:
         if args.install:
-            result = install(args.expected_head)
+            result = install(args.expected_head,**config)
         else:
-            preflight(args.expected_head)
+            preflight(args.expected_head,**config)
             result = {"state": "RESULT_SINK_PREFLIGHT_PASS", "sha": args.expected_head,
+                      "devlog_configured":args.devlog_outbox is not None,
                       "mutation_performed": False}
         print(json.dumps(result, sort_keys=True))
         return 0

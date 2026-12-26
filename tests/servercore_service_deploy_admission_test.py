@@ -70,6 +70,126 @@ class ServiceAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(mod.AdmissionError, "DOCKER_OPERATION_NOT_REGISTERED"):
             mod.require_registered(registry, "G-ACE-inc/server-core", SHA, "receiver", permission="docker.operation")
 
+    def test_review_registry_declares_scope_but_not_owner_authority(self):
+        import json
+        registry = json.loads((f.parents[1] / "operations/master-internal-repositories.json").read_text())
+        service = "server-core-project-control"
+        entry = next(x for x in registry["repositories"] if x["repository"] == "G-ACE-inc/server-core")
+        self.assertEqual(entry["project_control_runtime_target"], {
+            "services": [service], "deploy_services": [service],
+            "compose_file": "docker-compose.project-control.yml",
+            "compose_project_name": service, "health_service": service})
+        with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_OWNER_DECISION_REQUIRED"):
+            mod.require_registered(registry, entry["repository"], SHA, service)
+        with self.assertRaisesRegex(mod.AdmissionError, "DOCKER_OPERATION_NOT_REGISTERED"):
+            mod.require_registered(registry, entry["repository"], SHA, service, permission="docker.operation")
+        self.assertEqual(mod.require_registered(registry, entry["repository"], SHA, "receiver")["service"], "receiver")
+
+    def control_fixture(self):
+        import json
+        registry = json.loads((f.parents[1] / "operations/master-internal-repositories.json").read_text())
+        e = next(x for x in registry["repositories"] if x["repository"] == "G-ACE-inc/server-core")
+        service = "server-core-project-control"
+        e["project_control_runtime_target"] = {"compose_file": "docker-compose.project-control.yml",
+            "compose_project_name": service, "services": [service],
+            "deploy_services": [service], "health_service": service}
+        return registry, e, service
+
+    def control_decision(self, sha=SHA, digest="b"*64, gh=None):
+        return {"source_revision": sha, "record": {
+            "repository": "G-ACE-inc/server-core", "service": "server-core-project-control",
+            "approved_source_sha": sha, "compose_file": "docker-compose.project-control.yml",
+            "compose_project_name": "server-core-project-control", "state": "OWNER_SERVICE_DEPLOY_APPROVED",
+            "dispatch_authorized": True, "revoked": False, "decision_evidence": "https://example.invalid/test-only",
+            "compose_digest": digest, "approved_image_id": "sha256:"+"c"*64,
+            "allow_initial_placement": True, "configuration_verified": True,
+            "configuration_evidence": "https://example.invalid/test-config",
+            "configuration_refs": {"gh_config_dir": gh or mod.PROJECT_CONTROL_GH_CONFIG,
+                                   "delivery_secret_file": "/fixture/signing-file"}}}
+
+    def test_control_separate_exact_registration(self):
+        registry, e, service = self.control_fixture()
+        runtime = e.pop("project_control_runtime_target")
+        proof = self.control_decision()
+        read = lambda *args: proof
+        with self.assertRaisesRegex(mod.AdmissionError, "SERVICE_NOT_REGISTERED"):
+            mod.require_registered(registry, e["repository"], SHA, service, decision_reader=read)
+        e["project_control_runtime_target"] = runtime
+        with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_OWNER_DECISION_REQUIRED"):
+            mod.require_registered(registry, e["repository"], SHA, service)
+        a = mod.require_registered(registry, e["repository"], SHA, service, decision_reader=read)
+        self.assertTrue(a["project_control"])
+        self.assertEqual(mod.compose_prefix(a)[:2], ["env", "GACE_PROJECT_CONTROL_IMAGE=server-core-project-control:hostsha-"+SHA])
+        self.assertEqual(mod.require_registered(registry, e["repository"], SHA, "receiver")["compose_file"], "compose.chat-host.yml")
+        with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_OWNER_DECISION_INVALID"):
+            mod.require_registered(registry, e["repository"], "d"*40, service, decision_reader=read)
+        for field, value in (("service", "receiver"), ("revoked", True), ("dispatch_authorized", False),
+                             ("approved_image_id", "invalid"), ("configuration_verified", False)):
+            bad = self.control_decision()
+            bad["record"][field] = value
+            with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_OWNER_DECISION_INVALID"):
+                mod.require_registered(registry, e["repository"], SHA, service, decision_reader=lambda *args: bad)
+        e["server_project_path"] = "/home/admin1/projects/server-core"
+        with self.assertRaisesRegex(mod.AdmissionError, "HOST_REPOSITORY_PATH_DENIED"):
+            mod.require_registered(registry, e["repository"], SHA, service, decision_reader=read)
+        e["server_project_path"] = "/home/admin1/server-core"
+        runtime["approved_source_sha"] = SHA
+        with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_DEPLOY_REGISTRATION_INVALID"):
+            mod.require_registered(registry, e["repository"], SHA, service, decision_reader=read)
+        runtime.pop("approved_source_sha")
+        runtime["deploy_services"].append("server-core-bounded-host")
+        with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_DEPLOY_REGISTRATION_INVALID"):
+            mod.require_registered(registry, e["repository"], SHA, service, decision_reader=read)
+
+    def test_control_tracked_registry_clean_git_preflight(self):
+        import hashlib, json, subprocess, tempfile
+        from unittest.mock import patch
+        registry, e, service = self.control_fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            e["server_project_path"] = str(root)
+            (root / "operations").mkdir()
+            reg = root / "operations/master-internal-repositories.json"
+            reg.write_text(json.dumps(registry))
+            compose = root / "docker-compose.project-control.yml"
+            compose.write_text("services: {}\n")
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(root), *args], stderr=subprocess.DEVNULL, text=True).strip()
+            git("init", "-b", "main")
+            git("remote", "add", "origin", e["remote"])
+            git("add", ".")
+            git("-c", "user.name=CI", "-c", "user.email=ci@example.invalid", "commit", "-m", "static scope")
+            sha = git("rev-parse", "HEAD")
+            proof = self.control_decision(sha, hashlib.sha256(compose.read_bytes()).hexdigest())
+            with patch.object(mod, "CORE_ROOT", str(root)):
+                a = mod.inspect_host(json.loads(reg.read_text()), e["repository"], sha, service,
+                                     decision_reader=lambda *args: proof)
+                self.assertEqual(a["state"], "DEPLOY_ADMISSION_PREFLIGHT_PASS")
+                self.assertEqual(git("status", "--porcelain"), "")
+                self.assertNotIn("approved_source_sha", reg.read_text())
+                forged = json.loads(reg.read_text())
+                forged["unexpected_caller_override"] = True
+                with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_TRACKED_REGISTRY_MISMATCH"):
+                    mod.inspect_host(forged, e["repository"], sha, service,
+                                     decision_reader=lambda *args: proof)
+                git("update-index", "--assume-unchanged", "operations/master-internal-repositories.json")
+                reg.write_text(reg.read_text()+"\n")
+                self.assertEqual(git("status", "--porcelain"), "")
+                with self.assertRaisesRegex(mod.AdmissionError, "PROJECT_CONTROL_TRACKED_REGISTRY_MISMATCH"):
+                    mod.inspect_host(json.loads(reg.read_text()), e["repository"], sha, service,
+                                     decision_reader=lambda *args: proof)
+                git("update-index", "--no-assume-unchanged", "operations/master-internal-repositories.json")
+                git("restore", "--", "operations/master-internal-repositories.json")
+                reg.write_text(reg.read_text()+"\n")
+                with self.assertRaisesRegex(mod.AdmissionError, "HOST_CHECKOUT_DIRTY"):
+                    mod.inspect_host(json.loads(reg.read_text()), e["repository"], sha, service,
+                                     decision_reader=lambda *args: proof)
+                git("restore", "--", "operations/master-internal-repositories.json")
+                proof["record"]["compose_digest"] = "a"*64
+                with self.assertRaisesRegex(mod.AdmissionError, "COMPOSE_DIGEST_MISMATCH"):
+                    mod.inspect_host(json.loads(reg.read_text()), e["repository"], sha, service,
+                                     decision_reader=lambda *args: proof)
+
     def test_no_unregistered_service(self):
         with self.assertRaisesRegex(mod.AdmissionError,"SERVICE_NOT_REGISTERED"):
             mod.require_registered(registered(),"seigo-gace/debug-ai",SHA,"database")

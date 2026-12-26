@@ -194,6 +194,10 @@ def accept_request(value, *, registry_path=REGISTRY, lock_path=LOCK_PATH, result
     if existing is not None:  # Gateway retry/duplicate: idempotent, never redeploys
         return deploy_duplicate(request, existing)
     registry = json.loads(Path(registry_path).read_text(encoding="utf-8"))
+    # Initial Project Control placement is owner-local only; the existing
+    # Gateway/socket grant for Receiver is not a Project Control grant.
+    if request["repository"] == "G-ACE-inc/server-core" and request["service"] == "server-core-project-control":
+        raise AdmissionError("PROJECT_CONTROL_OWNER_LOCAL_DEPLOY_REQUIRED")
     # Dry-run first: fails closed before any lock, result or mutation.
     deploy(registry, request["repository"], request["target_sha"], request["service"])
     entry = [x for x in registry["repositories"] if x.get("repository") == request["repository"]][0]

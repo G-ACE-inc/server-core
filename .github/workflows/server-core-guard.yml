@@ -13,6 +13,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -614,3 +615,53 @@ jobs:
           while IFS= read -r file; do
             bash -n "$file"
           done < <(git ls-files '*.sh')
+
+      - name: CU445 integrated candidate and exact adopted Source
+        if: ${{ hashFiles('scripts/cu40_next_installed.py') != '' }}
+        env:
+          CU445_TEST_LIVE_READBACK: "1"
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pin="$(python3 -c 'import json; print(json.load(open("operations/cu40-next-adopted-source-manifest.json"))["source_revision"])')"
+          git fetch --no-tags --depth=1 origin "$pin"
+          adopted="$(mktemp -d "$RUNNER_TEMP/cu445-adopted.XXXXXXXX")"
+          rmdir "$adopted"
+          git worktree add --detach "$adopted" "$pin"
+          trap 'git worktree remove "$adopted"' EXIT
+          test "$(git -C "$adopted" rev-parse HEAD)" = "$pin"
+          PYTHONPATH="$PWD/scripts" python3 -B - "$adopted" <<'PY'
+          import json, pathlib, subprocess, sys
+          from cu40_next_installed import candidate_revision, InstalledRuntime
+          from cu40_next_adapters import verify_adopted_manifest_authority, load_pinned_adopted_components
+          import github_project_control
+          manifest = json.loads(pathlib.Path("operations/cu40-next-adopted-source-manifest.json").read_text())
+          verify_adopted_manifest_authority(manifest)
+          assert candidate_revision() == subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+          assert InstalledRuntime.supports_registered_patch_work_receipts() is True
+          import inspect
+          assert "registered_patch_reader" in inspect.signature(github_project_control.bind_registered_owner_capabilities).parameters
+          plan, evaluate, *_ = load_pinned_adopted_components(sys.argv[1], manifest["blobs"])
+          assert pathlib.Path(inspect.getfile(plan)).resolve().is_relative_to(pathlib.Path(sys.argv[1]).resolve())
+          assert callable(evaluate)
+          print("CU445_INTEGRATED_SOURCE_IMPORT=PASS")
+          PY
+          CU445_TEST_ADOPTED_ROOT="$adopted" PYTHONPATH="$adopted:$PWD/scripts" python3 -B scripts/cu40_next_placement_test.py -v
+
+      - name: CU445 recover exact original integration without mutation
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/cu445-integrated-review-1257' && github.event.before == '55d6df9c190736dcf45d55ba8a3713c20a375815'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CU445_RECOVER_ORIGINAL: "1"
+        shell: bash
+        run: PYTHONPATH="$PWD/scripts:$PWD" python3 -B -m unittest test_cu40_next_native_verification.HistoricalIntegrationReadbackTests -v
+
+      - name: Retain exact historical source readback
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat/cu445-integrated-review-1257' && github.event.before == '55d6df9c190736dcf45d55ba8a3713c20a375815'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cu445-original-integration-readback
+          path: ${{ runner.temp }}/cu445-original-readback.zip
+          if-no-files-found: error
+          retention-days: 1

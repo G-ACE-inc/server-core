@@ -130,6 +130,37 @@ jobs:
           python3 -m py_compile scripts/servercore_dev_job_socket.py scripts/servercore_dev_job_host_bootstrap.py tests/servercore_dev_job_test.py tests/servercore_dev_job_host_bootstrap_test.py
           python3 -m unittest discover -s tests -p servercore_dev_job_test.py -v
           python3 -m unittest discover -s tests -p servercore_dev_job_host_bootstrap_test.py -v
+      - name: CU445 actual owner runtime integration (isolated authority only)
+        if: steps.scope.outputs.remote_chat == 'true'
+        env:
+          GACE_CU445_CANDIDATE_SHA: "dabb140446b9c62d546135b2a09fe70c1a9a94bb"
+        run: |
+          set -euo pipefail
+          # Integrated checkouts exercise their own exact candidate, not the
+          # earlier provider-only pin. The separate provider path stays pinned.
+          if test -f scripts/cu40_next_installed.py; then
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+            export GACE_CU445_CANDIDATE_SHA="$GITHUB_SHA"
+          else
+            git fetch --no-tags --depth=1 origin "$GACE_CU445_CANDIDATE_SHA"
+          fi
+          git fetch --no-tags --depth=1 origin 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60
+          export GACE_CU445_LEGACY_ROOT="$RUNNER_TEMP/cu445-pinned-legacy"
+          git worktree add --detach "$GACE_CU445_LEGACY_ROOT" 2fdf07d65a6dbe73b6b7e12b00e4f93f753e6f60
+          PYTHONPATH=tests python3 -B -m unittest servercore_dev_job_test.IndependentCheckoutAdmission.run_actual_runtime_integration -v
+          # Retain only the exact tested candidate source for the existing
+          # private artifact recovery path. No registry, owner data or secret.
+          mapfile -t candidate_files < <(git ls-tree -r --name-only "$GACE_CU445_CANDIDATE_SHA" scripts | grep -E '^scripts/(cu40_next_.*|test_cu40_next_.*)\.py$')
+          test "${#candidate_files[@]}" -gt 13
+          git archive --format=zip --output="$RUNNER_TEMP/cu445-exact-tested-source.zip" "$GACE_CU445_CANDIDATE_SHA" "${candidate_files[@]}" operations/cu40-next-adopted-source-manifest.json
+      - name: Retain exact tested CU445 source for isolated continuation
+        if: steps.scope.outputs.remote_chat == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/feat/cu445-owner-runtime-connection'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cu445-exact-tested-source
+          path: ${{ runner.temp }}/cu445-exact-tested-source.zip
+          if-no-files-found: error
+          retention-days: 1
       - name: TGserver ZERO full deploy coverage audit tests
         if: steps.scope.outputs.remote_chat == 'true'
         run: |
@@ -138,6 +169,64 @@ jobs:
       - name: Project Control container source
         if: steps.scope.outputs.remote_chat == 'true'
         run: |
-          docker build --build-arg GACE_PYTHON_BASE_IMAGE=public.ecr.aws/docker/library/python:3.13-alpine -f Dockerfile.project-control -t gace-server-core-project-control:ci .
+          docker build --build-arg GACE_PYTHON_BASE_IMAGE=public.ecr.aws/docker/library/python:3.13-alpine -f Dockerfile.project-control --label "org.opencontainers.image.revision=$GITHUB_SHA" -t gace-server-core-project-control:ci .
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' gace-server-core-project-control:ci)" = "$GITHUB_SHA"
           docker run --rm --entrypoint python3 gace-server-core-project-control:ci -c 'import sys; assert sys.version_info[:2] == (3, 13), sys.version'
           GACE_SERVER_UID=10001 GACE_SERVER_GID=10001 GACE_PROJECT_CONTROL_GH_CONFIG_DIR=/tmp/gace-gh-config GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE=/tmp/gace-pc-hmac-key GACE_BOUNDED_HOST_CANONICAL_ROOT=/tmp/gace-server-core-canonical GACE_BOUNDED_HOST_HMAC_KEY_FILE=/tmp/gace-bh-hmac-key docker compose -f docker-compose.project-control.yml config --quiet
+
+      - name: Project Control actual initial placement (disposable CI only)
+        if: steps.scope.outputs.remote_chat == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d "$RUNNER_TEMP/pc-placement.XXXXXXXX")"
+          export GACE_SERVER_UID="$(id -u)" GACE_SERVER_GID="$(id -g)"
+          export GACE_PROJECT_CONTROL_GH_CONFIG_DIR="$fixture/gh" GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE="$fixture/pc-test-key"
+          export GACE_BOUNDED_HOST_CANONICAL_ROOT="$PWD" GACE_BOUNDED_HOST_HMAC_KEY_FILE="$fixture/bh-test-key"
+          export GACE_PROJECT_CONTROL_IMAGE="server-core-project-control:hostsha-$GITHUB_SHA"
+          mkdir "$fixture/gh"
+          printf 'disposable-ci-fixture-not-production-key\n' > "$fixture/pc-test-key"
+          printf 'disposable-ci-fixture-not-production-key\n' > "$fixture/bh-test-key"
+          chmod 600 "$fixture/"*-test-key
+          docker tag gace-server-core-project-control:ci "$GACE_PROJECT_CONTROL_IMAGE"
+          test -z "$(docker ps --all --quiet --filter 'name=^/server-core-project-control$')"
+          if docker network inspect gace-internal >/dev/null 2>&1; then
+            echo "Unexpected existing CI network"; exit 1
+          fi
+          docker network create gace-internal >/dev/null
+          cleanup() {
+            docker compose --project-name server-core-project-control -f docker-compose.project-control.yml rm --stop --force server-core-project-control || true
+            docker compose --project-name server-core-project-control -f docker-compose.project-control.yml down || true
+            docker network rm gace-internal >/dev/null || true
+            rm -rf "$fixture"
+          }
+          trap cleanup EXIT
+          PYTHONPATH="$PWD/scripts" python3 -B - <<'PY'
+          import os, pathlib, hashlib
+          from unittest.mock import patch
+          import servercore_registered_service_deploy as d
+          root=str(pathlib.Path.cwd().resolve()); sha=os.environ['GITHUB_SHA']; service='server-core-project-control'
+          image=d.command(['docker','image','inspect','--format','{{.Id}}',os.environ['GACE_PROJECT_CONTROL_IMAGE']])
+          admission=dict(root=root,compose_file='docker-compose.project-control.yml',compose_digest=hashlib.sha256(pathlib.Path('docker-compose.project-control.yml').read_bytes()).hexdigest(),
+              compose_project_name=service,service=service,target_sha=sha,project_control=True,allow_initial_placement=True,approved_image_id=image,
+              configuration_refs={'gh_config_dir':os.environ['GACE_PROJECT_CONTROL_GH_CONFIG_DIR'],
+                                  'delivery_secret_file':os.environ['GACE_PROJECT_CONTROL_DELIVERY_SECRET_FILE']},
+              owner_decision={'decision_evidence':'https://example.invalid/disposable-ci-only'})
+          consumed=[]
+          def consume(decision):
+              if consumed or decision!=admission['owner_decision']: return False
+              consumed.append(decision); return True
+          # The admission is a CI-only fixture; all Compose, image and health
+          # operations use the actual existing deploy implementation and Docker.
+          with patch.object(d,'inspect_host',return_value=admission):
+              pre=d.deploy({},'G-ACE-inc/server-core',sha,service)
+              assert pre['placement']=='INITIAL' and not pre['mutation_performed']
+              placed=d.deploy({},'G-ACE-inc/server-core',sha,service,apply=True,initial_consumer=consume)
+              assert len(consumed)==1
+              assert placed['health']=='healthy' and placed['mutation_performed']
+              update=d.deploy({},'G-ACE-inc/server-core',sha,service)
+              assert update['placement']=='UPDATE' and update['image_id']==image
+          assert d.command(['docker','ps','--all','--quiet','--filter','label=com.docker.compose.service=server-core-bounded-host'])==''
+          print('ACTUAL_PROJECT_CONTROL_INITIAL_PLACEMENT_TEST_ONLY',sha,image)
+          PY
+

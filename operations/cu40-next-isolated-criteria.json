@@ -1,0 +1,270 @@
+[
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Reject a stale response naming an unrelated translated native operation without reconnect or replay; recover matching translated and outer pretranslation stale responses."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 native caller stale operation correlation",
+      "base_revision": "62f0193e94504ab7e33a234ccdac05eed2d6277e",
+      "work_paths": [
+        "scripts/chat_cu_continuation.py"
+      ],
+      "required_ci": [
+        {
+          "workflow_path": ".github/workflows/server-core-guard.yml",
+          "event": "push",
+          "required_jobs": [
+            "guard"
+          ]
+        }
+      ],
+      "test_path": "scripts/chat_cu_continuation_test.py",
+      "test_blob": "c83eb450d26b1febd2dfcabd517f275be5a65248",
+      "workflow_blob": "053ce95efc30b7fcc84076947e4befb74e6b3ad0",
+      "step": "Agent continuation diagnostic regression",
+      "test_name": "test_native_caller_stale_reply_matches_requested_operation"
+    }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Reused native exchange must reject candidate or adopted source worktree drift before starting a child CLI, including clean changed candidate HEAD, and continue when both pinned sources remain unchanged."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 reused native exchange source pin revalidation",
+      "base_revision": "8e48bfc4dfa0a6de80d003fb1a69e3c867246b7b",
+      "work_paths": [
+        "scripts/chat_cu_continuation.py"
+      ],
+      "required_ci": [
+        {
+          "workflow_path": ".github/workflows/server-core-guard.yml",
+          "event": "push",
+          "required_jobs": [
+            "guard"
+          ]
+        }
+      ],
+      "test_path": "scripts/chat_cu_continuation_test.py",
+      "test_blob": "0539c046483ad39b0c00206b4c9cecca9fc3ee35",
+      "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+      "step": "Agent continuation diagnostic regression",
+      "test_name": "test_reused_native_exchange_revalidates_candidate_and_adopted_source"
+    }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Require exact original submission proof on normal and lost replies; reject absent request identity and ignore unrelated nonrecord initial progress before further original submission."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 actual original recovery correlation and subsequent request identity repair",
+      "effects": [
+        {
+          "action": "repair-original-submission",
+          "base_revision": "c141bd982d408e0fad6a385444e2f78bf49aba47",
+          "work_paths": [
+            "scripts/chat_cu_continuation.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "Agent continuation diagnostic regression",
+              "test_path": "scripts/chat_cu_continuation_test.py",
+              "test_blob": "988f9d05f86118db17f3eb1c7f2895694603fb50",
+              "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+              "test_name": "test_normal_original_reply_requires_exact_submission_evidence"
+            },
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "Agent continuation diagnostic regression",
+              "test_path": "scripts/chat_cu_continuation_test.py",
+              "test_blob": "988f9d05f86118db17f3eb1c7f2895694603fb50",
+              "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+              "test_name": "test_original_timeout_ignores_unrelated_nonrecord_progress_rows"
+            }
+          ]
+        },
+        {
+          "action": "repair-request-binding",
+          "base_from": "repair-original-submission",
+          "work_paths": [
+            "scripts/chat_cu_continuation.py",
+            "scripts/chat_cu_continuation_test.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "Agent continuation diagnostic regression",
+              "test_path": "scripts/chat_cu_continuation_test.py",
+              "test_blob": "785e39ff4295553b5c6a32f4f67554c46a43dece",
+              "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+              "test_name": "test_original_recovery_never_submits_without_request_identity"
+            },
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "Agent continuation diagnostic regression",
+              "test_path": "scripts/chat_cu_continuation_test.py",
+              "test_blob": "785e39ff4295553b5c6a32f4f67554c46a43dece",
+              "workflow_blob": "97166c0c57e3b89f230cf93193875fc1111b8d61",
+              "test_name": "test_original_recovery_ignores_unrelated_initial_progress_rows"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Deliver and claim an independent packet outside the normal capacity-limited prefix only after verified existing projection outage; do not allow protected effects."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 three successive native implementation cycles after projection outage",
+      "effects": [
+        {
+          "action": "claim-independent-packet",
+          "base_revision": "e470c6719c2f93694eb40963e9f5f39965522159",
+          "work_paths": [
+            "scripts/cu40_next_runtime.py",
+            "scripts/test_cu40_next_runtime.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "CU445 integrated candidate and exact adopted Source",
+              "test_path": "scripts/test_cu40_next_runtime.py",
+              "test_blob": "e652b5a2c5fb16abc5f02170064b82b65caad87d",
+              "workflow_blob": "bc2f776a74ea099834cfcd96fdd16288e365d7ba",
+              "test_name": "test_projection_filtered_independent_claim_uses_actual_prior_admission"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Suppress an unexecutable replan during projection loss, preserve the real review and return the exact safe independent packet or recovery disposition."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 three successive native implementation cycles after projection outage",
+      "effects": [
+        {
+          "action": "defer-projection-dependent-review",
+          "base_revision": "e470c6719c2f93694eb40963e9f5f39965522159",
+          "work_paths": [
+            "scripts/cu40_next_cli.py",
+            "scripts/test_cu40_next_owner_install.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "CU445 integrated candidate and exact adopted Source",
+              "test_path": "scripts/test_cu40_next_owner_install.py",
+              "test_blob": "14af65f0f9d0d9e41800c18151a79a98248b24e1",
+              "workflow_blob": "bc2f776a74ea099834cfcd96fdd16288e365d7ba",
+              "test_name": "test_status_projection_loss_defers_review_without_false_ready"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "requirement": {
+      "status": "MISSING",
+      "description": "Enforce the durable active projection floor at the existing ProtectedStore CAS boundary so pause/resume cannot release work from a pre-resume publication."
+    },
+    "condition": {
+      "owner_current": "https://github.com/G-ACE-inc/server-core/issues/445",
+      "intent": "T19 three successive native implementation cycles after projection outage",
+      "effects": [
+        {
+          "action": "protect-projection-release-floor",
+          "base_revision": "e470c6719c2f93694eb40963e9f5f39965522159",
+          "work_paths": [
+            "scripts/cu40_next_protected_store.py",
+            "scripts/cu40_next_placement_test.py"
+          ],
+          "required_ci": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "required_jobs": [
+                "guard"
+              ]
+            }
+          ],
+          "tests": [
+            {
+              "workflow_path": ".github/workflows/server-core-guard.yml",
+              "event": "push",
+              "job": "guard",
+              "step": "CU445 integrated candidate and exact adopted Source",
+              "test_path": "scripts/cu40_next_placement_test.py",
+              "test_blob": "463ed588044a070cdbe280c373e150c45de09ae7",
+              "workflow_blob": "bc2f776a74ea099834cfcd96fdd16288e365d7ba",
+              "test_name": "test_protected_projection_floor_cannot_be_lowered_by_cas"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
