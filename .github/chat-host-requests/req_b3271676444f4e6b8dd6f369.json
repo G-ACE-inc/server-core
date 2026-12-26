@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8074574028",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; root=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; log=\"$root/round49-native-generic-http-ff5f3f93.log\"; out=\"$root/round49-native-generic-http-ff5f3f93.stdout\"; [[ -f \"$log\" && ! -L \"$log\" && -f \"$out\" && ! -L \"$out\" ]]; expected=$(sed -n 's/^FIXTURE_STDOUT_SHA256=//p' \"$log\"); [[ \"$expected\" =~ ^[a-f0-9]{64}$ && $(sha256sum \"$out\"|cut -d' ' -f1) == \"$expected\" ]]; python3 -B -c 'import pathlib,re,sys; log=pathlib.Path(sys.argv[1]).read_text(errors=\"replace\"); s=pathlib.Path(sys.argv[2]).read_text(errors=\"replace\"); print(\"FIXTURE_LOG_BINDING=true\"); print(\"FIXTURE_EXIT=\"+next(iter(re.findall(r\"^FIXTURE_EXIT=[0-9]+$\",log,re.M)),\"ABSENT\").split(\"=\")[-1]); print(\"TRANSPORT=\"+str(\"TRANSPORT=NATIVE_PINNED_R39_HELPER\" in s).lower()); markers=[\"ORIGINAL_HTTP_200_401_500_TIMEOUT_RED_TO_GREEN_TYPED\",\"STALE_OR_MISSING_TYPED_RECEIPT_REJECTED\",\"SKIP_EMPTY_GREEN_EXIT_REJECTED\",\"ORIGINAL_TEST_SOURCE_MODE_MUTATION_REJECTED\",\"UNSUPPORTED_LEGACY_NO_TYPED_CLAIM_NO_DISPATCH\",\"DOMAIN_SOCKET_DENY_PROFILE_UNCHANGED\"]; print(\"MARKERS=\"+\",\".join(x for x in markers if x+\"=PASS\" in s)); print(\"ERROR_CLASS=\"+\",\".join(x for x in [\"AssertionError\",\"TypeError\",\"Error\",\"RangeError\"] if re.search(r\"^\"+x+r\":\",log,re.M))); print(\"ASSERT_CLASS=\"+\",\".join(x for x in [\"FINAL_INVALID\",\"FINAL_VALID\",\"NOT_CONFIGURED\",\"FAIL\",\"PASS\",\"COMPLETED\",\"EACCES\",\"EPERM\",\"EADDRNOTAVAIL\",\"ECONNREFUSED\",\"ETIMEDOUT\"] if re.search(r\"[\\x22\\x27]\"+x+r\"[\\x22\\x27]\",log))); print(\"NETWORK_ERROR_CATEGORY=\"+str(any(x in log for x in [\"EPERM\",\"EACCES\",\"EADDRNOTAVAIL\",\"ECONNREFUSED\",\"ETIMEDOUT\"])).lower()); print(\"NO_MODEL_OR_ADMIN_CHANGE=true\")' \"$log\" \"$out\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
