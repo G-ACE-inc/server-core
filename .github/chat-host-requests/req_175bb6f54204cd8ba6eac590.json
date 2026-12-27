@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8126556054",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; c=$(docker inspect --format '{{.Id}}' lord-dev-debug-ai-1); [[ \"$c\" =~ ^[a-f0-9]{64}$ && \"$(docker inspect --format '{{.State.Running}} {{index .Config.Labels \"com.docker.compose.project\"}} {{index .Config.Labels \"com.docker.compose.service\"}}' \"$c\")\" == 'true lord-dev debug-ai' ]] || { printf 'QWEN_REMAIN_UNAVAILABLE\\n'; exit 75; }; img=$(docker inspect --format '{{.Image}}' \"$c\"); dig=$(docker image inspect --format '{{json .RepoDigests}}' \"$img\" 2>/dev/null || true); [[ \"$img $dig\" == *'sha256:a8fb5d888ff21f019082f3a0b7f5b7a6bda89dd5820f4caffb777349754631a3'* ]] || { printf 'QWEN_REMAIN_UNAVAILABLE\\n'; exit 75; }; out=$(timeout 10s docker exec \"$c\" node -e 'const fs=require(\"node:fs\"),c=require(\"node:crypto\");const f=[[\"server/adapters/public-github-source.js\",{\"aef3e541c7a8ae4ff489eba3105f1f892f865518da9914a6e8c7afa6a2e4b541\":\"A\",\"cfea0e97e2e6ca7e893f29fbf89857c7aec9b5025c6e7a81a7b9a354c9708c3a\":\"B\"}],[\"server/control/read-only-tool-runtime.js\",{\"35421dc87351a3fa56525219eefe9e0f6a0edb9e342bcae1774ad60cfef23540\":\"A\",\"95c02d0418f0378a0620284be502522224a2a8cdd9785af11506488c0216f7c6\":\"B\"}],[\"server/control/read-only-tool-runtime-base.js\",{\"b93186caa9b0a2c0474690cb406a303c270196ac9389f3010dfbc621a7e18b4f\":\"A\",\"8497af08e07010436fb4ff00715fde6d55ede97eb8de67ec9a8dcd2127c2235f\":\"B\",\"010ffa21e52a0c7334c7db0f1206aee44188fdee1d307a006d14d7acc8e1ea04\":\"C\",\"c9c2640d0d2bdce04858e3da464b6d1645bb7f8f5fb6117a8564237605efe108\":\"D\",\"c09f6dc71d3d19a0e7381018644972d3d5f6d6c530b0e3b3b7709c6376d9d9af\":\"E\",\"8714099421b1016a38c22c176e4ed2cc9970d128ed4c0e668b4a6a9aeba39a41\":\"F\",\"000d56ab78a2f297a258d4740ecfbade20c84863b43285c7e02f25f160877409\":\"G\"}],[\"server/control/tool-loop.js\",{\"48537d08742d304b86c9803e441e47d11424142f53e7c9f3ca1ea5b5f7ca6acd\":\"A\",\"9a6d98b0b75c92f91752244422b146bb2a38e005f8439c2d0c3cce06f19f9f6d\":\"B\",\"4d0d76ab018cbd5f9acb3dca1991f9078dff71e172c2bead07a494a45ada7767\":\"C\",\"963c4c7a33f519e2397f6b0168ef030870c9158c46bbae8181e4305a0606a72d\":\"D\",\"bd3fd8740da994826c1864cec494d64b5eab21c96b9a91a104ab902a3274c893\":\"E\",\"0350ed6532fe788d48e1ff03d0d6d91df3b1c27dffa7f82042eaddadc3572bd2\":\"F\",\"9b3099ac7347b03b2b01138a5d34c0b0465db1241cda41e7919e8b46970bc48f\":\"G\",\"e5d9b951ab233ab2de00514980b7505e017f0998829aed2fab973d721baa878b\":\"H\"}],[\"server/tests/source-verify-runtime.test.cjs\",{\"fc5bde36656b31e317e0b6828f2752549f6f42a34f536c3e748e2736119a38d2\":\"A\",\"93ea53d54b795c3a442a053f7bbe3c53ac85d84844f7c1988e2db95f34a7f466\":\"B\",\"4ee328b81c6ec5125ea0efcd1b59f3d953a5153b69f8bf11f2b667414f666174\":\"C\",\"5736cbfd151bc4ebc05442b19769a7ff62894bf375330d459d9e209a9a808ccb\":\"D\"}],[\"server/tests/qwen-github-multi-literal-http.test.cjs\",{\"46edd8b1ef8030bace3d26e56d38e417fa3465719bc4add068807673f5e51bde\":\"A\",\"66341997b1355377a99455fafec2d364cd8e7cb6f6bd43e92d441fde9fc8fb29\":\"B\"}]];const code=f.map(([name,known])=>{try{const p=\"/app/\"+name,s=fs.lstatSync(p);if(!s.isFile()||s.isSymbolicLink()||s.size>2097152)return \"M\";const h=c.createHash(\"sha256\").update(fs.readFileSync(p)).digest(\"hex\");return known[h]||\"U\"}catch{return \"M\"}}).join(\"\");console.log(\"QWEN_REMAIN F=\"+code);' 2>/dev/null) || { printf 'QWEN_REMAIN_UNAVAILABLE\\n'; exit 75; }; [[ \"$(docker inspect --format '{{.Id}} {{.State.Running}} {{.Image}}' lord-dev-debug-ai-1)\" == \"$c true $img\" && \"$out\" =~ ^QWEN_REMAIN\\ F=[ABUM][ABUM][ABCDEFGUM][ABCDEFGHUM][ABCDUM][ABUM]$ ]] || { printf 'QWEN_REMAIN_UNAVAILABLE\\n'; exit 75; }; printf '%s\\n' \"$out\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
