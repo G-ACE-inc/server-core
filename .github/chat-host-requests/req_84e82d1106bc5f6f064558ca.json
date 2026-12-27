@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8128118210",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; old=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-debug-ai-1); img=sha256:a8fb5d888ff21f019082f3a0b7f5b7a6bda89dd5820f4caffb777349754631a3; [[ \"$old\" == *\"$img true\" ]] || { printf 'LORD_HOST_TEST=FORMAL_IMAGE_CHANGED\\n'; exit 75; }; d=$(mktemp -d /tmp/dots-lord-final-proof.XXXXXXXX); if ! timeout 25s gh api repos/seigo-gace/gaybbs-private-diagnostics/git/blobs/21f0a20b1701edaee45ff1a7d8713374a94ba18c --jq .content 2>\"$d/fetch.err\" | base64 -d >\"$d/original.bundle\"; then printf 'LORD_HOST_TEST=FETCH_ORIGINAL_FAILED\\n'; exit 75; fi; if ! timeout 20s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/lord-formal-integrated-edf4120.bundle.b64?ref=d001d4a346e9a7b2c7dd123f2a8827cc8020b6ed' --jq .content 2>\"$d/fetch2.err\" | base64 -d | base64 -d >\"$d/candidate.bundle\"; then printf 'LORD_HOST_TEST=FETCH_CANDIDATE_FAILED\\n'; exit 75; fi; [[ \"$(sha256sum \"$d/original.bundle\"|cut -d' ' -f1)\" == '3a9795518ae392037e24591f601aa4fe38c0b0f5587287a4e11f285906cff0f1' && \"$(sha256sum \"$d/candidate.bundle\"|cut -d' ' -f1)\" == 'e055b89f4a65cac400e5b8ec85a2e08391427885cab4bc11a3203f6b8d612099' ]] || exit 75; git init -q \"$d/repo\"; git -C \"$d/repo\" fetch -q \"$d/original.bundle\" HEAD:refs/heads/original; git -C \"$d/repo\" fetch -q \"$d/candidate.bundle\" refs/heads/formal:refs/heads/candidate; git -C \"$d/repo\" checkout -q --detach candidate; [[ \"$(git -C \"$d/repo\" rev-parse HEAD)\" == 'edf412084d2135f76d863c6b8ea949ef2e59912f' && \"$(git -C \"$d/repo\" rev-parse HEAD^{tree})\" == 'e02875727397a7353d4d0184f6b0c6da612eb885' ]] || exit 75; if ! timeout 20s docker run --rm --network none --read-only --tmpfs /tmp:rw,size=64m --cpuset-cpus 8-11 --cpus 0.5 --memory 256m --entrypoint /usr/local/bin/debugai-sandbox-exec \"$img\" --probe >\"$d/probe.log\" 2>&1; then printf 'LORD_HOST_TEST=LANDLOCK_PROBE_UNAVAILABLE\\n'; exit 75; fi; if ! timeout --signal=TERM --kill-after=10s 100s docker run --rm --network none --read-only --tmpfs /tmp:rw,size=256m --cpuset-cpus 8-11 --cpus 1 --memory 1g --pids-limit 128 -v \"$d/repo:/candidate:rw\" -w /candidate --entrypoint /bin/bash \"$img\" -c 'set -euo pipefail; test -d /app/node_modules && test -f /app/build/native/debugai-durable-lock.node; ln -s /app/node_modules node_modules; mkdir -p build; cp -a /app/build/native build/native; node --test --test-name-pattern=\"real process restart reuses an observed Sandbox receipt\" server/tests/candidate-real-process-restart.test.cjs' >\"$d/test.log\" 2>&1; then printf 'LORD_HOST_TEST=TEST_FAILED_OR_BLOCKED\\n'; exit 75; fi; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-debug-ai-1)\" == \"$old\" ]]; printf '{\"schema\":\"dots.lord.isolated-host-test/v1\",\"candidate\":\"edf412084d2135f76d863c6b8ea949ef2e59912f\",\"tree\":\"e02875727397a7353d4d0184f6b0c6da612eb885\",\"formal_base_image\":\"%s\",\"test\":\"candidate-real-process-restart observed Sandbox receipt\",\"exit_code\":0,\"landlock_probe\":\"PASS\",\"log_sha256\":\"%s\",\"formal_runtime_changed\":false,\"actual_physical_model_requests\":0}\\n' \"$img\" \"$(sha256sum \"$d/test.log\"|cut -d' ' -f1)\" >\"$d/receipt.json\"; timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-landlock-receipt.json -f message='Record actual isolated Lord Landlock proof' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\" || { printf 'LORD_HOST_TEST=PASS_RECEIPT_PENDING\\n'; exit 75; }; printf 'LORD_HOST_TEST=PASS_RECEIPT_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
