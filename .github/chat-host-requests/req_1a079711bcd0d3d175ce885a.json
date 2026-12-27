@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8127577728",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; command -v gh >/dev/null || { printf 'CORE_BUILD=GH_UNAVAILABLE\\n'; exit 75; }; d=$(mktemp -d /tmp/dots-core-private-delivery.XXXXXXXX); ref=15c188c1d90adab1f8149fca47b498a209cb9e6c; for f in model-gate-merge.patch prepare-isolated-gate.sh; do if ! timeout 15s gh api --method GET \"repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/$f?ref=$ref\" --jq .content 2>\"$d/fetch.err\" | base64 -d >\"$d/$f\"; then printf 'CORE_BUILD=FETCH_UNAVAILABLE\\n'; exit 75; fi; done; [[ \"$(sha256sum \"$d/model-gate-merge.patch\"|cut -d' ' -f1)\" == '277a238f2c8cb352261eb563ccc8311f70676a4ba0dfaf66bb4e7b92cd8804dc' && \"$(sha256sum \"$d/prepare-isolated-gate.sh\"|cut -d' ' -f1)\" == '493ed34074832206f33196d6388f714c757f864455a225d1b99da9ed9bb34978' ]] || { printf 'CORE_BUILD=HASH_MISMATCH\\n'; exit 75; }; bash -n \"$d/prepare-isolated-gate.sh\"; if timeout --signal=TERM --kill-after=10s 90s bash \"$d/prepare-isolated-gate.sh\" \"$d/model-gate-merge.patch\" >\"$d/build.log\" 2>&1; then grep -qx 'FORMAL_GATE_UNCHANGED=true' \"$d/build.log\" && grep -qx 'NO_RUNTIME_OR_MODEL_DISPATCH=true' \"$d/build.log\" && grep -qx 'CANDIDATE_GATE_SHA256=2bce5d933855481ccd2a252afea991813ffbb0b98795e600e5850b1c998ebbc6' \"$d/build.log\" || { printf 'CORE_BUILD=READBACK_FAILED\\n'; exit 75; }; printf 'CORE_BUILD=PASS\\n'; else printf 'CORE_BUILD=FAILED_OR_BLOCKED\\n'; exit 75; fi"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
