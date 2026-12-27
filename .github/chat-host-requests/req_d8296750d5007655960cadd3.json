@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8124510903",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; c=$(docker inspect --format '{{.Id}}' lord-dev-debug-ai-1); [[ \"$c\" =~ ^[a-f0-9]{64}$ ]] || { printf 'R2_NATIVE_COUNTS_UNAVAILABLE\\n'; exit 75; }; [[ \"$(docker inspect --format '{{.State.Running}} {{index .Config.Labels \"com.docker.compose.project\"}} {{index .Config.Labels \"com.docker.compose.service\"}}' \"$c\")\" == 'true lord-dev debug-ai' ]] || { printf 'R2_NATIVE_COUNTS_UNAVAILABLE\\n'; exit 75; }; img=$(docker inspect --format '{{.Image}}' \"$c\"); dig=$(docker image inspect --format '{{json .RepoDigests}}' \"$img\" 2>/dev/null || true); [[ \"$img $dig\" == *'sha256:d2b5d549dc944bd38c785a00cefdf5d6e4013934ca33cd5d6ceedddd17334485'* ]] || { printf 'R2_NATIVE_COUNTS_UNAVAILABLE\\n'; exit 75; }; out=$(timeout 10s docker exec \"$c\" node -e 'const id=\"run_my60vdll_928ec3b9ab\",digest=\"a76064c0aa9535b4afa7d9bd9ae8753782a72aaa3d1de9681948c8808cd0e28c\";(async()=>{const p=Number(process.env.DEBUG_AI_PORT||8787);if(!Number.isInteger(p)||p<1||p>65535)throw Error(\"PORT\");const u=\"http://127.0.0.1:\"+p+\"/v1/status/\"+id,r=await fetch(u,{method:\"GET\",signal:AbortSignal.timeout(5000)});if(r.status!==200){console.log(\"R2_STATUS_HTTP \"+(r.status>=100&&r.status<=599?r.status:\"INVALID\"));return;}const v=await r.json(),d=v.durable,f=d?.last_execution_failure;let same=v.schema===\"debugai.run-status/v1\"&&v.run_id===id&&f?.native_scout_owner_failure?.binding_digest===digest;if(!same){console.log(\"R2_STATUS_IDENTITY_UNAVAILABLE\");return;}const state=[\"BLOCKED\",\"FAILED\",\"RETRY_WAIT\",\"RUNNING\",\"DONE\"].includes(d.job_status)?d.job_status:\"OTHER\",gen=Number.isSafeInteger(d.generation)&&d.generation>=0&&d.generation<=1000000?d.generation:\"UNKNOWN\",code=[\"NATIVE_SCOUT_RECEIPT_OUTCOME_UNKNOWN\",\"NATIVE_SCOUT_RECEIPT_NOT_OBSERVED\"].includes(f.code)?f.code:\"OTHER\",role=Array.isArray(d.role_invocations)?d.role_invocations.length:null;console.log(\"R2_STATUS S=\"+state+\" G=\"+gen+\" ACTIVE=\"+(d.active_in_process===true?\"Y\":\"N\")+\" CODE=\"+code+\" PROJECT_MATCH=\"+(v.project_dir===\"/workspace/debug-ai\"?\"Y\":\"N\")+\" INVOCATIONS=\"+(Number.isInteger(role)&&role<=1000?role:\"UNKNOWN\"));})().catch(()=>console.log(\"R2_STATUS_UNAVAILABLE\"));' 2>/dev/null) || { printf 'R2_STATUS_UNAVAILABLE\\n'; exit 75; }; [[ \"$(docker inspect --format '{{.Id}} {{.State.Running}} {{.Image}}' lord-dev-debug-ai-1)\" == \"$c true $img\" ]] || { printf 'R2_STATUS_UNAVAILABLE\\n'; exit 75; }; [[ \"$out\" =~ ^R2_STATUS\\ S=(BLOCKED|FAILED|RETRY_WAIT|RUNNING|DONE|OTHER)\\ G=([0-9]{1,7}|UNKNOWN)\\ ACTIVE=[YN]\\ CODE=(NATIVE_SCOUT_RECEIPT_OUTCOME_UNKNOWN|NATIVE_SCOUT_RECEIPT_NOT_OBSERVED|OTHER)\\ PROJECT_MATCH=[YN]\\ INVOCATIONS=([0-9]{1,4}|UNKNOWN)$ || \"$out\" =~ ^R2_STATUS_HTTP\\ ([1-5][0-9]{2}|INVALID)$ || \"$out\" == R2_STATUS_IDENTITY_UNAVAILABLE || \"$out\" == R2_STATUS_UNAVAILABLE ]] || { printf 'R2_STATUS_UNAVAILABLE\\n'; exit 75; }; printf '%s\\n' \"$out\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
