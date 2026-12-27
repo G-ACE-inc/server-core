@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8125699532",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; c=$(docker inspect --format '{{.Id}}' lord-dev-debug-ai-1); [[ \"$c\" =~ ^[a-f0-9]{64}$ && \"$(docker inspect --format '{{.State.Running}} {{index .Config.Labels \"com.docker.compose.project\"}} {{index .Config.Labels \"com.docker.compose.service\"}}' \"$c\")\" == 'true lord-dev debug-ai' ]] || { printf 'PY_FORMAL_VARIANTS_UNAVAILABLE\\n'; exit 75; }; img=$(docker inspect --format '{{.Image}}' \"$c\"); dig=$(docker image inspect --format '{{json .RepoDigests}}' \"$img\" 2>/dev/null || true); [[ \"$img $dig\" == *'sha256:b3cd9384ba0c51b592a8917dd817a1dc11c25a4e1d04d1827ddc3dff7266c4b8'* ]] || { printf 'PY_FORMAL_VARIANTS_UNAVAILABLE\\n'; exit 75; }; out=$(timeout 10s docker exec \"$c\" node -e 'const fs=require(\"node:fs\"),c=require(\"node:crypto\");const f=[[\"server/tests/factory-python-verification.test.cjs\",{\"74da31bfa55d8a4796247450f337e18f710036b263176b68a5e375c410817a3a\":\"1\",\"271a10b20d735677341f8ff40c5e9404716fbee3ccc93f9fe603bcd256a200fb\":\"2\",\"89c978758935a56c96700de2fecc22f309a1f76dd9441bc528af61349b81cd4d\":\"3\"}],[\"server/control/sandbox-runtime.js\",{\"bb87a4532238eb3e6f6c81f4768e86d6cdea31966e983aa4081d2505d44de6ff\":\"1\",\"a22fccec7aaf498c6ae292ba56339bfbe36c5077d5701f06f0f8fca2dec96f80\":\"2\",\"20729872502e6e17ce9b323bfa5d3630eb059fc1a17a502e6dc8336c02795106\":\"3\",\"5c33fde775cb3271f88bd8653c1ef4b89db5cb044b4a4650cca28bd6c0f76eda\":\"4\",\"72e2f19f41bade8dceb9f66c4337d4748fe8b3f591daa9d576793dbbb90a3bdc\":\"5\",\"9004ebcb7a0804d423c793e711f78f6d502a8cdceabf7812f87987e8107b6e66\":\"6\",\"7fe0ce3eb9f59ce0310cba8afd329b82b04382e724559117430a3079b67d9d59\":\"7\",\"3f58aa4330341ccb1d27fef463862bd442b42708f889c4008b0d587aaf92b467\":\"8\",\"34e79c775307cce819184f0992f7b52dc128953a01e0d2e6e98cb9ea7633e684\":\"9\",\"933f57e944d40322922b4e51ccc27fd558b33a6695884c2adb58f8abbb9e4f75\":\"A\"}],[\"server/control/sandbox-verification.js\",{\"67d64d1a7b51794adb2bbce8ab5d76378886c9219e7cdff8ebb557988188df7e\":\"1\",\"dc17e5587dcd8a3fd336725de34fe37aada4b390e7354f1a4143fea4118251b8\":\"2\",\"321cd2bdfc2b231b5411518af036893ec693198bbb016bf6deeab2bd32694378\":\"3\",\"c7c6b4a45cd2b5025cbfb82bf4079150a5b1a5e1b818e83fb3ba8278d0476495\":\"4\",\"107ddf848680cc715d241106daf3f96f3639a926691f10208d09c556eb88b54a\":\"5\",\"b222d19429105ffae07f8712f53bc449f2b4a71b03c10761d8384a45f075a825\":\"6\",\"a73ecc635917d7f51cc2fe25759b8ace995374cfc75cac71bd47aae0ce4ec96a\":\"7\",\"ee19c1c1b472471a77c044d651d6a4e5ede34d24f67ed7bcbf7caaeeb188f0ca\":\"8\",\"f7a3cf94710211ad59740a54422ad1b42c3e0bbed9066e151db4c4af66f9868a\":\"9\",\"3ca98f263442a0286ea71938647b7d66a0345959b43fdf2b7dffa1da85531af2\":\"A\",\"3c78e85257393c5cff2ac8b143b1c8ae2e01bbd1fb369dc8b27215a5ceecd4b9\":\"B\",\"44b0463d84a3d0d319a4996d895c77806891daa3e0e7f167f385c2a85b5be037\":\"C\",\"d15ad52837d899d7da79fd9d31ff23b49c19025b835b02fe522250e5c2b28366\":\"D\"}],[\"server/control/sandbox-patch-candidate.js\",{\"0fe464b52513005804a968e21c3a8f60a550cb7aeda36733701cf595c56dc4b1\":\"1\",\"9ca0d81b0e77079b5d8357ab8d875638b3236b1113f9a17e79755bca5c16dce3\":\"2\",\"7e7cf8dfc217efb14e5bbbf46686b80a6cb433d9374da90386551a5a31db6bbe\":\"3\",\"112d06459a5ff89bb3c1003071667b0913da0c3c18377f8446d12dbfca80ae17\":\"4\",\"c25cdf8a1c2c3eac00573f7bbe16bb3e9ea7c9fc377e58032ff83689aca02ba6\":\"5\",\"f4e6748a12f66d203cd089d37b59c7d42e8366b0baf7d9ca2f5728b4e29e4d1a\":\"6\",\"3a2309d0023e9104a156aca153804869fda0281559c476631f0e0bafffd0bf92\":\"7\"}],[\"orchestrator/python-verification.js\",{\"d726ca98ff5b617ce3de4567f200f27497d048cb15b812454822c5fb124aa65f\":\"1\",\"e67893f4c93c499d4b6562e1a8145613192f2b26790364badddfdc9f26a79dc3\":\"2\",\"e5642c15889ae56b5067ac38bef4abd1d4d2e936befe55be7ff3f7462cd6d9d7\":\"3\",\"ddb5b116589587adadbacea50bae7a16735a2b5fadc29fff587414d529557159\":\"4\"}]];const code=f.map(([name,known])=>{try{const p=\"/app/\"+name,s=fs.lstatSync(p);if(!s.isFile()||s.isSymbolicLink()||s.size>2097152)return \"M\";const h=c.createHash(\"sha256\").update(fs.readFileSync(p)).digest(\"hex\");return known[h]||\"U\"}catch{return \"M\"}}).join(\"\");console.log(\"PY_FORMAL_VARIANTS F=\"+code);' 2>/dev/null) || { printf 'PY_FORMAL_VARIANTS_UNAVAILABLE\\n'; exit 75; }; [[ \"$(docker inspect --format '{{.Id}} {{.State.Running}} {{.Image}}' lord-dev-debug-ai-1)\" == \"$c true $img\" && \"$out\" =~ ^PY_FORMAL_VARIANTS\\ F=[123UM][123456789AUM][123456789ABCDUM][1234567UM][1234UM]$ ]] || { printf 'PY_FORMAL_VARIANTS_UNAVAILABLE\\n'; exit 75; }; printf '%s\\n' \"$out\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
