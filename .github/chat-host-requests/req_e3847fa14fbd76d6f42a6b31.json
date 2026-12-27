@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8125409375",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; c=$(docker inspect --format '{{.Id}}' lord-dev-debug-ai-1); [[ \"$c\" =~ ^[a-f0-9]{64}$ ]] || { printf 'R2_NATIVE_COUNTS_UNAVAILABLE\\n'; exit 75; }; [[ \"$(docker inspect --format '{{.State.Running}} {{index .Config.Labels \"com.docker.compose.project\"}} {{index .Config.Labels \"com.docker.compose.service\"}}' \"$c\")\" == 'true lord-dev debug-ai' ]] || { printf 'R2_NATIVE_COUNTS_UNAVAILABLE\\n'; exit 75; }; img=$(docker inspect --format '{{.Image}}' \"$c\"); dig=$(docker image inspect --format '{{json .RepoDigests}}' \"$img\" 2>/dev/null || true); [[ \"$img $dig\" == *'sha256:35b855c5f03768a6a1275f9eefe5e846948081692985e3e654e5438b6d0e6693'* ]] || { printf 'R2_NATIVE_COUNTS_UNAVAILABLE\\n'; exit 75; }; out=$(timeout 10s docker exec \"$c\" node -e 'const fs=require(\"node:fs\"),c=require(\"node:crypto\"),cp=require(\"node:child_process\");const files=[[\"server/tests/factory-python-verification.test.cjs\",\"89c978758935a56c96700de2fecc22f309a1f76dd9441bc528af61349b81cd4d\"],[\"orchestrator/python-verification.js\",\"ddb5b116589587adadbacea50bae7a16735a2b5fadc29fff587414d529557159\"],[\"server/control/sandbox-runtime.js\",\"933f57e944d40322922b4e51ccc27fd558b33a6695884c2adb58f8abbb9e4f75\"],[\"server/control/sandbox-verification.js\",\"d15ad52837d899d7da79fd9d31ff23b49c19025b835b02fe522250e5c2b28366\"],[\"server/control/sandbox-patch-candidate.js\",\"3a2309d0023e9104a156aca153804869fda0281559c476631f0e0bafffd0bf92\"]];const h=files.map(([f,expected])=>{try{const p=\"/app/\"+f,s=fs.lstatSync(p);if(!s.isFile()||s.isSymbolicLink()||s.size>2097152)return \"X\";return c.createHash(\"sha256\").update(fs.readFileSync(p)).digest(\"hex\")===expected?\"Y\":\"N\"}catch{return \"X\"}}).join(\"\");function py(p){try{const r=cp.spawnSync(p,[\"-I\",\"-c\",\"import sys;print(str(sys.version_info[0])+chr(46)+str(sys.version_info[1]))\"],{encoding:\"utf8\",timeout:3000});if(r.status!==0)return \"X\";const v=r.stdout.trim();return /^3\\.(10|11|12|13|14)$/.test(v)?v:\"O\"}catch{return \"X\"}}const env=Object.hasOwn(process.env,\"PYTHONPATH\")?(process.env.PYTHONPATH===\"\"?\"E\":\"S\"):\"U\";console.log(\"PY_FORMAL F=\"+h+\" SYS=\"+py(\"python3\")+\" SDK=\"+py(\"/opt/lord-pydantic/bin/python\")+\" PP=\"+env);' 2>/dev/null) || { printf 'PY_FORMAL_UNAVAILABLE\\n'; exit 75; }; [[ \"$(docker inspect --format '{{.Id}} {{.State.Running}} {{.Image}}' lord-dev-debug-ai-1)\" == \"$c true $img\" && \"$out\" =~ ^PY_FORMAL\\ F=[YNX]{5}\\ SYS=(3\\.(10|11|12|13|14)|O|X)\\ SDK=(3\\.(10|11|12|13|14)|O|X)\\ PP=[ESU]$ ]] || { printf 'PY_FORMAL_UNAVAILABLE\\n'; exit 75; }; printf '%s\\n' \"$out\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
