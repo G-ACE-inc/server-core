@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8122351762",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; c=$(docker inspect --format '{{.Id}}' lord-dev-debug-ai-1); [[ \"$c\" =~ ^[a-f0-9]{64}$ ]] || { printf 'R2_READBACK_TARGET_MISMATCH\\n'; exit 75; }; [[ \"$(docker inspect --format '{{.State.Running}} {{index .Config.Labels \"com.docker.compose.project\"}} {{index .Config.Labels \"com.docker.compose.service\"}}' \"$c\")\" == 'true lord-dev debug-ai' ]] || { printf 'R2_READBACK_TARGET_MISMATCH\\n'; exit 75; }; img=$(docker inspect --format '{{.Image}}' \"$c\"); dig=$(docker image inspect --format '{{json .RepoDigests}}' \"$img\" 2>/dev/null || true); image=U; if [[ \"$img\" == 'sha256:074310c86dae6f030469b1702c88ae69c7649a9d55fbd611154112266c041fc3' ]]; then image=O; elif [[ \"$img\" == 'sha256:aea2e1f84b0b650f339aba2c0fd00f164dcac8d980927ac7b7ed10716b8a83a1' || \"$dig\" == *'sha256:aea2e1f84b0b650f339aba2c0fd00f164dcac8d980927ac7b7ed10716b8a83a1'* ]]; then image=N; fi; flags=$(timeout 8s docker exec \"$c\" sh -c 'case \"${DEBUG_AI_NATIVE_PYDANTIC_CODER:-false}\" in true) n=1;; false) n=0;; *) n=U;; esac; case \"${DEBUG_AI_MIMO_ROLE_STREAMING:-false}\" in true) s=1;; false) s=0;; *) s=U;; esac; printf \"%s%s\" \"$n\" \"$s\"' 2>/dev/null || true); [[ \"$flags\" =~ ^[01U]{2}$ ]] || flags=UU; sdk=E; if timeout 8s docker exec \"$c\" test -x /opt/lord-pydantic/bin/python >/dev/null 2>&1; then if timeout 8s docker exec \"$c\" /opt/lord-pydantic/bin/python -B -c 'import importlib.metadata as m; assert m.version(\"pydantic-ai-harness\")==\"1.0.0\" and m.version(\"pydantic-ai-slim\")==\"2.84.0\"' >/dev/null 2>&1; then sdk=P; else sdk=E; fi; else rc=$?; if [[ \"$rc\" -eq 1 ]]; then sdk=A; fi; fi; [[ \"$(docker inspect --format '{{.Id}} {{.State.Running}} {{.Image}}' lord-dev-debug-ai-1)\" == \"$c true $img\" ]] || { printf 'R2_READBACK_IMAGE_CHANGED\\n'; exit 75; }; printf 'R2_READBACK_IMAGE=%s FLAGS=%s SDK=%s\\n' \"$image\" \"$flags\" \"$sdk\"\n"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
