@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8127577728",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; iid=$(docker image inspect --format '{{.Id}}' ai-core-model-gate:dots-9ed970-formal49a182); [[ \"$iid\" =~ ^sha256:[a-f0-9]{64}$ ]]; old=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate); [[ \"$old\" == *'sha256:49a1822b156dedfc48a38282e5a4abcd735d49ac1b28574848cb2783cb81ea8e true' ]]; d=$(mktemp -d /tmp/dots-core-image-proof.XXXXXXXX); if ! timeout 15s gh api --method GET 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/probe-isolated-gate.py?ref=a8ce370175559fe618d035ae74125aea467115bd' --jq .content 2>\"$d/fetch.err\" | base64 -d >\"$d/probe.py\"; then printf 'CORE_IMAGE_PROBE=FETCH_FAILED\\n'; exit 75; fi; [[ \"$(sha256sum \"$d/probe.py\"|cut -d' ' -f1)\" == 'b4c5591378b3f1a6368eef018beb75a470d9960f7d329280655c8067874eb1cc' ]]; if ! timeout --signal=TERM --kill-after=10s 45s docker run --rm -i --network none --read-only --tmpfs /tmp:rw,size=64m --cpuset-cpus 8-11 --cpus 0.5 --memory 512m --pids-limit 64 --entrypoint python3 \"$iid\" -I -B - \"$iid\" <\"$d/probe.py\" >\"$d/receipt.json\" 2>\"$d/probe.err\"; then printf 'CORE_IMAGE_PROBE=FAILED\\n'; exit 75; fi; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate)\" == \"$old\" ]]; if ! timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/host-candidate-receipt.json -f message='Record isolated actual Core image proof' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; then printf 'CORE_IMAGE_PROBE=PASS_PRIVATE_RECEIPT_PENDING\\n'; exit 75; fi; printf 'CORE_IMAGE_PROBE=PASS_RECEIPT_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
