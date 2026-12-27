@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8125872206",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; c=$(docker inspect --format '{{.Id}}' lord-dev-debug-ai-1); [[ \"$c\" =~ ^[a-f0-9]{64}$ && \"$(docker inspect --format '{{.State.Running}} {{index .Config.Labels \"com.docker.compose.project\"}} {{index .Config.Labels \"com.docker.compose.service\"}}' \"$c\")\" == 'true lord-dev debug-ai' ]] || { printf 'QWEN_FORMAL_UNAVAILABLE\\n'; exit 75; }; img=$(docker inspect --format '{{.Image}}' \"$c\"); dig=$(docker image inspect --format '{{json .RepoDigests}}' \"$img\" 2>/dev/null || true); [[ \"$img $dig\" == *'sha256:b3cd9384ba0c51b592a8917dd817a1dc11c25a4e1d04d1827ddc3dff7266c4b8'* ]] || { printf 'QWEN_FORMAL_UNAVAILABLE\\n'; exit 75; }; out=$(timeout 10s docker exec \"$c\" node -e 'const fs=require(\"node:fs\"),c=require(\"node:crypto\");const files=[[\"server/control/source-verifier.js\",\"a41f06459a4a7ca2fda1d75d91ca0307868ff39bf27597ca131b4f7966f9257e\",\"ae33cba484bb8ef2dae6f936cebaee236e68999419b200dd6763c6d5eba926e0\"],[\"server/control/tool-loop.js\",\"48537d08742d304b86c9803e441e47d11424142f53e7c9f3ca1ea5b5f7ca6acd\"],[\"server/workflow.js\",\"8312d239dbd0eb98ce3b9032162eb13c47a3d101cb2d1f9cfe4d31d00af0d7b7\"],[\"server/tests/qwen-github-source-review-http.test.cjs\",\"c16af3dba5d64ba5cf749b2102a5ffbac12b1b2f863f547ac65fa4f0ae33412c\"],[\"server/tests/qwen-github-multi-literal-http.test.cjs\",\"46edd8b1ef8030bace3d26e56d38e417fa3465719bc4add068807673f5e51bde\"],[\"server/tests/source-verify-runtime.test.cjs\",\"fc5bde36656b31e317e0b6828f2752549f6f42a34f536c3e748e2736119a38d2\"]];let flags=\"XXX\";const h=files.map(([f,expected,old],i)=>{try{const p=\"/app/\"+f,s=fs.lstatSync(p);if(!s.isFile()||s.isSymbolicLink()||s.size>2097152)return \"X\";const b=fs.readFileSync(p),d=c.createHash(\"sha256\").update(b).digest(\"hex\");if(i===0){const t=b.toString(\"utf8\"),e=t.match(/module\\.exports\\s*=\\s*\\{([^}]+)\\}/);flags=(/function\\s+researchPublicQuoteUnverified\\s*\\(/.test(t)?\"Y\":\"N\")+(e&&/\\bresearchPublicQuoteUnverified\\b/.test(e[1])?\"Y\":\"N\")+(e&&/\\bresearchCollectionQuoteUnverified\\b/.test(e[1])?\"Y\":\"N\")}return d===expected?\"Y\":d===old?\"P\":\"N\"}catch{return \"X\"}}).join(\"\");console.log(\"QWEN_FORMAL F=\"+h+\" E=\"+flags);' 2>/dev/null) || { printf 'QWEN_FORMAL_UNAVAILABLE\\n'; exit 75; }; [[ \"$(docker inspect --format '{{.Id}} {{.State.Running}} {{.Image}}' lord-dev-debug-ai-1)\" == \"$c true $img\" && \"$out\" =~ ^QWEN_FORMAL\\ F=[YPNX][YNX]{5}\\ E=[YNX]{3}$ ]] || { printf 'QWEN_FORMAL_UNAVAILABLE\\n'; exit 75; }; printf '%s\\n' \"$out\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
