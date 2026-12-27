@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8125083316",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; l=$(docker inspect --format '{{.Id}}' lord-dev-debug-ai-1); [[ \"$l\" =~ ^[a-f0-9]{64}$ && \"$(docker inspect --format '{{.State.Running}} {{index .Config.Labels \"com.docker.compose.project\"}} {{index .Config.Labels \"com.docker.compose.service\"}}' \"$l\")\" == 'true lord-dev debug-ai' ]] || { printf 'FORMAL_COMPARE_UNAVAILABLE\\n'; exit 75; }; li=$(docker inspect --format '{{.Image}}' \"$l\"); ld=$(docker image inspect --format '{{json .RepoDigests}}' \"$li\" 2>/dev/null || true); i=U; if [[ \"$li $ld\" == *'sha256:d2b5d549dc944bd38c785a00cefdf5d6e4013934ca33cd5d6ceedddd17334485'* ]]; then i=D; elif [[ \"$li $ld\" == *'sha256:ab43ef35447a9eaec59de3d99da8d22aa06a8666acce6ec606a4e383408dada6'* ]]; then i=A; fi; b=$(timeout 8s docker exec \"$l\" node -e 'const fs=require(\"node:fs\"),crypto=require(\"node:crypto\");const rows=[[\"server/control/pydantic-coder-worker.py\",\"2766977006bca50a16a3d9802454a3c3cafb9d389145a67094490b6b1402c05e\",\"7910ef8f9c9198358165363d5eef70c0cee778f6541dccd173a30c5302bb639f\"],[\"server/control/pydantic-candidate-port.js\",\"5b3c78663f0e36dd63caab238c400950fd9c6da763a3ffe797b465065ea12ab9\",\"dda9e49ceeb7d721233b73836bdd27fb89609a0c31d5fd3b128a3a4389f10c36\"],[\"server/workflow.js\",\"14eea1a92567c6a8283aa10eafb36919cd048aa4641e31c9bf1bc9345f1405e3\",\"8312d239dbd0eb98ce3b9032162eb13c47a3d101cb2d1f9cfe4d31d00af0d7b7\"],[\"server/control/source-verifier.js\",\"7e62fc59f298e834803352acd040c06d5d2f8b82e32238bda66d691a3ce1000a\",\"a41f06459a4a7ca2fda1d75d91ca0307868ff39bf27597ca131b4f7966f9257e\"],[\"bin/debugai.js\",\"b8e28e9a149d4c44257f3d502e414f05d3547b82a0726da1b70c12c1f5705bac\",\"7026b461f9e9270f2066f689e3854dbc3a26a8e08158ca1962f822236096dfce\"],[\"server/control/native-scout-owner-failure.js\",\"6fc81f18c485c6ae2c31e2db0778b90fe8f10611165346dc2cbf6dd41f65b87e\",\"0726c57468238c8a8f569dded641016d48aa1454986a996af41373af04994417\"],[\"server/runtime-evidence.js\",\"df30418b76dcdec85a4edfc7926b1dbc89982bb7a3e9ce4d3f1d626061648ebf\",\"faba76e7a0956a0998c22f4659ce9404db407e7b64cdfbbf3104ca47781355be\"],[\"server/control/requirements-pydantic-coder.txt\",\"9ee75b67f6b7d57c00797b1926712d86cf275eff6fc73d47701b37ba646008fb\",\"9ee75b67f6b7d57c00797b1926712d86cf275eff6fc73d47701b37ba646008fb\"],[\"server/control/requirements-pydantic-coder-cp311-hashes.txt\",\"3c58832405195931267c2c032f20da7aba152da98e99277a18dc5b0251204479\",\"3c58832405195931267c2c032f20da7aba152da98e99277a18dc5b0251204479\"]];const bits=rows.map(([p,a,b])=>{try{const f=\"/app/\"+p,s=fs.lstatSync(f);if(!s.isFile()||s.isSymbolicLink()||s.size>2097152)return \"X\";const h=crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\");return h===a&&h===b?\"E\":h===a?\"B\":h===b?\"N\":\"O\"}catch{return \"X\"}}).join(\"\");console.log(bits);' 2>/dev/null) || { printf 'FORMAL_COMPARE_UNAVAILABLE\\n'; exit 75; }; [[ \"$b\" =~ ^[EBNOX]{9}$ && \"$(docker inspect --format '{{.Id}} {{.Image}}' lord-dev-debug-ai-1)\" == \"$l $li\" ]] || { printf 'FORMAL_COMPARE_UNAVAILABLE\\n'; exit 75; }; g=$(docker inspect --format '{{.Id}}' ai-core-model-gate 2>/dev/null || true); k=X; if [[ \"$g\" =~ ^[a-f0-9]{64}$ ]]; then gp=$(docker inspect --format '{{.State.Running}} {{index .Config.Labels \"com.docker.compose.project\"}} {{index .Config.Labels \"com.docker.compose.service\"}}' \"$g\"); if [[ \"$gp\" == 'true ai-core gate' || \"$gp\" == 'true ai-core-gate gate' ]]; then gi=$(docker inspect --format '{{.Image}}' \"$g\"); k=$(timeout 8s docker exec \"$g\" python3 -c 'import hashlib,pathlib,stat;exec(\"import hashlib,pathlib,stat\\np=pathlib.Path(\\\"/app/runtime/model_gate.py\\\")\\ntry:\\n s=p.lstat()\\n if not stat.S_ISREG(s.st_mode) or s.st_size>2097152: print(\\\"X\\\")\\n else:\\n  h=hashlib.sha256(p.read_bytes()).hexdigest()\\n  print(\\\"B\\\" if h==\\\"c5f2086aee50b36c82bb97fd8718f0e5793b05086fdfb49c26719a84efea5eee\\\" else \\\"N\\\" if h==\\\"9612523487c38b00252792d05a81d631d925f4371ff313f5a11c02aa3c8b172a\\\" else \\\"O\\\")\\nexcept OSError: print(\\\"X\\\")\")' 2>/dev/null || printf X); if [[ \"$(docker inspect --format '{{.Id}} {{.Image}}' ai-core-model-gate)\" != \"$g $gi\" || ! \"$k\" =~ ^[BNOX]$ ]]; then k=X; fi; fi; fi; printf 'FORMAL_COMPARE IMAGE=%s LORD=%s CORE=%s\\n' \"$i\" \"$b\" \"$k\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
