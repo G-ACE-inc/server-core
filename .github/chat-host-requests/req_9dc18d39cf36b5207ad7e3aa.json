@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8127360538",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; g=$(docker inspect --format '{{.Id}}' ai-core-model-gate); l=$(docker inspect --format '{{.Id}}' lord-dev-debug-ai-1); [[ \"$g\" =~ ^[a-f0-9]{64}$ && \"$l\" =~ ^[a-f0-9]{64}$ ]] || exit 75; [[ \"$(docker inspect --format '{{.State.Running}} {{index .Config.Labels \"com.docker.compose.service\"}}' \"$g\")\" == 'true gate' && \"$(docker inspect --format '{{.State.Running}} {{index .Config.Labels \"com.docker.compose.project\"}} {{index .Config.Labels \"com.docker.compose.service\"}}' \"$l\")\" == 'true lord-dev debug-ai' ]] || exit 75; h=$(timeout 10s docker exec \"$g\" sha256sum /app/runtime/model_gate.py | cut -d' ' -f1); [[ \"$h\" =~ ^[a-f0-9]{64}$ ]] || exit 75; [[ \"$(docker inspect --format '{{.Id}} {{.State.Running}}' ai-core-model-gate)\" == \"$g true\" ]] || exit 75; m=U; [[ \"$h\" == '2bce5d933855481ccd2a252afea991813ffbb0b98795e600e5850b1c998ebbc6' ]] && m=Y; q=$(cat /sys/fs/cgroup/ai.slice/ai-core.slice/cpu.max); p=$(cat /sys/fs/cgroup/ai.slice/ai-core.slice/cpuset.cpus.effective); r=N; [[ \"$q\" == '800000 100000' && \"$p\" == '0-7' ]] && r=Y; printf 'CORE_CURRENT C=%s R=%s\\n' \"$m\" \"$r\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
