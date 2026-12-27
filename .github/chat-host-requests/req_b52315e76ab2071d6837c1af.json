@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8127577728",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; iid=$(docker image inspect --format '{{.Id}}' ai-core-model-gate:dots-9ed970-formal49a182); [[ \"$iid\" =~ ^sha256:[a-f0-9]{64}$ ]]; old=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate); [[ \"$old\" == *'sha256:49a1822b156dedfc48a38282e5a4abcd735d49ac1b28574848cb2783cb81ea8e true' ]]; d=$(mktemp -d /tmp/dots-core-image-proof.XXXXXXXX); if ! timeout --signal=TERM --kill-after=10s 45s docker run --rm --network none --read-only --tmpfs /tmp:rw,size=64m --cpuset-cpus 8-11 --cpus 0.5 --memory 512m --pids-limit 64 --entrypoint python3 \"$iid\" -I -B -c  \"$iid\" >\"$d/receipt.json\" 2>\"$d/probe.err\"; then printf 'CORE_IMAGE_PROBE=FAILED\\n'; exit 75; fi; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate)\" == \"$old\" ]]; if ! timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/host-candidate-receipt.json -f message='Record isolated actual Core image proof' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; then printf 'CORE_IMAGE_PROBE=PASS_PRIVATE_RECEIPT_PENDING\\n'; exit 75; fi; printf 'CORE_IMAGE_PROBE=PASS_RECEIPT_SAVED\\n'import sys,json,hashlib,pathlib\\nsys.path.insert(0,\"/app\")\\nfrom runtime import model_gate as g\\np=pathlib.Path(\"/app/runtime/model-policy.transition.yaml\")\\nq=pathlib.Path(\"/app/compose.runtime.transition.yml\")\\nsrc=pathlib.Path(\"/app/runtime/model_gate.py\")\\nsha=lambda x:hashlib.sha256(x.read_bytes()).hexdigest()\\nassert sha(src)==\"2bce5d933855481ccd2a252afea991813ffbb0b98795e600e5850b1c998ebbc6\"\\nassert sha(p)==\"e1f63525400ff4c76ff35aef2e8294f65d3763c80a3d85f2bd7fd79b18657403\"\\npolicy=g.load_policy(p); assert set(policy[\"models\"])=={\"mimo9b\",\"qwen38\",\"deepseek4b\",\"dasd4b\"}\\nassert all(policy[\"models\"][m][\"native_direct_api\"] is True for m in policy[\"models\"])\\nassert policy[\"models\"][\"dasd4b\"][\"warm\"] is False and policy[\"max_active\"]==2 and policy[\"max_resident\"]==4\\nassert g.shared_resource_policy(policy)==(\"contabo-personal-8c-v1\",None)\\nassert g.strict_provider_json(b\\'{\"x\":1}\\')=={\"x\":1}\\nfor bad in (b\\'{\"x\":1,\"x\":2}\\',b\\'{\"x\":1e400}\\'):\\n try: g.strict_provider_json(bad)\\n except ValueError: pass\\n else: raise AssertionError(\"ambiguous JSON accepted\")\\nprint(json.dumps({\"schema\":\"dots.core.isolated-host-receipt/v1\",\"image_id\":sys.argv[1],\"gate_source_sha256\":sha(src),\"policy_sha256\":sha(p),\"internal_compose_sha256\":sha(q),\"native_model_names\":sorted(policy[\"models\"]),\"resource_profile\":\"contabo-personal-8c-v1\",\"max_active\":policy[\"max_active\"],\"max_resident\":policy[\"max_resident\"],\"import_policy_json_parser\":\"PASS\",\"actual_physical_model_requests\":0,\"formal_runtime_deployed\":False},sort_keys=True))' \"$iid\" >\"$d/receipt.json\" 2>\"$d/probe.err\"; then printf 'CORE_IMAGE_PROBE=FAILED\\n'; exit 75; fi; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate)\" == \"$old\" ]]; if ! timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/host-candidate-receipt.json -f message='Record isolated actual Core image proof' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; then printf 'CORE_IMAGE_PROBE=PASS_PRIVATE_RECEIPT_PENDING\\n'; exit 75; fi; printf 'CORE_IMAGE_PROBE=PASS_RECEIPT_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
