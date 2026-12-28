@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140935603",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-r7-core-capacity.XXXXXXXX); mkdir \"$d/tests\"; chmod 755 \"$d/tests\"; image=sha256:c6dcdd3f4bf19577573fbc788389dc3e6a454865055d0ec1b0fc19ef5c4df07e; [[ \"$(docker image inspect --format '{{.Id}}' \"$image\")\" == \"$image\" && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; old=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate); [[ \"$old\" == *\" true\" ]]; [[ \"$(docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 0.5 --memory 256m --pids-limit 64 --entrypoint sha256sum \"$image\" /app/runtime/model_gate.py|cut -d' ' -f1)\" == 23e3c7a6b0d6ad335dbb4eb06b63d375151d1bc8608473142c56f5a227e622de ]]; ref=0ee8089f3c3079719242a0c6d5f4ac506b0b3713; for spec in 'test_inference_support_gate.py:e985d3795169997620d6ffc68dd42f657755a5a4d634c45a08ee70719a77e184' 'test_model_gate.py:8a6b6522c435c7ebd582253c6ad86deb8246231bf98b37abf45c2535a11942d3' 'test_personal_native_gate.py:da9ebc0bf6c970248fd82e1146733c47f5eba2997ed42368839813d623b62f7d'; do f=${spec%:*}; h=${spec#*:}; timeout 12s gh api \"repos/seigo-gace/ai-core/contents/tests/$f?ref=$ref\" --jq .content | base64 -d >\"$d/tests/$f\"; [[ \"$(sha256sum \"$d/tests/$f\"|cut -d' ' -f1)\" == \"$h\" ]]; chmod 644 \"$d/tests/$f\"; done; timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/r7-zero-capacity-readiness-fixture.py?ref=5f593ecb1ab5f7bb63f1b1691fd2755c73fc083c' --jq .content | base64 -d >\"$d/tests/r7_zero_capacity_readiness_fixture.py\"; [[ \"$(sha256sum \"$d/tests/r7_zero_capacity_readiness_fixture.py\"|cut -d' ' -f1)\" == 15688270903c08fa50943c355f2cffbbc418b43ca7f2066e98ad6d7d0ed5b1d0 ]]; chmod 644 \"$d/tests/r7_zero_capacity_readiness_fixture.py\"; set +e; timeout 35s docker run --rm --network none --read-only --tmpfs /tmp:rw,size=64m --cpuset-cpus 8-11 --cpus 1 --memory 256m --pids-limit 96 --cap-drop ALL --security-opt no-new-privileges:true --mount \"type=bind,src=$d/tests,dst=/app/tests,readonly\" --env PYTHONPATH=/app:/app/tests --entrypoint python3 \"$image\" -B -m unittest r7_zero_capacity_readiness_fixture -v >\"$d/test.log\" 2>&1; rc=$?; set -e; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate)\" == \"$old\" ]]; python3 -B -c 'import pathlib,sys,json,hashlib; p=pathlib.Path(sys.argv[1]); b=(p/\"test.log\").read_bytes(); rc=int(sys.argv[2]); s=b.decode(errors=\"replace\");ok=rc==0 and \"Ran 1 test\" in s and \"\\nOK\\n\" in s;print(json.dumps({\"schema\":\"dots.core.r7-measured-capacity-isolated-fixture/v1\",\"candidate\":\"0ee8089\",\"image_id\":\"sha256:c6dcdd3f4bf19577573fbc788389dc3e6a454865055d0ec1b0fc19ef5c4df07e\",\"source_sha256\":\"23e3c7a6b0d6ad335dbb4eb06b63d375151d1bc8608473142c56f5a227e622de\",\"actual_numeric_observation_replayed_with_scripted_provider\":True,\"context_tokens\":8192,\"input_tokens\":8052,\"requested_max_tokens\":1024,\"effective_max_tokens\":0,\"measured_reduction_required_tokens\":916,\"fixture_pass\":ok,\"three_common_arms_exact_no_generation_receipt\":ok,\"legacy_negative_no_receipt\":ok,\"generation_dispatches\":0 if ok else None,\"exit\":rc,\"log_sha256\":hashlib.sha256(b).hexdigest(),\"physical_model_used\":False,\"formal_gate_modified\":False},sort_keys=True))' \"$d\" \"$rc\" >\"$d/receipt.json\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/host-0ee-r7-8052-zero-capacity-receipt.json -f message='Record actual Host isolated numeric capacity and no-generation proof' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\"; printf 'CORE_R7_CAPACITY_PROOF_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
