@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8137525140",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-codex-graph-readback.XXXXXXXX); printf %s 'aW1wb3J0IGpzb24sdXJsbGliLnJlcXVlc3QscmUKcmlkPSJydW5fbXk2cGdsdTVfMGM2NjVjNmRhOSIKY2xhc3MgTm9SZWRpcmVjdCh1cmxsaWIucmVxdWVzdC5IVFRQUmVkaXJlY3RIYW5kbGVyKToKIGRlZiByZWRpcmVjdF9yZXF1ZXN0KHNlbGYsKmEsKiprKTpyZXR1cm4gTm9uZQpvcD11cmxsaWIucmVxdWVzdC5idWlsZF9vcGVuZXIodXJsbGliLnJlcXVlc3QuUHJveHlIYW5kbGVyKHt9KSxOb1JlZGlyZWN0KCkpCmRlZiBlbnVtKHYpOnJldHVybiB2IGlmIGlzaW5zdGFuY2UodixzdHIpIGFuZCByZS5mdWxsbWF0Y2gociJbQS1aYS16MC05Xy46LV17MSwxMjh9Iix2KSBlbHNlIE5vbmUKb3V0PXsic2NoZW1hIjoiZG90cy5jb2RleC5maW5hbC1ncmFwaC1ib3VuZGFyeS1yZWFkYmFjay92MSIsInJ1bl9pZCI6cmlkLCJzdGFydF9wb3N0IjowLCJwaHlzaWNhbF9tb2RlbF9wb3N0IjowfQp0cnk6CiB3aXRoIG9wLm9wZW4oImh0dHA6Ly8xMjcuMC4wLjE6MTg4ODcvdjEvc3RhdHVzLyIrcmlkLHRpbWVvdXQ9OCkgYXMgcjoKICB2PXIucmVhZCg4Mzg4NjA5KTthc3NlcnQgci5zdGF0dXM9PTIwMCBhbmQgbGVuKHYpPD04Mzg4NjA4O3M9anNvbi5sb2Fkcyh2KQogYXNzZXJ0IHMuZ2V0KCJydW5faWQiKT09cmlkCiBkPXMuZ2V0KCJkdXJhYmxlIikgb3Ige307Zz1zLmdldCgiZGV2ZWxvcG1lbnRfZ3JhcGgiKSBvciB7fTtwPXMuZ2V0KCJyZWFkX29ubHlfcmVzZWFyY2giKSBvciB7fQogb3V0LnVwZGF0ZSh7ImpvYl9zdGF0dXMiOmVudW0oZC5nZXQoImpvYl9zdGF0dXMiKSksImFjdGl2ZV9pbl9wcm9jZXNzIjpkLmdldCgiYWN0aXZlX2luX3Byb2Nlc3MiKSwiZ2VuZXJhdGlvbiI6ZC5nZXQoImdlbmVyYXRpb24iKSBpZiB0eXBlKGQuZ2V0KCJnZW5lcmF0aW9uIikpIGlzIGludCBlbHNlIE5vbmUsImdyYXBoX3N0YXRlIjplbnVtKGcuZ2V0KCJzdGF0ZSIpKSwiZXZpZGVuY2VfZ2FwIjpnLmdldCgiZXZpZGVuY2VfZ2FwIikgaWYgdHlwZShnLmdldCgiZXZpZGVuY2VfZ2FwIikpIGlzIGJvb2wgZWxzZSBOb25lLCJwZW5kaW5nX3JlY29uY2lsaWF0aW9uIjpnLmdldCgicGVuZGluZ19yZWNvbmNpbGlhdGlvbiIpIGlmIHR5cGUoZy5nZXQoInBlbmRpbmdfcmVjb25jaWxpYXRpb24iKSkgaXMgYm9vbCBlbHNlIE5vbmUsInJlc2VhcmNoX3N0YXRlIjplbnVtKHAuZ2V0KCJzdGF0ZSIpKX0pCiByb3dzPWcuZ2V0KCJncmFwaF9yZXN1bHRzIikgb3IgcC5nZXQoImdyYXBoX3Jlc3VsdHMiKSBvciBbXQogb3V0WyJncmFwaF90YXNrcyJdPVtdCiBmb3IgeCBpbiByb3dzWzo0MF06CiAgbz17InRhc2tfaWQiOmVudW0oeC5nZXQoInRhc2tfaWQiKSksInN0YXR1cyI6ZW51bSh4LmdldCgic3RhdHVzIikpLCJjb2RlIjplbnVtKHguZ2V0KCJjb2RlIikpfQogIHk9eC5nZXQoInJlc3VsdCIpCiAgaWYgaXNpbnN0YW5jZSh5LGRpY3QpOgogICBvWyJyZXN1bHRfc3RhdHVzIl09ZW51bSh5LmdldCgic3RhdHVzIikpO29bInJlc3VsdF9jb2RlIl09ZW51bSh5LmdldCgiY29kZSIpKTtvWyJyZXN1bHRfZXJyb3JfY29kZSJdPWVudW0oeS5nZXQoImVycm9yX2NvZGUiKSk7b1sicmVzdWx0X2V2aWRlbmNlX2NvdW50Il09bGVuKHkuZ2V0KCJldmlkZW5jZV9yZWZzIikgb3IgW10pIGlmIGlzaW5zdGFuY2UoeS5nZXQoImV2aWRlbmNlX3JlZnMiKSxsaXN0KSBlbHNlIE5vbmUKICBvdXRbImdyYXBoX3Rhc2tzIl0uYXBwZW5kKG8pCiBvdXRbInJvbGVfZXhlY3V0aW9uX2NvdW50Il09bGVuKGQuZ2V0KCJyb2xlX2V4ZWN1dGlvbnMiKSBvciB7fSk7b3V0WyJpbnZvY2F0aW9uX2NvdW50Il09bGVuKGQuZ2V0KCJyb2xlX2ludm9jYXRpb25zIikgb3IgW10pCmV4Y2VwdCBFeGNlcHRpb24gYXMgZTpvdXRbInN0YXR1c191bmF2YWlsYWJsZSJdPXR5cGUoZSkuX19uYW1lX18KcHJpbnQoanNvbi5kdW1wcyhvdXQsc29ydF9rZXlzPVRydWUpKQo=' | base64 -d | timeout 15s python3 -B - >\"$d/receipt.json\"; [[ -s \"$d/receipt.json\" && \"$(wc -c <\"$d/receipt.json\")\" -le 16384 ]]; [[ \"$(timeout 5s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/codex-native-run-final-graph-readback.json -f message='Read categorical exact terminal task outcome from Codex-owned native Run' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'CODEX_NATIVE_FINAL_GRAPH_READBACK_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
