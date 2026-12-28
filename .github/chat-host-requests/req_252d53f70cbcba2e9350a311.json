@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8128217893",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-sandbox-exact-closure.XXXXXXXX); img=sha256:1b94513d7d3de8a040f8edeb0cef5319af7360c3b5947b139d8f85f242572adc; old=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-sandbox-runner-1); [[ \"$old\" == *\"$img true\" ]] || exit 75; timeout 15s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/sidecar-scope-edf4120.json?ref=ebea6e4c4ed07780cacec93eda19b4ccc65f60ac' --jq .content | base64 -d >\"$d/scope.json\"; [[ \"$(sha256sum \"$d/scope.json\"|cut -d' ' -f1)\" == 29bfc091861561b88b24556445d28bb700f680cb8971c36edd7b9b582e1bbdfe ]]; timeout 25s docker run --rm -i --network none --read-only --cpuset-cpus 8-11 --cpus 0.5 --memory 256m --pids-limit 64 --entrypoint node \"$img\" -e 'const fs=require(\"fs\"),crypto=require(\"crypto\");const m=JSON.parse(fs.readFileSync(0,\"utf8\"));if(m.candidate!==\"edf412084d2135f76d863c6b8ea949ef2e59912f\"||m.rows.length!==104)process.exit(75);let total=0;const rows=[];for(const x of m.rows){const f=x.image_path;if(!/^\\/(app|opt\\/(debugai-dap|debugai-project-structure))\\/[A-Za-z0-9_./-]+$/.test(f)||f.split(\"/\").includes(\"..\"))process.exit(75);let st;try{st=fs.lstatSync(f)}catch(e){if(e.code!==\"ENOENT\")throw e;st=null}let bytes=st?.isFile()&&!st.isSymbolicLink()?fs.readFileSync(f):null;let hash=bytes?crypto.createHash(\"sha256\").update(bytes).digest(\"hex\"):null;let cls=hash&&hash===x.before?.sha256?\"BEFORE_MATCH\":hash&&hash===x.after?.sha256?\"AFTER_MATCH\":!st?\"MISSING\":\"DIFFERENT\";const row={path:f,source:x.source,classification:cls,observed_sha256:hash,bytes:bytes?.length??null};if(cls===\"DIFFERENT\"&&bytes){if(bytes.length>1048576||total+bytes.length>2097152){row.content_omitted=true}else{row.actual_content_base64=bytes.toString(\"base64\");total+=bytes.length}}rows.push(row)}console.log(JSON.stringify({schema:\"dots.sandbox.actual-closure-v1\",base_image:\"sha256:1b94513d7d3de8a040f8edeb0cef5319af7360c3b5947b139d8f85f242572adc\",checked:104,total_differing_source_bytes:total,rows,formal_runtime_changed:false,physical_model_post:0}));' <\"$d/scope.json\" >\"$d/result.json\"; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-sandbox-runner-1)\" == \"$old\" ]]; [[ \"$(timeout 10s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; python3 -B -c 'import base64,json,sys; raw=open(sys.argv[1],\"rb\").read(); assert len(raw)<3500000; json.dump({\"message\":\"Preserve exact differing source only from isolated Sandbox image\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(raw).decode()},sys.stdout)' \"$d/result.json\" >\"$d/delivery-payload.json\"; timeout 20s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/sandbox-actual-closure-edf4120.json --input \"$d/delivery-payload.json\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'SANDBOX_CLOSURE_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
