@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8137525140",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-core-c7-followon.XXXXXXXX); timeout 10s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/prepare-core-c7b389-isolated.sh?ref=7cfec9e96f05c423de6fa986fbde1f0e94885df0' --jq .content | base64 -d >\"$d/build.sh\"; [[ \"$(sha256sum \"$d/build.sh\"|cut -d' ' -f1)\" == 3882ff4d8bc8d579b0e07936129437114e22ba4614b84bb9567bf4754a7a83c9 ]]; bash -n \"$d/build.sh\"; timeout --signal=TERM --kill-after=5s 65s bash \"$d/build.sh\" \"$d\" >\"$d/result.log\" 2>&1 || { printf 'CORE_C7_ISOLATED_BUILD_BLOCKED\\n'; exit 75; }; [[ \"$(timeout 5s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/host-c7b389-isolated-image-receipt.json -f message='Record exact new Core native framing isolated image policy/import proof' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'CORE_C7_ISOLATED_IMAGE_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
