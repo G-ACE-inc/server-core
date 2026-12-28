@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8137525140",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-r2-isolated-admission.XXXXXXXX); frozen=/tmp/lord-factory-isolated-20261226-05b33c6e-5a732c36; source=\"$frozen/r2-current-closed-source-7c4aba5/source\"; logical=\"$frozen/lord-personal-source-7c4aba5/source\"; packet=\"$frozen/r2-new-original-case-prepared/request-private.json\"; [[ \"$(realpath -e \"$source\")\" == \"$source\" && \"$(realpath -e \"$packet\")\" == \"$packet\" && \"$(sha256sum \"$packet\"|cut -d' ' -f1)\" == 7d505d39288a3dd1add36f93e3e79fd344ff53db4d4d809b319590e52950dc78 ]]; img=sha256:1ab78b353482101a2f81618c506a8e26d41f16e4551c35bf4f2c77faa0ce014c; docker image inspect \"$img\" >/dev/null; timeout 10s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/isolated-r2-original-admission-proof.cjs?ref=940826a5cf6a8ce34ea8ac60c4fe82285203aeb3' --jq .content | base64 -d >\"$d/proof.cjs\"; [[ \"$(sha256sum \"$d/proof.cjs\"|cut -d' ' -f1)\" == 9ceeb73fb01ff91486a54845cebc5ffde5bc020ef9743a1324bcc7184e09da79 ]]; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/production-before\"; timeout 35s docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --cpuset-cpus 8-11 --cpus 0.5 --memory 384m --pids-limit 64 --user \"$(id -u):$(id -g)\" --mount \"type=bind,source=$source,target=$logical,readonly\" --mount \"type=bind,source=$packet,target=/r2-request.json,readonly\" --mount \"type=bind,source=$d/proof.cjs,target=/r2-proof.cjs,readonly\" --entrypoint node \"$img\" /r2-proof.cjs /app /r2-request.json 7d505d39288a3dd1add36f93e3e79fd344ff53db4d4d809b319590e52950dc78 tree_65ada5a01c3718bbb651ece473a15cc5f6f3834e1e167b3839e2da6040c14f77 >\"$d/proof.json\" 2>\"$d/proof.err\" || { printf 'ISOLATED_R2_PROOF_BLOCKED\\n'; head -c 300 \"$d/proof.err\"; printf '\\n'; exit 75; }; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/production-after\"; python3 -B -c 'import json,sys,pathlib; p=pathlib.Path(sys.argv[1]); x=json.loads((p/\"proof.json\").read_text()); assert x[\"http_status\"]==200 and x[\"physical_model_post\"]==0 and x[\"lookup_state\"]==\"NO_ACCEPTED_RUN\"; x[\"candidate_image\"]=sys.argv[2];x[\"production_identity_unchanged\"]=(p/\"production-before\").read_bytes()==(p/\"production-after\").read_bytes();print(json.dumps(x,sort_keys=True))' \"$d\" \"$img\" >\"$d/receipt.json\"; [[ \"$(timeout 5s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-isolated-r2-original-admission-proof.json -f message='Verify original R2 RepoPolicy and HTTP lookup in network-isolated candidate with real retained files' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'ISOLATED_ORIGINAL_R2_ADMISSION_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
