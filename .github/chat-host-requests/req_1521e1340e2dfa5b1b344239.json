@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8141330704",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=/tmp/dots-current-28f-pair.5ToYnH94; [[ -d \"$d\" && ! -L \"$d\" && \"$(sha256sum \"$d/prepare.sh\"|cut -d' ' -f1)\" == 252ddadd8827e55567666436263d3c85c098ca066b57c2a0b8c4382729341b6a && \"$(sha256sum \"$d/scope.json\"|cut -d' ' -f1)\" == f88553fee4815638e7576e6db221bf16b394f3ab1ad2f9c99786a2d449b3a5ac && \"$(sha256sum \"$d/build.py\"|cut -d' ' -f1)\" == 013c31a3a677e2aabfde78f9936036c6faf0c266d83e74ae74e5d084625fa6ae && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; v=$(mktemp -d \"$d/worker-independent.XXXXXXXX\"); for c in ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1; do docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' \"$c\"; done >\"$v/before\"; baseid=sha256:1b94513d7d3de8a040f8edeb0cef5319af7360c3b5947b139d8f85f242572adc; base=dots-isolated/current-formal-sandbox-base:1b94513-1516; new=dots-isolated/lord-sandbox:de652b6-1b9-python-b; set +e; (set -euo pipefail; [[ \"$(docker image inspect --format '{{.Id}}' \"$baseid\")\" == \"$baseid\" ]]; if docker image inspect \"$base\" >/dev/null 2>&1; then [[ \"$(docker image inspect --format '{{.Id}}' \"$base\")\" == \"$baseid\" ]]; else docker image tag \"$baseid\" \"$base\"; fi; python3 -B \"$d/build.py\" --scope \"$d/scope.json\" --scope-sha256 f88553fee4815638e7576e6db221bf16b394f3ab1ad2f9c99786a2d449b3a5ac --kind sandbox --self-test; timeout --signal=TERM --kill-after=5s 50s python3 -B \"$d/build.py\" --scope \"$d/scope.json\" --scope-sha256 f88553fee4815638e7576e6db221bf16b394f3ab1ad2f9c99786a2d449b3a5ac --kind sandbox --candidate \"$d/payload\" --base-ref \"$base\" --new-tag \"$new\" --out \"$v/image\") >\"$v/build.log\" 2>&1; rc=$?; set -e; for c in ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1; do docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' \"$c\"; done >\"$v/after\"; python3 -B -c 'import pathlib,json,hashlib,re,sys;v=pathlib.Path(sys.argv[1]);rc=int(sys.argv[2]);p=v/\"image/receipt.json\";b=(v/\"build.log\").read_bytes();s=b.decode(errors=\"replace\");lines=[x[:250] for x in s.splitlines() if re.fullmatch(r\"(?:RuntimeError|FileNotFoundError|PermissionError|AssertionError|Error response from daemon): [A-Za-z0-9_:/ .()\\x27-]{1,250}\",x)];print(json.dumps({\"schema\":\"dots.worker-independent-actual-base-build/v1\",\"exit\":rc,\"receipt\":json.loads(p.read_text()) if p.exists() else None,\"workspace\":str(v),\"log_sha256\":hashlib.sha256(b).hexdigest(),\"finite_error\":lines[-3:],\"production_identity_unchanged\":(v/\"before\").read_bytes()==(v/\"after\").read_bytes(),\"formal_deployed\":False,\"physical_model_used\":False},sort_keys=True))' \"$v\" \"$rc\" >\"$v/receipt.json\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-formal-1b9-worker-independent-build-1521.json -f message='Record exact current worker isolated build independent from Lord base availability' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$v/receipt.json\")\" >\"$v/delivery.json\"; printf 'WORKER_INDEPENDENT_BUILD_OUTCOME_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
