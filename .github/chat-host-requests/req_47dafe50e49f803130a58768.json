@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8137525140",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-r2-edf-lookup.XXXXXXXX); cid=$(docker inspect --format '{{.Id}}' lord-dev-debug-ai-1); [[ \"$(docker inspect --format '{{.Image}} {{.State.Running}}' \"$cid\")\" == 'sha256:8ce9784149acfecf577095eb121a4a59bc386e15cc8120be93e8f7bdd2d7067d true' ]] || { printf 'R2_LOOKUP_CURRENT_IMAGE_CHANGED\\n'; exit 75; }; [[ \"$(docker exec \"$cid\" sha256sum /app/server/http.js|cut -d' ' -f1)\" == b12235143a69c8814cdc58ecbca7b87cf800f957c86f68994720d2778763cba4 && \"$(docker exec \"$cid\" sha256sum /app/server/personal-development-api.js|cut -d' ' -f1)\" == 66ae3db007f5aa4e69a2d835e02b55a97192979eeeae60fc18eb13f8860a49e2 && \"$(docker exec \"$cid\" sha256sum /app/server/run-authority.js|cut -d' ' -f1)\" == aa058a885b30cf1a71dbe10431037a6198b6dfcc7b848d401a3f4e4d5b0b01a4 && \"$(docker exec \"$cid\" sha256sum /app/server/workflow.js|cut -d' ' -f1)\" == 1637582a508e0628365be0254096928add96a8f8db7d86a5a08b3ed790a66c55 ]] || { printf 'R2_LOOKUP_SOURCE_GUARD_CHANGED\\n'; exit 75; }; printf %s 'aW1wb3J0IGhhc2hsaWIsanNvbixwYXRobGliLHVybGxpYi5yZXF1ZXN0LHVybGxpYi5lcnJvcixyZSxzdGF0LG9zCnA9cGF0aGxpYi5QYXRoKCIvdG1wL2xvcmQtZmFjdG9yeS1pc29sYXRlZC0yMDI2MTIyNi0wNWIzM2M2ZS01YTczMmMzNi9yMi1uZXctb3JpZ2luYWwtY2FzZS1wcmVwYXJlZC9yZXF1ZXN0LXByaXZhdGUuanNvbiIpCmFzc2VydCBwLnJlc29sdmUoKT09cApmZD1vcy5vcGVuKHAsb3MuT19SRE9OTFl8b3MuT19OT0ZPTExPV3xvcy5PX0NMT0VYRUMpCndpdGggb3MuZmRvcGVuKGZkLCJyYiIpIGFzIGY6CiBzdD1vcy5mc3RhdChmLmZpbGVubygpKTsgcmF3PWYucmVhZCg1MjQyODkpO2Fzc2VydCBzdGF0LlNfSVNSRUcoc3Quc3RfbW9kZSkgYW5kIHN0LnN0X25saW5rPT0xIGFuZCBub3QgKHN0YXQuU19JTU9ERShzdC5zdF9tb2RlKSYwbzA3NykgYW5kIGxlbihyYXcpPT1zdC5zdF9zaXplIGFuZCBsZW4ocmF3KTw9NTI0Mjg4CmFzc2VydCBoYXNobGliLnNoYTI1NihyYXcpLmhleGRpZ2VzdCgpPT0iN2Q1MDVkMzkyODhhM2RkMWFkZDM2ZjkzZTNlNzlmZDM0NGZmNTNkYjRkNGQ4MDliMzE5NTkwZTUyOTUwZGM3OCIKcGFja2V0PWpzb24ubG9hZHMocmF3KTtyaWQ9cGFja2V0WyJyZXF1ZXN0X2lkIl07YXNzZXJ0IGhhc2hsaWIuc2hhMjU2KHJpZC5lbmNvZGUoKSkuaGV4ZGlnZXN0KCk9PSI5MzFiZGQ1YWU4ZWQyMjhhZTk0N2YyNjFjMzY1ZjgyMzNhYzI1MjdiYWNiYTM4NzFlOGUyYzE4YTY1ZThlOWExIgpjbGFzcyBOb1JlZGlyZWN0KHVybGxpYi5yZXF1ZXN0LkhUVFBSZWRpcmVjdEhhbmRsZXIpOgogZGVmIHJlZGlyZWN0X3JlcXVlc3Qoc2VsZiwqYSwqKmspOnJldHVybiBOb25lCm9wPXVybGxpYi5yZXF1ZXN0LmJ1aWxkX29wZW5lcih1cmxsaWIucmVxdWVzdC5Qcm94eUhhbmRsZXIoe30pLE5vUmVkaXJlY3QoKSkKcmVxPXVybGxpYi5yZXF1ZXN0LlJlcXVlc3QoImh0dHA6Ly8xMjcuMC4wLjE6MTg4ODcvdjEvZGV2ZWxvcC9sb29rdXAiLGRhdGE9cmF3LGhlYWRlcnM9eyJDb250ZW50LVR5cGUiOiJhcHBsaWNhdGlvbi9qc29uIn0sbWV0aG9kPSJQT1NUIikKb3V0PXsic2NoZW1hIjoiZG90cy5yMi5jdXJyZW50LWF1dGhvcml0eS1sb29rdXAvdjEiLCJwaHlzaWNhbF9tb2RlbF9wb3N0IjowLCJzdGFydF9wb3N0IjowLCJsb29rdXBfcG9zdCI6MSwicmVxdWVzdF9pZF9zaGEyNTYiOmhhc2hsaWIuc2hhMjU2KHJpZC5lbmNvZGUoKSkuaGV4ZGlnZXN0KCl9CnRyeToKIHdpdGggb3Aub3BlbihyZXEsdGltZW91dD0xMCkgYXMgcjoKICB2PXIucmVhZCgxMDQ4NTc3KTthc3NlcnQgbGVuKHYpPD0xMDQ4NTc2OyBiPWpzb24ubG9hZHModik7b3V0WyJodHRwX3N0YXR1cyJdPXIuc3RhdHVzO291dFsicmVxdWVzdF9pZF9tYXRjaGVzIl09Yi5nZXQoInJlcXVlc3RfaWQiKT09cmlkO291dFsic2NoZW1hX21hdGNoZXMiXT1iLmdldCgic2NoZW1hIik9PSJkZWJ1Z2FpLnBlcnNvbmFsLWRldmVsb3BtZW50L3YxIjtzdGF0ZT1iLmdldCgic3RhdGUiKTtvdXRbInN0YXRlIl09c3RhdGUgaWYgc3RhdGUgaW4gKCJOT19BQ0NFUFRFRF9SVU4iLCJQTEFOTklORyIsIkFDQ0VQVEVEIiwiQ09NUExFVEUiLCJCTE9DS0VEIiwiRkFJTEVEIiwiU09VUkNFX09OTFkiLCJSRUNFSVZFRCIsIlVOS05PV04iLCJSRVNPTFZJTkciLCJQTEFOTklOR19GQUlMRURfT1JfVU5DRVJUQUlOIikgZWxzZSAiT1RIRVIiO291dFsicnVuX2lkX3ByZXNlbnQiXT1pc2luc3RhbmNlKGIuZ2V0KCJydW5faWQiKSxzdHIpIGFuZCBib29sKGJbInJ1bl9pZCJdKTtvdXRbInJlc3VsdCJdPSJDVVJSRU5UX1VVSURfTE9PS1VQX1JFQURfT05MWSIKZXhjZXB0IHVybGxpYi5lcnJvci5IVFRQRXJyb3IgYXMgZXg6CiBvdXRbImh0dHBfc3RhdHVzIl09ZXguY29kZQogdHJ5OgogIGI9anNvbi5sb2FkcyhleC5yZWFkKDY1NTM3KSk7IHY9Yi5nZXQoImNvZGUiKTtvdXRbImVycm9yX2NvZGUiXT12IGlmIGlzaW5zdGFuY2UodixzdHIpIGFuZCByZS5mdWxsbWF0Y2gociJbQS1aMC05X117MSw4MH0iLHYpIGVsc2UgIk9USEVSIgogZXhjZXB0IEV4Y2VwdGlvbjpvdXRbImVycm9yX2NvZGUiXT0iVU5BVkFJTEFCTEUiCiBvdXRbInJlc3VsdCJdPSJMT09LVVBfUkVGVVNFRCIKZXhjZXB0IEV4Y2VwdGlvbiBhcyBleDoKIG91dFsicmVzdWx0Il09IkxPT0tVUF9VTkFWQUlMQUJMRSI7b3V0WyJmYWlsdXJlX3R5cGUiXT10eXBlKGV4KS5fX25hbWVfXwpwcmludChqc29uLmR1bXBzKG91dCxzb3J0X2tleXM9VHJ1ZSkpCg==' | base64 -d | timeout 20s python3 -B - >\"$d/receipt.json\" 2>\"$d/readback.err\"; [[ -s \"$d/receipt.json\" && \"$(wc -c <\"$d/receipt.json\")\" -le 8192 && \"$(docker inspect --format '{{.Id}}' lord-dev-debug-ai-1)\" == \"$cid\" ]]; [[ \"$(timeout 10s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/r2-exact-edf-current-authority-lookup.json -f message='Exact original R2 UUID read-only lookup against current verified edf runtime, no start' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'R2_EDF_CURRENT_UUID_LOOKUP_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
