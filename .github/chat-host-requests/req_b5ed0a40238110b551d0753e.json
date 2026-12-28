@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8137525140",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-current1212-readback.XXXXXXXX); { for c in ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1; do docker inspect --format '{{.Name}} image={{.Image}} running={{.State.Running}} project={{index .Config.Labels \"com.docker.compose.project\"}} config_hash={{index .Config.Labels \"com.docker.compose.config-hash\"}}' \"$c\"; done; for t in ai-core-model-gate:dots-9ed970-formal49a182 ai-core-model-gate:dots-a7e25ee-formal49a182 dots-isolated/lord-app:edf4120-20261228-b dots-isolated/lord-sandbox:edf4120-20261228-c; do docker image inspect --format 'candidate={{.Id}}' \"$t\" 2>/dev/null || printf 'candidate=NOT_READABLE\\n'; done; printf %s 'aW1wb3J0IGpzb24sb3MsdXJsbGliLnJlcXVlc3QKY2xhc3MgTm9SZWRpcmVjdCh1cmxsaWIucmVxdWVzdC5IVFRQUmVkaXJlY3RIYW5kbGVyKToKIGRlZiByZWRpcmVjdF9yZXF1ZXN0KHNlbGYsKmEsKiprKTpyZXR1cm4gTm9uZQpvcD11cmxsaWIucmVxdWVzdC5idWlsZF9vcGVuZXIodXJsbGliLnJlcXVlc3QuUHJveHlIYW5kbGVyKHt9KSxOb1JlZGlyZWN0KCkpCmRlZiByZWFkKHBhdGgpOgogcT11cmxsaWIucmVxdWVzdC5SZXF1ZXN0KCJodHRwOi8vMTI3LjAuMC4xOjE4MTg5IitwYXRoLGhlYWRlcnM9eyJBdXRob3JpemF0aW9uIjoiQmVhcmVyICIrb3MuZW52aXJvblsiQUlfQ09SRV9BUElfS0VZIl19KQogd2l0aCBvcC5vcGVuKHEsdGltZW91dD01KSBhcyByOgogIGI9ci5yZWFkKDEwNDg1NzcpOyBhc3NlcnQgci5zdGF0dXM9PTIwMCBhbmQgbGVuKGIpPD0xMDQ4NTc2O3JldHVybiBqc29uLmxvYWRzKGIpCnRyeToKIHM9cmVhZCgiL2ludGVybmFsL3NvdXJjZS9zdGF0dXMiKTt0PXJlYWQoIi9pbnRlcm5hbC90cmFpbmluZy9zdGF0dXMiKTtoPXJlYWQoIi9pbnRlcm5hbC9oYW5kb2ZmL3N0YXR1cyIpO3I9cmVhZCgiL2ludGVybmFsL3Jlc291cmNlcy9zdGF0dXMiKQoga2V5cz17ImRlZXBzZWVrNGIiLCJxd2VuMzgiLCJtaW1vOWIiLCJkYXNkNGIifQogZGVmIGFsbDAodik6cmV0dXJuIGlzaW5zdGFuY2UodixkaWN0KSBhbmQgc2V0KHYpPT1rZXlzIGFuZCBhbGwodHlwZShuKWlzIGludCBhbmQgbj09MCBmb3IgbiBpbiB2LnZhbHVlcygpKQogdz10LmdldCgid3JpdGVyIix7fSkKIHByaW50KGpzb24uZHVtcHMoeyJzb3VyY2UiOnMuZ2V0KCJzb3VyY2Vfc2hhMjU2IikgaWYgaXNpbnN0YW5jZShzLmdldCgic291cmNlX3NoYTI1NiIpLHN0cikgYW5kIGxlbihzWyJzb3VyY2Vfc2hhMjU2Il0pPT02NCBlbHNlICJVTktOT1dOIiwiYWN0aXZlX2FsbF96ZXJvIjphbGwoYWxsMCh5LmdldCgiYWN0aXZlIikpIGZvciB5IGluICh0LGgscikpLCJxdWV1ZV9hbGxfemVybyI6dC5nZXQoInF1ZXVlZCIpPT0wIGFuZCByLmdldCgicXVldWVkIik9PTAgYW5kIGFsbDAodC5nZXQoInF1ZXVlZF9ieV9tb2RlbCIpKSwibm9fcGVuZGluZyI6dC5nZXQoInBlbmRpbmciKT09W10gYW5kIHQuZ2V0KCJ0cmFuc2l0aW9uaW5nIik9PVtdIGFuZCBoLmdldCgicmVjb3ZlcnlfcGVuZGluZyIpPT1bXSBhbmQgci5nZXQoInJlY292ZXJ5X3BlbmRpbmciKT09W10gYW5kIHIuZ2V0KCJ0cmFuc2l0aW9uaW5nIik9PVtdLCJub19oYW5kb2ZmIjp0LmdldCgiaGFuZG9mZiIpIGlzIEZhbHNlIGFuZCBoLmdldCgiaGFuZG9mZiIpIGlzIE5vbmUsImluZmxpZ2h0X3plcm8iOnIuZ2V0KCJhZG1pc3Npb25faW5mbGlnaHQiKT09MCwicmVzaWRlbnQiOnNvcnRlZCh6IGZvciB6IGluIGguZ2V0KCJyZXNpZGVudCIsW10pIGlmIHogaW4ga2V5cyksIndyaXRlcl9zdGF0ZSI6dy5nZXQoInN0YXRlIikgaWYgdy5nZXQoInN0YXRlIikgaW4gKCJOT19SRUNPUkQiLCJSRUxFQVNFRCIsIkFDVElWRSIsIlJFQ09WRVJZX1JFUVVJUkVEIiwiRkFJTEVEIiwiU1RPUFBFRCIpIGVsc2UgIk9USEVSIiwid3JpdGVyX2lkbGVfc2lnbmFscyI6dy5nZXQoImRpc3BhdGNoIiwibWlzc2luZyIpIGlzIE5vbmUgYW5kIHcuZ2V0KCJzdG9wX3JlcXVlc3RlZCIpIGlzIEZhbHNlIGFuZCB3LmdldCgia2VybmVsX2xvY2siKT09IlNIQVJFRF9BVkFJTEFCTEUiLCJvd25lcl9jb25maWd1cmVkIjp0LmdldCgib3duZXJfY29uZmlndXJlZCIpIGlzIFRydWUsInBhcmVudDgwMCI6ci5nZXQoImNwdV9tYXgiKT09IjgwMDAwMCAxMDAwMDAiLCJjcHVzXzBfNyI6ci5nZXQoImNwdXNldF9jcHVzX2VmZmVjdGl2ZSIpPT0iMC03IiwibWF4X2FjdGl2ZSI6ci5nZXQoIm1heF9hY3RpdmUiKSwibWF4X3Jlc2lkZW50IjpyLmdldCgibWF4X3Jlc2lkZW50Iil9LHNvcnRfa2V5cz1UcnVlKSkKZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOnByaW50KCJHQVRFX1NUQVRVU19VTkFWQUlMQUJMRToiK3R5cGUoZSkuX19uYW1lX18pCg==' | base64 -d | timeout 30s docker exec -i ai-core-model-gate python3 -B -; printf 'USER_SYSTEMD='; timeout 5s systemctl --user is-system-running 2>/dev/null || true; printf 'LINGER='; loginctl show-user \"$(id -un)\" -p Linger --value 2>/dev/null || true; printf 'NO_RUNTIME_OR_MODEL_CHANGE=true\\n'; } >\"$d/status.txt\"; [[ \"$(timeout 10s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/current-1212-runtime-and-lease-readback.txt -f message='Record fresh current Runtime and Gate lease evidence before cooperative qualification' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/status.txt\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'CURRENT_RUNTIME_LEASE_READBACK_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
