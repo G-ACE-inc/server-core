@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8128217893",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; img=sha256:a8fb5d888ff21f019082f3a0b7f5b7a6bda89dd5820f4caffb777349754631a3; [[ \"$(docker inspect --format '{{.Image}} {{.State.Running}}' lord-dev-debug-ai-1)\" == \"$img true\" ]] || exit 75; d=$(mktemp -d /tmp/dots-lord-preimage-conflict.XXXXXXXX); timeout 15s docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 0.5 --memory 128m --pids-limit 32 --entrypoint /bin/cat \"$img\" /app/mcp/tests/mcp-run-receipt-identity.test.mjs >\"$d/source\"; [[ -s \"$d/source\" && \"$(wc -c <\"$d/source\")\" -le 65536 ]]; if [[ \"$(sha256sum \"$d/source\"|cut -d' ' -f1)\" == 63f861bc77205d6b1fead7a16a067f88b8d4761c96dfd54fe652f679291417ea ]]; then printf 'EXISTING_TEST_IDENTICAL\\n'; else [[ \"$(timeout 10s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/base-image-existing-mcp-run-receipt-identity.test.mjs -f message='Preserve existing isolated base image test conflict for semantic comparison' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/source\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'EXISTING_TEST_DIFF_SAVED\\n'; fi"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
