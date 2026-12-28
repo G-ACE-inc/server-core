@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8141247282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-current-28f-pair.XXXXXXXX); [[ \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/prepare-formal-28f-pair-isolated.sh?ref=a6ff33b6ec57a0c9e89de1e5eb81473e8f3bd67d' --jq .content | base64 -d >\"$d/prepare.sh\"; [[ \"$(sha256sum \"$d/prepare.sh\"|cut -d' ' -f1)\" == 252ddadd8827e55567666436263d3c85c098ca066b57c2a0b8c4382729341b6a ]]; bash -n \"$d/prepare.sh\"; timeout 105s bash \"$d/prepare.sh\" \"$d\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-formal-28f-isolated-pair-build-receipt-1516.json -f message='Record isolated exact current formal base derivatives and finite build results' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\"; printf 'FORMAL_CURRENT_ISOLATED_PAIR_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
