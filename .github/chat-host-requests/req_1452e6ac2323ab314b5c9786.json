@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140692181",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-formal-1452-readback.XXXXXXXX); [[ \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; for c in ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1; do docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' \"$c\"; done >\"$d/before\"; { cat \"$d/before\"; printf 'CORE_PATHS\\n'; timeout 10s docker exec ai-core-model-gate sh -c 'cd /app && sha256sum runtime/model_gate.py runtime/model-policy.transition.yaml compose.runtime.transition.yml'; printf 'LORD_PATHS\\n'; timeout 12s docker exec lord-dev-debug-ai-1 sh -c 'cd /app && sha256sum server/control/read-only-tool-runtime-base.js server/control/scout-proof-acquire-port.js server/control/advisory-evidence.js server/workflow.js server/control/tool-loop.js server/control/source-verifier.js bin/debugai.js server/command-module/index.js server/control/sandbox-runtime.js server/control/sandbox-sidecar.js server/control/sandbox-verification.js server/main.js server/personal-development-api.js server/run-authority.js orchestrator/store.js orchestrator/durable-primitives.js orchestrator/durable-contracts.js orchestrator/contracts.js orchestrator/execution-manifest.js orchestrator/commit-protocol.js server/control/durable-workflow-input.js server/roles.js'; printf 'SANDBOX_PATHS\\n'; timeout 10s docker exec lord-dev-sandbox-runner-1 sh -c 'cd /app && sha256sum server/control/sandbox-runtime.js server/control/sandbox-sidecar.js'; printf 'RESOURCE\\n'; cat /sys/fs/cgroup/ai.slice/ai-core.slice/cpu.max /sys/fs/cgroup/ai.slice/ai-core.slice/cpuset.cpus.effective; } >\"$d/receipt.txt\"; for c in ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1; do docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' \"$c\"; done >\"$d/after\"; cmp \"$d/before\" \"$d/after\"; printf 'NO_RUNTIME_OR_MODEL_CHANGE=true\\n' >>\"$d/receipt.txt\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/formal-r7-current-paths-1452.txt -f message='Read current formal product images and path hashes without touching R7' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.txt\")\" >\"$d/delivery.json\"; printf 'FORMAL_R7_CURRENT_PATHS_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
