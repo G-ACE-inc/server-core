@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8137525140",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-disposable-proof-recovery.XXXXXXXX); cd /home/admin1/server-core; python3 -B scripts/servercore_host_output_export.py 'req_c182ac874136ea6bb1c28d7d' \"$d/old.zip\" --zip >\"$d/meta.json\"; python3 -B -c 'import zipfile,sys,pathlib; z=zipfile.ZipFile(sys.argv[1]); pathlib.Path(sys.argv[2]).write_bytes(z.read(\"stderr.txt\"))' \"$d/old.zip\" \"$d/stderr.txt\"; [[ \"$(wc -c <\"$d/stderr.txt\")\" == 115 && \"$(sha256sum \"$d/stderr.txt\"|cut -d' ' -f1)\" == ed8f45482586f79efb25cf8d9047402835725e0fcc3f1a1ec1fc8c9e18d15c87 ]]; { cat \"$d/stderr.txt\"; printf '\\nDISPOSABLE_STILL_PRESENT\\n'; docker ps -a --filter label=dots.purpose=disposable-rollback-proof --format '{{.Names}}'; printf 'PROOF_UNITS\\n'; systemctl --user list-units --all 'dots-disposable-rollback-*' --no-pager --no-legend; } >\"$d/receipt.txt\"; [[ \"$(timeout 10s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/disposable-rollback-first-failure.txt -f message='Recover original disposable failure using existing Python ZIP reader and confirm cleanup' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.txt\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'DISPOSABLE_FAILURE_READBACK_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
