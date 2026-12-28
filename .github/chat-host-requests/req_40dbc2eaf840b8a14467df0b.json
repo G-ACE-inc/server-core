@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8128217893",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; for c in ai-core-model-gate lord-dev-debug-ai-1 ai-mimo9b ai-qwen38 ai-deepseek4b ai-dasd4b; do if docker inspect --type container --format '{{.Name}} image={{.Image}} running={{.State.Running}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} cpuset={{.HostConfig.CpusetCpus}} nano_cpus={{.HostConfig.NanoCpus}} cgroup={{.HostConfig.CgroupParent}}' \"$c\" 2>/dev/null; then :; else printf '%s=ABSENT_OR_UNREADABLE\\n' \"$c\"; fi; done; docker image inspect --format 'CORE_CANDIDATE_ID={{.Id}}' ai-core-model-gate:dots-9ed970-formal49a182 2>/dev/null || printf 'CORE_CANDIDATE_NOT_READABLE\\n'; for f in cpu.max cpuset.cpus.effective memory.high memory.max; do printf '%s=' \"$f\"; cat \"/sys/fs/cgroup/ai.slice/ai-core.slice/$f\"; done; for c in ai-core-model-gate lord-dev-debug-ai-1; do docker inspect --format '{{.Name}} project={{index .Config.Labels \"com.docker.compose.project\"}} service={{index .Config.Labels \"com.docker.compose.service\"}} config={{index .Config.Labels \"com.docker.compose.config_files\"}}' \"$c\"; done; printf 'NO_RUNTIME_OR_MODEL_CHANGE=true\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
