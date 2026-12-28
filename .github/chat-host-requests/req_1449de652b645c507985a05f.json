@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140639388",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-de652-worker-helper.XXXXXXXX); [[ \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-de652b6-worker-cross-live-helper.sh?ref=b60e96a97c2ff2877cc9326b4e9fca9eaac27438' --jq .content | base64 -d >\"$d/cross.sh\"; [[ \"$(sha256sum \"$d/cross.sh\"|cut -d' ' -f1)\" == 45c507985a05f4f21393eed13120122ab63b5f38739b8afa2e3722ca2c830606 ]]; bash -n \"$d/cross.sh\"; worker=sha256:9c86e2b2b5725835767147b9e0a143fc194b7c868f719e6ca2df01fc4ca01de9; [[ \"$(docker image inspect --format '{{.Id}}' \"$worker\")\" == \"$worker\" ]]; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/before\"; set +e; timeout --signal=TERM --kill-after=5s 35s bash \"$d/cross.sh\" \"$d\" \"$worker\" >\"$d/cross.log\" 2>&1; rc=$?; set -e; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/after\"; python3 -B -c 'import pathlib,sys,json,hashlib,re;d=pathlib.Path(sys.argv[1]);rc=int(sys.argv[2]);b=(d/\"cross.log\").read_bytes();s=b.decode(errors=\"replace\"); marks=[\"EXACT_LORD_PRODUCER=PASS\",\"ACTUAL_PINNED_HELPER_NEXT_JOB=PASS\",\"EXACT_SANDBOX_WORKER_QUEUE=PASS\",\"CROSS_WORKER_FIXTURE=PASS\"];print(json.dumps({\"candidate\":\"de652b64d39aceb8bfab8e4d0e7cca7cee192620\",\"lord_image\":\"sha256:686e8ce5b62636cb6f3ec04d3297980e1aa72f022683ec35a486bcdc4d09b884\",\"worker_image\":\"sha256:9c86e2b2b5725835767147b9e0a143fc194b7c868f719e6ca2df01fc4ca01de9\",\"exit\":rc,\"verified_markers\":{x:x in s for x in marks},\"actual_valid_next_job_helper_pass\":rc==0 and all(x in s for x in marks),\"log_sha256\":hashlib.sha256(b).hexdigest(),\"production_identity_unchanged\":(d/\"before\").read_bytes()==(d/\"after\").read_bytes(),\"physical_model_used\":False,\"formal_acceptance_claimed\":False},sort_keys=True))' \"$d\" \"$rc\" >\"$d/receipt.json\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-de652b6-worker-cross-live-helper-receipt.json -f message='Verify normal next isolated job through actual existing helper' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\"; printf 'ACTUAL_WORKER_HELPER_OUTCOME_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
