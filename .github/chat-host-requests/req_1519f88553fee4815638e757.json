@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8141330704",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-current-pair-diagnostic.XXXXXXXX); [[ \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s gh api repos/G-ACE-inc/server-core/issues/comments/8141316741 --jq .body >\"$d/result-body.txt\"; python3 -B -c 'import pathlib,re,sys,hashlib,json; p=pathlib.Path(sys.argv[1]);s=p.read_text(errors=\"replace\");print(\"RESULT_COMMENT_HASH=\"+hashlib.sha256(s.encode()).hexdigest());print(\"REQUEST_MATCH=\"+str(\"req_1516f88553fee4815638e757\" in s));lines=[x[:300] for x in s.splitlines() if re.search(r\"Traceback|AssertionError|ModuleNotFound|FileNotFound|docker:|Permission denied|HTTP [45][0-9][0-9]|timeout|stderr|exit_code|HOST_OUTPUT\",x,re.I)];print(\"\\n\".join(lines[-12:]))' \"$d/result-body.txt\" >\"$d/diagnostic.txt\"; for w in /tmp/dots-current-28f-pair.*; do [[ -d \"$w\" && ! -L \"$w\" && -f \"$w/prepare.sh\" && \"$(sha256sum \"$w/prepare.sh\"|cut -d' ' -f1)\" == 252ddadd8827e55567666436263d3c85c098ca066b57c2a0b8c4382729341b6a ]] || continue; printf 'OWNED_WORKSPACE=%s\\n' \"$w\" >>\"$d/diagnostic.txt\"; for f in material.json scope.json build.py payload.tar.gz unpack-payload.py tests.tar.gz tests.json unpack.log production-before lord-build.log lord-exit sandbox-build.log sandbox-exit receipt.json; do if [[ -f \"$w/$f\" && ! -L \"$w/$f\" ]]; then printf '%s %s\\n' \"$f\" \"$(stat -c '%s' \"$w/$f\")\" >>\"$d/diagnostic.txt\"; fi; done; done; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/current-pair-build-failure-1519.txt -f message='Read precise isolated build failure boundary, no service changes' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/diagnostic.txt\")\" >\"$d/delivery.json\"; printf 'PAIR_BUILD_FAILURE_BOUNDARY_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
