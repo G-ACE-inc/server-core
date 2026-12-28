@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8128217893",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; [[ \"$(docker inspect --format '{{.Image}} {{.State.Running}}' ai-core-model-gate)\" == 'sha256:49a1822b156dedfc48a38282e5a4abcd735d49ac1b28574848cb2783cb81ea8e true' ]] || exit 75; printf %s 'aW1wb3J0IGpzb24sb3MsdXJsbGliLnJlcXVlc3Qsc3lzCmNsYXNzIE5vUmVkaXJlY3QodXJsbGliLnJlcXVlc3QuSFRUUFJlZGlyZWN0SGFuZGxlcik6CiBkZWYgcmVkaXJlY3RfcmVxdWVzdChzZWxmLCphLCoqayk6IHJldHVybiBOb25lCm9wPXVybGxpYi5yZXF1ZXN0LmJ1aWxkX29wZW5lcih1cmxsaWIucmVxdWVzdC5Qcm94eUhhbmRsZXIoe30pLE5vUmVkaXJlY3QoKSkKZGVmIHJlYWQocGF0aCk6CiByZXE9dXJsbGliLnJlcXVlc3QuUmVxdWVzdCgiaHR0cDovLzEyNy4wLjAuMToxODE4OSIrcGF0aCxoZWFkZXJzPXsiQXV0aG9yaXphdGlvbiI6IkJlYXJlciAiK29zLmVudmlyb25bIkFJX0NPUkVfQVBJX0tFWSJdfSkKIHdpdGggb3Aub3BlbihyZXEsdGltZW91dD01KSBhcyByOgogIHJhdz1yLnJlYWQoMTA0ODU3NykKICBhc3NlcnQgci5zdGF0dXM9PTIwMCBhbmQgbGVuKHJhdyk8PTEwNDg1NzYKICByZXR1cm4ganNvbi5sb2FkcyhyYXcpCnRyeToKIHM9cmVhZCgiL2ludGVybmFsL3NvdXJjZS9zdGF0dXMiKTsgdD1yZWFkKCIvaW50ZXJuYWwvdHJhaW5pbmcvc3RhdHVzIik7IGg9cmVhZCgiL2ludGVybmFsL2hhbmRvZmYvc3RhdHVzIik7IHI9cmVhZCgiL2ludGVybmFsL3Jlc291cmNlcy9zdGF0dXMiKQoga2V5cz17ImRlZXBzZWVrNGIiLCJxd2VuMzgiLCJtaW1vOWIiLCJkYXNkNGIifQogZGVmIGFsbDAodik6IHJldHVybiBpc2luc3RhbmNlKHYsZGljdCkgYW5kIHNldCh2KT09a2V5cyBhbmQgYWxsKHR5cGUobikgaXMgaW50IGFuZCBuPT0wIGZvciBuIGluIHYudmFsdWVzKCkpCiB3PXQuZ2V0KCJ3cml0ZXIiLHt9KQogcHJpbnQoanNvbi5kdW1wcyh7InNvdXJjZV9tYXRjaGVzX3ByaW9yIjpzLmdldCgic291cmNlX3NoYTI1NiIpPT0iYjgxOGVlOWY1ZTU1YWFlM2JmNTE1M2I2NTk5ZGE3ZmJlNzM5OWI1MWRjMTIzNDVjYjIwNTI3YWJhZGZjMGUxYyIsImFsbF9nYXRlX2NvdW50c196ZXJvIjphbGwoYWxsMChvLmdldCgiYWN0aXZlIikpIGZvciBvIGluICh0LGgscikpLCJhbGxfcXVldWVkX3plcm8iOnQuZ2V0KCJxdWV1ZWQiKT09MCBhbmQgci5nZXQoInF1ZXVlZCIpPT0wIGFuZCBhbGwwKHQuZ2V0KCJxdWV1ZWRfYnlfbW9kZWwiKSksIm5vX3BlbmRpbmciOnQuZ2V0KCJwZW5kaW5nIik9PVtdIGFuZCB0LmdldCgidHJhbnNpdGlvbmluZyIpPT1bXSBhbmQgaC5nZXQoInJlY292ZXJ5X3BlbmRpbmciKT09W10gYW5kIHIuZ2V0KCJyZWNvdmVyeV9wZW5kaW5nIik9PVtdIGFuZCByLmdldCgidHJhbnNpdGlvbmluZyIpPT1bXSwibm9faGFuZG9mZiI6dC5nZXQoImhhbmRvZmYiKSBpcyBGYWxzZSBhbmQgaC5nZXQoImhhbmRvZmYiKSBpcyBOb25lLCJpbmZsaWdodF96ZXJvIjpyLmdldCgiYWRtaXNzaW9uX2luZmxpZ2h0Iik9PTAsInJlc2lkZW50Ijpzb3J0ZWQoeCBmb3IgeCBpbiBoLmdldCgicmVzaWRlbnQiLFtdKSBpZiB4IGluIGtleXMpLCJ3cml0ZXJfc3RhdGUiOncuZ2V0KCJzdGF0ZSIpIGlmIHcuZ2V0KCJzdGF0ZSIpIGluICgiTk9fUkVDT1JEIiwiUkVMRUFTRUQiLCJBQ1RJVkUiLCJSRUNPVkVSWV9SRVFVSVJFRCIsIkZBSUxFRCIsIlNUT1BQRUQiKSBlbHNlICJPVEhFUiIsIndyaXRlcl9pZGxlX3NpZ25hbHMiOncuZ2V0KCJkaXNwYXRjaCIsIm1pc3NpbmciKSBpcyBOb25lIGFuZCB3LmdldCgic3RvcF9yZXF1ZXN0ZWQiKSBpcyBGYWxzZSBhbmQgdy5nZXQoImtlcm5lbF9sb2NrIik9PSJTSEFSRURfQVZBSUxBQkxFIiwib3duZXJfY29uZmlndXJlZCI6dC5nZXQoIm93bmVyX2NvbmZpZ3VyZWQiKSBpcyBUcnVlLCJwYXJlbnQ4MDAiOnIuZ2V0KCJjcHVfbWF4Iik9PSI4MDAwMDAgMTAwMDAwIiwiY3B1c18wXzciOnIuZ2V0KCJjcHVzZXRfY3B1c19lZmZlY3RpdmUiKT09IjAtNyIsIm1heF9hY3RpdmUiOnIuZ2V0KCJtYXhfYWN0aXZlIiksIm1heF9yZXNpZGVudCI6ci5nZXQoIm1heF9yZXNpZGVudCIpLCJwaHlzaWNhbF9tb2RlbF9wb3N0IjowfSxzb3J0X2tleXM9VHJ1ZSkpCmV4Y2VwdCBFeGNlcHRpb24gYXMgZToKIHByaW50KCJHQVRFX1JFQURCQUNLX1VOQVZBSUxBQkxFOiIrdHlwZShlKS5fX25hbWVfXyk7IHN5cy5leGl0KDc1KQo=' | base64 -d | timeout 35s docker exec -i ai-core-model-gate python3 -B -"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
