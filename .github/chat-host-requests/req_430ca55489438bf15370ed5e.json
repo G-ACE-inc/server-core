@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8137525140",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-core-compose-envpath.XXXXXXXX); { p=/home/admin1/projects/ai-core/.ai-core; docker inspect --format 'project={{index .Config.Labels \"com.docker.compose.project\"}} workdir={{index .Config.Labels \"com.docker.compose.project.working_dir\"}} env_file_label={{index .Config.Labels \"com.docker.compose.project.environment_file\"}} config_hash={{index .Config.Labels \"com.docker.compose.config-hash\"}}' ai-core-model-gate; envpath=$(docker inspect --format '{{index .Config.Labels \"com.docker.compose.project.environment_file\"}}' ai-core-model-gate); if [[ \"$envpath\" == /* && \"$envpath\" != *,* && -f \"$envpath\" && ! -L \"$envpath\" && \"$(realpath -e \"$envpath\")\" == \"$envpath\" && \"$envpath\" == /home/admin1/projects/ai-core/* ]]; then printf 'APPROVED_EXISTING_ENV_PATH=%s\\n' \"$envpath\"; (cd \"$p\"; timeout 10s docker compose -p ai-core --env-file \"$envpath\" -f \"$p/personal-runtime-canonical-a13.yml\" config --hash gate 2>\"$d/core.err\"|grep -E '^[a-zA-Z0-9_-]+[[:space:]]+[a-f0-9]{64}$')||printf 'CORE_HASH_NOT_PROVEN_WITH_ENV_LABEL\\n'; elif [[ \"$envpath\" == \"\" ]]; then printf 'NO_ENV_FILE_LABEL\\n'; [[ -f \"$p/.env\" && ! -L \"$p/.env\" ]] && printf 'CANONICAL_WORKDIR_ENV_PRESENT=true\\n' || printf 'CANONICAL_WORKDIR_ENV_PRESENT=false\\n'; else printf 'ENV_LABEL_NOT_EXACT_SINGLE_REGISTERED_FILE\\n'; fi; printf 'NO_RUNTIME_OR_MODEL_CHANGE=true\\n'; } >\"$d/receipt.txt\"; [[ \"$(timeout 5s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/core-canonical-compose-envpath-guard.txt -f message='Identify existing Core Compose env-file label without reading secret values' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.txt\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'CORE_COMPOSE_ENVPATH_READBACK_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
