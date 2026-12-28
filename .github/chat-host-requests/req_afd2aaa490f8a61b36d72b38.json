@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8128217893",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; w=/home/admin1/projects/debug-ai/.worktrees/dots-image-prepare.k5hYRgLQ; [[ \"$(realpath -e \"$w\")\" == \"$w\" && \"$(sha256sum \"$w/receipt.json\"|cut -d' ' -f1)\" == d358301fcf04e34c11846e2a10c7ce8654ab778233ce95e3443fd9708479ef53 ]]; img=sha256:1b94513d7d3de8a040f8edeb0cef5319af7360c3b5947b139d8f85f242572adc; old=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-sandbox-runner-1); [[ \"$old\" == *\"$img true\" ]] || exit 75; d=$(mktemp -d /tmp/dots-sandbox-preimages.XXXXXXXX); timeout 25s docker run --rm -i --network none --read-only --cpuset-cpus 8-11 --cpus 0.5 --memory 256m --pids-limit 64 --entrypoint node \"$img\" -e 'const fs=require(\"fs\"),path=require(\"path\"),crypto=require(\"crypto\");const r=JSON.parse(fs.readFileSync(0,\"utf8\"));if(r.candidate_commit!==\"edf412084d2135f76d863c6b8ea949ef2e59912f\"||r.changed_paths.length!==82)process.exit(75);const rows=[];for(const p of r.changed_paths){if(!/^(bin|docs|mcp|orchestrator|server)\\/[a-zA-Z0-9_./-]+$/.test(p.path)||p.path.split(\"/\").includes(\"..\"))process.exit(75);const f=path.join(\"/app\",p.path);let st;try{st=fs.lstatSync(f)}catch(e){if(e.code!==\"ENOENT\")throw e;st=null}let sha=st?.isFile()&&!st.isSymbolicLink()?crypto.createHash(\"sha256\").update(fs.readFileSync(f)).digest(\"hex\"):null;rows.push({path:p.path,classification:(!st&&!p.before)||(sha&&sha===p.before?.sha256)?\"BEFORE_MATCH\":sha&&sha===p.after?.sha256?\"AFTER_MATCH\":!st?\"MISSING\":\"DIFFERENT\",observed_sha256:sha,bytes:st?.size??null})}console.log(JSON.stringify({source:\"existing-isolated-sandbox-image\",compared:82,rows,formal_runtime_changed:false,physical_model_post:0}));' <\"$w/receipt.json\" >\"$d/result.json\"; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-sandbox-runner-1)\" == \"$old\" ]]; [[ \"$(timeout 10s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/sandbox-base-82-file-identity.json -f message='Classify exact 82 Sandbox source identities against approved candidate' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/result.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'SANDBOX_IDENTITIES_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
