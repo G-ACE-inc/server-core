@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8141456668",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-3cc-budget-read.XXXXXXXX); tag=dots-isolated/current-formal-lord-base:3cc951-1524; [[ \"$(docker image inspect --format '{{.Id}}' \"$tag\")\" == sha256:3cc951cba9137c02f2fc02a8fb8d693b0262f63f009e42d082bf0a1ff46c45d7 && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 0.5 --memory 256m --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --entrypoint cat \"$tag\" /app/server/control/role-runtime-budgets.js >\"$d/role-runtime-budgets.js\"; python3 -B -c 'import json,base64,pathlib,sys;p=pathlib.Path(sys.argv[1]);b=p.read_bytes();assert 0<len(b)<=1048576;print(json.dumps({\"message\":\"Preserve pinned Codex latest role budget source dependency\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(b).decode()}))' \"$d/role-runtime-budgets.js\" >\"$d/upload.json\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/formal-1522-role-runtime-budgets.js --input \"$d/upload.json\" >\"$d/delivery.json\"; printf 'PINNED_ROLE_BUDGET_SOURCE_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
