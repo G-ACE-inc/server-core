@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8128217893",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; cd /home/admin1/server-core; d=$(mktemp -d /tmp/dots-gate-readback.XXXXXXXX); python3 -B scripts/servercore_host_output_export.py 'req_f0be1b3d63c17e1f6231441f' \"$d/observed.json\" >\"$d/meta.json\"; [[ \"$(wc -c <\"$d/observed.json\")\" == 391 && \"$(sha256sum \"$d/observed.json\"|cut -d' ' -f1)\" == 85ce31dbda632f567359a2a088d3c00383d99a83244d1076c8703d10110b16dc ]]; [[ \"$(timeout 10s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/current-gate-idle-readback-20261228.json -f message='Preserve verified categorical current Gate idle readback' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/observed.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'GATE_READBACK_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
