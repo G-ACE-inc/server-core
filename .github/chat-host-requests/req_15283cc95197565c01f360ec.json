@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8141330704",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=/tmp/dots-pinned-3cc-lord.ZK5vUDP4; [[ -d \"$d\" && ! -L \"$d\" && \"$(sha256sum \"$d/prepare.sh\"|cut -d' ' -f1)\" == 3b7fb4d1116a6f569b38ee43da424cc07485a1d25bd08cb9625fc9274ce65ded && \"$(sha256sum \"$d/scope.json\"|cut -d' ' -f1)\" == 2335bb1cc71c10458908401f516ed1a77280e963c034cf4a9b3160892cf43997 && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-pinned-3cc-lord-priority-tests.sh?ref=65eb2373924df23e5b74b31b07848b1e65c6fe99' --jq .content | base64 -d >\"$d/priority-tests.sh\"; [[ \"$(sha256sum \"$d/priority-tests.sh\"|cut -d' ' -f1)\" == 97565c01f360ece0d94faffac7c0dd91dd31b3bf1f866e9e754a3868d35fb469 ]]; bash -n \"$d/priority-tests.sh\"; timeout 105s bash \"$d/priority-tests.sh\" \"$d\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-pinned-3cc-lord-priority-tests-1528.json -f message='Record exact R7 R2 E07 actual Host isolated latest image focused tests' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/priority-receipt.json\")\" >\"$d/delivery-priority.json\"; printf 'PINNED_3CC_LORD_PRIORITY_TESTS_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
