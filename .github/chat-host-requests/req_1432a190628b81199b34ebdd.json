@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140205838",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-r7-argfix.XXXXXXXX); w=/home/admin1/projects/debug-ai/.worktrees/dots-0fe-followon.qFDtxTve; [[ \"$(realpath -e \"$w/lord-build.log\")\" == \"$w/lord-build.log\" && \"$(sha256sum \"$w/lord-build.log\"|cut -d' ' -f1)\" == 1973f5582faf7a410348c1b42233bfabe4f40b9449ab9b8a10448167168e8c79 && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; python3 -B -c 'import pathlib,re,sys; p=pathlib.Path(sys.argv[1]); s=p.read_text(errors=\"replace\"); lines=[x[:300] for x in s.splitlines() if re.fullmatch(r\"(?:RuntimeError|FileNotFoundError|PermissionError|AssertionError|subprocess\\.TimeoutExpired): [A-Za-z0-9_:/ .()\\x27-]{1,300}\",x)]; print(\"\\n\".join(lines[-4:]) or \"NO_FINITE_MATCHED_ERROR\")' \"$w/lord-build.log\" >\"$d/build-error.txt\"; timeout 10s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/lord-0fe-build-finite-error.txt -f message='Read isolated candidate build finite failure boundary' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/build-error.txt\")\" >\"$d/build-delivery.json\"; c=lord-dev-debug-ai-1; id=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\"); [[ \"$id\" == \"654483da0444dab2aff41d3b8ad02cf4d7d0a757e32df324101a291d7ffef75e sha256:a190628a6edb91b676e9390d9d38c072585d8dfaa37011fe9f8dd76d2a788e99 true\" ]]; timeout 8s docker exec \"$c\" cat /app/server/control/tool-loop.js >\"$d/tool-loop.js\"; [[ \"$(sha256sum \"$d/tool-loop.js\"|cut -d' ' -f1)\" == b81199b34ebddfc5b096afea85b9937867c04b26bba3bff9c62449d708290fc1 && \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\")\" == \"$id\" ]]; python3 -B -c 'import base64,json,pathlib,sys; d=pathlib.Path(sys.argv[1]); b=(d/\"tool-loop.js\").read_bytes(); assert 0<len(b)<=1048576; (d/\"upload.json\").write_text(json.dumps({\"message\":\"Retain current Codex R7 exact source without mutation\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(b).decode()})); print(\"CURRENT_SOURCE_BYTES=\"+str(len(b)))' \"$d\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/current-a190628-tool-loop.js --input \"$d/upload.json\" >\"$d/delivery.json\"; printf 'CURRENT_R7_SOURCE_PRIVATE_READBACK_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
