@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140460130",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-current-de652-paths.XXXXXXXX); c=lord-dev-debug-ai-1; id=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\"); [[ \"$id\" == *\" true\" ]]; printf 'EXACT_ID_IMAGE_RUNNING=%s\\n' \"$id\" >\"$d/paths.txt\"; timeout 12s docker exec \"$c\" sh -c 'cd /app && sha256sum server/control/read-only-tool-runtime-base.js server/control/scout-proof-acquire-port.js server/control/advisory-evidence.js server/workflow.js server/control/tool-loop.js server/control/source-verifier.js bin/debugai.js server/command-module/index.js server/control/sandbox-runtime.js server/control/sandbox-sidecar.js server/control/sandbox-verification.js' >>\"$d/paths.txt\"; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\")\" == \"$id\" && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; printf 'NO_RUNTIME_OR_MODEL_CHANGE=true\\n' >>\"$d/paths.txt\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/current-de652-affected-product-paths-1441.txt -f message='Record current exact formal product paths before merge' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/paths.txt\")\" >\"$d/delivery.json\"; printf 'CURRENT_DE652_AFFECTED_HASHES_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
