@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140523334",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=/home/admin1/projects/debug-ai/.worktrees/dots-de652-followon.WINMhzIz; [[ \"$(realpath -e \"$d/repo\")\" == \"$d/repo\" && \"$(git -C \"$d/repo\" rev-parse HEAD)\" == de652b64d39aceb8bfab8e4d0e7cca7cee192620 && \"$(git -C \"$d/repo\" rev-parse HEAD^{tree})\" == 35398afc9683e7f9dca5bde92a323e00347024d4 && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; v=$(mktemp -d \"$d/worker-material.XXXXXXXX\"); timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-de652b6-sandbox-worker-material.json?ref=50d26c9760bb2264568a16bedd758340badca951' --jq .content | base64 -d >\"$v/material.json\"; [[ \"$(sha256sum \"$v/material.json\"|cut -d' ' -f1)\" == ee1d9bdf0bfa69497560a51d5665ef522c55b18fd1052808179f86d1875a9eb9 ]]; python3 -B -c 'import json,hashlib,base64,pathlib,sys;d=pathlib.Path(sys.argv[1]);b=json.loads((d/\"material.json\").read_text());assert b[\"candidate\"]==\"de652b64d39aceb8bfab8e4d0e7cca7cee192620\";files=[(\"scope.json\",b[\"scope\"][\"base64\"],\"082dc723540231b9459da609962709b22a480b78c55c96f2f9b9ff0e20544e94\"),(\"build.py\",b[\"script\"][\"base64\"],\"e8fd96b00a1f0d6bab26c6c87391636af0842b750f498991a4d84dd8519b1698\"),(\"test.py\",b[\"test_script\"][\"base64\"],\"d2908e3b8120c0637651322fe65714643ccd83c9a70f6d1aa1e93a4882aa1a43\")];[(d/n).write_bytes(base64.b64decode(s,validate=True)) for n,s,h in files if hashlib.sha256(base64.b64decode(s,validate=True)).hexdigest()==h];assert all((d/n).is_file() for n,s,h in files)' \"$v\"; baseid=sha256:0020d52adc1d7e74a4a9d6091d576a810b732dc1ed501ddda02c14ca1910a64d; base=$(docker image inspect --format '{{json .RepoTags}}' \"$baseid\" | python3 -c 'import json,re,sys;a=[x for x in json.load(sys.stdin) if re.fullmatch(r\"dots-isolated/lord-sandbox:f5365db-[a-z0-9-]+\",x)];assert len(a)==1;print(a[0])'); [[ \"$(docker image inspect --format '{{.Id}}' \"$base\")\" == \"$baseid\" ]]; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$v/production-before\"; python3 -B \"$v/build.py\" --scope \"$v/scope.json\" --scope-sha256 082dc723540231b9459da609962709b22a480b78c55c96f2f9b9ff0e20544e94 --kind sandbox --self-test >\"$v/selftest.log\"; set +e; timeout --signal=TERM --kill-after=5s 50s python3 -B \"$v/build.py\" --scope \"$v/scope.json\" --scope-sha256 082dc723540231b9459da609962709b22a480b78c55c96f2f9b9ff0e20544e94 --kind sandbox --candidate \"$d/repo\" --base-ref \"$base\" --new-tag dots-isolated/lord-sandbox:de652b6-worker-a --out \"$v/image\" >\"$v/build.log\" 2>&1; brc=$?; trc=75; if [[ \"$brc\" == 0 ]]; then timeout --signal=TERM --kill-after=5s 35s python3 -B \"$v/test.py\" --scope \"$v/scope.json\" --scope-sha256 082dc723540231b9459da609962709b22a480b78c55c96f2f9b9ff0e20544e94 --receipt \"$v/image/receipt.json\" --candidate \"$d/repo\" --out \"$v/test\" >\"$v/test.log\" 2>&1; trc=$?; fi; set -e; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$v/production-after\"; python3 -B -c 'import re,json,sys,pathlib,hashlib;d=pathlib.Path(sys.argv[1]); brc,trc=map(int,sys.argv[2:]); logs=[d/\"build.log\",d/\"test.log\"]; errors=[x[:300] for f in logs if f.exists() for x in f.read_text(errors=\"replace\").splitlines() if re.fullmatch(r\"(?:RuntimeError|FileNotFoundError|PermissionError|AssertionError): [A-Za-z0-9_:/ .()\\x27-]{1,300}\",x)]; b=d/\"image/receipt.json\";t=d/\"test/receipt.json\";res={\"candidate\":\"de652b64d39aceb8bfab8e4d0e7cca7cee192620\",\"worker_responsibility_only\":True,\"build\":json.loads(b.read_text()) if b.exists() else None,\"test\":json.loads(t.read_text()) if t.exists() else None,\"build_exit\":brc,\"test_exit\":trc,\"finite_error\":errors[-2:],\"log_sha256\":{f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in logs if f.exists()},\"production_identity_unchanged\":(d/\"production-before\").read_bytes()==(d/\"production-after\").read_bytes()};p=d/\"test/test.stdout\";s=p.read_text(errors=\"replace\") if p.exists() else \"\";res[\"test_counts\"]={k:int(v[-1]) for k in (\"tests\",\"pass\",\"fail\",\"skipped\") if (v:=re.findall(r\"(?m)^ℹ \"+k+r\" ([0-9]+)$\",s))};print(json.dumps(res,sort_keys=True))' \"$v\" \"$brc\" \"$trc\" >\"$v/receipt.json\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-de652b6-sandbox-worker-image-and-test-receipt.json -f message='Record exact role-specific Sandbox worker and real queue fixture' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$v/receipt.json\")\" >\"$v/delivery.json\"; printf 'SANDBOX_DE652_WORKER_OUTCOME_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
