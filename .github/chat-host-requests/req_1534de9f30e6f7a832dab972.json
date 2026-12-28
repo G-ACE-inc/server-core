@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8141583426",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-r7-job-owner-proof.XXXXXXXX); c=lord-dev-debug-ai-1; id=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\"); [[ \"$id\" == *\" true\" && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; [[ \"$(timeout 8s docker exec \"$c\" sha256sum /app/orchestrator/durable-contracts.js|cut -d' ' -f1)\" == abf95deac265424210110861c89dbefddb85e0b20414ce68d2f4f86d3b42677a ]]; printf 'EXACT_ID_IMAGE_RUNNING=%s\\n' \"$id\" >\"$d/receipt.txt\"; printf %s 'Y29uc3QgZnM9cmVxdWlyZSgibm9kZTpmcyIpLHA9cmVxdWlyZSgibm9kZTpwYXRoIikse2NvbnRlbnRIYXNofT1yZXF1aXJlKCIvYXBwL29yY2hlc3RyYXRvci9kdXJhYmxlLWNvbnRyYWN0cy5qcyIpO2NvbnN0IHJvb3Q9Ii9zYW5kYm94LWpvYnMvam9icy9KT0JfZGU5ZjMwZTZmN2E4MzJkYWI5NzI3NzYxIjtmdW5jdGlvbiByZWFkKG5hbWUpe2NvbnN0IGY9cC5qb2luKHJvb3QsbmFtZSk7aWYoIWZzLmV4aXN0c1N5bmMoZikpcmV0dXJuIG51bGw7Y29uc3Qgcz1mcy5sc3RhdFN5bmMoZik7aWYoIXMuaXNGaWxlKCl8fHMuaXNTeW1ib2xpY0xpbmsoKXx8cy5zaXplPjIwOTcxNTIpdGhyb3cgRXJyb3IoIkJPVU5EX0ZJTEVfSU5WQUxJRCIpO2NvbnN0IGI9ZnMucmVhZEZpbGVTeW5jKGYpO2NvbnN0IHQ9ZnMubHN0YXRTeW5jKGYpO2lmKHMuc2l6ZSE9PXQuc2l6ZXx8cy5tdGltZU1zIT09dC5tdGltZU1zfHxzLmlubyE9PXQuaW5vKXRocm93IEVycm9yKCJCT1VORF9GSUxFX0NIQU5HRUQiKTtyZXR1cm4gSlNPTi5wYXJzZShiKX1jb25zdCBhPXJlYWQoInJlcXVlc3QuanNvbiIpLHI9cmVhZCgicmVzdWx0Lmpzb24iKSx2PXJlYWQoInByb3Zpc2lvbmluZy5qc29uIik7aWYoIWF8fCFyfHxjb250ZW50SGFzaChhKSE9PSIwNDFmNzQwMDYxMTc3ZmMzMDY5ZDM1YzJjMjgzMDk1YjMyMjk2MTExZjc5YjQ0YmVjNzExYmE5YmVmMmY5N2E5Inx8Y29udGVudEhhc2gocikhPT0iMDEwODJkNjhkOWI4MGM1ZTg0MzYwZmY1NzZkNjdlNTNmMzIyZTQ1MjU1ZWFlNzY0MzAyNjNjMDkzNzUwNDk1NSIpdGhyb3cgRXJyb3IoIkJPVU5EX1JFQ0VJUFRfTUlTTUFUQ0giKTtjb25zdCBpc289ci5pc29sYXRpb258fHt9O2NvbnN0IHN0PVN0cmluZyhpc28uc3VwZXJ2aXNlZF9zaWdraWxsfHwiIik7Y29uc3Qgc3RhdHVzPXY/LnNjaGVtYT09PSJkZWJ1Z2FpLnNhbmRib3gtYXJ0aWZhY3QtcHJvdmlzaW9uL3YxIiYmdj8uc3RhdHVzPT09IlBST1ZJU0lPTkVEX0VYQUNUX1NPVVJDRV9CT1VORCI/IlBST1ZJU0lPTkVEX0VYQUNUX1NPVVJDRV9CT1VORCI6dj8iUFJFU0VOVF9VTlZFUklGSUVEIjoiTk9UX1BSRVNFTlQiO2NvbnN0IG09YS5zb3VyY2Vfc25hcHNob3Q/Lm1hbmlmZXN0fHx7fTtjb25zdCBlbnRyeT1BcnJheS5pc0FycmF5KG0uZW50cmllcyk/bS5lbnRyaWVzLmZpbmQoeD0+eC5wYXRoPT09InNlcnZlci90ZXN0cy9wcmUtcnVuLXBsYW5uZXItcmVzdGFydC50ZXN0LmNqcyIpOm51bGw7Y29uc29sZS5sb2coSlNPTi5zdHJpbmdpZnkoe2pvYl9pZDphLmpvYl9pZCxyZXF1ZXN0X2FjdGlvbjphLmFjdGlvbj09PSJwYWNrYWdlLnRlc3QiPyJwYWNrYWdlLnRlc3QiOiJPVEhFUiIsY2FuZGlkYXRlX3NuYXBzaG90OiEhYS5jYW5kaWRhdGVfc25hcHNob3QscHJvdmlzaW9uaW5nOnN0YXR1cyxzdXBlcnZpc2VkX3NpZ2tpbGw6WyJFWEFDVF9TT1VSQ0VfQk9VTkRfQ0hJTERfT05MWSIsIkRJU0FCTEVEIl0uaW5jbHVkZXMoc3QpP3N0OiJVTlJFQ09HTklaRUQiLHR5cGVzY3JpcHQ3X3JlYWw6WyJSRVFVSVJFRCIsIkRFRkFVTFQiXS5pbmNsdWRlcyhpc28udHlwZXNjcmlwdDdfcmVhbCk/aXNvLnR5cGVzY3JpcHQ3X3JlYWw6IlVOS05PV04iLHRlc3RfZml4dHVyZV9tYW5pZmVzdF9zaGEyNTY6dHlwZW9mIGVudHJ5Py5zaGEyNTY9PT0ic3RyaW5nIiYmL15bYS1mMC05XXs2NH0kLy50ZXN0KGVudHJ5LnNoYTI1Nik/ZW50cnkuc2hhMjU2Om51bGwscmF3X3JlcXVlc3RfYW5kX3Jlc3VsdF92ZXJpZmllZDp0cnVlLHBoeXNpY2FsX21vZGVsX3Bvc3Q6MH0pKTsK' | base64 -d | timeout 12s docker exec -i \"$c\" node - >>\"$d/receipt.txt\"; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\")\" == \"$id\" ]]; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/r7-d44e3f7b-job-supervisor-1534.txt -f message='Read exact bound job supervisor and fixture source manifest proof' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.txt\")\" >\"$d/delivery.json\"; printf 'R7_JOB_SUPERVISOR_READBACK_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
