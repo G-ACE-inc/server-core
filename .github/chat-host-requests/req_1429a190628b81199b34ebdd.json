@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140205838",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-r7-current-source.XXXXXXXX); c=lord-dev-debug-ai-1; id=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\"); [[ \"$id\" == \"654483da0444dab2aff41d3b8ad02cf4d7d0a757e32df324101a291d7ffef75e sha256:a190628a6edb91b676e9390d9d38c072585d8dfaa37011fe9f8dd76d2a788e99 true\" ]]; timeout 8s docker exec \"$c\" cat /app/server/control/tool-loop.js >\"$d/tool-loop.js\"; [[ \"$(sha256sum \"$d/tool-loop.js\"|cut -d' ' -f1)\" == b81199b34ebddfc5b096afea85b9937867c04b26bba3bff9c62449d708290fc1 && \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\")\" == \"$id\" && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/current-a190628-tool-loop.js -f message='Retain current Codex R7 exact source without formal mutation' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/tool-loop.js\")\" >\"$d/delivery.json\"; printf 'CURRENT_R7_SOURCE_PRIVATE_READBACK_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
