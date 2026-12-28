@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8128217893",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; parent=/home/admin1/projects/debug-ai/.worktrees; [[ \"$(realpath -e \"$parent\")\" == \"$parent\" && ! -L \"$parent\" ]] || exit 75; d=$(mktemp -d /tmp/dots-build-stage-readback.XXXXXXXX); mapfile -t dirs < <(find \"$parent\" -mindepth 1 -maxdepth 1 -type d -name 'dots-image-prepare.????????' -newermt '2026-12-28 02:35:00 UTC' -printf '%p\\n'); { printf 'MATCHING_OWNED_BUILD_DIRS=%s\\n' \"${#dirs[@]}\"; if [[ \"${#dirs[@]}\" == 1 ]]; then w=\"${dirs[0]}\"; [[ \"$(realpath -e \"$w\")\" == \"$w\" && \"$w\" == \"$parent/\"* ]]; printf 'WORK=%s\\n' \"$w\"; for f in original.bundle candidate.bundle receipt.json build.py selftest.log build.log lord/context/Dockerfile lord/image.id lord/build.stdout lord/build.stderr lord/receipt.json; do if [[ -f \"$w/$f\" && ! -L \"$w/$f\" ]]; then printf '%s=%s\\n' \"$f\" \"$(wc -c <\"$w/$f\")\"; else printf '%s=ABSENT\\n' \"$f\"; fi; done; if [[ -f \"$w/build.log\" && ! -L \"$w/build.log\" && \"$(wc -c <\"$w/build.log\")\" -le 8192 ]]; then grep -E 'RuntimeError:|TimeoutExpired:|DERIVED_PLAN_SELFTEST|ISOLATED_DERIVED_IMAGE|COMMAND_FAILED|IMAGE_BUILD_FAILED|PREIMAGE_MISMATCH|SOURCE_BYTES_MISMATCH|IMAGE_FILE_READBACK_MISMATCH|IMAGE_CONFIG_CHANGED' \"$w/build.log\" || true; fi; fi; printf 'NO_RUNTIME_OR_MODEL_CHANGE=true\\n'; } >\"$d/status.txt\"; [[ \"$(timeout 10s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/isolated-build-stage-readback.txt -f message='Read exact owned isolated build stage and classify failure' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/status.txt\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'ISOLATED_STAGE_READBACK_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
