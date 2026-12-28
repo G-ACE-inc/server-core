@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140890659",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-current-worker-python.XXXXXXXX); c=lord-dev-sandbox-runner-1; id=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\"); [[ \"$id\" == \"625c7c577b4b6ce9070df3f0c488d92214b421ba376047223370077d8f7d4c9e sha256:1b94513d7d3de8a040f8edeb0cef5319af7360c3b5947b139d8f85f242572adc true\" && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s docker exec \"$c\" cat /app/orchestrator/python-verification.js >\"$d/python-verification.js\"; [[ \"$(sha256sum \"$d/python-verification.js\"|cut -d' ' -f1)\" == e67893f4c93c499d4b6562e1a8145613192f2b26790364badddfdc9f26a79dc3 && \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\")\" == \"$id\" ]]; python3 -B -c 'import json,base64,pathlib,sys;p=pathlib.Path(sys.argv[1]);b=p.read_bytes();assert 0<len(b)<=1048576;print(json.dumps({\"message\":\"Preserve exact current Sandbox Python verifier for role-specific repair\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(b).decode()}))' \"$d/python-verification.js\" >\"$d/upload.json\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/formal-sandbox-python-verification-1507.js --input \"$d/upload.json\" >\"$d/delivery.json\"; printf 'FORMAL_WORKER_PYTHON_ORIGINAL_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
