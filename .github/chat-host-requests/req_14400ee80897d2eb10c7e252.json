@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140400707",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-core-0ee-isolated.XXXXXXXX); [[ \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/prepare-core-0ee8089-isolated.sh?ref=a1c3e6b01765cc39edf2fddf1b2563c81d41c565' --jq .content | base64 -d >\"$d/build.sh\"; [[ \"$(sha256sum \"$d/build.sh\"|cut -d' ' -f1)\" == 7d2eb10c7e25230803b31edb9554e5eb882d145cb7cf072b3cbad8325cdde64a ]]; bash -n \"$d/build.sh\"; timeout 100s bash \"$d/build.sh\" \"$d\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-core-20261228/host-0ee8089-isolated-image-receipt.json -f message='Record isolated Core duplicate usage regression evidence' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\"; printf 'CORE_0EE_ISOLATED_RECEIPT_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
