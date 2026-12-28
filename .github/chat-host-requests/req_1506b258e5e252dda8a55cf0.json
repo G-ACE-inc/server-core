@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140935603",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-formal-1505-source.XXXXXXXX); c=lord-dev-debug-ai-1; id=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\"); [[ \"$id\" == \"b258e5e242bd5bfdaa5ba485b06f3f99c742bb7316c6394a78d30ed8fd9e880b sha256:28f612015bee6c79a4470add67a532dbf2ee21b9966c69a0fae148b90beb28c2 true\" && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 12s docker exec \"$c\" cat /app/server/workflow.js >\"$d/workflow.js\"; timeout 10s docker exec \"$c\" cat /app/server/control/tool-loop.js >\"$d/tool-loop.js\"; [[ \"$(sha256sum \"$d/workflow.js\"|cut -d' ' -f1)\" == 52dda8a55cf0bbafb1c791e3660761a28ea3a88cf2e09b49f0dad63b1d5e893d && \"$(sha256sum \"$d/tool-loop.js\"|cut -d' ' -f1)\" == 7a605e0aadcfd95fc4407857b2430b78cbf74bea6b19a55d9e4d0f4fb84115b7 ]]; printf 'LORD %s\\n' \"$id\" >\"$d/python-paths.txt\"; timeout 10s docker exec \"$c\" sh -c 'cd /app && sha256sum server/control/sandbox-patch-candidate.js orchestrator/python-verification.js server/control/sandbox-runtime.js server/control/sandbox-verification.js' >>\"$d/python-paths.txt\"; s=lord-dev-sandbox-runner-1; sid=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$s\"); [[ \"$sid\" == *\" true\" ]]; printf 'SANDBOX %s\\n' \"$sid\" >>\"$d/python-paths.txt\"; timeout 10s docker exec \"$s\" sh -c 'cd /app && sha256sum orchestrator/python-verification.js server/control/sandbox-runtime.js' >>\"$d/python-paths.txt\"; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\")\" == \"$id\" && \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$s\")\" == \"$sid\" ]]; for f in workflow.js tool-loop.js python-paths.txt; do python3 -B -c 'import json,base64,pathlib,sys;p=pathlib.Path(sys.argv[1]);b=p.read_bytes();assert 0<len(b)<=1048576;print(json.dumps({\"message\":\"Preserve current exact Codex source and Python responsibility hashes\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(b).decode()}))' \"$d/$f\" >\"$d/upload.json\"; timeout 20s gh api --method PUT \"repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/formal-1505-$f\" --input \"$d/upload.json\" >\"$d/delivery-$f.json\"; done; printf 'LATEST_CODEx_R7_AND_PYTHON_PATHS_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
