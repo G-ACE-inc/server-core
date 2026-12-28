@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8141430671",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-pin-lord-1524.XXXXXXXX); c=lord-dev-debug-ai-1; id=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\"); image=sha256:3cc951cba9137c02f2fc02a8fb8d693b0262f63f009e42d082bf0a1ff46c45d7; tag=dots-isolated/current-formal-lord-base:3cc951-1524; [[ \"$id\" == \"776a832f38bcdd59d4685caca203cae4c8dd5d282c9d84f3fe7577736dc45c37 $image true\" && \"$(docker image inspect --format '{{.Id}}' \"$image\")\" == \"$image\" && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; if docker image inspect \"$tag\" >/dev/null 2>&1; then [[ \"$(docker image inspect --format '{{.Id}}' \"$tag\")\" == \"$image\" ]]; else docker image tag \"$image\" \"$tag\"; fi; [[ \"$(docker image inspect --format '{{.Id}}' \"$tag\")\" == \"$image\" ]]; timeout 12s docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 0.5 --memory 256m --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --entrypoint cat \"$tag\" /app/server/workflow.js >\"$d/workflow.js\"; [[ \"$(sha256sum \"$d/workflow.js\"|cut -d' ' -f1)\" == 2aac0cf7f8cc608732a529de64abf09655e02c902d5a28f566a9664da58b1c6e ]]; python3 -B -c 'import json,base64,pathlib,sys;p=pathlib.Path(sys.argv[1]);b=p.read_bytes();assert 0<len(b)<=1048576;print(json.dumps({\"message\":\"Preserve exact latest Codex R7 workflow in pinned isolated base\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(b).decode()}))' \"$d/workflow.js\" >\"$d/upload.json\"; timeout 20s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/formal-1522-workflow.js --input \"$d/upload.json\" >\"$d/delivery.json\"; printf 'CURRENT_EXACT_LORD_BASE_PINNED_FOR_ISOLATED_BUILD_ONLY\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
