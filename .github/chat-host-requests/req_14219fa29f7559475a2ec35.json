@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8139926340",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-prerun-readback.XXXXXXXX); c=lord-dev-debug-ai-1; [[ \"$(timeout 10s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 15s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/prerun-admission-readonly-1405.cjs?ref=6501ac33e5edfb85e413e5df81ceced028abf7df' --jq .content | base64 -d >\"$d/classify.cjs\"; [[ \"$(sha256sum \"$d/classify.cjs\"|cut -d' ' -f1)\" == 9fa29f7559475a2ec35abae7501ea6596d642f4cfe3f379ed8f1d698401deba9 ]]; id=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\"); [[ \"$id\" == *\" true\" ]]; printf 'EXACT_ID_IMAGE_RUNNING=%s\\n' \"$id\" >\"$d/receipt.txt\"; timeout 12s docker exec \"$c\" sh -c 'cd /app && sha256sum server/control/tool-loop.js server/control/source-verifier.js server/control/pydantic-candidate-port.js server/control/advisory-evidence.js server/control/dap-sandbox-runtime.js' >>\"$d/receipt.txt\"; set +e; timeout 18s docker exec -i \"$c\" node - /app /app/runtime/durable <\"$d/classify.cjs\" >>\"$d/receipt.txt\"; rc=$?; set -e; printf 'OBSERVATION_EXIT=%s\\n' \"$rc\" >>\"$d/receipt.txt\"; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\")\" == \"$id\" ]]; printf 'NO_RUNTIME_OR_MODEL_CHANGE=true\\n' >>\"$d/receipt.txt\"; timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/current-prerun-and-r7-path-observation-1421.txt -f message='Record bounded admission observation and exact current source path hashes' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.txt\")\" >\"$d/delivery.json\"; printf 'PRERUN_READONLY_RECEIPT_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
