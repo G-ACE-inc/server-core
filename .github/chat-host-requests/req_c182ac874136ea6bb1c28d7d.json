@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8137525140",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-isolated-rollback-proof.XXXXXXXX); u=dots-disposable-rollback-$(date +%s)-$$; old=''; next=''; cleanup(){ systemctl --user stop \"$u.timer\" \"$u.service\" >/dev/null 2>&1 || true; if [[ -n \"$next\" ]];then docker rm -f \"$next\" >/dev/null 2>&1 || true;fi; if [[ -n \"$old\" ]];then docker rm -f \"$old\" >/dev/null 2>&1 || true;fi; }; trap cleanup EXIT; [[ \"$(systemctl --user is-system-running)\" == running && \"$(loginctl show-user \"$(id -un)\" -p Linger --value)\" == yes ]]; oldimg=sha256:a8fb5d888ff21f019082f3a0b7f5b7a6bda89dd5820f4caffb777349754631a3; newimg=sha256:1ab78b353482101a2f81618c506a8e26d41f16e4551c35bf4f2c77faa0ce014c; docker image inspect \"$oldimg\" \"$newimg\" >/dev/null; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/production-before\"; iso=(--network none --read-only --cpuset-cpus 8-11 --cpus 0.2 --memory 64m --pids-limit 16 --cap-drop ALL --security-opt no-new-privileges --restart no --label dots.purpose=disposable-rollback-proof --entrypoint /bin/sleep); old=$(docker create \"${iso[@]}\" --name \"$u-old\" \"$oldimg\" 90); next=$(docker create \"${iso[@]}\" --name \"$u-next\" \"$newimg\" 90); [[ \"$old\" =~ ^[a-f0-9]{64}$ && \"$next\" =~ ^[a-f0-9]{64}$ && \"$old\" != \"$next\" ]]; docker start \"$old\" >/dev/null; [[ \"$(docker inspect --format '{{.State.Running}}' \"$old\")\" == true ]]; systemd-run --user --unit=\"$u\" --on-active=12s --timer-property=AccuracySec=1s --property=Type=oneshot --property=RemainAfterExit=yes /bin/bash -c 'set -euo pipefail; [[ \"$(docker inspect --format \"{{index .Config.Labels \\\"dots.purpose\\\"}}\" \"$1\")\" == disposable-rollback-proof && \"$(docker inspect --format \"{{index .Config.Labels \\\"dots.purpose\\\"}}\" \"$2\")\" == disposable-rollback-proof ]]; if [[ \"$(docker inspect --format \"{{.State.Running}}\" \"$2\")\" == true ]];then docker stop --time 1 \"$2\" >/dev/null;fi; if [[ \"$(docker inspect --format \"{{.State.Running}}\" \"$1\")\" == false ]];then docker start \"$1\" >/dev/null;fi; [[ \"$(docker inspect --format \"{{.State.Running}}\" \"$1\")\" == true && \"$(docker inspect --format \"{{.State.Running}}\" \"$2\")\" == false ]]' _ \"$old\" \"$next\" >/dev/null; [[ \"$(systemctl --user is-active \"$u.timer\")\" == active ]]; docker stop --time 1 \"$old\" >/dev/null; docker start \"$next\" >/dev/null; [[ \"$(docker inspect --format '{{.State.Running}}' \"$old\")\" == false && \"$(docker inspect --format '{{.State.Running}}' \"$next\")\" == true ]]; sleep 16; [[ \"$(systemctl --user show \"$u.service\" -p Result --value)\" == success && \"$(systemctl --user show \"$u.service\" -p ExecMainStatus --value)\" == 0 && \"$(systemctl --user show \"$u.service\" -p ActiveState --value)\" == active ]]; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$old\")\" == \"$old $oldimg true\" && \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$next\")\" == \"$next $newimg false\" ]]; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/production-after\"; python3 -B -c 'import json,pathlib,sys,hashlib;d=pathlib.Path(sys.argv[1]);a=(d/\"production-before\").read_bytes();b=(d/\"production-after\").read_bytes();print(json.dumps({\"schema\":\"dots.owner.disposable-docker-rollback-proof/v1\",\"independent_user_timer\":True,\"temporary_cutover_observed\":True,\"original_disposable_exact_id_restored\":True,\"next_disposable_stopped\":True,\"original_image\":sys.argv[2],\"candidate_image\":sys.argv[3],\"production_identity_unchanged\":a==b,\"production_before_sha256\":hashlib.sha256(a).hexdigest(),\"production_after_sha256\":hashlib.sha256(b).hexdigest(),\"formal_runtime_changed_by_probe\":False,\"formal_rollback_proven\":False,\"physical_model_post\":0},sort_keys=True))' \"$d\" \"$oldimg\" \"$newimg\" >\"$d/receipt.json\"; cleanup; trap - EXIT; [[ \"$(systemctl --user is-active \"$u.timer\" || true)\" != active && \"$(systemctl --user is-active \"$u.service\" || true)\" != active ]]; if docker inspect \"$old\" >/dev/null 2>&1 || docker inspect \"$next\" >/dev/null 2>&1; then printf 'DISPOSABLE_CLEANUP_UNVERIFIED\\n'; exit 75; fi; [[ \"$(timeout 5s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/user-timer-disposable-container-rollback-proof.json -f message='Prove actual non-model disposable cutover and independent exact-ID restore' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'DISPOSABLE_ROLLBACK_PROOF_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
