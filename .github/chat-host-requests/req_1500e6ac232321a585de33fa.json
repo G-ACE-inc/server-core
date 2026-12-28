@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140890659",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-r7-deep-readonly.XXXXXXXX); c=lord-dev-debug-ai-1; id=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\"); [[ \"$id\" == \"e4599efee6e00f60ab9411e03996825d0a8a9d75c7f202e6a4f7c76952ae997e sha256:2c9c93403450152e50d115e104c1b31921eb67fda59c4c20cf2dbe33ccfe007e true\" && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/target-r7-diagnostic-readonly.cjs?ref=f17b4e15ec2f80338ced69e952d2e758640e1779' --jq .content | base64 -d >\"$d/read.cjs\"; [[ \"$(sha256sum \"$d/read.cjs\"|cut -d' ' -f1)\" == 21a585de33fabe04b7bdc1c2e9fae6333a15b487388b560c01ba353694f129ab ]]; printf 'EXACT_ID_IMAGE_RUNNING=%s\\n' \"$id\" >\"$d/receipt.txt\"; set +e; timeout 25s docker exec -i \"$c\" node - /app /app/runtime/durable e6ac2323-ab31-4b5c-9786-360d591870b5 <\"$d/read.cjs\" >>\"$d/receipt.txt\"; rc=$?; set -e; printf 'OBSERVATION_EXIT=%s\\n' \"$rc\" >>\"$d/receipt.txt\"; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' \"$c\")\" == \"$id\" ]]; printf 'NO_RUNTIME_OR_MODEL_CHANGE=true\\n' >>\"$d/receipt.txt\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/r7-e6ac2323-deep-target-readonly-1500.txt -f message='Record exact R7 failure boundary without revealing prompts or changing state' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.txt\")\" >\"$d/delivery.json\"; printf 'R7_DEEP_TARGET_READONLY_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
