@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8128217893",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; w=/home/admin1/projects/debug-ai/.worktrees/dots-image-prepare.k5hYRgLQ; [[ \"$(realpath -e \"$w\")\" == \"$w\" && ! -L \"$w\" && -d \"$w/repo\" && ! -e \"$w/sandbox-closure\" && \"$(sha256sum \"$w/build-one-layer.py\"|cut -d' ' -f1)\" == e1d96d60f944d3d5e76f532630b20614a9ad5e6dcfd15ece5e41ff8446e00525 ]]; old=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-sandbox-runner-1); [[ \"$old\" == *\"sha256:1b94513d7d3de8a040f8edeb0cef5319af7360c3b5947b139d8f85f242572adc true\" ]] || exit 75; base=$(docker inspect --format '{{.Config.Image}}' lord-dev-sandbox-runner-1); [[ ! -e \"$w/prepare_derived_one_layer.py\" && ! -e \"$w/prepare_sandbox_derived.py\" && ! -e \"$w/sidecar-reconciled-scope.json\" ]]; install -m 600 \"$w/build-one-layer.py\" \"$w/prepare_derived_one_layer.py\"; timeout 10s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/prepare-sandbox-closure-derived.py?ref=801d603bd91b07b6520de0d7a42b11cbc5435540' --jq .content | base64 -d >\"$w/prepare_sandbox_derived.py\"; timeout 10s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/sidecar-reconciled-scope-edf4120.json?ref=fd83db3a5a34787e64d28f8cd25c8509d9ed29e1' --jq .content | base64 -d >\"$w/sidecar-reconciled-scope.json\"; [[ \"$(sha256sum \"$w/prepare_sandbox_derived.py\"|cut -d' ' -f1)\" == c2aa4112db8d8ecead86608b9e224e8af45d0b3e793f968b7e17d6e6673ee77f && \"$(sha256sum \"$w/sidecar-reconciled-scope.json\"|cut -d' ' -f1)\" == 7a6995f91ef0f8640709add9b6f7747e5476fc13bf9fd83f317e8dd0a2104f76 ]]; python3 -B \"$w/prepare_sandbox_derived.py\" --scope \"$w/sidecar-reconciled-scope.json\" --self-test >\"$w/sandbox-closure-selftest.log\"; timeout --signal=TERM --kill-after=5s 55s python3 -B \"$w/prepare_sandbox_derived.py\" --scope \"$w/sidecar-reconciled-scope.json\" --candidate \"$w/repo\" --base-ref \"$base\" --new-tag dots-isolated/lord-sandbox:edf4120-20261228-c --out \"$w/sandbox-closure\" >\"$w/build-sandbox-closure.log\" 2>&1 || { printf 'SANDBOX_CLOSURE_BUILD_BLOCKED\\n'; grep -E 'RuntimeError:|TimeoutExpired:|PREIMAGE_MISMATCH|SOURCE_BYTES_INVALID|IMAGE_BUILD_FAILED|IMAGE_FILE_READBACK_MISMATCH|IMAGE_CONFIG_CHANGED|SIDECAR_IMPORT_FAILED' \"$w/build-sandbox-closure.log\" || true; exit 75; }; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-sandbox-runner-1)\" == \"$old\" ]]; [[ \"$(timeout 5s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-derived-sandbox-closure-edf4120-receipt.json -f message='Preserve exact Sandbox closure derived-image proof without live deployment' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$w/sandbox-closure/receipt.json\")\" >\"$w/sandbox-closure-delivery.json\" 2>\"$w/sandbox-closure-delivery.err\"; printf 'SANDBOX_CLOSURE_IMAGE_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
