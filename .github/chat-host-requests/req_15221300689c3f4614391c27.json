@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8141330704",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-python-e07-actual.XXXXXXXX); [[ \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-formal-python-e07-real-isolated-cross.sh?ref=c06bc95cc71a27c1645de33e827f1604ebc5f6ce' --jq .content | base64 -d >\"$d/cross.sh\"; [[ \"$(sha256sum \"$d/cross.sh\"|cut -d' ' -f1)\" == f129933f4f0bd982e97aa320dd4ae1f6f8239425f9e4d282179fe8daf0870f4a ]]; bash -n \"$d/cross.sh\"; lord=sha256:686e8ce5b62636cb6f3ec04d3297980e1aa72f022683ec35a486bcdc4d09b884; worker=sha256:1300689c3f4614391c27cad13a3cf419fc7a7c36dd0e574fa37440d96e8e5456; timeout --signal=TERM --kill-after=5s 105s bash \"$d/cross.sh\" \"$d\" \"$lord\" \"$worker\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-formal-python-e07-real-cross-1522.json -f message='Record actual isolated Python9-job worker with real candidate producer and helper' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\"; printf 'PYTHON_E07_REAL_CROSS_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
