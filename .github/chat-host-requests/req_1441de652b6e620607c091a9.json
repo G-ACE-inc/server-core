@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140460130",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=/home/admin1/projects/debug-ai/.worktrees/dots-de652-followon.WINMhzIz; [[ \"$(realpath -e \"$d/repo\")\" == \"$d/repo\" && \"$(git -C \"$d/repo\" rev-parse HEAD)\" == de652b64d39aceb8bfab8e4d0e7cca7cee192620 && \"$(git -C \"$d/repo\" rev-parse HEAD^{tree})\" == 35398afc9683e7f9dca5bde92a323e00347024d4 && \"$(sha256sum \"$d/build.py\"|cut -d' ' -f1)\" == a14183eee3985c9ac709d410b015bdbba836fbb1e3c417caecbff2ebd8f35886 && \"$(sha256sum \"$d/scope.json\"|cut -d' ' -f1)\" == 1ed8c14cc33be5c05a858074831533d9d61e0ba82a2340638ab0fab7df076b1d && \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true && ! -e \"$d/test-focused.py\" ]]; timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-de652b6-focused-test.py?ref=b3419780664f9f22a04fa4a6106f6e8cc524e42d' --jq .content | base64 -d >\"$d/test-focused.py\"; [[ \"$(sha256sum \"$d/test-focused.py\"|cut -d' ' -f1)\" == e620607c091a93a017a3c624e0eeb3f2540ab04f1110215611369977a2af2ae0 ]]; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/focused-production-before\"; set +e; timeout --signal=TERM --kill-after=5s 70s python3 -B \"$d/test-focused.py\" --scope \"$d/scope.json\" --scope-sha256 1ed8c14cc33be5c05a858074831533d9d61e0ba82a2340638ab0fab7df076b1d --receipt \"$d/lord/receipt.json\" --candidate \"$d/repo\" --out \"$d/lord-focused\" >\"$d/lord-focused.log\" 2>&1; rc=$?; set -e; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/focused-production-after\"; python3 -B -c 'import re,json,sys,pathlib,hashlib;d=pathlib.Path(sys.argv[1]);rc=int(sys.argv[2]);p=d/\"lord-focused/receipt.json\";log=(d/\"lord-focused.log\").read_bytes(); lines=[x[:300] for x in log.decode(errors=\"replace\").splitlines() if re.fullmatch(r\"(?:RuntimeError|FileNotFoundError|PermissionError|AssertionError): [A-Za-z0-9_:/ .()\\x27-]{1,300}\",x)];x=json.loads(p.read_text()) if p.exists() else {\"status\":\"TEST_BLOCKED\",\"exit\":rc,\"finite_error\":lines[-2:],\"log_sha256\":hashlib.sha256(log).hexdigest()}; t=d/\"lord-focused/test.stdout\"; s=t.read_text(errors=\"replace\") if t.exists() else \"\"; x[\"test_counts\"]={k:int(v[-1]) for k in (\"tests\",\"pass\",\"fail\",\"skipped\") if (v:=re.findall(r\"(?m)^ℹ \"+k+r\" ([0-9]+)$\",s))}; x[\"production_identity_unchanged\"]=(d/\"focused-production-before\").read_bytes()==(d/\"focused-production-after\").read_bytes(); print(json.dumps(x,sort_keys=True))' \"$d\" \"$rc\" >\"$d/lord-focused-receipt.json\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-de652b6-lord-focused-receipt.json -f message='Record exact focused actual Host isolated product tests' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/lord-focused-receipt.json\")\" >\"$d/focused-delivery.json\"; printf 'LORD_DE652_FOCUSED_OUTCOME_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
