@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8140205838",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; parent=/home/admin1/projects/debug-ai/.worktrees; w=\"$parent/dots-f536-followon.GjWfHZS9\"; [[ \"$(realpath -e \"$w/repo\")\" == \"$w/repo\" && \"$(git -C \"$w/repo\" rev-parse HEAD)\" == f5365dba1577bdadddebee5118ddb3bc2da85d13 && \"$(git -C \"$w/repo\" rev-parse HEAD^{tree})\" == 8eafe2b416acc48bb8b926b8f2335648eef768d7 ]]; d=$(mktemp -d \"$parent/dots-0fe-followon.XXXXXXXX\"); [[ \"$(timeout 8s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/lord-cumulative-0feecd5.json?ref=410961b9f9951be413bb1d1c406f20681c950367' --jq .content | base64 -d >\"$d/candidate.json\"; timeout 12s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-0feecd5-build-material.json?ref=668c050dc4a9132f5750422b194456bbd3ac3a59' --jq .content | base64 -d >\"$d/material.json\"; [[ \"$(sha256sum \"$d/material.json\"|cut -d' ' -f1)\" == 4238a8e990309513e80cc7032312758867ccdc093f0376905a96108329804ca1 ]]; python3 -B -c 'import base64,json,hashlib,pathlib,sys; d=pathlib.Path(sys.argv[1]); a=json.loads((d/\"candidate.json\").read_text()); b=json.loads((d/\"material.json\").read_text()); assert a[\"candidate\"]==b[\"candidate\"]==\"0feecd5c6ca5fb272769000a793a025afdd63a26\" and a[\"tree\"]==b[\"tree\"]==\"a4c4dcb6aa734ebd96a6b4dbc999c5a98d503cae\"; files=[(\"candidate.bundle\",a[\"bundle\"][\"content\"],\"8a64506bed736316baf8736d985dd6af4dcbc23f6941370bf0a38314669a2080\"),(\"scope.json\",b[\"scope\"][\"base64\"],\"90f6fda8f4b629a345ff76418724de33f857d90a07d67ac7c4bcb6e0514c018b\"),(\"build.py\",b[\"script\"][\"base64\"],\"f5257892a4976e3c2214a8f970e50497df44e9dc1a29bfe244e6a47918a0c381\"),(\"test.py\",b[\"test_script\"][\"base64\"],\"be5c8525b6da75345c89c2d37d30fe900c5a79fe2790b387b5a5df05e0855592\")]; [(d/n).write_bytes(base64.b64decode(s,validate=True)) for n,s,h in files if hashlib.sha256(base64.b64decode(s,validate=True)).hexdigest()==h]; assert all((d/n).is_file() for n,s,h in files)' \"$d\"; git -C \"$w/repo\" bundle verify \"$d/candidate.bundle\" >\"$d/bundle-verify.log\" 2>&1; git clone -q --no-hardlinks \"$w/repo\" \"$d/repo\"; git -C \"$d/repo\" fetch -q \"$d/candidate.bundle\" HEAD:refs/heads/dots-isolated-0feecd5; git -C \"$d/repo\" checkout -q --detach 0feecd5c6ca5fb272769000a793a025afdd63a26; [[ \"$(git -C \"$d/repo\" rev-parse HEAD^{tree})\" == a4c4dcb6aa734ebd96a6b4dbc999c5a98d503cae ]]; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/production-before\"; python3 -B \"$d/build.py\" --scope \"$d/scope.json\" --scope-sha256 90f6fda8f4b629a345ff76418724de33f857d90a07d67ac7c4bcb6e0514c018b --kind lord --self-test >\"$d/lord-selftest.log\"; set +e; timeout --signal=TERM --kill-after=5s 50s python3 -B \"$d/build.py\" --scope \"$d/scope.json\" --scope-sha256 90f6fda8f4b629a345ff76418724de33f857d90a07d67ac7c4bcb6e0514c018b --kind lord --candidate \"$d/repo\" --base-ref dots-isolated/lord-app:f5365db-20261228-a --new-tag dots-isolated/lord-app:0feecd5-compat-a --out \"$d/lord\" >\"$d/lord-build.log\" 2>&1; rc=$?; set -e; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/production-after\"; python3 -B -c 'import json,sys,pathlib,hashlib;d=pathlib.Path(sys.argv[1]); rc=int(sys.argv[2]); p=d/\"lord/receipt.json\"; x=json.loads(p.read_text()) if rc==0 and p.exists() else {\"status\":\"BUILD_BLOCKED\",\"exit\":rc,\"log_sha256\":hashlib.sha256((d/\"lord-build.log\").read_bytes()).hexdigest()}; x[\"owned_isolated_workspace\"]=sys.argv[1];x[\"production_identity_unchanged\"]=(d/\"production-before\").read_bytes()==(d/\"production-after\").read_bytes();print(json.dumps(x,sort_keys=True))' \"$d\" \"$rc\" >\"$d/lord-receipt.json\"; timeout 12s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-0feecd5-lord-isolated-image-receipt.json -f message='Record isolated compatibility build bounded outcome' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/lord-receipt.json\")\" >\"$d/delivery.json\"; if [[ \"$rc\" != 0 ]]; then grep -E 'RuntimeError:|TimeoutExpired:' \"$d/lord-build.log\" | tail -2 || true; fi; printf 'LORD_0FE_ISOLATED_OUTCOME_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
