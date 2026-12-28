@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8137525140",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=/home/admin1/projects/debug-ai/.worktrees/dots-90b-followon.IO5BEL0y; [[ \"$(realpath -e \"$d\")\" == \"$d\" && ! -L \"$d\" && \"$d\" == /home/admin1/projects/debug-ai/.worktrees/dots-90b-followon.* && \"$(git -C \"$d/repo\" rev-parse HEAD)\" == 90b45e4d8830abd79fe9bcd162b70b30f74d12f3 && \"$(git -C \"$d/repo\" rev-parse HEAD^{tree})\" == ad22ac0a59de64c207c96c60763607bf820465f3 && \"$(sha256sum \"$d/scope.json\"|cut -d' ' -f1)\" == ed8ef56e1c85a8e82938855cf640a73622a970c404ebd0be81b918260b5275e5 && \"$(sha256sum \"$d/build.py\"|cut -d' ' -f1)\" == cffba31e8ff2fbb01d9a9242414f6ed44c7085eeba05b0341f4615e663cc6ae1 && ! -e \"$d/sandbox\" ]]; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/sandbox-before\"; python3 -B \"$d/build.py\" --scope \"$d/scope.json\" --kind sandbox --self-test >\"$d/sandbox-selftest.log\"; timeout --signal=TERM --kill-after=5s 50s python3 -B \"$d/build.py\" --scope \"$d/scope.json\" --kind sandbox --candidate \"$d/repo\" --base-ref dots-isolated/lord-sandbox:edf4120-20261228-c --new-tag dots-isolated/lord-sandbox:90b45e4-20261228-a --out \"$d/sandbox\" >\"$d/sandbox-build.log\" 2>&1 || { printf 'SANDBOX_90B_ISOLATED_BUILD_BLOCKED\\n'; grep -E 'RuntimeError:|TimeoutExpired:' \"$d/sandbox-build.log\" || true; exit 75; }; docker inspect --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/sandbox-after\"; python3 -B -c 'import json,sys,pathlib;d=pathlib.Path(sys.argv[1]);x=json.loads((d/\"sandbox/receipt.json\").read_text());x[\"production_identity_unchanged\"]=(d/\"sandbox-before\").read_bytes()==(d/\"sandbox-after\").read_bytes();print(json.dumps(x,sort_keys=True))' \"$d\" >\"$d/sandbox-receipt.json\"; [[ \"$(timeout 5s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-90b45e4-sandbox-isolated-image-receipt.json -f message='Record exact cumulative 90b Sandbox isolated image 105 path proof' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/sandbox-receipt.json\")\" >\"$d/sandbox-delivery.json\" 2>\"$d/sandbox-delivery.err\"; printf 'SANDBOX_90B_ISOLATED_IMAGE_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
