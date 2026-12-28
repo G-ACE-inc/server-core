@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8128217893",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; w=/home/admin1/projects/debug-ai/.worktrees/dots-image-prepare.k5hYRgLQ; [[ \"$(realpath -e \"$w\")\" == \"$w\" && ! -L \"$w\" && -d \"$w/repo\" && ! -e \"$w/lord-retry\" ]]; [[ \"$(git -C \"$w/repo\" rev-parse HEAD)\" == edf412084d2135f76d863c6b8ea949ef2e59912f && \"$(git -C \"$w/repo\" rev-parse HEAD^{tree})\" == e02875727397a7353d4d0184f6b0c6da612eb885 ]]; if ps -eo comm=,args= | awk '$1==\"docker\" && /dots-image-prepare.k5hYRgLQ\\/lord\\/context/ {found=1} END {exit !found}'; then printf 'PRIOR_BUILD_STILL_ACTIVE\\n'; exit 75; fi; if docker image inspect dots-isolated/lord-app:edf4120-20261228-a >/dev/null 2>&1; then printf 'PRIOR_IMAGE_EXISTS_VERIFY_NOT_REBUILD\\n'; exit 75; fi; old=$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-debug-ai-1); [[ \"$old\" == *\"sha256:a8fb5d888ff21f019082f3a0b7f5b7a6bda89dd5820f4caffb777349754631a3 true\" ]] || exit 75; base=$(docker inspect --format '{{.Config.Image}}' lord-dev-debug-ai-1); timeout 10s gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/prepare-isolated-derived-images-one-layer.py?ref=86d81ca669c2f55ba6493640271c3217565de9fc' --jq .content | base64 -d >\"$w/build-one-layer.py\"; [[ \"$(sha256sum \"$w/build-one-layer.py\"|cut -d' ' -f1)\" == e1d96d60f944d3d5e76f532630b20614a9ad5e6dcfd15ece5e41ff8446e00525 ]]; timeout --signal=TERM --kill-after=5s 65s python3 -B \"$w/build-one-layer.py\" --candidate \"$w/repo\" --receipt \"$w/receipt.json\" --kind lord --base-ref \"$base\" --new-tag dots-isolated/lord-app:edf4120-20261228-b --out \"$w/lord-retry\" >\"$w/build-retry.log\" 2>&1 || { printf 'LORD_DERIVED_ONE_LAYER_BLOCKED\\n'; grep -E 'RuntimeError:|TimeoutExpired:|PREIMAGE_MISMATCH|SOURCE_BYTES_MISMATCH|IMAGE_BUILD_FAILED|IMAGE_FILE_READBACK_MISMATCH|IMAGE_CONFIG_CHANGED' \"$w/build-retry.log\" || true; exit 75; }; [[ \"$(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-debug-ai-1)\" == \"$old\" ]]; [[ \"$(timeout 5s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 10s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/host-derived-lord-edf4120-receipt.json -f message='Preserve exact one-layer isolated Lord candidate image proof' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$w/lord-retry/receipt.json\")\" >\"$w/retry-delivery.json\" 2>\"$w/retry-delivery.err\"; printf 'LORD_DERIVED_IMAGE_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
