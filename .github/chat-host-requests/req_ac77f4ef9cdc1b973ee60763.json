@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8137525140",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; umask 077; d=$(mktemp -d /tmp/dots-user-timer-proof.XXXXXXXX); u=dots-user-rollback-readonly-$(date +%s)-$$; [[ \"$(systemctl --user is-system-running)\" == running && \"$(loginctl show-user \"$(id -un)\" -p Linger --value)\" == yes ]]; trap 'systemctl --user stop \"$u.timer\" \"$u.service\" >/dev/null 2>&1 || true' EXIT; docker inspect --format '{{.Name}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/before\"; systemd-run --user --unit=\"$u\" --on-active=5s --timer-property=AccuracySec=1s --property=Type=oneshot --property=RemainAfterExit=yes /bin/bash -c 'set -euo pipefail; umask 077; docker inspect --format \"{{.Name}} {{.Image}} {{.State.Running}}\" ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$1\"' _ \"$d/timed\"; [[ \"$(systemctl --user is-active \"$u.timer\")\" == active ]]; sleep 8; result=$(systemctl --user show \"$u.service\" -p Result --value); code=$(systemctl --user show \"$u.service\" -p ExecMainStatus --value); state=$(systemctl --user show \"$u.service\" -p ActiveState --value); [[ \"$result\" == success && \"$code\" == 0 && \"$state\" == active && -s \"$d/timed\" ]]; docker inspect --format '{{.Name}} {{.Image}} {{.State.Running}}' ai-core-model-gate lord-dev-debug-ai-1 lord-dev-sandbox-runner-1 >\"$d/after\"; python3 -B -c 'import hashlib,json,sys,pathlib; d=pathlib.Path(sys.argv[1]); a=(d/\"before\").read_bytes();b=(d/\"timed\").read_bytes();c=(d/\"after\").read_bytes();print(json.dumps({\"schema\":\"dots.owner.user-timer-read-only-capability/v1\",\"user_manager\":\"running\",\"linger\":True,\"timer_activated\":True,\"independent_service_exit\":0,\"docker_readback_matches\":a==b==c,\"observed_images_sha256\":hashlib.sha256(b).hexdigest(),\"formal_runtime_modified_by_probe\":False,\"actual_deployment_or_rollback_proven\":False,\"physical_model_requests\":0},sort_keys=True))' \"$d\" >\"$d/receipt.json\"; systemctl --user stop \"$u.timer\" \"$u.service\"; trap - EXIT; [[ \"$(systemctl --user is-active \"$u.timer\" || true)\" != active && \"$(systemctl --user is-active \"$u.service\" || true)\" != active ]]; [[ \"$(timeout 10s gh api repos/seigo-gace/gaybbs-private-diagnostics --jq .private)\" == true ]]; timeout 15s gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/user-manager-independent-rollback-capability-probe.json -f message='Prove existing user manager independent timed Docker readback without service mutation' -f branch='dots/formal-integration-20261228' -f content=\"$(base64 -w0 \"$d/receipt.json\")\" >\"$d/delivery.json\" 2>\"$d/delivery.err\"; printf 'USER_TIMER_READONLY_CAPABILITY_SAVED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
