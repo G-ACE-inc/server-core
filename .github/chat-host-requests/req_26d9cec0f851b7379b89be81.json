@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/469#issuecomment-8190299988",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "python3 -P -B -c 'exec(\"import os,sys,stat,hashlib,pathlib,fcntl\\nR=pathlib.Path(\\\"/home/admin1/server-core\\\")\\nPINS={\\\"scripts/servercore_result_successor_tick.py\\\":\\\"0320a4a6180f89dad732dea9f4ab5b0c528ba086\\\",\\\"scripts/servercore_result_successor_prepare.py\\\":\\\"9a35f2d320851717ed754cb70e2babbb6d1079b3\\\",\\\"scripts/servercore_result_target.py\\\":\\\"482d2f14a0d3cc4423006c5a5e53a1a338521d54\\\",\\\"scripts/servercore_result_receipt.py\\\":\\\"940a05080c0d237c6af98f7f64fd002fd012a871\\\",\\\"operations/systemd/user/gace-servercore-owner-successor.service\\\":\\\"1d6f6c59eb8dfd018c818c8854196dec7080da44\\\",\\\"operations/systemd/user/gace-servercore-owner-successor.timer\\\":\\\"1b619de239f474f260df8946d568c54ad73132cd\\\",\\\"operations/github-project-bounded-host.json\\\":\\\"bcd8ff45a21d72c08725130f103e668bfe42594d\\\"}\\nSTAGE=\\\"OWNER_UID\\\"\\ndef protected_read(p):\\n parts=p.parts;fds=[os.open(\\\"/\\\",os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)]\\n try:\\n  for name in parts[1:-1]:fds.append(os.open(name,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fds[-1]))\\n  for i,f in enumerate(fds):\\n   a=os.fstat(f);b=os.stat(\\\"/\\\",follow_symlinks=False) if i==0 else os.stat(parts[i],dir_fd=fds[i-1],follow_symlinks=False)\\n   assert a.st_uid in (0,1000) and not stat.S_IMODE(a.st_mode)&0o022 and (a.st_dev,a.st_ino)==(b.st_dev,b.st_ino)\\n  f=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fds[-1])\\n  with os.fdopen(f,\\\"rb\\\") as g:\\n   a=os.fstat(g.fileno());assert stat.S_ISREG(a.st_mode) and a.st_uid in (0,1000) and not stat.S_IMODE(a.st_mode)&0o022 and a.st_nlink==1 and 0<a.st_size<=1048576\\n   raw=g.read(1048577);b=os.fstat(g.fileno());c=os.stat(parts[-1],dir_fd=fds[-1],follow_symlinks=False)\\n   sig=lambda x:(x.st_dev,x.st_ino,x.st_size,x.st_mtime_ns,x.st_ctime_ns)\\n   assert len(raw)==a.st_size and sig(a)==sig(b)==sig(c)\\n   return raw\\n finally:\\n  for f in reversed(fds):os.close(f)\\ntry:\\n assert os.geteuid()==1000 and R.resolve()==R\\n STAGE=\\\"SOURCE_LOCAL_PROTECTION\\\"\\n for path,sha in PINS.items():\\n  raw=protected_read(R/path)\\n  assert hashlib.sha1((\\\"blob \\\"+str(len(raw))+\\\"\\\\0\\\").encode()+raw).hexdigest()==sha\\n STAGE=\\\"OWNER_ACTOR\\\"\\n for k in (\\\"GH_TOKEN\\\",\\\"GITHUB_TOKEN\\\",\\\"GH_ENTERPRISE_TOKEN\\\",\\\"GITHUB_ENTERPRISE_TOKEN\\\",\\\"GH_HOST\\\",\\\"GH_CONFIG_DIR\\\",\\\"PYTHONPATH\\\",\\\"PYTHONHOME\\\"):os.environ.pop(k,None)\\n os.environ.update(GH_PROMPT_DISABLED=\\\"1\\\",GH_NO_UPDATE_NOTIFIER=\\\"1\\\")\\n sys.path.insert(0,str(R/\\\"scripts\\\"))\\n import servercore_result_successor_tick as tick\\n import servercore_result_successor_prepare as prepare\\n owner=tick.Owner();owner.require_actor()\\n STAGE=\\\"SOURCE_REMOTE_PARITY\\\"\\n main,digest=tick.verify_source(owner,R)\\n assert digest==\\\"a88642071d9b15e79c2a48fa12578bce0f9cd58158bfcbfec35eb7cdd9d5d259\\\"\\n STAGE=\\\"ATTEMPT_PARENT\\\"\\n home=pathlib.Path(\\\"/home/admin1\\\")\\n a=home.lstat();assert home.resolve()==home and stat.S_ISDIR(a.st_mode) and a.st_uid==1000 and not stat.S_IMODE(a.st_mode)&0o022\\n STAGE=\\\"ATTEMPT_DIRECTORY\\\"\\n try:os.lstat(tick.ATTEMPTS)\\n except FileNotFoundError:\\n  print(\\\"CAPACITY_OWNER_READY_DIR_ABSENT\\\")\\n else:\\n  chain,parts=prepare._owner_attempt_chain(tick.ATTEMPTS)\\n  try:\\n   fcntl.flock(chain[-1],fcntl.LOCK_EX|fcntl.LOCK_NB)\\n   prepare._verify_owner_attempt_chain(chain,parts)\\n   n=len(list(tick.records(chain[-1])))\\n   print(\\\"CAPACITY_OWNER_READY_DIR_EMPTY\\\" if n==0 else \\\"CAPACITY_OWNER_READY_DIR_EXISTING_RECORDS\\\")\\n  finally:\\n   for f in reversed(chain):os.close(f)\\nexcept Exception:\\n print(\\\"CAPACITY_OWNER_READINESS_BLOCKED_\\\"+STAGE)\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
