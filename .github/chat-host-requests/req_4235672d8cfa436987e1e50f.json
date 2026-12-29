@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:51ac0704f4037d50b41d6433d370b43e89fb60521f1e58943da901364f249b63;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect \"$img\" --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-r2-dap-compat-4235672d.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2/E07/DAP exact private cumulative source compatibility\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-e07-dap-compat-4235672d.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st IMAGE=$img\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/$1/$2?ref=$3\" --jq .content|base64 -d > \"$4\";[[ $(git hash-object \"$4\") == \"$5\" ]];};stage=materialize;mkdir -p \"$st/src/server/control\" \"$st/src/server/tests\" \"$st/reverse/server/control\" \"$st/reverse/server/tests\";fetch r2-live-window-20261229 dap-39a1bb1-semantic-apply.patch 3c8b2ca21dcc14667925519fa3e877525d72d710 \"$st/dap.patch\" 7d11f506952bdaeaf66cb4469e6b92d887e7cd74;fetch r2-live-window-20261229 r2-successful-retry-fresh-refusal.patch 4235672d26d1bf3c07957f94daa262a5c7542071 \"$st/r2.patch\" cd0b2d815f1527acaadbe07a8a25c38e1f670db4;opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 0.25 --memory 256m --pids-limit 40 --tmpfs /tmp:rw,nosuid,nodev,size=32m --user 1000:1000 -w /app);for p in server/control/native-scout-window.js server/control/dap-evidence-policy.js server/tests/dap-evidence-policy.test.cjs server/workflow.js;do mkdir -p \"$st/src/$(dirname \"$p\")\" \"$st/reverse/$(dirname \"$p\")\";docker run \"${opts[@]}\" --entrypoint /bin/cat \"$img\" \"/app/$p\" > \"$st/src/$p\";cp \"$st/src/$p\" \"$st/reverse/$p\";done;[[ $(sha256sum \"$st/src/server/workflow.js\"|cut -d' ' -f1) == 7ee2004d1787612f200242d5c7a5b3f9966269146b069945aae38fae30e4a9ef ]];stage=patch;(cd \"$st/src\";git apply --check \"$st/r2.patch\";git apply \"$st/r2.patch\";git apply --check \"$st/dap.patch\";git apply \"$st/dap.patch\");(cd \"$st/reverse\";git apply --check \"$st/dap.patch\";git apply \"$st/dap.patch\";git apply --check \"$st/r2.patch\";git apply \"$st/r2.patch\");for p in server/control/native-scout-window.js server/control/dap-evidence-policy.js server/tests/dap-evidence-policy.test.cjs server/workflow.js;do cmp \"$st/src/$p\" \"$st/reverse/$p\";sha256sum \"$st/src/$p\" >> \"$f\";done;[[ $(sha256sum \"$st/src/server/control/native-scout-window.js\"|cut -d' ' -f1) == f7615afe6c834f65f4fd64e083abff978c10aada8bb9436a8cf7a3db1d4598e8 ]];echo BOTH_ORDERS_IDENTICAL_E07_WORKFLOW_UNCHANGED >> \"$f\";stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
