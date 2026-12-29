@@ -208,14 +208,16 @@ class GitHubOwner:
             raise PrepareError("OWNER_PR_CONFLICT")
         return {"branch": branch, "head": head, "pr": rows[0]["number"], "state": "PR_OBSERVED"}
 
-    def prepare_pr(self, base, changes, plan):
+    def prepare_pr(self, base, changes, plan, *, claim_owned=False):
         branch = plan["proposed_branch"]
         issue = plan["successor_issue"]
         if self.main_sha() != base:
             raise PrepareError("OWNER_MAIN_CHANGED")
         self.assert_regular_modes(base)
         head = self.matching_head(branch)
-        if head is None:
+        if claim_owned and head != base:
+            raise PrepareError("OWNER_SOURCE_CLAIM_CHANGED")
+        if head is None or claim_owned:
             tree = self.repo_api("git/commits/" + base)["tree"]["sha"]
             content = [{"path": p, "mode": "100644", "type": "blob", "content": c}
                        for p, c in changes.items()]
@@ -223,7 +225,16 @@ class GitHubOwner:
             head = self.repo_api("git/commits", method="POST", payload={
                 "message": f"Terminal: register successor result index #{issue}",
                 "tree": tree, "parents": [base]})["sha"]
-            self.repo_api("git/refs", method="POST", payload={"ref": "refs/heads/" + branch, "sha": head})
+            if claim_owned:
+                if self.matching_head(branch) != base:
+                    raise PrepareError("OWNER_SOURCE_CLAIM_CHANGED")
+                self.repo_api("git/refs/heads/" + quote(branch, safe="/-"), method="PATCH",
+                              payload={"sha": head, "force": False})
+                if self.matching_head(branch) != head:
+                    raise PrepareError("OWNER_SOURCE_CLAIM_READBACK_MISMATCH")
+                self.monotonic_claim_expected_head = head
+            else:
+                self.repo_api("git/refs", method="POST", payload={"ref": "refs/heads/" + branch, "sha": head})
         self.assert_branch(base, head, changes)
         if self.matching_head(branch) != head or self.main_sha() != base:
             raise PrepareError("OWNER_BRANCH_OR_MAIN_CHANGED")
@@ -362,6 +373,120 @@ def prepare(owner, expected_main, expected_contract, *, approved_identity=None,
         owner.prewrite_guard = None
 
 
+def prepare_monotonic(owner, expected_main, expected_contract, *, approved_identity=None, apply=False,
+                      recheck_only=False):
+    """Prepare only a monotonic append draft, with an atomic Source branch claim.
+
+    A fresh claim is the existing GitHub ref that will become the PR branch.
+    Existing/uncertain claims are read-only; only the successful creator in
+    this invocation can POST an Issue or fast-forward the claimed ref.
+    No global Sender lock is implied, and no main/Sink/Host change is admitted.
+    """
+    if recheck_only and apply:
+        raise PrepareError("OWNER_RECHECK_MUTATION_CONFLICT")
+    current_main = owner.main_sha()
+    if not recheck_only and current_main != expected_main:
+        raise PrepareError("OWNER_MAIN_CHANGED")
+    sources = owner.source(expected_main)
+    if digest(sources[PATHS[0]]) != expected_contract:
+        raise PrepareError("SUCCESSOR_CONTRACT_CHANGED")
+    contract = json.loads(sources[PATHS[0]])["result_return"]
+    if recheck_only:
+        # Historical Source is immutable even when main subsequently advanced.
+        # This path only recovers the previous claim marker and cannot authorize
+        # a new write on absent/ambiguous observations.
+        identity = target._successor_issue_identity(contract)
+        branch = "fix/terminal-result-capacity-preallocate-" + identity["identity"]
+        observed = {"identity": identity["identity"], "proposed_branch": branch,
+                    "source_contract_sha256": expected_contract, "source_sha": expected_main,
+                    "current_main": current_main, "dry_run": True, "source_prepare_only": True,
+                    "mutation_retry_authorized": False, "applied": False}
+        try:
+            issue = target._find_existing_successor(contract, identity, owner.runner)
+        except target.ResultTargetError as exc:
+            return {**observed, "claim_state": "READBACK_UNKNOWN", "reason": str(exc)}
+        head = owner.matching_head(branch)
+        observed.update(successor_issue=issue, claim_head=head)
+        if head is None:
+            return {**observed, "claim_state": "ABSENT_NOT_PROOF_OF_TERMINAL"}
+        if head == expected_main:
+            return {**observed, "claim_state": "EXISTING_CLAIM_RECHECK_REQUIRED"}
+        if issue is None:
+            return {**observed, "claim_state": "OWNER_SOURCE_CLAIM_IDENTITY_UNVERIFIED"}
+        observed.update(registered=identity["registered"], action="OWNER_REUSE_AND_PREPARE_PR",
+                        proposed_successor_issue_numbers=[*contract.get("successor_issue_numbers", []), issue])
+        changes = successor_changes(sources, observed)
+        result = owner.recheck_pr(expected_main, changes, observed)
+        return {**observed, **result, "claim_state": "EXISTING_CLAIM_READBACK_ONLY"}
+    if contract != target.load_target():
+        raise PrepareError("LOCAL_REMOTE_CONTRACT_MISMATCH")
+    plan = target.plan_monotonic_successor(contract, expected_contract, owner.runner)
+    if plan["action"] not in ("OWNER_CREATE_IF_STILL_ABSENT", "OWNER_REUSE_AND_PREPARE_PR"):
+        return {**plan, "dry_run": not apply, "source_prepare_only": True}
+    branch = plan["proposed_branch"]
+    existing = owner.matching_head(branch)
+    if existing is not None:
+        # This invocation does not own the existing atomic claim, even if it
+        # was created by the same account. Never repeat an uncertain POST.
+        if existing == expected_main:
+            return {**plan, "dry_run": True, "source_prepare_only": True,
+                    "claim_state": "EXISTING_CLAIM_RECHECK_REQUIRED", "claim_head": existing}
+        if plan["action"] != "OWNER_REUSE_AND_PREPARE_PR":
+            raise PrepareError("OWNER_SOURCE_CLAIM_IDENTITY_UNVERIFIED")
+        changes = successor_changes(sources, plan)
+        observed = owner.recheck_pr(expected_main, changes, plan)
+        return {**plan, **observed, "dry_run": True, "source_prepare_only": True,
+                "claim_state": "EXISTING_CLAIM_READBACK_ONLY"}
+    if not apply:
+        return {**plan, "dry_run": True, "source_prepare_only": True, "claim_state": "ABSENT_OBSERVED"}
+    if not approved_identity or approved_identity != plan.get("identity"):
+        raise PrepareError("OWNER_APPROVAL_IDENTITY_REQUIRED")
+    claimed = False
+    owner.monotonic_claim_expected_head = expected_main
+
+    def source_guard():
+        if owner.main_sha() != expected_main:
+            raise PrepareError("OWNER_MAIN_CHANGED")
+        # Before the claim, atomically create the precise absent ref. After it,
+        # never treat another ref as ours. The actual branch fast-forward
+        # additionally has GitHub's non-forced ref update precondition.
+        current = owner.matching_head(branch)
+        if not claimed and current is not None:
+            raise PrepareError("OWNER_SOURCE_CLAIM_CONFLICT")
+        if claimed and current != owner.monotonic_claim_expected_head:
+            raise PrepareError("OWNER_SOURCE_CLAIM_CHANGED")
+
+    owner.prewrite_guard = source_guard
+    try:
+        owner.repo_api("git/refs", method="POST",
+                       payload={"ref": "refs/heads/" + branch, "sha": expected_main})
+        if owner.matching_head(branch) != expected_main:
+            raise PrepareError("OWNER_SOURCE_CLAIM_READBACK_MISMATCH")
+        claimed = True
+        fresh = target.plan_monotonic_successor(contract, expected_contract, owner.runner)
+        if fresh.get("identity") != approved_identity or fresh.get("proposed_branch") != branch:
+            raise PrepareError("OWNER_SUCCESSOR_PLAN_CHANGED")
+        if fresh["action"] == "OWNER_CREATE_IF_STILL_ABSENT":
+            if owner.matching_head(branch) != expected_main:
+                raise PrepareError("OWNER_SOURCE_CLAIM_CHANGED")
+            created = owner.create_issue(fresh)
+            fresh = target.plan_monotonic_successor(contract, expected_contract, owner.runner)
+            if fresh.get("successor_issue") != created:
+                raise PrepareError("OWNER_ISSUE_READBACK_MISMATCH")
+        if (fresh["action"] != "OWNER_REUSE_AND_PREPARE_PR" or fresh.get("identity") != approved_identity
+                or fresh.get("proposed_branch") != branch or owner.matching_head(branch) != expected_main
+                or owner.main_sha() != expected_main or owner.source(expected_main) != sources):
+            raise PrepareError("OWNER_SOURCE_PREPARATION_CHANGED")
+        changes = successor_changes(sources, fresh)
+        result = owner.prepare_pr(expected_main, changes, fresh, claim_owned=True)
+        return {**fresh, **result, "applied": True, "dry_run": False, "source_prepare_only": True,
+                "claim_state": "FRESH_CLAIM_PREPARED", "main_updated": False,
+                "runtime_cutover_verified": False}
+    finally:
+        owner.prewrite_guard = None
+        owner.monotonic_claim_expected_head = None
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-main", required=True)
@@ -372,6 +497,9 @@ def main(argv=None):
     mode.add_argument("--recheck-unknown-only", action="store_true")
     mode.add_argument("--plan-registry-rotation", action="store_true")
     mode.add_argument("--history-issue", type=int)
+    mode.add_argument("--plan-monotonic-preparation", action="store_true")
+    mode.add_argument("--apply-monotonic-owner-approved", action="store_true")
+    mode.add_argument("--recheck-monotonic-unknown-only", action="store_true")
     parser.add_argument("--owner-single-writer-confirmed", action="store_true")
     args = parser.parse_args(argv)
     if (not re.fullmatch(r"[0-9a-f]{40}", args.expected_main)
@@ -379,6 +507,12 @@ def main(argv=None):
         parser.error("exact Source pins required")
     try:
         owner = GitHubOwner()
+        if args.plan_monotonic_preparation or args.apply_monotonic_owner_approved or args.recheck_monotonic_unknown_only:
+            result = prepare_monotonic(owner, args.expected_main, args.expected_contract_sha256,
+                approved_identity=args.approved_plan_identity, apply=args.apply_monotonic_owner_approved,
+                recheck_only=args.recheck_monotonic_unknown_only)
+            print(json.dumps(result, sort_keys=True))
+            return 0
         if args.plan_registry_rotation or args.history_issue is not None:
             import servercore_result_registry_rotation as rotation
             if owner.main_sha() != args.expected_main:
