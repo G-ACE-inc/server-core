@@ -1474,3 +1474,8 @@ The existing Sink bootstrap already defines user systemd Restart=always. Previou
 
 ## Control #469 — prepared capacity successor #485
 Existing ordered registry: [376, 380, 446, 467] → [376, 380, 446, 467, 485]. Preserve dispatch/physical ceilings, durable pin, old receipts and authorization; no Host change or automatic main update. Owner review/CI/Source adoption and actual Sink parity remain required.
+
+
+## Owner successor timer: fixed existing gh executable (ServerTerminal #469)
+
+The real one-shot service stopped while the existing shell-side Owner command could use gh; a same-manager read-only diagnostic identified the missing PATH entry. Bind the existing Owner-local executable by its canonical fixed path and execute its checked file descriptor; do not extend the manager PATH or change credentials, authorization, durable attempt or successor policy. Reject symlink, foreign-owner, group/other-writable or nonregular paths before execution. Existing unit environment restrictions remain intact. Candidate verification is isolated; actual directory protection, source adoption, same-manager no-op and timer enable remain independently gated. No request history change or new service.

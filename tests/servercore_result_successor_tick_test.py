@@ -190,5 +190,59 @@ class PriorAdoptionTests(unittest.TestCase):
                 tick.local_bytes(source)
 
 
+class ProtectedOwnerGhTests(unittest.TestCase):
+    def test_exact_checked_binary_ignores_path_and_preserves_arguments(self):
+        # The runner's /usr/bin/true may itself be a symlink; create a real
+        # protected executable instead and check the actual argv, without network.
+        with tempfile.TemporaryDirectory(dir=Path.home()) as d:
+            binary = Path(d) / "gh"
+            binary.write_text("#!/bin/sh\n[ \"$#\" -eq 4 ] && [ \"$1\" = api ] && [ \"$2\" = user ] && [ \"$3\" = --method ] && [ \"$4\" = GET ]\n")
+            binary.chmod(0o700)
+            with patch.object(tick, "OWNER_GH", binary), patch.dict(os.environ, {"PATH": ""}):
+                result = tick.protected_gh_runner(["gh", "api", "user", "--method", "GET"],
+                                                  capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 0)
+
+    def test_does_not_resolve_foreign_path_or_allow_arbitrary_command(self):
+        with patch.object(tick.subprocess, "run") as run:
+            for args, kwargs in ((["sh", "api", "user"], {}),
+                                 (["gh", "auth", "token"], {}),
+                                 (["gh", "api", "user"], {"shell": True}),
+                                 (["gh", "api", "user"], {"executable": "/bin/true"})):
+                with self.assertRaisesRegex(tick.TickError, "COMMAND_INVALID"):
+                    tick.protected_gh_runner(args, **kwargs)
+            run.assert_not_called()
+
+    def test_writable_ancestor_symlink_and_writable_binary_stop_before_run(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as d:
+            base = Path(d)
+            binary = base / "gh"
+            binary.write_text("fixture")
+            binary.chmod(0o755)
+            linked = base / "link"
+            linked.symlink_to(binary)
+            with patch.object(tick.subprocess, "run") as run:
+                with patch.object(tick, "OWNER_GH", linked):
+                    with self.assertRaises((tick.TickError, OSError)):
+                        tick.protected_gh_runner(["gh", "api", "user"])
+                binary.chmod(0o775)
+                with patch.object(tick, "OWNER_GH", binary):
+                    with self.assertRaises((tick.TickError, OSError)):
+                        tick.protected_gh_runner(["gh", "api", "user"])
+                binary.chmod(0o755)
+                base.chmod(0o775)
+                with patch.object(tick, "OWNER_GH", binary):
+                    with self.assertRaises((tick.TickError, OSError)):
+                        tick.protected_gh_runner(["gh", "api", "user"])
+                run.assert_not_called()
+                base.chmod(0o700)
+
+    def test_main_uses_protected_runner_not_shell_lookup(self):
+        with patch.object(sys, "argv", ["tick"]), patch.object(tick, "tick", return_value={"state": "NONE"}) as actual, \
+                patch("builtins.print"):
+            self.assertEqual(tick.main(), 0)
+            self.assertIs(actual.call_args.args[0].runner, tick.protected_gh_runner)
+
+
 if __name__ == "__main__":
     unittest.main()
