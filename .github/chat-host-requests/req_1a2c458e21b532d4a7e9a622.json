@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8184403160",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -S -B -c 'exec(\"import pathlib,os,stat,hashlib,ast,re,json,base64,subprocess\\np=pathlib.Path.home()/\\\"Project/Gserver/repository/scripts/gserverctl.py\\\"\\nif p.resolve()!=p:raise RuntimeError(\\\"SOURCE_LINK_UNSAFE\\\")\\nf=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)\\nwith os.fdopen(f,\\\"rb\\\") as fp:\\n s=os.fstat(fp.fileno());b=fp.read(1048577);t=os.fstat(fp.fileno())\\n assert stat.S_ISREG(s.st_mode) and s.st_nlink==1 and s.st_uid in (0,os.getuid()) and not s.st_mode&0o022 and 0<len(b)==s.st_size<=1048576 and (s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)==(t.st_dev,t.st_ino,t.st_size,t.st_mtime_ns,t.st_ctime_ns)\\nassert hashlib.sha256(b).hexdigest()==\\\"d5e3b126c992d40bda9257857c284afe71eb80396579d433a49f5b628ac25a05\\\"\\nsrc=b.decode(\\\"utf-8\\\",\\\"strict\\\");tree=ast.parse(src);lines=src.splitlines(keepends=True);selected={}\\nfor n in tree.body:\\n if isinstance(n,ast.FunctionDef) and n.name in (\\\"prepare_storage\\\",\\\"require_g_drive_source\\\"):selected[n.name]=n\\n if isinstance(n,ast.ClassDef) and n.name==\\\"Controller\\\":\\n  for k in n.body:\\n   if isinstance(k,ast.FunctionDef) and k.name==\\\"compose\\\":selected[\\\"Controller.compose\\\"]=k\\nassert set(selected)=={\\\"prepare_storage\\\",\\\"require_g_drive_source\\\",\\\"Controller.compose\\\"}\\nout={\\\"scope\\\":\\\"EXACT_THREE_NONSECRET_GSERVER_LIFECYCLE_FUNCTIONS_ONLY\\\",\\\"source_sha256\\\":hashlib.sha256(b).hexdigest(),\\\"functions\\\":{},\\\"no_runtime_or_source_mutation\\\":True}\\nfor name,n in selected.items():\\n text=\\\"\\\".join(lines[n.lineno-1:n.end_lineno])\\n assert 0<len(text.encode())<=8192 and not n.decorator_list\\n # These storage/compose guard functions should not include credential handling or strings.\\n for v in ast.walk(n):\\n  if isinstance(v,ast.Constant) and isinstance(v.value,str):\\n   if re.search(r\\\"(?i)(?:password|credential|bearer|authorization|api[_-]?key|secret|token|private[_-]?key|sk-[A-Za-z0-9_-]{12,})\\\",v.value):raise RuntimeError(\\\"FUNCTION_CONTENT_SCOPE_REJECTED\\\")\\n out[\\\"functions\\\"][name]={\\\"lineno\\\":n.lineno,\\\"end_lineno\\\":n.end_lineno,\\\"segment_sha256\\\":hashlib.sha256(text.encode()).hexdigest(),\\\"ast_sha256\\\":hashlib.sha256(ast.dump(n,include_attributes=False).encode()).hexdigest(),\\\"segment\\\":text}\\nrepo=\\\"seigo-gace/gaybbs-private-diagnostics\\\";branch=\\\"dots/formal-integration-20261228\\\";path=\\\"dots-formal-lord-20261228/gserver-kb-actual-three-lifecycle-functions-1158.json\\\"\\ndef api(args,data=None):\\n p=subprocess.run([\\\"gh\\\",\\\"api\\\",*args],input=json.dumps(data) if data is not None else None,stdin=subprocess.DEVNULL if data is None else None,capture_output=True,text=True,timeout=20)\\n if p.returncode:raise RuntimeError(\\\"PRIVATE_METADATA_DELIVERY_UNVERIFIED\\\")\\n return json.loads(p.stdout)\\nd=api([\\\"repos/\\\"+repo]);assert d.get(\\\"private\\\") is True and d.get(\\\"visibility\\\")==\\\"private\\\" and d.get(\\\"full_name\\\")==repo\\ndata=(json.dumps(out,sort_keys=True,indent=2)+\\\"\\\\n\\\").encode()\\nres=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path,\\\"--method\\\",\\\"PUT\\\",\\\"--input\\\",\\\"-\\\"],{\\\"message\\\":\\\"Preserve three exact nonsecret active Gserver source guards\\\",\\\"branch\\\":branch,\\\"content\\\":base64.b64encode(data).decode()})\\nback=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path+\\\"?ref=\\\"+branch]);assert base64.b64decode(back[\\\"content\\\"])==data\\nprint(json.dumps({\\\"metadata_private\\\":True,\\\"private_blob_sha\\\":back[\\\"sha\\\"],\\\"private_commit_sha\\\":res[\\\"commit\\\"][\\\"sha\\\"]},separators=(\\\",\\\",\\\":\\\")))\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
