@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8192002076",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;ctr=dots-r2-real-20261229-704531fc-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker inspect \"$ctr\" --format '{{.Id}} {{.Image}} {{.State.Running}}') == \"833ce0c3d3b44fa1c0b1721da827c5929f1f5eb1c97507348ea97d389d6a77e5 sha256:a19287f6f33a7263007b74ffe0ef5ffc46d802e13da4521cb9b5e72fa2823cb1 true\" ]];fresh=/tmp/dots-r2-locator-v2-image.hn5mdLuJ;[[ ! -e \"$fresh/dispatched\" && ! -e \"$fresh/start.private.json\" && $(sha256sum \"$fresh/packet.json\"|cut -d' ' -f1) == bd0998a989bd5b49a079d756015f653883d68859cccec37432e078cebac66cef ]];d=$(mktemp -d /tmp/dots-r2-exact-archive-source.XXXXXXXX);for n in storage-retention.js durable-run-archive.js;do p=\"/app/server/control/$n\";timeout 10s docker exec \"$ctr\" /bin/cat \"$p\" > \"$d/$n\";[[ $(stat -c%s \"$d/$n\") -gt 0 && $(stat -c%s \"$d/$n\") -lt 262144 && $(sha256sum \"$d/$n\"|cut -d' ' -f1) == \"$(docker exec \"$ctr\" sha256sum \"$p\"|cut -d' ' -f1)\" ]];done;[[ $(sha256sum \"$d/storage-retention.js\"|cut -d' ' -f1) == 443311066c1299dc7b3bd1b3fdac013eb0211c0b513a74ac120e8ed44dbb36eb ]];python3 -c 'import pathlib,hashlib,json,sys;p=pathlib.Path(sys.argv[1]);print(json.dumps({\"schema\":\"dots.current-archive-contract-source/v1\",\"image\":\"a19287f6f33a7263007b74ffe0ef5ffc46d802e13da4521cb9b5e72fa2823cb1\",\"files\":[{\"path\":\"server/control/\"+n,\"sha256\":hashlib.sha256((p/n).read_bytes()).hexdigest(),\"content\":(p/n).read_text()} for n in (\"storage-retention.js\",\"durable-run-archive.js\")],\"read_only\":True,\"model_dispatch\":0},ensure_ascii=False))' \"$d\" > \"$d/result.json\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact current old R2 archive receipt contract source only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/result.json\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-current-a192-archive-contract-source-5d25f43b.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
