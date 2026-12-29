@@ -117,18 +117,29 @@ class GitHubOwner:
     def main_sha(self):
         return self.repo_api("git/ref/heads/main")["object"]["sha"]
 
+    def source_blob(self, sha, path):
+        row = self.repo_api("contents/" + path + "?ref=" + sha)
+        try:
+            raw = base64.b64decode(row["content"], validate=False)
+            if hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != row["sha"]:
+                raise ValueError()
+            return raw.decode("utf-8")
+        except (ValueError, TypeError, KeyError, UnicodeError):
+            raise PrepareError("OWNER_SOURCE_BLOB_MISMATCH") from None
+
     def source(self, sha):
-        sources = {}
-        for path in PATHS:
-            row = self.repo_api("contents/" + path + "?ref=" + sha)
-            try:
-                raw = base64.b64decode(row["content"], validate=False)
-                if hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest() != row["sha"]:
-                    raise ValueError()
-                sources[path] = raw.decode("utf-8")
-            except (ValueError, TypeError, KeyError, UnicodeError):
-                raise PrepareError("OWNER_SOURCE_BLOB_MISMATCH") from None
-        return sources
+        return {path: self.source_blob(sha, path) for path in PATHS}
+
+    def read_registry_contract(self, sha):
+        if self.repo_api("git/commits/" + sha).get("sha") != sha:
+            raise PrepareError("REGISTRY_HISTORY_SOURCE_UNVERIFIED")
+        value = json.loads(self.source_blob(sha, PATHS[0]))["result_return"]
+        return {"source_sha": sha, "verified": True, "contract": value}
+
+    def retirement_snapshot(self, expected_main, expected_contract, retired_issue):
+        # GitHub-only API has no proof of both Hosts' old pin/queue state.
+        return {"status": "UNKNOWN", "source_sha": expected_main,
+                "contract_sha256": expected_contract, "retired_issue": retired_issue}
 
     def create_issue(self, plan):
         issue = self.repo_api("issues", method="POST", payload={
@@ -349,13 +360,37 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--apply-owner-approved", action="store_true")
     mode.add_argument("--recheck-unknown-only", action="store_true")
+    mode.add_argument("--plan-registry-rotation", action="store_true")
+    mode.add_argument("--history-issue", type=int)
     parser.add_argument("--owner-single-writer-confirmed", action="store_true")
     args = parser.parse_args(argv)
     if (not re.fullmatch(r"[0-9a-f]{40}", args.expected_main)
             or not re.fullmatch(r"[0-9a-f]{64}", args.expected_contract_sha256)):
         parser.error("exact Source pins required")
     try:
-        result = prepare(GitHubOwner(), args.expected_main, args.expected_contract_sha256,
+        owner = GitHubOwner()
+        if args.plan_registry_rotation or args.history_issue is not None:
+            import servercore_result_registry_rotation as rotation
+            if owner.main_sha() != args.expected_main:
+                raise PrepareError("OWNER_MAIN_CHANGED")
+            text = owner.source_blob(args.expected_main, PATHS[0])
+            if digest(text) != args.expected_contract_sha256:
+                raise PrepareError("SUCCESSOR_CONTRACT_CHANGED")
+            contract = json.loads(text)["result_return"]
+            if contract != target.load_target():
+                raise PrepareError("LOCAL_REMOTE_CONTRACT_MISMATCH")
+            if args.history_issue is not None:
+                if args.history_issue < 1:
+                    raise PrepareError("REGISTRY_HISTORY_ISSUE_INVALID")
+                result = rotation.read_history_target(contract, args.history_issue, owner.read_registry_contract)
+            else:
+                proof = owner.retirement_snapshot(args.expected_main, args.expected_contract_sha256,
+                                                  contract["issue_number"])
+                result = rotation.plan_rotation(contract, args.expected_main, args.expected_contract_sha256,
+                                                proof, owner.runner, owner.read_registry_contract)
+            print(json.dumps(result, sort_keys=True))
+            return 0
+        result = prepare(owner, args.expected_main, args.expected_contract_sha256,
                          approved_identity=args.approved_plan_identity, apply=args.apply_owner_approved,
                          owner_single_writer=args.owner_single_writer_confirmed,
                          recheck_only=args.recheck_unknown_only)
