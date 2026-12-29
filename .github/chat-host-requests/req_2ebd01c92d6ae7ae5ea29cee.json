@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8192147339",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-kb-ed75-isolated.XXXXXXXX);trap '[[ \"$d\" == /tmp/dots-kb-ed75-isolated.* && -d \"$d\" && ! -L \"$d\" ]] && rm -rf -- \"$d\"' EXIT;gh api \"repos/$repo/contents/dots-formal-lord-20261228/lord-kb-ed75-isolated-integration-runner-bounded-1725.py?ref=1aaed470f6b6a9218e3bb123245fec1d2bf0c96b\" --jq .content|base64 -d > \"$d/runner.py\";[[ $(git hash-object \"$d/runner.py\") == 0fe4a05d099f5787cb4991a6e6546c4374dfe453 ]];gh api \"repos/$repo/contents/dots-formal-lord-20261228/lord-kb-actual-ed75-isolated-integration-fixture-1725.cjs?ref=2233a9a14da2d8a61001726e21489355c6e1fe51\" --jq .content|base64 -d > \"$d/fixture.cjs\";[[ $(git hash-object \"$d/fixture.cjs\") == 878f6c78061fb702a8c753572e5588bf69affb86 ]];gh api \"repos/$repo/contents/dots-formal-lord-20261228/lord-kb-actual-ed75-cumulative-source-1710.patch?ref=9cdeec2432d5aa452102a423618fce5d471cf4df\" --jq .content|base64 -d > \"$d/candidate.patch\";[[ $(git hash-object \"$d/candidate.patch\") == 011226021eb2d7dde0fbc3c8f64375b772c34d03 ]];gh api \"repos/$repo/contents/dots-formal-lord-20261228/lord-kb-actual-ed75-cumulative-source-handoff-1710.json?ref=660c71f571be0ee4144b149dddac8ea2ff278245\" --jq .content|base64 -d > \"$d/manifest.json\";[[ $(git hash-object \"$d/manifest.json\") == a70b45018f6698edd237257170c2e75db97fd4d6 ]];set +e;python3 -B \"$d/runner.py\" \"$d/manifest.json\" \"$d/candidate.patch\" \"$d/fixture.cjs\" \"$d\" > \"$d/result.json\" 2> \"$d/runner.stderr\";rc=$?;set -e;python3 -c 'import json,sys,pathlib,hashlib,base64,re\nd=pathlib.Path(sys.argv[1]);rc=int(sys.argv[2]);raw=(d/'\\''result.json'\\'').read_bytes();err=(d/'\\''runner.stderr'\\'').read_bytes()\nassert len(raw)<=24000\nv=json.loads(raw)\nassert v.get('\\''schema'\\'')=='\\''dots.kb-ed75-isolated-host-result/v1'\\'' and v.get('\\''status'\\'') in ('\\''PASS'\\'','\\''FAIL'\\'') and v.get('\\''real_model_dispatches'\\'')==0 and v.get('\\''source_runtime_mutation'\\'') is False\nassert (rc==0)==(v['\\''status'\\'']=='\\''PASS'\\'')\nif rc==0: assert v.get('\\''cleanup_verified'\\'') is True and v.get('\\''formal_identity_unchanged'\\'') is True and v.get('\\''candidate_postimages_verified'\\'')==15 and v['\\''integration'\\'']['\\''actual_owner_transport_proven'\\''] is False\nsafe={k:x for k,x in v.items() if k in ('\\''schema'\\'','\\''status'\\'','\\''formal_image'\\'','\\''formal_identity_unchanged'\\'','\\''source_runtime_mutation'\\'','\\''real_model_dispatches'\\'','\\''external_network'\\'','\\''candidate_tested'\\'','\\''cleanup_verified'\\'','\\''actual_preimages'\\'','\\''candidate_postimages_verified'\\'','\\''test_exit'\\'','\\''stdout_sha256'\\'','\\''stdout_bytes'\\'','\\''stderr_sha256'\\'','\\''stderr_bytes'\\'','\\''integration'\\'','\\''failed_stage'\\'','\\''failure_class'\\'','\\''fixture_failure_class'\\'','\\''cleanup_error'\\'')}\nsafe.update(runner_exit=rc,runner_stderr_sha256=hashlib.sha256(err).hexdigest(),runner_stderr_bytes=len(err))\nprint(json.dumps(dict(message='\\''Actual ed75 isolated cumulative KB integration bounded receipt'\\'',branch='\\''dots/formal-integration-20261228'\\'',content=base64.b64encode(json.dumps(safe,sort_keys=True).encode()).decode())))' \"$d\" \"$rc\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/formal-ed75-kb-isolated-integration-result-1725.json\" --input - --jq .content.sha;exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
