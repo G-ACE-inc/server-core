@@ -262,3 +262,8 @@ client and exact Host revision comparison; it cannot approve/apply/deploy.
 Do not copy delegation policy or changing Runtime/Current into this navigation index. DebugAI retains its product-specific implementation; common Host execution stays server-core-owned.
 
 - `tests/servercore_host_dependency_test.py` — common Receiver socket readiness, false-healthy rejection, transient/sustained-loss recovery regression tests.
+
+### #469 Owner standby preparation candidate
+- `scripts/servercore_result_successor_tick.py`: bounded Owner-local metadata-only entry into existing successor preparation; current Source/actor/lock/previous-attempt checks, no automatic adoption.
+- `operations/systemd/user/gace-servercore-owner-successor.{service,timer}`: disabled-by-default user systemd candidate assets; no auto-install or enable.
+- `tests/servercore_result_successor_tick_test.py`: isolated Owner tick contract and refusal tests.

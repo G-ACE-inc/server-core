@@ -1,0 +1,12 @@
+[Unit]
+Description=Check ServerTerminal Owner standby capacity every 30 minutes
+
+[Timer]
+OnActiveSec=15min
+OnUnitInactiveSec=30min
+RandomizedDelaySec=2min
+AccuracySec=1min
+Unit=gace-servercore-owner-successor.service
+
+[Install]
+WantedBy=timers.target
