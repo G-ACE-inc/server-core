@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/483#issuecomment-8185847764",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -B -c 'exec(\"import os,pwd,subprocess,re,hashlib,sys\\nH=\\\"gserver-terminal-host.service\\\";T=\\\"gserver-terminal-cloudflared.service\\\"\\nkeys=(\\\"Id\\\",\\\"LoadState\\\",\\\"ActiveState\\\",\\\"SubState\\\",\\\"MainPID\\\",\\\"Restart\\\",\\\"RestartUSec\\\",\\\"UnitFileState\\\",\\\"Requires\\\",\\\"FragmentPath\\\",\\\"DropInPaths\\\",\\\"Type\\\",\\\"ExecStart\\\")\\ndef require(v,m):\\n if not v:raise RuntimeError(m)\\ndef read(n):\\n p=subprocess.run([\\\"systemctl\\\",\\\"--user\\\",\\\"--no-pager\\\",\\\"show\\\",n,*sum([[\\\"-p\\\",k] for k in keys],[])],capture_output=True,text=True,timeout=5);require(p.returncode==0,\\\"UNIT_READ_FAILED\\\");return dict(x.split(\\\"=\\\",1) for x in p.stdout.splitlines() if \\\"=\\\" in x)\\ndef identity(n,v):\\n require(v.get(\\\"Id\\\")==n and v.get(\\\"LoadState\\\")==\\\"loaded\\\" and v.get(\\\"Restart\\\")==\\\"always\\\" and v.get(\\\"RestartUSec\\\")==\\\"15s\\\" and v.get(\\\"UnitFileState\\\")==\\\"enabled\\\" and bool(v.get(\\\"FragmentPath\\\")) and bool(v.get(\\\"Type\\\")),\\\"UNIT_POLICY_OR_IDENTITY_MISMATCH\\\")\\n if n==T:require(H in v.get(\\\"Requires\\\",\\\"\\\").split(),\\\"TUNNEL_DEPENDENCY_MISMATCH\\\")\\n m=re.match(r\\\"^\\\\{ path=(.*?) ; argv\\\\[\\\\]=(.*?) ; ignore_errors=(yes|no) ;\\\",v.get(\\\"ExecStart\\\",\\\"\\\"),re.S);require(m is not None,\\\"EXECSTART_REPRESENTATION_MISMATCH\\\")\\n require(v.get(\\\"ActiveState\\\")==\\\"active\\\" and str(v.get(\\\"MainPID\\\",\\\"\\\")).isdigit() and int(v[\\\"MainPID\\\"])>0,\\\"UNIT_NOT_ACTIVE\\\")\\n static=(n,v[\\\"FragmentPath\\\"],v.get(\\\"DropInPaths\\\",\\\"\\\"),v[\\\"Type\\\"],v[\\\"Restart\\\"],v[\\\"RestartUSec\\\"],v[\\\"UnitFileState\\\"],v.get(\\\"Requires\\\",\\\"\\\"),hashlib.sha256(repr(m.groups()).encode()).hexdigest())\\n return hashlib.sha256(repr(static).encode()).hexdigest(),v[\\\"MainPID\\\"]\\ndef health(url,local=False):\\n p=subprocess.run([\\\"curl\\\",*([\\\"--noproxy\\\",\\\"*\\\"] if local else []),\\\"--silent\\\",\\\"--max-time\\\",\\\"4\\\",\\\"--output\\\",\\\"/dev/null\\\",\\\"--write-out\\\",\\\"%{http_code}\\\",url],capture_output=True,text=True,timeout=5);return p.returncode==0 and p.stdout==\\\"200\\\"\\ntry:\\n require(pwd.getpwuid(os.geteuid()).pw_name==\\\"gace\\\",\\\"OWNER_MISMATCH\\\")\\n a=[identity(n,read(n)) for n in (H,T)];require(a==[identity(n,read(n)) for n in (H,T)],\\\"UNIT_IDENTITY_CHANGED\\\")\\n require(health(\\\"http://127.0.0.1:8790/healthz\\\",True) and health(\\\"https://gserver-terminal.asterav8.jp/healthz\\\"),\\\"CURRENT_HEALTH_MISMATCH\\\")\\n print(\\\"GSERVER_STATIC_UNIT_IDENTITY_COMPATIBLE\\\")\\nexcept RuntimeError as e:\\n s=str(e);print(\\\"GSERVER_STATIC_UNIT_IDENTITY_FAIL_\\\"+s if re.fullmatch(r\\\"[A-Z_]{1,80}\\\",s) else \\\"GSERVER_STATIC_UNIT_IDENTITY_FAIL_UNKNOWN\\\");raise SystemExit(1)\\nexcept Exception:\\n print(\\\"GSERVER_STATIC_UNIT_IDENTITY_FAIL_UNKNOWN\\\");raise SystemExit(1)\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
