@@ -192,13 +192,16 @@ class PriorAdoptionTests(unittest.TestCase):
 
 class ProtectedOwnerGhTests(unittest.TestCase):
     def test_exact_checked_binary_ignores_path_and_preserves_arguments(self):
-        # Existing Linux CI binary exercises actual descriptor execution without network.
-        binary = Path("/usr/bin/true")
-        self.assertTrue(binary.is_file())
-        with patch.object(tick, "OWNER_GH", binary), patch.dict(os.environ, {"PATH": ""}):
-            result = tick.protected_gh_runner(["gh", "api", "user", "--method", "GET"],
-                                              capture_output=True, timeout=5)
-        self.assertEqual(result.returncode, 0)
+        # The runner's /usr/bin/true may itself be a symlink; create a real
+        # protected executable instead and check the actual argv, without network.
+        with tempfile.TemporaryDirectory(dir=Path.home()) as d:
+            binary = Path(d) / "gh"
+            binary.write_text("#!/bin/sh\n[ \"$#\" -eq 4 ] && [ \"$1\" = api ] && [ \"$2\" = user ] && [ \"$3\" = --method ] && [ \"$4\" = GET ]\n")
+            binary.chmod(0o700)
+            with patch.object(tick, "OWNER_GH", binary), patch.dict(os.environ, {"PATH": ""}):
+                result = tick.protected_gh_runner(["gh", "api", "user", "--method", "GET"],
+                                                  capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 0)
 
     def test_does_not_resolve_foreign_path_or_allow_arbitrary_command(self):
         with patch.object(tick.subprocess, "run") as run:
