@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178563011",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r2-real-freshscope-4235672d.rGjBJiQM;ctr=dots-r2-real-20261229-4235672d-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$st/packet.json\"|cut -d' ' -f1) == 396f41842716d385ce61f187172204addae43cbc2dbf79cdb3e187461f515f09 && $(head -n1 \"$st/dispatched\") == 695fc1ba-cd61-48b3-9235-2065ceedacd5 && $(docker inspect \"$ctr\" --format '{{.Id}}') == 3e5111ea64c8dfff5a90b3597f020199ffffa6dfbad0b7d7a141dad46880dfff ]]; out=$(mktemp /tmp/r2-scope-workflow-contract.XXXXXXXX);timeout 15s docker exec \"$ctr\" sh -c 'set -eu;test \"$(sha256sum /app/server/workflow.js|cut -d\" \" -f1)\" = 26c0dcfecfd0f7962868e7a2dd5052654679576a5ae395e466bf3fe4eae49cb0;sed -n \"815,896p;1163,1187p;1415,1552p\" /app/server/workflow.js;printf \"\\n--- durable store ---\\n\";cat /app/server/control/role-work-item/durable-store.js;printf \"\\n--- callers ---\\n\";grep -nE \"callReadOnlyRole|recoverPendingRole|recoverCompletedOnly|guardStepDispatch\" /app/server/control/work-graph-execution.js' > \"$out\";test \"$(stat -c %s \"$out\")\" -lt 65536;python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact pinned R2 workflow admission and existing WorkItem owner source\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$out\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-scope-workflow-contract-4235672d.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
