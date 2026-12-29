@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; if ! command -v powershell.exe >/dev/null 2>&1; then printf 'WINDOWS_INTEROP_UNAVAILABLE=true\\n'; exit 0; fi; data=$(timeout 30s powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference='\\''Stop'\\''; $o=[ordered]@{schema='\\''gace.kb.windows-metadata.v1'\\'';windows_f_present=$false;kb_root_present=$false;marker_present=$false;mvs_exe_present=$false;authority_status='\\''NOT_VERIFIED'\\'';no_mutation=$true}; try { $d=[IO.DriveInfo]::new('\\''F'\\''); if ($d.IsReady) {$o.windows_f_present=$true;$o.capacity_bytes=$d.TotalSize;$o.free_bytes=$d.AvailableFreeSpace;$o.used_bytes=$d.TotalSize-$d.TotalFreeSpace} } catch {}; if ($o.windows_f_present) { $root='\\''F:\\G-ACE-KB'\\''; $o.kb_root_present=Test-Path -LiteralPath $root -PathType Container; $marker=Join-Path $root '\\''data\\knowledge-records\\modulecatalog-reusable-active.json'\\''; $o.marker_present=Test-Path -LiteralPath $marker -PathType Leaf; $o.mvs_exe_present=Test-Path -LiteralPath (Join-Path $root '\\''runtime\\mcp-vector-search\\Scripts\\mcp-vector-search.exe'\\'') -PathType Leaf; if($o.marker_present){try{$f=[IO.File]::Open($marker,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);try{if($f.Length -gt 0 -and $f.Length -le 262144){$b=New-Object byte[] ([int]$f.Length);$n=0;while($n -lt $b.Length){$c=$f.Read($b,$n,$b.Length-$n);if($c -le 0){throw '\\''incomplete'\\''};$n+=$c};if($f.ReadByte() -ne -1){throw '\\''changed'\\''};$j=([Text.UTF8Encoding]::new($false,$true).GetString($b)|ConvertFrom-Json);$o.authority_status=if($j.status -ceq '\\''ACTIVE'\\''){'\\''MARKER_ACTIVE_ONLY'\\''}else{'\\''MARKER_NOT_ACTIVE'\\''};foreach($k in @('\\''totalFormalRecordCount'\\'','\\''knowledgeUnitCount'\\'','\\''relationshipCount'\\'','\\''caseCount'\\'')){$v=$j.$k;if(($v -is [int] -or $v -is [long]) -and $v -ge 0 -and $v -le 100000000){$o[$k]=[long]$v}}}else{$o.authority_status='\\''MARKER_BOUNDS_INVALID'\\''}}finally{$f.Dispose()}}catch{$o.authority_status='\\''MARKER_UNREADABLE'\\''}}}; $o|ConvertTo-Json -Compress' 2>/dev/null | python3 -B -c 'import sys,json; b=sys.stdin.buffer.read(8193); assert len(b)<=8192; x=json.loads(b.decode(\"utf-8-sig\")); assert isinstance(x,dict); flags={\"windows_f_present\",\"kb_root_present\",\"marker_present\",\"mvs_exe_present\",\"no_mutation\"}; nums={\"capacity_bytes\",\"free_bytes\",\"used_bytes\",\"totalFormalRecordCount\",\"knowledgeUnitCount\",\"relationshipCount\",\"caseCount\"}; assert set(x)<=flags|nums|{\"schema\",\"authority_status\"} and x.get(\"schema\")==\"gace.kb.windows-metadata.v1\" and x.get(\"no_mutation\") is True and all(type(x.get(k)) is bool for k in flags); assert x.get(\"authority_status\") in {\"NOT_VERIFIED\",\"MARKER_ACTIVE_ONLY\",\"MARKER_NOT_ACTIVE\",\"MARKER_BOUNDS_INVALID\",\"MARKER_UNREADABLE\"}; assert all(type(x[k]) is int and 0<=x[k]<=2**63-1 for k in nums if k in x); print(json.dumps(x,separators=(\",\",\":\")))'); printf 'WINDOWS_METADATA_CAPTURED=true\\n'; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != 'PRIVATE' ]; then printf 'PRIVATE_OUTPUT_UNAVAILABLE=true\\n'; exit 0; fi; if printf '%s\\n' \"$data\" | python3 -B -c 'import sys,json,base64; s=sys.stdin.buffer.read(8193); assert len(s)<=8192; print(json.dumps({\"message\":\"Preserve nonsecret Gserver Windows KB aggregate\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(s).decode(\"ascii\")}))' | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-windows-kb-aggregate-req_8b87ac2f5fc0999188d64184.json --input - --jq .commit.sha 2>/dev/null; then printf 'PRIVATE_OUTPUT_PUBLISHED=true\\n'; else printf 'PRIVATE_OUTPUT_UNAVAILABLE=true\\n'; fi; printf 'NO_F_MOUNT_OR_SERVICE_MUTATION=true\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
