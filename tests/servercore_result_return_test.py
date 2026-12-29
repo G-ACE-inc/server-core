@@ -64,6 +64,42 @@ class SinkTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name) / "r"
 
+    def test_pending_capacity_snapshot_deduplicates_markers_without_mutation(self):
+        writer = Path(self.tmp.name) / "writer"
+        writer.mkdir()
+        ids = ["req_" + str(i)*24 for i in range(1, 6)]
+        sink.accept_record(rec(request_id=ids[0]), result_dir=self.dir)
+        sink.accept_record(rec(request_id=ids[1]), result_dir=self.dir)
+        settled = sink.read_record(ids[1], self.dir)
+        settled["published"] = {"id": 17}
+        sink._write(sink.record_path(ids[1], self.dir), settled)
+        sink.accept_record(rec(request_id=ids[2], state="RETRYABLE"), result_dir=self.dir)
+        for rid in (ids[0], ids[1], ids[3]):
+            (writer / (rid + ".publish-pending")).write_text("", encoding="utf-8")
+        originals = {str(p): p.read_bytes() for root in (self.dir, writer)
+                     for p in root.iterdir()}
+        result = sink.pending_capacity_snapshot(self.dir, writer)
+        self.assertEqual(result, {"status": "OBSERVED", "sink_records_scanned": 3,
+                         "unpublished_terminal": 1, "retryable_records": 1,
+                         "writer_pending_markers": 3, "writer_markers_already_settled": 1,
+                         "known_unsettled_receipt_ids": 2, "invalid_or_unavailable": 0,
+                         "dispatch_reservation": False})
+        self.assertEqual(originals, {str(p): p.read_bytes() for root in (self.dir, writer)
+                                     for p in root.iterdir()})
+
+    def test_pending_capacity_snapshot_reports_unknown_instead_of_false_zero(self):
+        writer = Path(self.tmp.name) / "writer"
+        writer.mkdir()
+        self.dir.mkdir()
+        malformed = self.dir / (RID + ".json")
+        malformed.write_text("{", encoding="utf-8")
+        result = sink.pending_capacity_snapshot(self.dir, writer)
+        self.assertEqual((result["status"], result["invalid_or_unavailable"]), ("UNKNOWN", 1))
+        self.assertFalse(result["dispatch_reservation"])
+        self.assertEqual(malformed.read_text(encoding="utf-8"), "{")
+        missing = sink.pending_capacity_snapshot(self.dir, writer / "missing")
+        self.assertEqual((missing["status"], missing["invalid_or_unavailable"]), ("UNKNOWN", 2))
+
     def test_saturated_issue_error_is_named(self):
         response = SimpleNamespace(returncode=1, stdout="", stderr="Commenting is disabled on issues with more than 2500 comments")
         with patch.object(sink, "gh_binary", return_value="/usr/bin/gh"), patch.object(sink.subprocess, "run", return_value=response):

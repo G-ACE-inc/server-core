@@ -506,6 +506,78 @@ def pending_ids(result_dir=None, *, settled=None):
     return ids
 
 
+def pending_capacity_snapshot(result_dir=None, writer_dir=None):
+    """Count observable pending receipts/Writer markers without mutating ledgers.
+
+    This is a read-only instantaneous observation, not a dispatch reservation.
+    An unreadable or non-regular record makes completeness UNKNOWN, not zero.
+    """
+    base = Path(result_dir or RESULT_DIR)
+    writer = Path(writer_dir or HOST_WRITER_RESULT_DIR)
+    pending = set()
+    settled = set()
+    markers = set()
+    retryable = 0
+    invalid = 0
+    scanned = 0
+
+    def listing(directory, pattern):
+        if directory.is_symlink() or not directory.is_dir():
+            raise OSError("ledger unavailable")
+        return sorted(directory.glob(pattern))
+
+    try:
+        paths = listing(base, "req_*.json")
+    except OSError:
+        paths = []
+        invalid += 1
+    for path in paths:
+        if not REQ_ID.fullmatch(path.stem):
+            invalid += 1
+            continue
+        scanned += 1
+        try:
+            before = path.lstat()
+            if not stat.S_ISREG(before.st_mode):
+                raise ValueError()
+            record = json.loads(path.read_text(encoding="utf-8"))
+            after = path.lstat()
+            stamp = lambda st: (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+            if stamp(before) != stamp(after):
+                raise ValueError()
+            if (not isinstance(record, dict) or record.get("request_id") != path.stem
+                    or record.get("schema", RECORD_SCHEMA) != RECORD_SCHEMA
+                    or record.get("state") not in STATES):
+                raise ValueError()
+            if record.get("state") in TERMINAL:
+                if record.get("published") or record.get("discarded"):
+                    settled.add(path.stem)
+                else:
+                    pending.add(path.stem)
+            elif record.get("state") == "RETRYABLE":
+                retryable += 1
+        except (OSError, ValueError, TypeError):
+            invalid += 1
+    try:
+        writer_paths = listing(writer, "req_*.publish-pending")
+    except OSError:
+        writer_paths = []
+        invalid += 1
+    for marker in writer_paths:
+        try:
+            if not REQ_ID.fullmatch(marker.stem) or not stat.S_ISREG(marker.lstat().st_mode):
+                raise ValueError()
+            markers.add(marker.stem)
+        except (OSError, ValueError):
+            invalid += 1
+    return {"status": "UNKNOWN" if invalid else "OBSERVED",
+            "sink_records_scanned": scanned, "unpublished_terminal": len(pending),
+            "retryable_records": retryable, "writer_pending_markers": len(markers),
+            "writer_markers_already_settled": len(markers & settled),
+            "known_unsettled_receipt_ids": len(pending | (markers - settled)),
+            "invalid_or_unavailable": invalid, "dispatch_reservation": False}
+
+
 def discard_failed_record(request_id, *, result_dir=None, now=None):
     """Retire one unpublished failed receipt without erasing its evidence.
 
@@ -671,7 +743,13 @@ def serve(path=SOCKET_PATH):
 
 
 def main():
-    argparse.ArgumentParser(description="Bounded Host result sink and publisher").parse_args()
+    parser = argparse.ArgumentParser(description="Bounded Host result sink and publisher")
+    parser.add_argument("--pending-capacity", action="store_true",
+                        help="Read-only pending receipt/Writer marker count; no publication or command")
+    args = parser.parse_args()
+    if args.pending_capacity:
+        print(json.dumps(pending_capacity_snapshot(), sort_keys=True))
+        return
     serve()
 
 
