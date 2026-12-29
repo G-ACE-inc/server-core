@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8196671492",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "repo_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-core-old-volume-codec-guard.XXXXXXXX);f=\"$d/readonly.sh\";gh api \"repos/$repo/git/blobs/dd2d9ab40e4f3b54ea3809b089e2399b0f21700d\" --jq .content|base64 -d > \"$f\";[[ $(sha256sum \"$f\"|cut -d' ' -f1) == c6afef1d512152f64a46f5988363fdcae0177d62a91c424baca987d76aeaba4e ]];bash -n \"$f\";bash \"$f\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
