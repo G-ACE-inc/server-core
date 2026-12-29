@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8191324020",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "python3 -P -B -c 'exec(\"import os,pathlib,errno\\nR=pathlib.Path(\\\"/home/admin1/server-core\\\")\\nstage=\\\"PROC_ENUM\\\"\\ntry:\\n ps=[p for p in pathlib.Path(\\\"/proc\\\").iterdir() if p.name.isdigit()]\\n if len(ps)>2048:\\n  print(\\\"CAPACITY_CWD_DIAG_BOUND_\\\"+str(len(ps)));raise SystemExit(0)\\n good=foreign_uid=foreign_gid=gone=unknown=inaccessible=0;bad=[]\\n for p in ps:\\n  try:cwd=pathlib.Path(os.readlink(p/\\\"cwd\\\"))\\n  except PermissionError:inaccessible+=1;continue\\n  except (FileNotFoundError,ProcessLookupError):continue\\n  except OSError as e:\\n   if e.errno in (errno.ENOENT,errno.ESRCH,errno.EINVAL):continue\\n   print(\\\"CAPACITY_CWD_DIAG_READLINK_ERRNO_\\\"+str(e.errno));raise SystemExit(0)\\n  if not (cwd==R or R in cwd.parents):continue\\n  stage=\\\"CWD_STATUS\\\"\\n  try:\\n   s=(p/\\\"status\\\").read_text();u=next(x for x in s.splitlines() if x.startswith(\\\"Uid:\\\")).split()[1:];g=next(x for x in s.splitlines() if x.startswith(\\\"Gid:\\\")).split()[1:]\\n   assert len(u)==len(g)==4\\n   u=list(map(int,u));g=list(map(int,g))\\n  except (FileNotFoundError,ProcessLookupError):gone+=1;continue\\n  except Exception:unknown+=1;continue\\n  try:cwd2=pathlib.Path(os.readlink(p/\\\"cwd\\\"))\\n  except (FileNotFoundError,ProcessLookupError):gone+=1;continue\\n  if cwd2!=cwd:unknown+=1;continue\\n  if u[1] not in (0,1000) or u[3] not in (0,1000):\\n   foreign_uid+=1;bad.append((u[1],u[3],g[1],g[3]))\\n  elif g[1] not in (0,1000) or g[3] not in (0,1000):foreign_gid+=1\\n  else:good+=1\\n if foreign_uid:\\n  print(\\\"CAPACITY_CWD_DIAG_FOREIGN_UID_\\\"+str(foreign_uid))\\n elif unknown:\\n  print(\\\"CAPACITY_CWD_DIAG_UNKNOWN_\\\"+str(unknown))\\n else:print(\\\"CAPACITY_CWD_DIAG_OWNER_UID_ONLY_GOOD_%d_FOREIGN_GID_%d_GONE_%d_INACCESSIBLE_NOT_COUNTED_%d\\\"%(good,foreign_gid,gone,inaccessible))\\nexcept Exception:\\n print(\\\"CAPACITY_CWD_DIAG_BLOCKED_\\\"+stage)\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
