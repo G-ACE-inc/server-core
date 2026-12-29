@@ -42,6 +42,10 @@ class FakeOwner(prepare.GitHubOwner):
         return {"status": "VERIFIED", "main": expected_main, "contract_sha256": expected_contract,
                 "pending": 2, "queued": 1}
 
+    def owner_lock_snapshot(self, expected_main, expected_contract):
+        return {"status": "VERIFIED", "main": expected_main, "contract_sha256": expected_contract,
+                "single_writer": True, "lock_id": "existing-fixture-owner-lock"}
+
     def main_sha(self):
         return BASE
 
@@ -58,6 +62,9 @@ class FakeOwner(prepare.GitHubOwner):
         method = kwargs.get("method", "GET")
         payload = kwargs.get("payload", {})
         if method != "GET":
+            if self.prewrite_guard is None:
+                raise prepare.PrepareError("OWNER_WRITE_GUARD_REQUIRED")
+            self.prewrite_guard()
             self.writes.append((suffix, method))
         if suffix == "issues" and method == "POST":
             self.issues.append({"number": ISSUE, **payload, "state": "open", "locked": False, "comments": 0})
@@ -146,7 +153,7 @@ class OwnerPrepareTests(unittest.TestCase):
 
     def test_unknown_reservation_or_partial_pin_stops_before_any_mutation(self):
         p = prepare.prepare(self.owner, BASE, self.pin)
-        self.assertEqual(p["reservation_status"], "VERIFIED")
+        self.assertEqual(p["reservation_status"], "VERIFIED_UPPER_BOUND")
         for snapshot in ({"status": "UNKNOWN"},
                          {"status": "VERIFIED", "main": BASE, "contract_sha256": self.pin, "pending": 0},
                          {"status": "VERIFIED", "main": "f"*40, "contract_sha256": self.pin,
@@ -158,6 +165,21 @@ class OwnerPrepareTests(unittest.TestCase):
                     prepare.prepare(self.owner, BASE, self.pin, apply=True,
                                     approved_identity=p["identity"], owner_single_writer=True)
             self.assertEqual(self.owner.writes, [])
+
+    def test_cli_confirmation_cannot_substitute_for_live_lock_and_changed_evidence_stops(self):
+        plan = prepare.prepare(self.owner, BASE, self.pin)
+        own = {"status": "VERIFIED", "main": BASE, "contract_sha256": self.pin,
+               "single_writer": True, "lock_id": "existing-fixture-owner-lock"}
+        with patch.object(self.owner, "owner_lock_snapshot", return_value={"status": "UNKNOWN"}):
+            with self.assertRaisesRegex(prepare.PrepareError, "LOCK_EVIDENCE_UNKNOWN"):
+                prepare.prepare(self.owner, BASE, self.pin, apply=True,
+                                approved_identity=plan["identity"], owner_single_writer=True)
+        self.assertEqual(self.owner.writes, [])
+        with patch.object(self.owner, "owner_lock_snapshot", side_effect=[own, own, {**own, "lock_id": "changed"}]):
+            with self.assertRaisesRegex(prepare.PrepareError, "LOCK_EVIDENCE_CHANGED"):
+                prepare.prepare(self.owner, BASE, self.pin, apply=True,
+                                approved_identity=plan["identity"], owner_single_writer=True)
+        self.assertEqual(self.owner.writes, [])
 
     def test_wrong_source_pins_and_existing_branch_conflict_fail_closed(self):
         with self.assertRaisesRegex(prepare.PrepareError, "MAIN_CHANGED"):
