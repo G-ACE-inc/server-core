@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:5d815526434023bfae6deb1498c378432f12d6c612cf4e15d0c1d765b4ba3777;ref=66742e7dac87f941f99b3ebbdb12db3e0da04c38;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-0712 --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-e07-insuff-reason-0731.XXXXXXXX);f=\"$st/result.txt\";echo \"STAGE=$st\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/dots-formal-lord-20261228/$1?ref=$ref\" --jq .content|base64 -d > \"$2\";[[ $(git hash-object \"$2\") == \"$3\" ]];};fetch e07-insufficiency-reason-0731.patch \"$st/reason.patch\" 1ab826d6960a29dbd7a0c211b8c92b65433e49ab;fetch e07-insufficiency-reason-sdk-0731.test.cjs \"$st/reason.test.cjs\" a46522ac35e48d5338e2ed69e5b047fad056acf9;fetch e07-insufficiency-reason-worker-0731.py \"$st/expected-worker.py\" ce46176f04dc2f4881b57b994af7c7d03926f728;fetch e07-insufficiency-reason-port-0731.js \"$st/expected-port.js\" 0734505d4435afcfa5fb884243331a0f6302e48b;opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 768m --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);mkdir -p \"$st/src/server/control\";for p in pydantic-coder-worker.py pydantic-candidate-port.js;do docker run \"${opts[@]}\" --entrypoint /bin/cat \"$img\" \"/app/server/control/$p\" > \"$st/src/server/control/$p\";done;[[ $(sha256sum \"$st/src/server/control/pydantic-coder-worker.py\"|cut -d' ' -f1) == b8a627989d44d37f5c5434160f4412e4bde23dae27c604dc3bb6e9543fce3eb9 && $(sha256sum \"$st/src/server/control/pydantic-candidate-port.js\"|cut -d' ' -f1) == 75cd89526fd518f35b1714f8ac572e84d91e0f1254cb733c7d8bf4b63adae255 ]];(cd \"$st/src\";git apply --check \"$st/reason.patch\";git apply \"$st/reason.patch\");cmp \"$st/src/server/control/pydantic-coder-worker.py\" \"$st/expected-worker.py\";cmp \"$st/src/server/control/pydantic-candidate-port.js\" \"$st/expected-port.js\";sha256sum \"$st/src/server/control/\"* >> \"$f\";find \"$st\" -type f -exec chmod 644 {} +;set +e;timeout 55s docker run \"${opts[@]}\" -v \"$st/reason.test.cjs:/app/server/tests/e07-insuff-reason.test.cjs:ro\" --entrypoint node \"$img\" --test --test-name-pattern \"native structured terminal telemetry insufficient_finite\" /app/server/tests/e07-insuff-reason.test.cjs > \"$st/red.log\" 2>&1;red=$?;set -e;echo \"RED_EXIT=$red\" >> \"$f\";cat \"$st/red.log\" >> \"$f\";[[ \"$red\" == 1 ]] && grep -q 'MODEL_DECLARED_UNVERIFIED' \"$st/red.log\";set +e;timeout 105s docker run \"${opts[@]}\" -v \"$st/reason.test.cjs:/app/server/tests/e07-insuff-reason.test.cjs:ro\" -v \"$st/src/server/control/pydantic-coder-worker.py:/app/server/control/pydantic-coder-worker.py:ro\" -v \"$st/src/server/control/pydantic-candidate-port.js:/app/server/control/pydantic-candidate-port.js:ro\" --entrypoint /bin/bash \"$img\" -c 'set -euo pipefail;node --check /app/server/control/pydantic-candidate-port.js;/opt/lord-pydantic/bin/python -B -c \"import ast;ast.parse(open(\\\"/app/server/control/pydantic-coder-worker.py\\\").read())\";node --test /app/server/tests/e07-insuff-reason.test.cjs /app/server/tests/native-scout-retry-accounting.test.cjs' >>\"$f\" 2>&1;rc=$?;set -e;echo \"EXIT=$rc\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"E07 finite model-declared insufficiency reason RED GREEN actual pinned SDK regression\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-insuff-reason-regression-0731.txt\" --input - --jq .content.sha;[[ \"$rc\" == 0 ]]"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
