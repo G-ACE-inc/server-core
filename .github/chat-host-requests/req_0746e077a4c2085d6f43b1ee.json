@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;old=/tmp/dots-r2-r7-stage-ready-0592.oNgC6txw/R2;proj=dots-r2-real-20261229-0743;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];st=$(mktemp -d /tmp/dots-r2-prep-guard-0746.XXXXXXXX);f=\"$st/result.txt\";printf 'IMAGE=' > \"$f\";docker image inspect dots/lord-r2-r7-e07:20261229-0743 --format '{{.Id}}' >> \"$f\" 2>&1||true;sha256sum /home/admin1/projects/ai-core/.ai-core/personal-runtime-canonical-a13.yml \"$old/packet.json\" \"$old/override.yml\" >> \"$f\" 2>&1||true;docker inspect dots-r2-real-20261229-0533-debug-ai-1 --format 'OLD={{.Id}} {{.Image}} {{.State.Status}}' >> \"$f\" 2>&1||true;docker ps -a --filter label=com.docker.compose.project=\"$proj\" --format 'NEW_CONTAINER={{.ID}} {{.Status}}' >> \"$f\";docker volume ls --filter name=^\"${proj}-runtime\"$ --format 'NEW_VOLUME={{.Name}}' >> \"$f\";ss -H -ltn 'sport = :18948' >> \"$f\" 2>&1||true;find /tmp -maxdepth 1 -type d -name 'dots-r2-real-14k-t6-window-0743.*' -printf 'NEW_STAGE=%f\\n' >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Read only initial R2 new isolated preparation guard diagnosis\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-new-prep-guard-0746.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
