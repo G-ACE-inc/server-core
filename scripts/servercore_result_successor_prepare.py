@@ -384,12 +384,40 @@ def prepare_monotonic(owner, expected_main, expected_contract, *, approved_ident
     """
     if recheck_only and apply:
         raise PrepareError("OWNER_RECHECK_MUTATION_CONFLICT")
-    if owner.main_sha() != expected_main:
+    current_main = owner.main_sha()
+    if not recheck_only and current_main != expected_main:
         raise PrepareError("OWNER_MAIN_CHANGED")
     sources = owner.source(expected_main)
     if digest(sources[PATHS[0]]) != expected_contract:
         raise PrepareError("SUCCESSOR_CONTRACT_CHANGED")
     contract = json.loads(sources[PATHS[0]])["result_return"]
+    if recheck_only:
+        # Historical Source is immutable even when main subsequently advanced.
+        # This path only recovers the previous claim marker and cannot authorize
+        # a new write on absent/ambiguous observations.
+        identity = target._successor_issue_identity(contract)
+        branch = "fix/terminal-result-capacity-preallocate-" + identity["identity"]
+        observed = {"identity": identity["identity"], "proposed_branch": branch,
+                    "source_contract_sha256": expected_contract, "source_sha": expected_main,
+                    "current_main": current_main, "dry_run": True, "source_prepare_only": True,
+                    "mutation_retry_authorized": False, "applied": False}
+        try:
+            issue = target._find_existing_successor(contract, identity, owner.runner)
+        except target.ResultTargetError as exc:
+            return {**observed, "claim_state": "READBACK_UNKNOWN", "reason": str(exc)}
+        head = owner.matching_head(branch)
+        observed.update(successor_issue=issue, claim_head=head)
+        if head is None:
+            return {**observed, "claim_state": "ABSENT_NOT_PROOF_OF_TERMINAL"}
+        if head == expected_main:
+            return {**observed, "claim_state": "EXISTING_CLAIM_RECHECK_REQUIRED"}
+        if issue is None:
+            return {**observed, "claim_state": "OWNER_SOURCE_CLAIM_IDENTITY_UNVERIFIED"}
+        observed.update(registered=identity["registered"], action="OWNER_REUSE_AND_PREPARE_PR",
+                        proposed_successor_issue_numbers=[*contract.get("successor_issue_numbers", []), issue])
+        changes = successor_changes(sources, observed)
+        result = owner.recheck_pr(expected_main, changes, observed)
+        return {**observed, **result, "claim_state": "EXISTING_CLAIM_READBACK_ONLY"}
     if contract != target.load_target():
         raise PrepareError("LOCAL_REMOTE_CONTRACT_MISMATCH")
     plan = target.plan_monotonic_successor(contract, expected_contract, owner.runner)
@@ -409,9 +437,6 @@ def prepare_monotonic(owner, expected_main, expected_contract, *, approved_ident
         observed = owner.recheck_pr(expected_main, changes, plan)
         return {**plan, **observed, "dry_run": True, "source_prepare_only": True,
                 "claim_state": "EXISTING_CLAIM_READBACK_ONLY"}
-    if recheck_only:
-        return {**plan, "dry_run": True, "source_prepare_only": True,
-                "claim_state": "ABSENT_NOT_PROOF_OF_TERMINAL", "mutation_retry_authorized": False}
     if not apply:
         return {**plan, "dry_run": True, "source_prepare_only": True, "claim_state": "ABSENT_OBSERVED"}
     if not approved_identity or approved_identity != plan.get("identity"):
