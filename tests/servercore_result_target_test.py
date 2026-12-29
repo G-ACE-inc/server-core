@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import servercore_result_target as target  # noqa: E402
 
+EXPECTED_REGISTERED = [376, 380, 446, 467]
+
 
 class ResultTargetTests(unittest.TestCase):
     def test_registered_issue_and_ceiling_are_valid(self):
@@ -16,7 +18,7 @@ class ResultTargetTests(unittest.TestCase):
         self.assertEqual(value["repository"], target.OWNER)
         self.assertEqual(value["issue_number"], 376)
         self.assertEqual(value["dispatch_comment_ceiling"], 2400)
-        self.assertEqual([x["issue_number"] for x in target.candidate_targets(value)], [376, 380, 446, 467])
+        self.assertEqual([x["issue_number"] for x in target.candidate_targets(value)], EXPECTED_REGISTERED)
 
     def test_invalid_target_denied(self):
         value = target.load_target().copy()
@@ -88,6 +90,17 @@ class ResultTargetTests(unittest.TestCase):
                 "locked": False, "state": "open"}))
         self.assertEqual(target.select_available_target(value, runner=three_full)["issue_number"], 467)
         self.assertEqual(calls, [376, 380, 446, 467])
+        # Test every registered standby, including later owner-approved additions.
+        for index, expected in enumerate(EXPECTED_REGISTERED):
+            calls.clear()
+            def before_full(args, **_kwargs):
+                issue = int(args[-1].rsplit("/", 1)[1])
+                calls.append(issue)
+                return SimpleNamespace(returncode=0, stdout=json.dumps({
+                    "comments": 2400 if issue in EXPECTED_REGISTERED[:index] else 0,
+                    "locked": False, "state": "open"}))
+            self.assertEqual(target.select_available_target(value, runner=before_full)["issue_number"], expected)
+            self.assertEqual(calls, EXPECTED_REGISTERED[:index+1])
         def unavailable(args, **_kwargs):
             self.assertTrue(args[-1].endswith("/376"))
             return SimpleNamespace(returncode=1, stdout="")
@@ -106,14 +119,14 @@ class ResultTargetTests(unittest.TestCase):
             issue = int(args[-1].rsplit("/", 1)[1])
             calls.append(issue)
             return SimpleNamespace(returncode=0, stdout=json.dumps({
-                "comments": 2400 if issue in (376, 380, 446) else 2200,
+                "comments": 2400 if issue != EXPECTED_REGISTERED[-1] else 2200,
                 "locked": False, "state": "open"}))
         selected, count = target._select_available_target_with_count(value, runner)
-        self.assertEqual(selected["issue_number"], 467)
-        self.assertEqual(calls, [376, 380, 446, 467])
+        self.assertEqual(selected["issue_number"], EXPECTED_REGISTERED[-1])
+        self.assertEqual(calls, EXPECTED_REGISTERED)
         self.assertEqual(target.dispatch_capacity_warning(value, selected, count, runner),
                          {"status": "LOW", "known_dispatch_slots": 200, "warning_reserve": 240})
-        self.assertEqual(calls, [376, 380, 446, 467])
+        self.assertEqual(calls, EXPECTED_REGISTERED)
         self.assertIsNone(target.dispatch_capacity_warning(value, selected, 0,
                           runner=lambda *a, **kw: self.fail("unnecessary capacity read")))
 
@@ -160,7 +173,7 @@ class ResultTargetTests(unittest.TestCase):
         reused = target.plan_successor(value, "a"*64, runner)
         self.assertEqual(reused["action"], "OWNER_REUSE_AND_PREPARE_PR")
         self.assertEqual(reused["successor_issue"], 9999)
-        self.assertEqual(reused["proposed_successor_issue_numbers"], [380, 446, 467, 9999])
+        self.assertEqual(reused["proposed_successor_issue_numbers"], [*EXPECTED_REGISTERED[1:], 9999])
         self.assertEqual(reused["identity"], plan["identity"])
         self.assertEqual(reused, target.plan_successor(value, "a"*64, runner))
         for changed in ({"body": "unrelated"}, {"state": "closed"}, {"locked": True}, {"comments": 1}):
@@ -198,6 +211,41 @@ class ResultTargetTests(unittest.TestCase):
         with self.assertRaisesRegex(target.ResultTargetError, "RESPONSE_INVALID"):
             target.check_capacity(value, runner=lambda *a, **kw: SimpleNamespace(
                 returncode=0, stdout=json.dumps({"comments": -1, "locked": False, "state": "open"})))
+
+    def test_throttling_and_partial_response_never_become_hard_exhaustion(self):
+        value = target.load_target()
+        for error in ("HTTP 429", "HTTP 403: rate limit exceeded",
+                      "HTTP 403\\nRetry-After: 60\\nx-ratelimit-reset: 1234567890"):
+            calls = []
+            def limited(args, **_kwargs):
+                calls.append(args[-1])
+                return SimpleNamespace(returncode=1, stdout="", stderr=error)
+            with self.assertRaisesRegex(target.ResultTargetError, "API_THROTTLED"):
+                target.select_available_target(value, runner=limited)
+            self.assertEqual(len(calls), 1)
+            calls.clear()
+            plan = target.plan_successor(value, "a"*64, limited)
+            self.assertEqual(plan["capacity"]["status"], "UNKNOWN")
+            self.assertEqual(plan["action"], "WAIT_FOR_CAPACITY_EVIDENCE")
+            self.assertTrue(all("?state=all" not in path for path in calls))
+        def partial(*args, **kwargs):
+            return SimpleNamespace(returncode=0, stdout=json.dumps({"comments": 2400}))
+        with self.assertRaisesRegex(target.ResultTargetError, "RESPONSE_INVALID"):
+            target.select_available_target(value, runner=partial)
+        self.assertEqual(target.plan_successor(value, "a"*64, partial)["action"],
+                         "WAIT_FOR_CAPACITY_EVIDENCE")
+        def forbidden(*args, **kwargs):
+            return SimpleNamespace(returncode=1, stdout="", stderr="HTTP 403: permission denied")
+        with self.assertRaisesRegex(target.ResultTargetError, "API_UNAVAILABLE"):
+            target.select_available_target(value, runner=forbidden)
+        def discovery_throttled(args, **kwargs):
+            if "?state=all" in args[-1]:
+                return SimpleNamespace(returncode=1, stdout="", stderr="HTTP 429")
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 2400, "locked": False, "state": "open"}))
+        plan = target.plan_successor(value, "a"*64, discovery_throttled)
+        self.assertEqual((plan["action"], plan["reason"]),
+                         ("OWNER_REVIEW", "RESULT_SUCCESSOR_DISCOVERY_THROTTLED"))
 
     def test_workflow_checks_capacity_before_sender_and_polls_same_issue(self):
         workflow = (ROOT / ".github/workflows/chatgpt-live-api-verify.yml").read_text()
