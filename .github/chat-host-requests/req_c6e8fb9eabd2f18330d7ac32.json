@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8177740444",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != PRIVATE ]; then printf 'PRIVATE_PROOF_UNAVAILABLE\\n'; exit 45; fi; data=$(python3 -B -c 'exec(\"import pathlib,json,hashlib,subprocess,base64,re\\nroot=\\\"/home/gace/server-core\\\"; path=\\\"scripts/servercore_gserver_target.py\\\"\\ndef g(*a):return subprocess.check_output([\\\"git\\\",\\\"--no-optional-locks\\\",\\\"-C\\\",root,*a],text=True,timeout=15).strip()\\np=pathlib.Path(root,path); assert p.is_file() and not p.is_symlink()\\nhead=g(\\\"rev-parse\\\",\\\"HEAD\\\"); local=g(\\\"hash-object\\\",\\\"--no-filters\\\",path); original=g(\\\"rev-parse\\\",\\\"HEAD:\\\"+path)\\nassert head==\\\"5ef20b73bc074bd3ab788083dc2ad1dc6132ed2f\\\" and original==\\\"d0fee6b1d6a11f1f032cdb183e3e661fca9e03c4\\\" and g(\\\"diff\\\",\\\"--no-renames\\\",\\\"--name-only\\\")==path and not g(\\\"diff\\\",\\\"--cached\\\",\\\"--name-only\\\")\\nraw=p.read_bytes(); diff=subprocess.check_output([\\\"git\\\",\\\"--no-optional-locks\\\",\\\"-C\\\",root,\\\"diff\\\",\\\"--no-ext-diff\\\",\\\"--\\\",path],text=True,timeout=15)\\nblocked=bool(re.search(r\\\"-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|(?i:bearer\\\\s+[A-Za-z0-9._~+/=-]{16,})|https?://[^\\\\s/@]+:[^\\\\s/@]+@\\\",diff))\\ndata={\\\"head\\\":head,\\\"path\\\":path,\\\"local_blob\\\":local,\\\"head_blob\\\":original,\\\"local_sha256\\\":hashlib.sha256(raw).hexdigest(),\\\"local_bytes\\\":len(raw),\\\"diff_sha256\\\":hashlib.sha256(diff.encode()).hexdigest(),\\\"diff_bytes\\\":len(diff.encode()),\\\"numstat\\\":g(\\\"diff\\\",\\\"--numstat\\\",\\\"--\\\",path),\\\"index\\\":g(\\\"ls-files\\\",\\\"--stage\\\",\\\"--\\\",path),\\\"matches_adopted\\\":local==\\\"fe20235536a9ee418ef7380130256b906f96393f\\\",\\\"diff_restricted\\\":blocked}\\n# Only preserve the exact limited source delta if it is not a value-bearing credential.\\nif not blocked and local!=\\\"fe20235536a9ee418ef7380130256b906f96393f\\\" and len(diff.encode())<=65536:\\n data[\\\"source_diff\\\"]=diff\\nb=json.dumps(data,sort_keys=True,indent=2).encode(); print(json.dumps({\\\"message\\\":\\\"Preserve Gserver actual local shared module delta for review\\\",\\\"branch\\\":\\\"dots/formal-integration-20261228\\\",\\\"content\\\":base64.b64encode(b).decode(\\\"ascii\\\")}))\\n\")') || { printf 'READBACK_PREPARATION_FAILED\\n'; exit 46; }; printf '%s' \"$data\" | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-terminal-local-source-req_c6e8fb9eabd2f18330d7ac32.json --input - --jq .commit.sha 2>/dev/null || { printf 'PRIVATE_PROOF_WRITE_FAILED\\n'; exit 47; }; printf 'GSERVER_LOCAL_SOURCE_PROOF_PUBLISHED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
