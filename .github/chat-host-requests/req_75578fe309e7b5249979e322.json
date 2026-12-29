@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8196207421",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "repo_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "command": "set -euo pipefail; umask 077; repo=seigo-gace/gaybbs-private-diagnostics; [[ $(gh api \"repos/$repo\" --jq .private) == true ]]; d=$(mktemp -d /tmp/owner-timer-readonly-manager.XXXXXXXX); f=\"$d/diagnostic.py\"; gh api \"repos/$repo/contents/dots-serverterminal-469/owner-timer-protected-gh-same-manager-readonly-diagnostic.py?ref=2ed1321d16c19c3be228faf351c69e2b55f5d237\" --jq .content | base64 -d >\"$f\"; [[ $(sha256sum \"$f\" | cut -d\" \" -f1) == 6fdff957916d5e28a43bcb516dc04369de1c9fc65ce0958f3d6b1d067a7ac243 ]]; python3 -B -c 'import ast,sys;ast.parse(open(sys.argv[1]).read())' \"$f\"; python3 -B -c 'import subprocess,json,sys,re\np=sys.argv[1]\ns=\"gace-servercore-owner-successor.service\";t=\"gace-servercore-owner-successor.timer\"\ndef show(n):\n q=subprocess.run([\"systemctl\",\"--user\",\"show\",n,\"-p\",\"ActiveState\",\"-p\",\"UnitFileState\",\"-p\",\"ExecMainStartTimestampMonotonic\"],capture_output=True,timeout=10);assert q.returncode==0;return q.stdout\nold=(show(s),show(t));assert b\"ActiveState=failed\" in old[0] and b\"ActiveState=inactive\" in old[1] and b\"UnitFileState=disabled\" in old[1]\nargs=[\"systemd-run\",\"--user\",\"--wait\",\"--collect\",\"--pipe\",\"--quiet\",\"--unit=gace-owner-timer-diag-9979e322\",\"--property=WorkingDirectory=/home/admin1/server-core\",\"--property=NoNewPrivileges=yes\",\"--property=UMask=0077\",\"--property=Environment=GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1\",\"--property=UnsetEnvironment=GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR PYTHONPATH PYTHONHOME\",\"--property=RuntimeMaxSec=90s\",\"/usr/bin/python3\",\"-B\",p]\nq=subprocess.run(args,capture_output=True,timeout=110);assert (show(s),show(t))==old\nif q.returncode:print(\"OWNER_TIMER_MANAGER_DIAGNOSTIC_TRANSIENT_FAILED\");sys.exit(0)\ntry:v=json.loads(q.stdout)\nexcept ValueError:print(\"OWNER_TIMER_MANAGER_DIAGNOSTIC_OUTPUT_INVALID\");sys.exit(0)\nassert v.get(\"schema\")==\"serverterminal.owner-timer-same-manager-read-only-diagnostic/v1\"\nif v.get(\"state\")==\"PASS\":print(\"OWNER_TIMER_MANAGER_DESCRIPTOR_GET_ONLY_PASS\")\nelse:\n st=v.get(\"stage\");reason=v.get(\"reason\");assert st in (\"environment\",\"attempt_chain\",\"actor\",\"source\",\"record\",\"prior_adopted\",\"plan\") and isinstance(reason,str) and re.fullmatch(r\"[A-Za-z0-9_]{1,100}\",reason)\n print(\"OWNER_TIMER_MANAGER_DIAGNOSTIC_BLOCKED_\"+st+\"_\"+reason)\n' \"$f\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
