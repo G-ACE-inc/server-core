@@ -1,0 +1,14 @@
+[Unit]
+Description=ServerTerminal Owner metadata-only standby preparation
+Documentation=https://github.com/G-ACE-inc/server-core/issues/469
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/admin1/server-core
+ExecStart=/usr/bin/python3 -B /home/admin1/server-core/scripts/servercore_result_successor_tick.py
+UMask=0077
+Environment=GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1
+UnsetEnvironment=GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_CONFIG_DIR PYTHONPATH PYTHONHOME
+NoNewPrivileges=yes
+TimeoutStartSec=10min
+Restart=no
