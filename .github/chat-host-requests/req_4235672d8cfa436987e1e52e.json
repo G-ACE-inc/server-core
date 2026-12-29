@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;st=/tmp/dots-r2-scoped-claim-v2-4235672d.06jvQXWx;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:ab56a1c8d39fc396480a510de292c90d41499d2da1412f25b077742c20031cd0;[[ $(gh api \"repos/$repo\" --jq .private) == true && -d \"$st\" && ! -L \"$st\" && -O \"$st\" && $(docker image inspect \"$img\" --format '{{.Id}}') == \"$img\" && $(sha256sum \"$st/src/server/workflow.js\"|cut -d' ' -f1) == aaf1d5f749c55f7ef812f44e70afb62ad6db930aa86be16c4de260005b7039ec && $(sha256sum \"$st/src/server/adapters/command-model-gate.js\"|cut -d' ' -f1) == 44f82e54e2068ea6a9c5ffe4a05afb3c5d300c9208b20d9c8700f48ebee84b11 && $(sha256sum \"$st/src/server/control/invocation-compiler.js\"|cut -d' ' -f1) == b1124316f60138b249a4714f70c7cce2aa239c678b543183df07b1036d22bd75 && $(git hash-object \"$st/api.cjs\") == 04d8a223ab812b4b1ef22a4a2af3d3d6dcf0a46b ]];f=\"$st/focused-api.txt\";[[ ! -e \"$f\" ]];opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 768m --pids-limit 100 --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);mounts=();for p in server/workflow.js server/adapters/command-model-gate.js server/control/invocation-compiler.js;do mounts+=(-v \"$st/src/$p:/app/$p:ro\");done;set +e;timeout 65 docker run \"${opts[@]}\" \"${mounts[@]}\" -v \"$st/api.cjs:/app/server/tests/api.cjs:ro\" --entrypoint node \"$img\" --test server/tests/api.cjs > \"$f\" 2>&1;rc=$?;set -e;echo CHILD_EXIT=$rc >> \"$f\";for kind in base new;do localmounts=();[[ \"$kind\" == base ]]||localmounts=(\"${mounts[@]}\");echo \"$kind\" >> \"$f\";timeout 8 docker run \"${opts[@]}\" \"${localmounts[@]}\" --entrypoint node \"$img\" -e 'const s=require(\"/app/server/adapters/command-model-gate.js\").scoutWorkItemResponseFormat(true),c=require(\"/app/server/control/invocation-compiler.js\"),x=c.compileInvocation(\"code_scout\",{task:\"Read scoped evidence\",outputEnvelope:c.WORK_ITEM_ENVELOPE,scoutPageFinal:true,personalDevelopment:true,schemaBoundWorkItem:true,schemaBoundRoleOutput:true}); console.log(JSON.stringify({schema_bytes:Buffer.byteLength(JSON.stringify(s)),system_bytes:Buffer.byteLength(x.system)}))' >> \"$f\";done;python3 -c 'import json,base64,sys;print(json.dumps(dict(branch=\"dots/r2-scout-window-checkpoint-20261229\",message=\"Focused SDK scoped wire and fixed grammar byte comparison\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/r2-live-window-20261229/scoped-claim-focused-api-1cpu.txt\" --input - --jq .content.sha;exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
