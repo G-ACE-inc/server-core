@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8196207421",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "repo_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "command": "python3 -B -c 'import os,stat,pwd,grp,pathlib,hashlib\nP=pathlib.Path;p=P(\"/home/admin1/bin/gh\");assert os.geteuid()==1000 and p.resolve(strict=True)==p\nrows=[]\nfor x in (P(\"/home/admin1\"),P(\"/home/admin1/bin\"),p):\n s=x.lstat();assert s.st_uid in (0,1000) and not stat.S_ISLNK(s.st_mode)\n assert stat.S_ISREG(s.st_mode) if x==p else stat.S_ISDIR(s.st_mode)\n g=grp.getgrgid(s.st_gid);members={v.pw_name for v in pwd.getpwall() if v.pw_gid==s.st_gid}|set(g.gr_mem)\n acl=os.listxattr(x,follow_symlinks=False)\n rows.append({\"path\":str(x),\"uid\":s.st_uid,\"gid\":s.st_gid,\"mode\":format(stat.S_IMODE(s.st_mode),\"04o\"),\"dev\":s.st_dev,\"ino\":s.st_ino,\"nlink\":s.st_nlink,\"owner_group_only\":members<={\"admin1\",\"root\"},\"foreign_write_acl\":bool(set(acl)&{\"system.posix_acl_access\",\"system.posix_acl_default\"})})\n# Only fixed metadata fields, no credential or other paths read.\nprint(\"OWNER_GH_PATH_METADATA_\"+ \"_\".join(r[\"mode\"]+\"O\"+str(int(r[\"uid\"]==1000))+\"G\"+str(int(r[\"owner_group_only\"]))+\"A\"+str(int(r[\"foreign_write_acl\"])) for r in rows))\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
