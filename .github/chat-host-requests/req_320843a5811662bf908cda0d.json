@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178563011",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;st=/tmp/dots-r2-real-14k-t6-0648-0704.ry1cv3T3;ctr=dots-r2-real-20261229-0704-debug-ai-1;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$st/packet.json\"|cut -d' ' -f1) == 6910bbf9394bd29f1ff36eb7231222f5efb04a3ca81cbed92e9661c963bcc363 && $(head -n1 \"$st/dispatched\") == bb39e9ca-65e0-4bf8-a3a8-24e7efef79c8 && $(docker inspect \"$ctr\" --format '{{.Id}} {{.Image}}') == 'c6ae515be54e59e7f3b626eaac3998d7897d7fc5c356d65a188cb24ec4099258 sha256:ecd56b6a7427742614162e887222fe37f6257852959eb1ba87a457a6dcdfe7e1' ]]; data=$(curl --noproxy '*' --max-time 10 -fsS -H 'Content-Type: application/json' --data-binary @\"$st/packet.json\" http://127.0.0.1:18946/v1/develop/lookup | python3 -B -c 'import json,sys\nj=json.load(sys.stdin);r=j.get(\"run_status\") or {}; d=r.get(\"durable\") or {}; m=r.get(\"manifest\") or {}; c=m.get(\"workflow_cursor\") or d.get(\"workflow_cursor\") or {}; assert j.get(\"request_id\")==\"bb39e9ca-65e0-4bf8-a3a8-24e7efef79c8\"; out={\"request_id\":j.get(\"request_id\"),\"run_id\":j.get(\"run_id\"),\"state\":j.get(\"state\"),\"complete\":j.get(\"complete\"),\"durable\":{k:d.get(k) for k in (\"job_status\",\"generation\",\"active_in_process\",\"step_phase\",\"current_step\") if k in d},\"cursor\":{k:c.get(k) for k in (\"step\",\"step_phase\",\"role\",\"current_step\") if k in c}};print(json.dumps(out,sort_keys=True))'); printf '%s\\n' \"$data\" | python3 -c 'import sys,base64,json;print(json.dumps(dict(message=\"Preserve same R2 UUID lookup without dispatch\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(sys.stdin.buffer.read()).decode())))' | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-0648-resume-lookup-req_320843a5811662bf908cda0d.txt\" --input - --jq .content.sha; printf 'SAME_UUID_LOOKUP_ONLY\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
