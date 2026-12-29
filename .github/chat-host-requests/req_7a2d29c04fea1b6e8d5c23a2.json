@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; exe=$(wslpath -u 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' 2>/dev/null || true); [ -n \"$exe\" ] && [ -x \"$exe\" ]; if ! data=$(timeout 120s \"$exe\" -NoProfile -NonInteractive -Command '$ErrorActionPreference='\\''Stop'\\'';$p='\\''F:\\G-ACE-KB\\runtime\\mcp-vector-search\\Scripts\\python.exe'\\'';if(-not(Test-Path -LiteralPath $p -PathType Leaf)){throw '\\''PYTHON_MISSING'\\''};$c='\\''import json,subprocess,re,os,ctypes\ndef ps(code):\n r=subprocess.run([r\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\",\"-NoProfile\",\"-NonInteractive\",\"-Command\",code],capture_output=True,text=True,timeout=40)\n if r.returncode or len(r.stdout)>4096:return None\n return json.loads(r.stdout)\no={\"schema\":\"gace.kb.existing-resource-network-readback/v1\",\"status\":\"INCOMPLETE\",\"origin_mutation\":False,\"snapshot_created\":False,\"query_executed\":False,\"network_isolated\":False,\"resource_cap_proven\":False}\ntry:\n code=\"$ErrorActionPreference=\\\"Stop\\\";$p=\\\"F:\\\\G-ACE-KB\\\\runtime\\\\mcp-vector-search\\\\Scripts\\\\python.exe\\\";$profiles=@(Get-NetFirewallProfile -PolicyStore ActiveStore);$apps=@(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore | Where-Object { $_.Program -ieq $p });$rules=@($apps | Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq \\\"True\\\" -and $_.Direction -eq \\\"Outbound\\\" });$t=@(Get-ScheduledTask -TaskName G-ACE-KB-ModuleCatalogReceiver -ErrorAction SilentlyContinue);$d=[ordered]@{profile_count=$profiles.Count;enabled_profiles=@($profiles | Where-Object Enabled -eq True).Count;default_block_profiles=@($profiles | Where-Object DefaultOutboundAction -eq Block).Count;exact_enabled_outbound_rules=$rules.Count;exact_block_rules=@($rules | Where-Object Action -eq Block).Count;exact_allow_rules=@($rules | Where-Object Action -eq Allow).Count;receiver_task_count=$t.Count;receiver_running_count=@($t | Where-Object State -eq Running).Count};$d|ConvertTo-Json -Compress\"\n x=ps(code)\n if x is None:raise ValueError(\"readback\")\n o.update(x)\n class MS(ctypes.Structure):_fields_=[(\"length\",ctypes.c_ulong),(\"memory_load\",ctypes.c_ulong),(\"total_phys\",ctypes.c_ulonglong),(\"available_phys\",ctypes.c_ulonglong),(\"total_page\",ctypes.c_ulonglong),(\"available_page\",ctypes.c_ulonglong),(\"total_virtual\",ctypes.c_ulonglong),(\"available_virtual\",ctypes.c_ulonglong),(\"available_extended\",ctypes.c_ulonglong)]\n ms=MS();ms.length=ctypes.sizeof(ms);assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))\n o[\"available_memory_mib\"]=ms.available_phys//1048576;o[\"total_memory_mib\"]=ms.total_phys//1048576;o[\"cpu_logical_count\"]=os.cpu_count()\n o[\"status\"]=\"INVENTORY_OBSERVED\"\nexcept Exception:pass\nprint(json.dumps(o,separators=(\",\",\":\")))\n'\\'';$c|& $p -B -;if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}' 2>/dev/null | python3 -B -c 'import sys,json; b=sys.stdin.buffer.read(4097); assert len(b)<=4096; x=json.loads(b.decode(\"utf-8-sig\")); flags={\"origin_mutation\",\"snapshot_created\",\"query_executed\",\"network_isolated\",\"resource_cap_proven\"}; nums={\"profile_count\",\"enabled_profiles\",\"default_block_profiles\",\"exact_enabled_outbound_rules\",\"exact_block_rules\",\"exact_allow_rules\",\"receiver_task_count\",\"receiver_running_count\",\"available_memory_mib\",\"total_memory_mib\",\"cpu_logical_count\"}; assert set(x)<=flags|nums|{\"schema\",\"status\"} and x[\"schema\"]==\"gace.kb.existing-resource-network-readback/v1\" and x[\"status\"] in {\"INCOMPLETE\",\"INVENTORY_OBSERVED\"} and all(type(x[k]) is bool and x[k] is False for k in flags) and all(type(x[k]) is int and 0<=x[k]<=2**31-1 for k in nums if k in x); print(json.dumps(x,separators=(\",\",\":\")))' 2>/dev/null); then printf 'CURRENT_DATA_EXECUTION_UNAVAILABLE=true\\n'; exit 1; fi; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != 'PRIVATE' ]; then printf 'DATA_PRIVATE_OUTPUT_UNAVAILABLE=true\\n'; exit 1; fi; printf '%s\\n' \"$data\" | python3 -B -c 'import sys,json,base64; s=sys.stdin.buffer.read(4097); assert len(s)<=4096; print(json.dumps({\"message\":\"Preserve nonsecret Gserver Windows KB existing KB resource and network readback\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(s).decode(\"ascii\")}))' | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-windows-kb-resource-network-req_7a2d29c04fea1b6e8d5c23a2.json --input - --jq .commit.sha 2>/dev/null; printf 'DATA_PRIVATE_OUTPUT_PUBLISHED=true\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
