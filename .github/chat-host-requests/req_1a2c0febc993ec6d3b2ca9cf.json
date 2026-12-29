@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -S -B -c 'exec(\"import json,re,subprocess\\ndef call(argv,timeout=5):\\n    try:\\n        r=subprocess.run(argv,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,timeout=timeout,check=False)\\n        return r.stdout.strip() if r.returncode==0 else None\\n    except (OSError,subprocess.TimeoutExpired):\\n        return None\\ndef yes(value): return value==\\\"true\\\" if value is not None else None\\ndef summarize(service,known_keys):\\n    found=call([\\\"docker\\\",\\\"ps\\\",\\\"-a\\\",\\\"--filter\\\",\\\"label=com.docker.compose.service=\\\"+service,\\\"--format\\\",\\\"{{.ID}}\\\"])\\n    result={\\\"inventory_verified\\\":found is not None,\\\"present\\\":None if found is None else bool(found),\\\"unique\\\":None if found is None else len(found.splitlines())==1}\\n    if not result[\\\"unique\\\"]: return result\\n    cid=found.strip()\\n    if not re.fullmatch(\\\"[a-f0-9]{12,64}\\\",cid): return {**result,\\\"unique\\\":False}\\n    result[\\\"running\\\"]=yes(call([\\\"docker\\\",\\\"inspect\\\",\\\"--format\\\",\\\"{{.State.Running}}\\\",cid]))\\n    # Docker renders only ENVIRONMENT KEY labels, never values. No secret file is read.\\n    raw=call([\\\"docker\\\",\\\"inspect\\\",\\\"--format\\\",'\\''{{range .Config.Env}}{{println (index (split . \\\"=\\\") 0)}}{{end}}'\\'',cid])\\n    names=set(raw.splitlines()) if raw is not None else None\\n    result[\\\"config_key_metadata_verified\\\"]=names is not None\\n    result[\\\"known_labels\\\"]={k:(k in names if names is not None else None) for k in known_keys}\\n    result[\\\"lord_named_config_label\\\"]=any(re.search(r\\\"(^|_)(LORD|DEBUGAI|DEBUG_AI)(_|$)\\\",k) and re.search(r\\\"(TOKEN|CONSUMER|SCOPE|ROLE|AUTH|KB)\\\",k) for k in names) if names is not None else None\\n    result[\\\"kb_scope_named_config_label\\\"]=any(\\\"KB\\\" in k and re.search(r\\\"ROLE|SCOPE|CONSUMER|LORD\\\",k) for k in names) if names is not None else None\\n    # Render only host-bind metadata into this process; emit booleans, no address or port.\\n    ports=call([\\\"docker\\\",\\\"inspect\\\",\\\"--format\\\",\\\"{{range $port,$bindings := .NetworkSettings.Ports}}{{range $bindings}}{{println .HostIp}}{{end}}{{end}}\\\",cid])\\n    values=ports.splitlines() if ports is not None else None\\n    result[\\\"port_binding_metadata_verified\\\"]=values is not None\\n    result[\\\"any_loopback_host_binding\\\"]=any(v in (\\\"127.0.0.1\\\",\\\"::1\\\") for v in values) if values is not None else None\\n    result[\\\"any_nonloopback_host_binding\\\"]=any(v not in (\\\"127.0.0.1\\\",\\\"::1\\\") for v in values) if values is not None else None\\n    return result\\nroot=\\\"/mnt/g/Project/Gserver/repository\\\"\\nhead=call([\\\"git\\\",\\\"--no-optional-locks\\\",\\\"-C\\\",root,\\\"rev-parse\\\",\\\"HEAD\\\"])\\napp=call([\\\"git\\\",\\\"--no-optional-locks\\\",\\\"-C\\\",root,\\\"hash-object\\\",\\\"app/gserver.py\\\"])\\nhost=call([\\\"systemctl\\\",\\\"show\\\",\\\"gserver-terminal-host.service\\\",\\\"-p\\\",\\\"ActiveState\\\",\\\"--value\\\"])\\nunits=call([\\\"systemctl\\\",\\\"list-units\\\",\\\"--all\\\",\\\"--type=service\\\",\\\"--plain\\\",\\\"--no-legend\\\",\\\"gserver*\\\",\\\"cloudflared*\\\"])\\ntunnel_candidates=[]\\nif units is not None:\\n    for line in units.splitlines():\\n        cols=line.split()\\n        if len(cols)>=4 and \\\"cloudflared\\\" in cols[0].lower(): tunnel_candidates.append(cols[2]==\\\"active\\\")\\nout={\\\"checkout_head_matches_reference\\\":None if head is None else head==\\\"422bca2963b80ac2d051263fa4c35d35d25b0965\\\",\\\"owner_app_source_matches_reviewed_blob\\\":None if app is None else app==\\\"c4686446cbd053b315cde53220bdbdfab4752e6f\\\",\\\"terminal_active\\\":None if host is None else host==\\\"active\\\",\\\"tunnel_candidate_present\\\":None if units is None else bool(tunnel_candidates),\\\"tunnel_candidate_active\\\":None if units is None else any(tunnel_candidates),\\\"gserver\\\":summarize(\\\"gserver\\\",[\\\"GSERVER_AUTH_FILE\\\",\\\"GSERVER_BOT_AUTH_FILE\\\",\\\"GSERVER_KB_ROOT\\\"]),\\\"vault_on_this_host\\\":summarize(\\\"libral-vault\\\",[\\\"LIBRAL_VAULT_INTERNAL_TOKEN_FILE\\\",\\\"LIBRAL_VAULT_BILLING_TOKEN_FILE\\\",\\\"LIBRAL_VAULT_APP_API_TOKEN_FILE\\\",\\\"LIBRAL_VAULT_AI_CORE_TOKEN_FILE\\\"]),\\\"scope\\\":\\\"CONFIG_LABEL_METADATA_ONLY_NOT_GRANT_PROOF\\\",\\\"no_credential_source_read\\\":True,\\\"no_kb_query\\\":True,\\\"no_mutation\\\":True}\\nprint(json.dumps(out,sort_keys=True,separators=(\\\",\\\",\\\":\\\")))\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
