@@ -198,5 +198,138 @@ class OwnerPrepareTests(unittest.TestCase):
         self.assertEqual(self.owner.writes, writes)
 
 
+class MonotonicOwner(FakeOwner):
+    def __init__(self, sources, contract):
+        super().__init__(sources, contract)
+        self.unknown_claim = False
+        self.deny_claim = False
+        self.changed_main = False
+
+    def reservation_snapshot(self, *args):
+        raise AssertionError("append-only Source prep must not claim global reservation proof")
+
+    def owner_lock_snapshot(self, *args):
+        raise AssertionError("append-only Source prep must not claim global dispatch lock")
+
+    def main_sha(self):
+        return "f"*40 if self.changed_main else BASE
+
+    def repo_api(self, suffix, **kwargs):
+        method = kwargs.get("method", "GET")
+        payload = kwargs.get("payload", {})
+        if suffix == "git/refs" and method == "POST" and "preallocate-" in payload.get("ref", ""):
+            self.prewrite_guard()
+            self.writes.append((suffix, method))
+            if self.deny_claim:
+                raise prepare.PrepareError("OWNER_MUTATION_OUTCOME_UNKNOWN_RECHECK_ONLY")
+            if self.head is not None:
+                raise AssertionError("duplicate Source ref creation")
+            self.head = payload["sha"]
+            if self.unknown_claim:
+                raise prepare.PrepareError("OWNER_MUTATION_OUTCOME_UNKNOWN_RECHECK_ONLY")
+            return {"ref": payload["ref"]}
+        if suffix.startswith("git/refs/heads/fix/terminal-result-capacity-preallocate-") and method == "PATCH":
+            self.prewrite_guard()
+            self.writes.append(("git/refs/heads/claim", method))
+            assert self.head == BASE and payload == {"sha": HEAD, "force": False}
+            self.head = HEAD
+            return {"object": {"sha": HEAD}}
+        return super().repo_api(suffix, **kwargs)
+
+
+class MonotonicPreparationTests(unittest.TestCase):
+    def setUp(self):
+        self.sources = {p: (ROOT / p).read_text(encoding="utf-8") for p in prepare.PATHS}
+        self.contract = json.loads(self.sources[prepare.PATHS[0]])["result_return"]
+        self.pin = prepare.digest(self.sources[prepare.PATHS[0]])
+        self.owner = MonotonicOwner(self.sources, self.contract)
+
+    def test_atomic_branch_claim_prepares_one_issue_and_unforced_append_pr_without_global_lock(self):
+        plan = prepare.prepare_monotonic(self.owner, BASE, self.pin)
+        self.assertEqual(plan["claim_state"], "ABSENT_OBSERVED")
+        self.assertEqual(self.owner.writes, [])
+        with self.assertRaisesRegex(prepare.PrepareError, "APPROVAL_IDENTITY_REQUIRED"):
+            prepare.prepare_monotonic(self.owner, BASE, self.pin, apply=True)
+        self.assertEqual(self.owner.writes, [])
+        first = prepare.prepare_monotonic(self.owner, BASE, self.pin, apply=True,
+                                         approved_identity=plan["identity"])
+        self.assertEqual(first["claim_state"], "FRESH_CLAIM_PREPARED")
+        self.assertTrue(first["source_prepare_only"])
+        self.assertFalse(first["main_updated"])
+        self.assertFalse(first["runtime_cutover_verified"])
+        self.assertEqual(self.owner.writes, [("git/refs", "POST"), ("issues", "POST"),
+                         ("git/trees", "POST"), ("git/commits", "POST"),
+                         ("git/refs/heads/claim", "PATCH"), ("pulls", "POST")])
+        old = json.loads(self.sources[prepare.PATHS[0]])
+        updated = json.loads(self.owner.files[prepare.PATHS[0]])
+        self.assertEqual(updated["result_return"]["successor_issue_numbers"].pop(), ISSUE)
+        self.assertEqual(updated, old)
+        previous = self.owner.writes.copy()
+        second = prepare.prepare_monotonic(self.owner, BASE, self.pin, apply=True,
+                                          approved_identity=plan["identity"])
+        self.assertEqual((second["claim_state"], second["state"], second["pr"]),
+                         ("EXISTING_CLAIM_READBACK_ONLY", "PR_OBSERVED", 17))
+        self.assertEqual(self.owner.writes, previous)
+
+    def test_unknown_claim_or_unknown_issue_never_repeats_protected_post(self):
+        for failure in ("claim", "issue"):
+            owner = MonotonicOwner(self.sources, self.contract)
+            plan = prepare.prepare_monotonic(owner, BASE, self.pin)
+            owner.unknown_claim = failure == "claim"
+            owner.unknown_create = failure == "issue"
+            with self.assertRaisesRegex(prepare.PrepareError, "OUTCOME_UNKNOWN_RECHECK_ONLY"):
+                prepare.prepare_monotonic(owner, BASE, self.pin, apply=True,
+                                          approved_identity=plan["identity"])
+            previous = owner.writes.copy()
+            result = prepare.prepare_monotonic(owner, BASE, self.pin, apply=True,
+                                              approved_identity=plan["identity"])
+            self.assertEqual(result["claim_state"], "EXISTING_CLAIM_RECHECK_REQUIRED")
+            self.assertEqual(owner.writes, previous)
+            self.assertEqual(owner.writes.count(("git/refs", "POST")), 1)
+            self.assertEqual(owner.writes.count(("issues", "POST")), int(failure == "issue"))
+
+    def test_existing_writable_standby_prevents_unnecessary_issue_and_unknown_is_not_full(self):
+        def enough(args, **kw):
+            self.assertNotIn("?state=all", args[-1])
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 0, "state": "open", "locked": False}))
+        self.owner.runner = enough
+        result = prepare.prepare_monotonic(self.owner, BASE, self.pin, apply=True,
+                                           approved_identity="unneeded")
+        self.assertEqual(result["action"], "NONE")
+        self.assertEqual(self.owner.writes, [])
+        self.owner.runner = lambda *a, **kw: SimpleNamespace(returncode=1, stdout="", stderr="HTTP 429")
+        result = prepare.prepare_monotonic(self.owner, BASE, self.pin, apply=True,
+                                           approved_identity="unneeded")
+        self.assertEqual(result["action"], "WAIT_FOR_CAPACITY_EVIDENCE")
+        self.assertEqual(self.owner.writes, [])
+
+    def test_permissions_and_source_cas_fail_closed_before_issue_create(self):
+        owner = MonotonicOwner(self.sources, self.contract)
+        owner.deny_claim = True
+        plan = prepare.prepare_monotonic(owner, BASE, self.pin)
+        with self.assertRaisesRegex(prepare.PrepareError, "OUTCOME_UNKNOWN_RECHECK_ONLY"):
+            prepare.prepare_monotonic(owner, BASE, self.pin, apply=True,
+                                      approved_identity=plan["identity"])
+        self.assertEqual(owner.writes, [("git/refs", "POST")])
+        observed = prepare.prepare_monotonic(owner, BASE, self.pin, recheck_only=True)
+        self.assertEqual(observed["claim_state"], "ABSENT_NOT_PROOF_OF_TERMINAL")
+        self.assertFalse(observed["mutation_retry_authorized"])
+        self.assertEqual(owner.writes, [("git/refs", "POST")])
+        owner = MonotonicOwner(self.sources, self.contract)
+        plan = prepare.prepare_monotonic(owner, BASE, self.pin)
+        old_api = owner.repo_api
+        def change_after_claim(suffix, **kwargs):
+            response = old_api(suffix, **kwargs)
+            if suffix == "git/refs" and kwargs.get("method") == "POST":
+                owner.changed_main = True
+            return response
+        owner.repo_api = change_after_claim
+        with self.assertRaisesRegex(prepare.PrepareError, "OWNER_MAIN_CHANGED"):
+            prepare.prepare_monotonic(owner, BASE, self.pin, apply=True,
+                                      approved_identity=plan["identity"])
+        self.assertEqual(owner.writes, [("git/refs", "POST")])
+
+
 if __name__ == "__main__":
     unittest.main()
