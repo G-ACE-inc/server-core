@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178563011",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r2-real-freshscope-4235672d.rGjBJiQM;ctr=dots-r2-real-20261229-4235672d-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$st/packet.json\"|cut -d' ' -f1) == 396f41842716d385ce61f187172204addae43cbc2dbf79cdb3e187461f515f09 && $(head -n1 \"$st/dispatched\") == 695fc1ba-cd61-48b3-9235-2065ceedacd5 && $(docker inspect \"$ctr\" --format '{{.Id}}') == 3e5111ea64c8dfff5a90b3597f020199ffffa6dfbad0b7d7a141dad46880dfff ]]; out=$(mktemp /tmp/r2-scope-first-failure.XXXXXXXX);lookup=$(mktemp /tmp/r2-scope-terminal-lookup.XXXXXXXX);curl --noproxy '*' --max-time 10 -fsS -H 'Content-Type: application/json' --data-binary @\"$st/packet.json\" http://127.0.0.1:18952/v1/develop/lookup > \"$lookup\";{ python3 -c 'import json,sys,re\nj=json.load(open(sys.argv[1]));assert j.get(\"run_id\")==\"run_my8mg7wj_2cd292e771\"\nd=(j.get(\"run_status\")or{}).get(\"durable\")or{}\nallowed={\"code\",\"status\",\"reason\",\"failure_code\",\"failure_class\",\"error_code\",\"kind\",\"role\",\"phase\",\"step\",\"generation\",\"state\",\"outcome_unknown\",\"last_execution_error\",\"job_status\",\"active_in_process\"}\ndef view(x):\n if isinstance(x,list):return [view(v) for v in x[:50]]\n if isinstance(x,dict):\n  result={}\n  for k,v in x.items():\n   if k in allowed and (isinstance(v,(int,bool)) or v is None or isinstance(v,str) and re.fullmatch(r\"[A-Z_0-9:a-z -]{1,160}\",v)):result[k]=v\n   elif isinstance(v,(dict,list)):result[k if k in (\"role_invocations\",\"role_executions\",\"last_execution_failure\",\"failure\",\"error\",\"recovery\",\"workflow_cursor\",\"events\") else \"[nested]\"]=view(v)\n  return result\n return None\nprint(json.dumps(view(d),ensure_ascii=True))\n' \"$lookup\";docker logs --tail 350 \"$ctr\" 2>&1|python3 -c 'import re,sys,collections; c=collections.Counter();r=re.compile(r\"\\b(?:NATIVE_SCOUT_[A-Z0-9_]+|CODE_SCOUT_[A-Z0-9_]+|WORK_ITEM_[A-Z0-9_]+|ROLE_STEP_[A-Z0-9_]+|ROLE_[A-Z0-9_]+_(?:INVALID|MISMATCH|UNKNOWN)|GRAPH_[A-Z0-9_]+|OUTPUT_LIMIT|CONTEXT_LIMIT)\\b\");[c.update(r.findall(x)) for x in sys.stdin];print(dict(c))';} > \"$out\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2 actual first semantic-failure boundary finite status only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$out\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-scope-first-failure-4235672d.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
