@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-e07-source-first-1130.Y18HAe7r;old=/tmp/dots-e07-wire-green-0765.3b9WOV6T/wire.private.json;new=\"$st/out/wire.sourcefirst.private.json\";img=sha256:51ac0704f4037d50b41d6433d370b43e89fb60521f1e58943da901364f249b63;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$old\"|cut -d' ' -f1) == c97a3d1e85336cba926f93d43bd2013cead0d3bd9afc361a5becedc4e9e07fa9 && $(sha256sum \"$new\"|cut -d' ' -f1) == 8f615b48e20e81b81de503006ae68f6f53f58660ad9d819fb861301f4e3ccc3d ]];f=\"$st/reverse-wire-1132.json\";timeout 20s docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus .5 --memory 128m --user 1000:1000 -v \"$old:/tmp/old.json:ro\" -v \"$new:/tmp/new.json:ro\" --entrypoint node \"$img\" -e 'const fs=require(\"node:fs\"),a=require(\"node:assert/strict\"),crypto=require(\"node:crypto\");const h=x=>crypto.createHash(\"sha256\").update(x).digest(\"hex\");const [of,nf]=process.argv.slice(1),ob=fs.readFileSync(of),nb=fs.readFileSync(nf);a.equal(h(ob),\"c97a3d1e85336cba926f93d43bd2013cead0d3bd9afc361a5becedc4e9e07fa9\");a.equal(h(nb),\"8f615b48e20e81b81de503006ae68f6f53f58660ad9d819fb861301f4e3ccc3d\");const o=JSON.parse(ob),n=JSON.parse(nb),oi=o.messages[6].content,ni=n.messages[6].content,op=JSON.parse(oi.slice(oi.lastIndexOf(\"\\n\")+1)),np=JSON.parse(ni.split(\"OWNER_PACKET_VIEW_BEGIN\\n\")[1]),src=op.patch_packet.payload.source_excerpts,ci=op.patch_packet.payload.requirement_contract.input,t=ci.verbatim_task;const count=(x,v)=>typeof x===\"string\"?Number(x===v):x&&typeof x===\"object\"?Object.values(x).reduce((n,k)=>n+count(k,v),0):0;const once=(x,v)=>x.split(v).length-1;const oldCounts=src.map(r=>count(op,r.excerpt)),newCounts=src.map(r=>count(np,r.excerpt)),directCounts=src.map(r=>once(ni.split(\"OWNER_PACKET_VIEW_BEGIN\\n\")[0],r.excerpt));a.ok(oldCounts.every(k=>k===2));a.ok(newCounts.every(k=>k===0));a.ok(directCounts.every(k=>k===1));a.equal(once(ni,t),1);a.equal(count(np,t),0);const restore=(x,old)=>{if(old===t&&x&&typeof x===\"object\"&&x.same_text_as===\"OWNER_VERBATIM_TASK_BLOCK\")return old;if(Array.isArray(x))return x.map((v,i)=>restore(v,old?.[i]));if(x&&typeof x===\"object\")return Object.fromEntries(Object.entries(x).map(([k,v])=>[k,restore(v,old?.[k])]));return x;};delete np.owner_source_first_projection;for(const [i,r] of src.entries()){a.equal(np.patch_packet.payload.source_excerpts[i].excerpt.owner_source_block,i);np.patch_packet.payload.source_excerpts[i].excerpt=r.excerpt;for(const [j,e] of op.caller_evidence.entries())if(np.caller_evidence[j].payload?.value?.content?.owner_source_block===i){a.equal(e.payload.value.content,r.excerpt);np.caller_evidence[j].payload.value.content=r.excerpt;}}\nnp.patch_packet.payload.requirement_contract.input=restore(np.patch_packet.payload.requirement_contract.input,ci);a.ok(JSON.stringify(np)===JSON.stringify(op),\"full owner packet view reverse equality failed\");n.messages[6].content=oi;a.ok(JSON.stringify(n)===JSON.stringify(o),\"noncontent wire field drift\");\nconsole.log(JSON.stringify({before_nested_exact_source_copies:oldCounts,after_nested_exact_source_copies:newCounts,after_literal_source_copies:directCounts,verbatim_task_literal_once:true,full_owner_view_reverse_exact:true,all_other_wire_fields_exact:true,green_oracle_seven_tool_auth_preserved:true,request_output:o.max_tokens}));' /tmp/old.json /tmp/new.json > \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"E07 exact reverse authoritative request view, no model\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-source-first-reversibility-1132.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
