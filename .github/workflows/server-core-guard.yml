@@ -41,6 +41,13 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_terminal_unbounded_command_regression.py' -v
           python3 -m unittest discover -s tests -p 'test_host_terminal_full_output.py' -v
 
+      - name: Common Terminal result capacity and authorized successor regressions
+        if: steps.scope.outputs.remote_chat == 'true'
+        run: |
+          python3 -m unittest discover -s tests -p 'servercore_result_target_test.py' -v
+          python3 -m unittest discover -s tests -p 'servercore_result_return_test.py' -v
+          python3 -m unittest discover -s tests -p 'servercore_result_successor_prepare_test.py' -v
+
       - name: Agent continuation diagnostic regression
         if: steps.scope.outputs.remote_chat == 'true'
         run: python3 -m unittest scripts/chat_cu_continuation_test.py -v
