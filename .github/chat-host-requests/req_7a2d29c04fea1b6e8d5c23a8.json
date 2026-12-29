@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; exe=$(wslpath -u 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' 2>/dev/null || true); [ -n \"$exe\" ] && [ -x \"$exe\" ]; if ! data=$(printf '%s\\n' 'import ast,hashlib,json,importlib.metadata,re\nfrom pathlib import Path\no={\"schema\":\"gace.kb.bm25-static-proof/v1\",\"status\":\"INCOMPLETE\",\"index_loaded\":False,\"query_executed\":False,\"embedding_loaded\":False,\"snapshot_created\":False}\ndef check(dist,rel):\n p=Path(dist.locate_file(rel));b=p.read_bytes()\n if len(b)>524288:raise ValueError(\"size\")\n root=ast.parse(b.decode(\"utf-8-sig\")); imports=[]\n for n in ast.walk(root):\n  if isinstance(n,ast.Import):imports.extend(x.name for x in n.names)\n  if isinstance(n,ast.ImportFrom) and n.module:imports.append(n.module)\n calls={ast.unparse(n.func) for n in ast.walk(root) if isinstance(n,ast.Call)}\n return {\"raw_sha256\":hashlib.sha256(b).hexdigest(),\"lf_sha256\":hashlib.sha256(b.replace(b\"\\r\\n\",b\"\\n\")).hexdigest(),\"bytes\":len(b),\"imports\":sorted(set(imports)),\"pickle_load\":(\"pickle.load\" in calls),\"http_call\":any(x.startswith((\"requests.\",\"httpx.\",\"urllib.\",\"socket.\")) for x in calls),\"imports_embedding\":any(\"embedding\" in x.lower() or x.split(\".\")[0] in (\"sentence_transformers\",\"torch\",\"transformers\") for x in imports)}\ntry:\n d=importlib.metadata.distribution(\"mcp-vector-search\");o[\"version\"]=d.version\n if d.version!=\"4.1.14\":raise ValueError(\"version\")\n paths={\"bm25\":\"mcp_vector_search/core/bm25_backend.py\",\"package\":\"mcp_vector_search/__init__.py\",\"core\":\"mcp_vector_search/core/__init__.py\",\"models\":\"mcp_vector_search/core/models.py\",\"git\":\"mcp_vector_search/core/git.py\",\"exceptions\":\"mcp_vector_search/core/exceptions.py\",\"search\":\"mcp_vector_search/core/search.py\"}\n o[\"sources\"]={k:check(d,p) for k,p in paths.items()}\n b=importlib.metadata.distribution(\"rank-bm25\");o[\"rank_bm25_version\"]=b.version;o[\"rank_bm25\"]=check(b,\"rank_bm25.py\")\n o[\"status\"]=\"STATIC_READ_ONLY_PASS\"\nexcept Exception:\n o[\"status\"]=\"STATIC_READ_ONLY_INCOMPLETE\"\nprint(json.dumps(o,separators=(\",\",\":\")))' | timeout 50s \"$exe\" -NoProfile -NonInteractive -Command '$ErrorActionPreference='\\''Stop'\\'';$p='\\''F:\\G-ACE-KB\\runtime\\mcp-vector-search\\Scripts\\python.exe'\\'';if(-not(Test-Path -LiteralPath $p -PathType Leaf)){throw '\\''PYTHON_MISSING'\\''};$program=[Console]::In.ReadToEnd();$program|& $p -I -B -;if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}' 2>/dev/null | python3 -B -c 'import sys,json,re; s=sys.stdin.buffer.read(8193); assert len(s)<=8192; x=json.loads(s.decode(\"utf-8-sig\")); assert set(x)<={\"schema\",\"status\",\"index_loaded\",\"query_executed\",\"embedding_loaded\",\"snapshot_created\",\"version\",\"sources\",\"rank_bm25_version\",\"rank_bm25\"} and x[\"schema\"]==\"gace.kb.bm25-static-proof/v1\" and x[\"status\"] in {\"STATIC_READ_ONLY_PASS\",\"STATIC_READ_ONLY_INCOMPLETE\"} and all(x[k] is False for k in (\"index_loaded\",\"query_executed\",\"embedding_loaded\",\"snapshot_created\")); assert all(re.fullmatch(\"[0-9a-f]{64}\",v[\"raw_sha256\"]) and re.fullmatch(\"[0-9a-f]{64}\",v[\"lf_sha256\"]) and all(re.fullmatch(\"[A-Za-z0-9_\\.]+\",n) for n in v[\"imports\"]) for v in list(x.get(\"sources\",{}).values())+([x[\"rank_bm25\"]] if \"rank_bm25\" in x else [])); print(json.dumps(x,separators=(\",\",\":\")))' 2>/dev/null); then printf 'CURRENT_DATA_EXECUTION_UNAVAILABLE=true\\n'; exit 1; fi; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != 'PRIVATE' ]; then printf 'DATA_PRIVATE_OUTPUT_UNAVAILABLE=true\\n'; exit 1; fi; printf '%s\\n' \"$data\" | python3 -B -c 'import sys,json,base64; s=sys.stdin.buffer.read(8193); assert len(s)<=8192; print(json.dumps({\"message\":\"Preserve actual Gserver existing BM25 static dependency proof\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(s).decode(\"ascii\")}))' | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-windows-kb-bm25-static-req_7a2d29c04fea1b6e8d5c23a8.json --input - --jq .commit.sha 2>/dev/null; printf 'DATA_PRIVATE_OUTPUT_PUBLISHED=true\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
