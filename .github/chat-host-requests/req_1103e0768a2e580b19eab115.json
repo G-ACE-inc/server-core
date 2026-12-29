@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];st=/tmp/dots-e07-green-cumulative-0768.IPLxdUGT;prior=/tmp/dots-e07-cumulative-source-0754.ZJuYLi3r;[[ $(sha256sum \"$st/green.patch\"|cut -d' ' -f1) == 057b2c264e958bb4b09e3c341a8ed7b7e3f5209b97f8c5beae65b89fa5471481 ]];python3 -B -c 'import hashlib,json,sys,subprocess,pathlib,base64;sys.path.insert(0,\"/home/admin1/server-core/scripts\");from servercore_service_deploy_socket import read_result;r=read_result(\"req_0768e077a4c2085d6f43b1ee\");e=r[\"stderr\"];assert len(e.encode())==156 and hashlib.sha256(e.encode()).hexdigest()==\"4242405442ae1b0110aa3a0d8fade54a00a406a753d99926ed56ea4456b3aa7e\";st=pathlib.Path(sys.argv[1]);prior=pathlib.Path(sys.argv[2]);patch=st/\"green.patch\";rows=[];[(rows.append({\"name\":name,\"sha256\":hashlib.sha256((d/\"server/workflow.js\").read_bytes()).hexdigest(),\"check\":subprocess.run([\"git\",\"apply\",\"--check\",str(patch)],cwd=d,capture_output=True,text=True,timeout=10).returncode,\"reverse_check\":subprocess.run([\"git\",\"apply\",\"--reverse\",\"--check\",str(patch)],cwd=d,capture_output=True,text=True,timeout=10).returncode})) for name,d in [(\"prior_current\",prior/\"current\"),(\"prior_original\",prior/\"original\"),(\"failed_current\",st/\"src\"),(\"failed_original\",st/\"only\")]];print(json.dumps({\"stderr\":e,\"rows\":rows,\"no_model_dispatch\":True},sort_keys=True))' \"$st\" \"$prior\" | python3 -c 'import sys,json,base64;d=sys.stdin.buffer.read();print(json.dumps(dict(message=\"Recover exact E07 cumulative patch failure diagnostic\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(d).decode())))' | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-green-cumulative-0768-patch-diagnostic.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
