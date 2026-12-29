@@ -39,17 +39,27 @@ class LateReceiptTests(unittest.TestCase):
             "host_target":"gserver","repo_sha":"d"*40,"command":"echo probe\n"}}
         contract={"result_return":{"repository":late.OWNER,"kind":"github_issue_comment",
             "marker":"GACE_BOUNDED_HOST_RESULT","issue_number":376,"successor_issue_numbers":[380]}}
+        # Synthetic permitted ID in test only. Original Source predates the
+        # new publisher field; current explicit admission is still required.
+        current_authority = {"publisher_user_ids":[123],"repository":late.OWNER,
+                             "issue_number":500,"successor_issue_numbers":[501,502]}
+        # The current active set excludes original 376/380. Historical late
+        # recovery reads only the immutable original Source issue scope.
+        authority = patch.object(late.result_target, "load_target", side_effect=lambda: dict(current_authority))
+        authority.start()
+        self.addCleanup(authority.stop)
         digest=hashlib.sha256(b"").hexdigest()
         record={"request_id":rid,"command_id":"host.command","expected_sha":"c"*40,
             "host_sha":"d"*40,"state":"PASS","exit_code":0,
-            "stdout_bytes":0,"stderr_bytes":0,"stdout_chars":0,"stderr_chars":0,
+            "stdout":"","stderr":"","stdout_bytes":0,"stderr_bytes":0,"stdout_chars":0,"stderr_chars":0,
             "stdout_sha256":digest,"stderr_sha256":digest,
             "target_evidence":{"host_target":"gserver","repository":"seigo-gace/G-ACEserver",
                 "dispatcher_sha":"c"*40,"repo_sha":"d"*40,
                 "command_sha256":hashlib.sha256(b"echo probe").hexdigest(),
                 "stdout_sha256":digest,"stderr_sha256":digest}}
+        author=123
         def comment():
-            return {"id":55,"created_at":"2026-12-01T18:50:15Z",
+            return {"id":55,"created_at":"2026-12-01T18:50:15Z","user":{"id":author},
                 "html_url":"https://github.com/"+late.OWNER+"/issues/376#issuecomment-55",
                 "body":"<!-- GACE_BOUNDED_HOST_RESULT request_id="+rid+" -->\n```json\n"+json.dumps(record)+"\n```"}
         def blob(path,value):
@@ -73,6 +83,21 @@ class LateReceiptTests(unittest.TestCase):
         self.assertEqual(result["next_action"],"RECOVER_HOST_LEDGER_PAYLOAD")
         self.assertTrue(result["late_host_receipt"]["result_verified"])
         self.assertFalse(result["late_host_receipt"]["output_complete"])
+        # A copied marker from a known unrelated author is not a result or
+        # a reason to suppress a genuine one. Missing author is unknown.
+        author=999
+        self.assertIsNone(resume(cp,api=api)["late_host_receipt"])
+        author=None
+        with self.assertRaisesRegex(ValueError,"AUTHOR_UNVERIFIED"): resume(cp,api=api)
+        author=123
+        current_authority.clear()
+        with self.assertRaisesRegex(ValueError,"AUTHORITY_NOT_ADMITTED"): resume(cp,api=api)
+        current_authority["publisher_user_ids"]=[123]
+        contract["result_return"]["publisher_user_ids"]=[999]
+        with self.assertRaisesRegex(ValueError,"AUTHORITY_MISMATCH"): resume(cp,api=api)
+        contract["result_return"]["publisher_user_ids"]=[123]
+        self.assertTrue(resume(cp,api=api)["late_host_receipt"]["result_verified"])
+        del contract["result_return"]["publisher_user_ids"]
         record["target_evidence"]["command_sha256"]="e"*64
         with self.assertRaisesRegex(ValueError,"CORRELATION_FAILED"): resume(cp,api=api)
         record["target_evidence"]["command_sha256"]=hashlib.sha256(b"echo probe").hexdigest()

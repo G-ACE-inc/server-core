@@ -152,6 +152,63 @@ class DeliveryTests(unittest.TestCase):
             receive(dict(scoped, parallel_resources=["data:terminal-probe/b"]))
         self.assertEqual(self.executions, 1)
 
+    def paused_publisher(self, writer, report):
+        # Keep the actual owner thread alive while tests inspect pending and
+        # call publish_one deterministically, without racing background delivery.
+        import threading
+        release = threading.Event()
+        runtime = target.AcceptedResultPublisher(writer, report)
+        runtime._loop = release.wait
+        runtime.start()
+        self.addCleanup(runtime.close)
+        self.addCleanup(release.set)
+        self.assertTrue(runtime.is_ready())
+        return runtime, release
+
+    def test_dead_owner_does_not_claim_and_only_idle_owner_can_seal(self):
+        from servercore_service_deploy_socket import read_result
+        writer = self.root / "writer"
+        runtime, release = self.paused_publisher(writer, self.report)
+        request_id = self.request["id"]
+        runtime.mark_live(request_id, "fixture-owner")
+        release.set()
+        runtime._thread.join(3)
+        self.assertFalse(runtime.is_ready())
+        self.assertFalse(runtime.seal_for_recovery_if_idle())
+        runtime.clear_live(request_id, "fixture-owner")
+        self.assertTrue(runtime.seal_for_recovery_if_idle())
+        self.assertFalse(runtime.seal_for_recovery_if_idle())
+        acks = []
+        with self.assertRaisesRegex(target.GserverTargetError, "GSERVER_RESULT_PUBLISHER_UNAVAILABLE"):
+            target.receive_delivery(
+                self._headers(self.request), json.dumps(self.request).encode(),
+                contract=self.contract, delivery_key=self.key, root=self.root,
+                result_dir=writer, lock_path=self.root / "lock", execute=self.execute,
+                report=self.report, now=1000, runtime=runtime, on_accepted=acks.append)
+        self.assertEqual(acks, [])
+        self.assertEqual(self.executions, 0)
+        self.assertIsNone(read_result(request_id, writer))
+
+    def test_active_reservation_precedes_durable_running_claim(self):
+        from unittest.mock import patch
+        writer = self.root / "writer"
+        runtime, _ = self.paused_publisher(writer, self.report)
+        original = target.durable_result
+        observations = []
+
+        def persist(request_id, value, result_dir):
+            observations.append((value["state"], request_id in runtime._active))
+            return original(request_id, value, result_dir)
+
+        with patch.object(target, "durable_result", side_effect=persist):
+            target.receive_delivery(
+                self._headers(self.request), json.dumps(self.request).encode(),
+                contract=self.contract, delivery_key=self.key, root=self.root,
+                result_dir=writer, lock_path=self.root / "lock", execute=self.execute,
+                report=self.report, now=1000, runtime=runtime, on_accepted=lambda _: None)
+        self.assertEqual(observations, [("RUNNING", True), ("COMPLETED", True)])
+        self.assertEqual(runtime._active, {})
+
     def test_durable_acceptance_and_restart_result_only_retry(self):
         from servercore_service_deploy_socket import read_result
         writer = self.root / "writer"
@@ -159,7 +216,7 @@ class DeliveryTests(unittest.TestCase):
         def report(payload):
             reports.append(payload)
             return len(reports) > 1
-        runtime = target.AcceptedResultPublisher(writer, report)
+        runtime, _ = self.paused_publisher(writer, report)
         def accepted(value):
             current = read_result(self.request["id"], writer)
             self.assertEqual(current["state"], "RUNNING")
@@ -189,7 +246,7 @@ class DeliveryTests(unittest.TestCase):
         import threading
         writer = self.root/"writer"
         entered, release = threading.Event(), threading.Event()
-        runtime = target.AcceptedResultPublisher(writer, self.report)
+        runtime, _ = self.paused_publisher(writer, self.report)
         acks = []
         def execute(req, root):
             entered.set()
@@ -208,7 +265,8 @@ class DeliveryTests(unittest.TestCase):
                 self.assertTrue(entered.wait(3))
                 self.assertEqual(receive(runtime)["state"], "RUNNING")
                 with self.assertRaisesRegex(target.GserverTargetError, "OUTCOME_UNKNOWN"):
-                    receive(target.AcceptedResultPublisher(writer, self.report))
+                    other, _ = self.paused_publisher(writer, self.report)
+                    receive(other)
                 self.assertEqual(len(acks), 2)
             finally:
                 release.set()
@@ -219,7 +277,7 @@ class DeliveryTests(unittest.TestCase):
         from servercore_terminal_parallel_scope import execution_lock
         from servercore_service_deploy_socket import read_result
         writer = self.root/"writer"
-        runtime = target.AcceptedResultPublisher(writer, self.report)
+        runtime, _ = self.paused_publisher(writer, self.report)
         acks = []
         with execution_lock(self.root/"lock", writer, "req_"+"b"*24):
             with self.assertRaisesRegex(target.GserverTargetError, "GSERVER_COMMAND_BUSY"):
