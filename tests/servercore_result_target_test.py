@@ -266,6 +266,31 @@ class ResultTargetTests(unittest.TestCase):
         self.assertEqual(exhausted["capacity"]["status"], "RESERVATION_EXHAUSTED")
         self.assertEqual(exhausted["capacity"]["known_dispatch_slots"], 300)
 
+    def test_monotonic_preparation_has_one_spare_policy_even_before_low_threshold(self):
+        value = target.load_target()
+        calls = []
+        def runner(args, **_kwargs):
+            calls.append(args[-1])
+            if "?state=all" in args[-1]:
+                return SimpleNamespace(returncode=0, stdout=json.dumps([[]]))
+            n = int(args[-1].rsplit("/", 1)[1])
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 10 if n == EXPECTED_REGISTERED[-1] else 2400,
+                "locked": False, "state": "open"}))
+        plan = target.plan_monotonic_successor(value, "a"*64, runner)
+        self.assertEqual(plan["capacity"]["status"], "SUFFICIENT")
+        self.assertEqual(plan["action"], "OWNER_CREATE_IF_STILL_ABSENT")
+        self.assertTrue(plan["source_prepare_claim_required"])
+        self.assertIn(plan["identity"], plan["proposed_branch"])
+        self.assertFalse(plan["applied"])
+        self.assertEqual(sum("?state=all" in x for x in calls), 1)
+        calls.clear()
+        def with_spare(args, **_kwargs):
+            self.assertNotIn("?state=all", args[-1])
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 10, "locked": False, "state": "open"}))
+        self.assertEqual(target.plan_monotonic_successor(value, "a"*64, with_spare)["action"], "NONE")
+
     def test_workflow_checks_capacity_before_sender_and_polls_same_issue(self):
         workflow = (ROOT / ".github/workflows/chatgpt-live-api-verify.yml").read_text()
         dispatch = workflow.split("- name: Common bounded Host gateway dispatch", 1)[1]
