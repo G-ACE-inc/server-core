@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:ab56a1c8d39fc396480a510de292c90d41499d2da1412f25b077742c20031cd0;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-freshscope:4235672d --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-r2-semantic-v2-4235672d.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2 semantic failure retention and committed partial scoped actual SDK fixture\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-semantic-first-failure-v2-host-4235672d.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st IMAGE=$img\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/$1/$2?ref=$3\" --jq .content|base64 -d > \"$4\";[[ $(git hash-object \"$4\") == \"$5\" ]];};mkdir -p \"$st/src/server\";ref=d0a93ed19e8fbe40943476218e1ac2b8648db4df;fetch r2-live-window-20261229 r2-semantic-first-failure-v2.patch a16f1be7a0d1460a7c526416d978c24327e08dd7 \"$st/semantic.patch\" 5365e8257af6e3afb1c714091bb0f8a16c5ece1d;fetch r2-live-window-20261229 r2-semantic-page-api.test.cjs \"$ref\" \"$st/semantic.cjs\" 5cc57a038e0f2c30d1c051d4a2a31d855bd95476;opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 0.5 --memory 768m --pids-limit 100 --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);p=server/workflow.js;docker run \"${opts[@]}\" --entrypoint /bin/cat \"$img\" \"/app/$p\" > \"$st/src/$p\";[[ $(sha256sum \"$st/src/$p\"|cut -d' ' -f1) == 26c0dcfecfd0f7962868e7a2dd5052654679576a5ae395e466bf3fe4eae49cb0 ]];stage=apply;(cd \"$st/src\";git apply --check \"$st/semantic.patch\";git apply \"$st/semantic.patch\");chmod 644 \"$st/src/$p\" \"$st/semantic.cjs\";sha256sum \"$st/src/$p\" \"$st/semantic.cjs\" >> \"$f\";timeout 10 docker run \"${opts[@]}\" -v \"$st/src/$p:/app/$p:ro\" --entrypoint node \"$img\" --check \"$p\";stage=candidate;timeout 115 docker run \"${opts[@]}\" -v \"$st/semantic.cjs:/app/server/tests/semantic.cjs:ro\" -v \"$st/src/$p:/app/$p:ro\" --entrypoint node \"$img\" --test --test-concurrency=1 server/tests/semantic.cjs >> \"$f\" 2>&1;stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
