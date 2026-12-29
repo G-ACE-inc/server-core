@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 from urllib.parse import quote
 
@@ -16,6 +17,7 @@ import servercore_result_target as target
 ROOT = Path("/home/admin1/server-core")
 ATTEMPTS = "/home/admin1/.servercore-terminal-owner-attempts"
 OWNER_UID = 1000
+OWNER_GH = Path("/home/admin1/bin/gh")
 OWNER_ACTOR = 216270240
 SOURCE_PATHS = (
     "scripts/servercore_result_successor_tick.py",
@@ -48,6 +50,44 @@ class Owner(prepare.GitHubOwner):
         if method != "GET":
             self.require_actor()
         return super().api(path, method=method, payload=payload)
+
+
+def protected_gh_runner(args, **kwargs):
+    """Use the existing Owner binary independently of the manager PATH."""
+    if (not isinstance(args, list) or len(args) < 3 or args[:2] != ["gh", "api"]
+            or any(k in kwargs for k in ("executable", "shell", "pass_fds"))):
+        raise TickError("OWNER_GH_COMMAND_INVALID")
+    path = OWNER_GH
+    parts = path.parts
+    chain = [os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)]
+    try:
+        for part in parts[1:-1]:
+            chain.append(os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
+                                 dir_fd=chain[-1]))
+        for i, fd in enumerate(chain):
+            s = os.fstat(fd)
+            n = (os.stat("/", follow_symlinks=False) if not i else
+                 os.stat(parts[i], dir_fd=chain[i-1], follow_symlinks=False))
+            if (s.st_uid not in (0, os.geteuid()) or stat.S_IMODE(s.st_mode) & 0o022
+                    or (s.st_dev, s.st_ino) != (n.st_dev, n.st_ino)):
+                raise TickError("OWNER_GH_ANCESTOR_UNPROTECTED")
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                     dir_fd=chain[-1])
+        try:
+            s = os.fstat(fd)
+            n = os.stat(parts[-1], dir_fd=chain[-1], follow_symlinks=False)
+            if (not stat.S_ISREG(s.st_mode) or s.st_uid not in (0, os.geteuid())
+                    or stat.S_IMODE(s.st_mode) & 0o022 or not s.st_mode & stat.S_IXUSR
+                    or s.st_nlink != 1 or (s.st_dev, s.st_ino) != (n.st_dev, n.st_ino)):
+                raise TickError("OWNER_GH_EXECUTABLE_UNPROTECTED")
+            # Execute the checked descriptor, not a second PATH or pathname lookup.
+            return subprocess.run([str(path), *args[1:]], executable=f"/proc/self/fd/{fd}",
+                                  pass_fds=(fd,), **kwargs)
+        finally:
+            os.close(fd)
+    finally:
+        for fd in reversed(chain):
+            os.close(fd)
 
 
 def local_bytes(path):
@@ -217,7 +257,7 @@ def main():
         print("OWNER_TICK_ARGUMENTS_FORBIDDEN", file=sys.stderr)
         return 1
     try:
-        print(json.dumps(tick(Owner()), sort_keys=True))
+        print(json.dumps(tick(Owner(runner=protected_gh_runner)), sort_keys=True))
         return 0
     except (TickError, prepare.PrepareError, target.ResultTargetError, OSError, ValueError,
             TypeError, KeyError, AttributeError):
