@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r7-real-0712-0725.HvnK6cll;ctr=dots-r7-real-20261229-0725-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker inspect \"$ctr\" --format '{{.Id}} {{.Image}}') == \"372925621e840f64f04981193b2ea875ff689f0caa7a119bf74978dfdd4f582d sha256:5d815526434023bfae6deb1498c378432f12d6c612cf4e15d0c1d765b4ba3777\" && -s \"$st/lookup-0734.private.json\" ]];f=\"$st/terminal-receipt-inventory-0737.json\";docker exec -i \"$ctr\" node -e 'const fs=require(\"node:fs\"),p=require(\"node:path\"),a=require(\"node:assert/strict\"),{RuntimeEvidenceStore}=require(\"/app/server/runtime-evidence.js\"),{decodeEnvelope}=require(\"/app/orchestrator/durable-primitives.js\"),{digestManifest}=require(\"/app/orchestrator/execution-manifest.js\");const j=JSON.parse(fs.readFileSync(0)),id=\"run_my8ffcej_d5d8ebe311\";a.equal(j.request_id,\"9e1f21a6-2265-4f06-babb-75913e8f279b\");a.equal(j.run_id,id);a.equal(j.state,\"READ_ONLY_INSUFFICIENT_EVIDENCE\");const d=j.run_status.durable;a.equal(d.active_in_process,false);const root=\"/app/runtime\",roots=[root,p.join(root,\"durable\")].filter(x=>fs.existsSync(p.join(x,\"durable/run-state-v2\",id+\".json\")));a.equal(roots.length,1);const read=x=>decodeEnvelope(fs.readFileSync(p.join(roots[0],x))),s=read(\"durable/run-state-v2/\"+id+\".json\"),m=read(\"durable/execution-manifest/\"+s.execution_ref.manifest_id+\".json\");a.equal(m.digest,s.execution_ref.digest);a.equal(m.digest,digestManifest(m));let invocations=d.role_invocations.map(v=>({id:v.invocation_id,keys:Object.keys(v),model_present:typeof v.model===\"string\",phase:v.phase,event_kind:v.event_kind,completion_kind:v.completion_kind??null,http_status:v.upstream_http_status??null,error_code:v.upstream_reported_code??null,alignment:v.ai_core_usage_alignment?.status??null,finish_reason:[\"stop\",\"length\",\"tool_calls\",\"content_filter\"].includes(v.finish_reason)?v.finish_reason:null}));const ev=new RuntimeEvidenceStore(root).list(id,{limit:256});function finite(v,path=\"\",depth=0){if(depth>4||!v||typeof v!==\"object\")return [];let rows=[];for(const [k,x] of Object.entries(v)){if(/reasoning_content|chain_of_thought|raw|prompt|source_text|secret|password|authorization|cookie|messages|arguments|content/i.test(k)&&!/sha256|digest|count|length|tokens/.test(k))continue;const key=path?path+\".\"+k:k;if([\"status\",\"phase\",\"failure_kind\",\"transport_failure_kind\",\"finish_reason\",\"error_code\",\"code\",\"generation_outcome\",\"backend_slot_status\",\"completion_kind\",\"dispatch_status\",\"invocation_phase\",\"reasoning_budget_status\"].includes(k)&&typeof x===\"string\"&&/^[A-Za-z0-9_-]{1,96}$/.test(x))rows.push([key,x]);else if(/^(input_tokens|output_tokens|total_tokens|effective_max_tokens|requested_max_tokens|claim_count|citation_count|model_requests|model_dispatches|completed_model_usages|http_status)$/.test(k)&&Number.isSafeInteger(x))rows.push([key,x]);else if(/digest|sha256/.test(k)&&typeof x===\"string\"&&/^[a-f0-9]{64}$/.test(x))rows.push([key,x]);else if(x&&typeof x===\"object\"&&!Array.isArray(x))rows.push(...finite(x,key,depth+1));}return rows;}console.log(JSON.stringify({run_id:id,terminal:s.job_status,dispatch_count:m.job.model_dispatches,usage_total:m.job.tokens_consumed,invocations,runtime_evidence:ev.map(r=>({type:r.type,keys:Object.keys(r.payload||{}),finite:finite(r.payload)})),manifest_refs:Object.keys(m.workflow_input_refs||{}).map(k=>k.replace(/[a-f0-9]{12,}/g,\"HASH\"))}));' < \"$st/lookup-0734.private.json\" > \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R7 terminal finite receipt inventory and dispatch/usage boundaries only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r7-0712-terminal-receipt-inventory-0737.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
