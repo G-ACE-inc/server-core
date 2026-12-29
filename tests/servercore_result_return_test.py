@@ -25,6 +25,21 @@ spec.loader.exec_module(sink)
 
 SHA = "a" * 40
 RID = "req_" + "0123456789abcdef01234567"
+FIXTURE_PUBLISHER_ID = 123  # synthetic; never register as real owner
+
+
+def authenticated_fixture_target(target):
+    return {**target, "publisher_user_ids": [FIXTURE_PUBLISHER_ID]}
+
+
+def fixture_receipt(issue, cid, body):
+    return {"id": cid, "html_url": f"https://github.com/{sink.RESULT_REPOSITORY}/issues/{issue}#issuecomment-{cid}",
+            "body": body, "user": {"id": FIXTURE_PUBLISHER_ID}}
+
+
+def fixture_post_receipt(args, stdin, cid):
+    issue = int(args[3].split("/issues/")[1].split("/")[0])
+    return fixture_receipt(issue, cid, json.loads(stdin)["body"])
 
 
 def rec(**kw):
@@ -63,6 +78,9 @@ class SinkTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name) / "r"
+        authority = patch.object(sink, "load_target", return_value=authenticated_fixture_target(sink.load_target()))
+        authority.start()
+        self.addCleanup(authority.stop)
 
     def test_pending_capacity_snapshot_deduplicates_markers_without_mutation(self):
         writer = Path(self.tmp.name) / "writer"
@@ -185,12 +203,13 @@ class SinkTests(unittest.TestCase):
 
         def runner(args, stdin=None, timeout=40):
             calls.append((args, stdin))
+            if args == ["api", "user"]:
+                return json.dumps({"id": FIXTURE_PUBLISHER_ID})
             if args[:2] == ["api", "-X"]:
-                return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
+                return json.dumps(fixture_post_receipt(args, stdin, 77))
             if "/comments?" in args[-1]:
                 return "[[]]"
             return json.dumps({"comments": 0, "state": "open", "locked": False})
-            return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
 
         found = sink.publish_record(RID, result_dir=self.dir, runner=runner)
         self.assertEqual(found["comment_id"], 77)
@@ -269,8 +288,10 @@ class SinkTests(unittest.TestCase):
         calls = []
         def runner(args, stdin=None, timeout=40):
             calls.append((args, stdin))
+            if args == ["api", "user"]:
+                return json.dumps({"id": FIXTURE_PUBLISHER_ID})
             if args[:2] == ["api", "-X"]:
-                return json.dumps({"id": 88, "html_url": "https://github.com/x/y/issues/10#issuecomment-88"})
+                return json.dumps(fixture_post_receipt(args, stdin, 88))
             if "/comments?" in args[-1]:
                 return "[[]]"
             return json.dumps({"comments": 100, "state": "open", "locked": False})
@@ -372,12 +393,11 @@ class SinkTests(unittest.TestCase):
     def test_crash_between_post_and_save_does_not_duplicate_comment(self):
         sink.accept_record(rec(), result_dir=self.dir)
 
+        body = sink.comment_body(sink.read_record(RID, self.dir))
         def runner(args, stdin=None, timeout=40):
             if "/comments?" in args[-1]:
-                return json.dumps([[{"id": 55, "html_url": "https://github.com/x/y/issues/10#issuecomment-55",
-                                    "body": "<!-- GACE_BOUNDED_HOST_RESULT request_id=" + RID + " -->"}]])
-            if args == ["api", f"repos/{sink.RESULT_REPOSITORY}/issues/{sink.RESULT_ISSUE}"]:
-                return json.dumps({"comments": 1})
+                return json.dumps([[fixture_receipt(sink.RESULT_ISSUE, 55, body)]
+                                   if f"/{sink.RESULT_ISSUE}/" in args[-1] else []])
             raise AssertionError("must not post twice")
 
         self.assertEqual(sink.publish_record(RID, result_dir=self.dir, runner=runner)["comment_id"], 55)
@@ -435,12 +455,13 @@ class SinkTests(unittest.TestCase):
         self.assertIn(RID, sink.pending_ids(self.dir))
 
         def online(args, stdin=None, timeout=40):
+            if args == ["api", "user"]:
+                return json.dumps({"id": FIXTURE_PUBLISHER_ID})
             if args[:2] == ["api", "-X"]:
-                return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
+                return json.dumps(fixture_post_receipt(args, stdin, 77))
             if "/comments?" in args[-1]:
                 return "[[]]"
             return json.dumps({"comments": 0, "state": "open", "locked": False})
-            return json.dumps({"id": 77, "html_url": "https://github.com/x/y/issues/10#issuecomment-77"})
 
         self.assertEqual(sink.publish_record(RID, result_dir=self.dir, runner=online)["comment_id"], 77)
         self.assertNotIn(RID, sink.pending_ids(self.dir))
@@ -450,12 +471,15 @@ class SinkTests(unittest.TestCase):
         posts = []
         stored = []
         def runner(args, stdin=None, timeout=40):
+            if args == ["api", "user"]:
+                return json.dumps({"id": FIXTURE_PUBLISHER_ID})
             if args[:3] == ["api", "-X", "POST"]:
                 self.assertIn("/380/comments", args[3])
                 self.assertEqual(sink.read_record(RID, self.dir)["publication_issue"], 380)
                 posts.append(args[3])
-                stored.append({"id": 42, "html_url": "https://github.com/G-ACE-inc/server-core/issues/380#issuecomment-42",
-                               "body": json.loads(stdin)["body"]})
+                stored.append(fixture_post_receipt(args, stdin, 42))
+                self.assertEqual(sink.read_record(RID, self.dir)["publication_body_sha256"],
+                                 sink.body_sha256(stored[-1]["body"]))
                 raise sink.SinkError("UNKNOWN_POST_RESPONSE")
             if "/comments?" in args[-1]:
                 return json.dumps([stored if "/380/" in args[-1] else []])
@@ -474,9 +498,11 @@ class SinkTests(unittest.TestCase):
         paths = []
 
         def runner(args, stdin=None, timeout=40):
+            if args == ["api", "user"]:
+                return json.dumps({"id": FIXTURE_PUBLISHER_ID})
             if args[:3] == ["api", "-X", "POST"]:
                 paths.append(args[3])
-                return json.dumps({"id": len(paths), "html_url": "https://github.com/receipt"})
+                return json.dumps(fixture_post_receipt(args, stdin, len(paths)))
             if "/comments?" in args[-1]:
                 return "[[]]"
             return json.dumps({"comments": 0, "state": "open", "locked": False})
@@ -673,10 +699,11 @@ class ReceiverResultTests(unittest.TestCase):
                 sink.recover_accepted_host_results(sink_dir, writer_dir)
                 posts = []
                 def fake_gh(args, stdin=None):
+                    if args == ["api", "user"]:
+                        return json.dumps({"id": FIXTURE_PUBLISHER_ID})
                     if args[:3] == ["api", "-X", "POST"]:
                         posts.append(json.loads(stdin)["body"])
-                        return json.dumps({"id": len(posts),
-                            "html_url": "https://github.com/G-ACE-inc/server-core/issues/376#issuecomment-" + str(len(posts))})
+                        return json.dumps(fixture_post_receipt(args, stdin, len(posts)))
                     if "/comments?" in args[-1]:
                         return "[[]]"
                     return json.dumps({"comments": 0, "state": "open", "locked": False})
@@ -684,10 +711,11 @@ class ReceiverResultTests(unittest.TestCase):
                     self.assertFalse(writer.publication_marker(rid, writer_dir).exists())
                     self.assertEqual(sink.read_record(rid, sink_dir)["state"], "PASS")
                     self.assertEqual(sink.read_record(rid, sink_dir)["stdout"], "completed")
-                    self.assertIsNotNone(sink.publish_record(rid, result_dir=sink_dir,
-                                             writer_dir=writer_dir, runner=fake_gh))
-                    self.assertIsNone(sink.publish_record(rid, result_dir=sink_dir,
-                                           writer_dir=writer_dir, runner=fake_gh))
+                    with patch.object(sink, "load_target", return_value=authenticated_fixture_target(sink.load_target())):
+                        self.assertIsNotNone(sink.publish_record(rid, result_dir=sink_dir,
+                                                 writer_dir=writer_dir, runner=fake_gh))
+                        self.assertIsNone(sink.publish_record(rid, result_dir=sink_dir,
+                                               writer_dir=writer_dir, runner=fake_gh))
                 sink.recover_accepted_host_results(sink_dir, writer_dir)
                 self.assertEqual(len(posts), 2)
                 self.assertEqual(sink.pending_ids(sink_dir), [])
@@ -870,16 +898,19 @@ class PollTests(unittest.TestCase):
                   "host_sha": SHA, "expected_sha": SHA, "stdout": "{}", "stderr": ""}
         record.update(kw)
         body = f"<!-- GACE_BOUNDED_HOST_RESULT request_id={record['request_id']} -->\n```json\n" + json.dumps(record) + "\n```"
-        return {"body": body, "html_url": "https://example.test/c/1"}
+        return fixture_receipt(10, 1, body)
 
     def run_poll(self, comments, **extra):
-        args = ["--repository", "o/r", "--issue", "10", "--request-id", RID, "--command-id", "project.git_head",
+        args = ["--repository", sink.RESULT_REPOSITORY, "--issue", "10", "--request-id", RID, "--command-id", "project.git_head",
                 "--expected-sha", SHA, "--timeout", "3", "--interval", "1"]
         ticks = iter(range(0, 100))
         import io, contextlib
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = poll.main(args, fetch=lambda path: comments, sleep=lambda s: None, clock=lambda: next(ticks))
+            target = authenticated_fixture_target({"repository": sink.RESULT_REPOSITORY, "issue_number": 10,
+                                                   "successor_issue_numbers": [], "dispatch_comment_ceiling": 2400})
+            code = poll.main(args, fetch=lambda path: comments, sleep=lambda s: None, clock=lambda: next(ticks),
+                             target_loader=lambda: target)
         return code, out.getvalue()
 
     def test_pass_prints_correlated_markers(self):
