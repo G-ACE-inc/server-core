@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:7887b297de7de9e0544555e18fd735a73728d7cf06e98b9298763d6178500c5a;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-0743 --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-r2-freshscoped-20261229.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2 fresh scoped refusal: isolated pinned SDK owner integration\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-freshscoped-fullapi-4235672d.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st IMAGE=$img\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/$1/$2?ref=$3\" --jq .content|base64 -d > \"$4\";[[ $(git hash-object \"$4\") == \"$5\" ]];};mkdir -p \"$st/src/server/control\";ref=4235672d26d1bf3c07957f94daa262a5c7542071;fetch r2-live-window-20261229 r2-nonconsecutive-full-api.test.cjs \"$ref\" \"$st/fresh.cjs\" 95aea9dac5eb7317ca649068d0330910bc785da2;fetch r2-live-window-20261229 r2-successful-retry-fresh-refusal.patch \"$ref\" \"$st/fresh.patch\" cd0b2d815f1527acaadbe07a8a25c38e1f670db4;fetch r2-live-window-20261229 api-sdk-handoff-and-page-refusal-0741.test.cjs 4e8926f786066733f41ac32625a3b92abd4c83d5 \"$st/old.cjs\" 4d3ef4e542b560a38938881505109247c5ece317;opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 0.5 --memory 768m --pids-limit 100 --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);p=server/control/native-scout-window.js;docker run \"${opts[@]}\" --entrypoint /bin/cat \"$img\" \"/app/$p\" > \"$st/src/$p\";[[ $(sha256sum \"$st/src/$p\"|cut -d' ' -f1) == d29036b59c4b6e4bdfda8ca68a73cc29f1161858c3dd206acc20e6ba0e48c0ec ]];(cd \"$st/src\";git apply --check \"$st/fresh.patch\";git apply \"$st/fresh.patch\");chmod 644 \"$st/src/$p\" \"$st/fresh.cjs\" \"$st/old.cjs\";sha256sum \"$st/src/$p\" \"$st/fresh.cjs\" \"$st/old.cjs\" >> \"$f\";stage=old_red;set +e;timeout 90 docker run \"${opts[@]}\" -v \"$st/fresh.cjs:/app/server/tests/fresh.cjs:ro\" --entrypoint node \"$img\" --test --test-name-pattern='blocked semantic' server/tests/fresh.cjs >> \"$f\" 2>&1;r=$?;set -e;echo BASELINE_EXIT=$r >> \"$f\";[[ \"$r\" == 1 ]];stage=candidate;timeout 115 docker run \"${opts[@]}\" -v \"$st/fresh.cjs:/app/server/tests/fresh.cjs:ro\" -v \"$st/old.cjs:/app/server/tests/old.cjs:ro\" -v \"$st/src/$p:/app/$p:ro\" --entrypoint node \"$img\" --test --test-concurrency=1 server/tests/old.cjs server/tests/fresh.cjs >> \"$f\" 2>&1;stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
