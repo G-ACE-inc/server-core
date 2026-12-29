@@ -16,6 +16,18 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
+# Repository namespace imports cover the existing command-center loader
+# (importlib filename module, no scripts path). Direct CLI execution from
+# the scripts directory uses the existing same-directory module path.
+try:
+    from scripts.servercore_result_receipt import ResultReceiptError, registered_publishers, find_bound_receipt
+    from scripts.servercore_result_target import load_target, candidate_targets
+except ModuleNotFoundError as exc:
+    if exc.name != "scripts":
+        raise
+    from servercore_result_receipt import ResultReceiptError, registered_publishers, find_bound_receipt
+    from servercore_result_target import load_target, candidate_targets
+
 MARKER = "GACE_BOUNDED_HOST_RESULT"
 REQ_ID = re.compile(r"^req_[0-9a-f]{24}$")
 SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -41,19 +53,9 @@ def gh_api(path):
     return [item for page in pages for item in page]
 
 
-def find_result(comments, request_id):
-    needle = f"<!-- {MARKER} request_id={request_id} -->"
-    for comment in comments:
-        body = comment.get("body") or ""
-        if needle in body:
-            match = re.search(r"```json\n(.*?)\n```", body, re.S)
-            if not match:
-                continue
-            try:
-                return comment, json.loads(match.group(1))
-            except ValueError:
-                continue
-    return None, None
+def find_result(comments, request_id, *, repository, issue_number, publishers):
+    return find_bound_receipt(comments, request_id=request_id, repository=repository,
+                              issue_number=issue_number, publishers=publishers)
 
 
 def evaluate(record, request_id, command_id, expected_sha, *, host_target=None,
@@ -223,7 +225,7 @@ def write_observation(path, request_id, record=None, comment=None, verdict=None)
     dest.write_text(json.dumps(receipt, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
 
 
-def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
+def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic, target_loader=load_target):
     parser = argparse.ArgumentParser()
     parser.add_argument("--repository", required=True)
     parser.add_argument("--issue", type=int, required=True)
@@ -254,11 +256,28 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
     if not REQ_ID.fullmatch(args.request_id) or not SHA.fullmatch(args.expected_sha):
         print("SERVERCORE_BOUNDED_HOST_RESULT=INPUT_INVALID")
         return 3
+    try:
+        target = target_loader()
+        publishers = registered_publishers(target)
+        registered_issues = [row["issue_number"] for row in candidate_targets(target)]
+        allowed = set(registered_issues)
+        if (args.repository != target["repository"] or
+                any(n not in allowed for n in [args.issue, *args.fallback_issue])):
+            raise ResultReceiptError("RESULT_RECEIPT_TARGET_NOT_ADMITTED")
+    except (ValueError, TypeError, KeyError) as exc:
+        code = str(exc) if isinstance(exc, ResultReceiptError) else "RESULT_PUBLISHER_AUTHORITY_NOT_ADMITTED"
+        print("SERVERCORE_BOUNDED_HOST_RESULT=" + code)
+        return 3
     since = (datetime.now(timezone.utc) - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
     def issue_path(issue):
         return f"repos/{args.repository}/issues/{issue}/comments?per_page=100&since={since}"
     path = issue_path(args.issue)
-    fallback_paths = [issue_path(issue) for issue in args.fallback_issue]
+    # A caller-supplied fallback subset cannot narrow the canonical active
+    # receipt uniqueness check. Historic source-bound lookup remains with
+    # the existing late-receipt recovery, not this new-request active poll.
+    fallback_issues = [*args.fallback_issue, *(n for n in registered_issues
+                       if n != args.issue and n not in args.fallback_issue)]
+    fallback_paths = [(issue, issue_path(issue)) for issue in fallback_issues]
     started = clock()
     deadline = started + max(1, min(args.timeout, 600))
     grace_used = False
@@ -274,28 +293,68 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic):
         print(f"SERVERCORE_BOUNDED_HOST_FAILED_LOOKUPS={api_failures}")
         print(f"SERVERCORE_BOUNDED_HOST_WAIT_SECONDS={max(0, clock() - started):.3f}")
 
+    def receipt_error(error):
+        print("SERVERCORE_BOUNDED_HOST_RESULT=" + str(error))
+        print(f"SERVERCORE_BOUNDED_HOST_REQUEST_ID={args.request_id}")
+        print("SERVERCORE_BOUNDED_HOST_NEXT_ACTION=POLL_SAME_REQUEST_ID_NO_REEXECUTION")
+        write_observation(args.observation_json, args.request_id)
+        emit_lookup_stats()
+        return 3
+
     while True:
         failed_before = api_failures
+        checked_issues = set()
+        found_issue = None
         try:
-            comment, record = find_result(fetch(path), args.request_id)
+            comment, record = find_result(fetch(path), args.request_id,
+                                          repository=args.repository, issue_number=args.issue,
+                                          publishers=publishers)
             successful_reads += 1
+            checked_issues.add(args.issue)
+            if record:
+                found_issue = args.issue
+        except ResultReceiptError as exc:
+            return receipt_error(exc)
         except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
             api_failures += 1
             comment = record = None
-        # Prefer the original dispatch target. Only check registered standby
-        # targets during a prolonged wait (and once at deadline), covering a
-        # concurrent rollover without doubling ordinary fast-result reads.
+        # Prefer the original dispatch target; scan standbys during prolonged
+        # waits as before. On actual receipt discovery, complete the bounded
+        # candidate lookups before declaring it unique across this request pool.
         if not record and fallback_paths and (clock() >= next_fallback or clock() >= deadline):
             next_fallback = clock() + 30
-            for alternate in fallback_paths:
+            for issue, alternate in fallback_paths:
                 try:
-                    comment, record = find_result(fetch(alternate), args.request_id)
+                    comment, record = find_result(fetch(alternate), args.request_id,
+                                                  repository=args.repository, issue_number=issue,
+                                                  publishers=publishers)
                     successful_reads += 1
+                    checked_issues.add(issue)
+                except ResultReceiptError as exc:
+                    return receipt_error(exc)
                 except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
                     api_failures += 1
                     comment = record = None
                 if record:
+                    found_issue = issue
                     break
+        if record:
+            for issue, alternate in [(args.issue, path), *fallback_paths]:
+                if issue == found_issue or issue in checked_issues:
+                    continue
+                try:
+                    _, other = find_result(fetch(alternate), args.request_id,
+                                           repository=args.repository, issue_number=issue,
+                                           publishers=publishers)
+                    successful_reads += 1
+                except ResultReceiptError as exc:
+                    return receipt_error(exc)
+                except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+                    api_failures += 1
+                    comment = record = None
+                    break
+                if other is not None:
+                    return receipt_error(ResultReceiptError("RESULT_PUBLICATION_AMBIGUOUS"))
         if record:
             code, verdict = evaluate(record, args.request_id, args.command_id, args.expected_sha,
                                      host_target=args.host_target, repo_sha=args.repo_sha,
