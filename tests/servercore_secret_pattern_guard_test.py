@@ -98,6 +98,33 @@ class SecretPatternGuardTests(unittest.TestCase):
         self.assertEqual(guard.classify_grep_line(record(command + "\n" + assignment("token", "sample", "literal", "value"))), "literal")
         self.assertEqual(guard.classify_grep_line(line(assignment("session", path))), "literal")
 
+    def test_exact_numeric_job_usage_final_field_only(self):
+        import json
+        prefix = ".github/chat-host-requests/req_" + "1"*24 + ".json:1:"
+        def record(command):
+            return prefix + '    "command": ' + json.dumps(command)
+        key = "tokens_consumed"
+        value = "m.job." + key
+        expression = key + ":" + value
+        command = "JSON.stringify({" + expression + "})"
+        self.assertEqual(guard.classify_grep_line(record(command)), "code")
+        self.assertEqual(guard.classify_grep_line(record("JSON.stringify({state:1," + expression + "})")), "code")
+        for bad in (
+                command.replace("m.job.", "x.job."),
+                command.replace("m.job.", "m.other."),
+                command.replace(value, value + "_extra"),
+                command.replace(key + ":", "token:"),
+                "[" + expression + "}",
+                "{" + expression + "]",
+                command + "; " + assignment("password", "synthetic", "_bad", "_password")):
+            self.assertEqual(guard.classify_grep_line(record(bad)), "literal")
+        # Existing dotted-code comma policy remains unchanged.
+        self.assertEqual(guard.classify_grep_line(record("{" + expression + ",state:1}")), "code")
+        self.assertNotEqual(guard.classify_grep_line(record("{" + key + ':"' + value + '"}')), "code")
+        self.assertEqual(guard.classify_grep_line(line(command)), "literal")
+        compact = json.dumps({"bounded_host_request": {"command": command}}, separators=(",", ":"))
+        self.assertEqual(guard.classify_grep_line(prefix + compact), "literal")
+
     def test_exact_sql_column_join_not_credential_literal(self):
         import json
         prefix = ".github/chat-host-requests/req_" + "1"*24 + ".json:1:"
