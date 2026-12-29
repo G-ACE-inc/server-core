@@ -47,6 +47,7 @@ jobs:
           python3 -m unittest discover -s tests -p 'servercore_result_target_test.py' -v
           python3 -m unittest discover -s tests -p 'servercore_result_return_test.py' -v
           python3 -m unittest discover -s tests -p 'servercore_result_successor_prepare_test.py' -v
+          python3 -m unittest scripts.servercore_result_receipt_test scripts.servercore_result_sink_bounded_poll_test scripts.servercore_bounded_result_poll_test -v
 
       - name: Agent continuation diagnostic regression
         if: steps.scope.outputs.remote_chat == 'true'

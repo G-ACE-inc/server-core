@@ -9,6 +9,11 @@ from pathlib import Path
 import subprocess
 import sys
 
+try:
+    from .servercore_result_receipt import ResultReceiptError, registered_publishers
+except ImportError:
+    from servercore_result_receipt import ResultReceiptError, registered_publishers
+
 
 CONTRACT = Path(__file__).resolve().parents[1] / "operations" / "github-project-bounded-host.json"
 OWNER = "G-ACE-inc/server-core"
@@ -290,6 +295,12 @@ def main(argv=None):
                 raise ResultTargetError("RESULT_TARGET_CONTRACT_UNAVAILABLE") from None
             print(json.dumps(plan_successor(target, hashlib.sha256(raw).hexdigest()), sort_keys=True))
             return 0
+        # A new dispatch must have a return-authority contract. Read-only
+        # inspection and Owner preparation remain possible even if it is absent.
+        try:
+            registered_publishers(target)
+        except ResultReceiptError as exc:
+            raise ResultTargetError(str(exc)) from None
         selected, count = _select_available_target_with_count(target)
         warning = dispatch_capacity_warning(target, selected, count)
         if warning:
