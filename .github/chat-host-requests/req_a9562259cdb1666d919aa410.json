@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8201735835",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-r2-original-retention-dispatch.XXXXXXXX);f=\"$d/probe.sh\";gh api \"repos/$repo/git/blobs/f5749d4a839edf85fcf517ce6cf1f1e5de9556ac\" --jq .content|base64 -d > \"$f\";[[ $(git hash-object \"$f\") == f5749d4a839edf85fcf517ce6cf1f1e5de9556ac && $(sha256sum \"$f\"|cut -d' ' -f1) == a84100d11e7ec958f0415232c2f81ddf4e50f52b0849418610442a3c1786619f ]];bash -n \"$f\";bash \"$f\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
