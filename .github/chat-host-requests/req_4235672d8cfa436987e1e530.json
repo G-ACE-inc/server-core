@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:51ac0704f4037d50b41d6433d370b43e89fb60521f1e58943da901364f249b63;src=/tmp/dots-r2-cumulative-4235672d.wiW07PxK/A;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect \"$img\" --format '{{.Id}}') == \"$img\" && $(sha256sum \"$src/server/workflow.js\"|cut -d' ' -f1) == b9cadd98f8f148f845b17e5c32c0c9a3d4ac2afff9c11910e8ff3cd74dc1ecf7 && $(sha256sum \"$src/server/control/native-scout-window.js\"|cut -d' ' -f1) == f7615afe6c834f65f4fd64e083abff978c10aada8bb9436a8cf7a3db1d4598e8 && $(sha256sum \"$src/server/adapters/command-model-gate.js\"|cut -d' ' -f1) == 44f82e54e2068ea6a9c5ffe4a05afb3c5d300c9208b20d9c8700f48ebee84b11 && $(sha256sum \"$src/server/control/invocation-compiler.js\"|cut -d' ' -f1) == b1124316f60138b249a4714f70c7cce2aa239c678b543183df07b1036d22bd75 && $(sha256sum \"$src/server/control/role-work-item/adapters/local-reviewer-work-item-adapter.js\"|cut -d' ' -f1) == 53935a6ca30d520654d946f41b85422dca1cbbe045cb0e9d763014324e375d8c ]];st=$(mktemp -d /tmp/dots-r2-scoped-wire-4235672d.XXXXXXXX);f=\"$st/result.txt\";stage=capture;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s NO_GENERATION=true\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2 cumulative exact SDK scoped wire capture, synthetic fixture only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-scoped-cumulative-wire-capture-4235672d.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st BASIS=$img\" > \"$f\";mkdir \"$st/out\";chmod 700 \"$st/out\";gh api \"repos/$repo/contents/r2-live-window-20261229/r2-scoped-claim-wire-capture.test.cjs?ref=440c3ccd4fa9d5b7fe273866bd71323ff1c9b821\" --jq .content|base64 -d > \"$st/capture.cjs\";[[ $(git hash-object \"$st/capture.cjs\") == 722397d34984f8a6575f9f7d007ecd29224265de ]];chmod 644 \"$st/capture.cjs\";opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 768m --pids-limit 100 --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);mounts=();for p in server/workflow.js server/control/native-scout-window.js server/control/dap-evidence-policy.js server/adapters/command-model-gate.js server/control/invocation-compiler.js server/control/role-work-item/adapters/local-reviewer-work-item-adapter.js;do mounts+=(-v \"$src/$p:/app/$p:ro\");done;timeout 60 docker run \"${opts[@]}\" \"${mounts[@]}\" -v \"$st/capture.cjs:/app/server/tests/capture.cjs:ro\" -v \"$st/out:/capture:rw\" --entrypoint node \"$img\" --test server/tests/capture.cjs >> \"$f\" 2>&1;[[ -f \"$st/out/new.json\" && ! -L \"$st/out/new.json\" && $(stat -c %s \"$st/out/new.json\") -lt 65536 ]];stage=compare;docker run \"${opts[@]}\" --entrypoint node \"$img\" -e 'console.log(JSON.stringify(require(\"/app/server/adapters/command-model-gate.js\").scoutWorkItemResponseFormat(true)))' > \"$st/base-format.json\";python3 -c 'import pathlib,json,sys,copy,hashlib;p=pathlib.Path(sys.argv[1]);raw=(p/\"out/new.json\").read_bytes();v=json.loads(raw);orig=copy.deepcopy(v);old_format=json.loads((p/\"base-format.json\").read_text());assert v[\"response_format\"][\"type\"]==\"json_object\" and v[\"max_tokens\"]==4096 and v[\"ai_core_inference\"][\"purpose\"]==\"code_scout\";addition=\" Optional claims must use type FACT, INFERENCE, HYPOTHESIS, UNKNOWN, or REJECTED; FACT/INFERENCE require admitted evidence_refs, HYPOTHESIS requires falsification_condition, REJECTED requires counter_evidence_refs. Keep actual quoted source and its admitted reference.\";m=[x for x in v[\"messages\"] if x[\"role\"]==\"system\"];assert len(m)==1 and m[0][\"content\"].count(addition)==1;m[0][\"content\"]=m[0][\"content\"].replace(addition,\"\");v[\"response_format\"]=old_format;assert [x for x in v[\"messages\"] if x[\"role\"]!=\"system\"]==[x for x in orig[\"messages\"] if x[\"role\"]!=\"system\"];(p/\"out/old.json\").write_text(json.dumps(v,ensure_ascii=False,separators=(\",\",\":\")));print(\"SCOPED_WIRE_PAIR_EXACT_NEW_CAPTURE_BASELINE_EQUIVALENT_SYSTEM_AND_SCHEMA_ONLY\");print(\"NEW_SHA=\"+hashlib.sha256(raw).hexdigest());print(\"OLD_SHA=\"+hashlib.sha256((p/\"out/old.json\").read_bytes()).hexdigest())' \"$st\" >> \"$f\";stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
