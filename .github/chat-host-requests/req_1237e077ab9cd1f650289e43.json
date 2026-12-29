@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:74b1c14317c92230d284d7b7587579ddb42c424c845aa625251d69928c5cb27b;w=/tmp/dots-e07-ordinary-wire-1216.KZNL7bGa/wire.private.json;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-1216 --format '{{.Id}}') == \"$img\" && $(sha256sum \"$w\"|cut -d' ' -f1) == 061a5053d64330d432f772254cd8c75bea45b587086ca311be197b59642e2b44 ]];d=$(mktemp -d /tmp/dots-e07-jit-scope-1237.XXXXXXXX);docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus .5 --memory 256m --user 1000:1000 -v \"$w:/wire.json:ro\" --entrypoint node \"$img\" -e 'const fs=require(\"node:fs\"),a=require(\"node:assert/strict\"),c=require(\"/app/server/control/invocation-compiler.js\");const w=JSON.parse(fs.readFileSync(\"/wire.json\"));const msg=w.messages.find(m=>typeof m.content===\"string\"&&m.content.includes(\"patch_packet\"));a.ok(msg);const task=msg.content;const selected=c.compileInvocation(\"patch_engineer\",{task}).selected_skill_ids,eligible=c.taskEligibleSkills(\"patch_engineer\",task).map(s=>s.id);const joined=w.messages.filter(m=>typeof m.content===\"string\").map(m=>m.content).join(\"\\n\");const rec=joined.match(/the owner recommends ([^\\.\\n]*)\\. Load a needed procedure/);console.log(JSON.stringify({selected_skill_ids:selected,eligible_skill_ids:eligible,owner_recommends_line:rec?rec[1].split(\", \").filter(x=>/^[a-z0-9-]{1,64}$/.test(x)):[],source_ready:joined.includes(\"already contains complete SHA-verified original\"),phase_foundation_ids:[\"reproduce-before-fix\",\"minimal-diff-planner\"],skill_id_only:true}));' > \"$d/skill-scope.json\";for f in invocation-compiler.js skill-registry.js;do docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus .5 --memory 128m --user 1000:1000 --entrypoint cat \"$img\" \"/app/server/control/$f\" > \"$d/$f\";done;for f in skill-scope.json invocation-compiler.js skill-registry.js;do python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact current E07 owner JIT compiler and finite eligible IDs (no actual tool arguments)\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-jit-scope-1237-$f\" --input - --jq .content.sha;done"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
