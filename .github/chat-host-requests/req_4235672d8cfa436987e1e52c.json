@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:ab56a1c8d39fc396480a510de292c90d41499d2da1412f25b077742c20031cd0;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-freshscope:4235672d --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-r2-scoped-claim-v2-4235672d.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2 scoped claims schema and actual pinned SDK+semantic retention\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-scoped-claim-actual-api-v2-4235672d.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st IMAGE=$img\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/$1/$2?ref=$3\" --jq .content|base64 -d > \"$4\";[[ $(git hash-object \"$4\") == \"$5\" ]];};mkdir -p \"$st/src/server/control\" \"$st/src/server/adapters\";ref=59a66342264d740a8d13ad93a9644f6dd3351545;fetch r2-live-window-20261229 r2-scoped-claim-contract-v2.patch 11a258c04935375bcb3984bfbe98aa6eaac54b3c \"$st/claim.patch\" f754b9d582d1ff8613fd8cfdfc8f4a3d60c73ae1;fetch r2-live-window-20261229 r2-scoped-claim-contract.test.cjs \"$ref\" \"$st/unit.cjs\" 6e453400b213ee9d6ef92ef4a3682a0948346189;fetch r2-live-window-20261229 r2-scoped-claim-api.test.cjs \"$ref\" \"$st/api.cjs\" 04d8a223ab812b4b1ef22a4a2af3d3d6dcf0a46b;fetch r2-live-window-20261229 r2-semantic-later-page-api.test.cjs 8e9fc827dae0afc174d2c1bcda0bfd1d0eda1b35 \"$st/later.cjs\" 4843ae6e796c8d9a0e3de67cae53324363da9a5e;fetch r2-live-window-20261229 r2-semantic-first-failure-v2.patch a16f1be7a0d1460a7c526416d978c24327e08dd7 \"$st/semantic.patch\" 5365e8257af6e3afb1c714091bb0f8a16c5ece1d;opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 0.5 --memory 768m --pids-limit 100 --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);for p in server/workflow.js server/adapters/command-model-gate.js server/control/invocation-compiler.js;do docker run \"${opts[@]}\" --entrypoint /bin/cat \"$img\" \"/app/$p\" > \"$st/src/$p\";done;[[ $(sha256sum \"$st/src/server/workflow.js\"|cut -d' ' -f1) == 26c0dcfecfd0f7962868e7a2dd5052654679576a5ae395e466bf3fe4eae49cb0 && $(sha256sum \"$st/src/server/adapters/command-model-gate.js\"|cut -d' ' -f1) == 13e83fd64e952bcb23d8a8afc8af707f8f71240a325e8189959b4338c09e8598 && $(sha256sum \"$st/src/server/control/invocation-compiler.js\"|cut -d' ' -f1) == 029374e41c435d35b6d1dd92d5e87faba0ce41e61eb78307d6f40491a8b6229a ]];stage=apply;(cd \"$st/src\";git apply --check \"$st/semantic.patch\";git apply \"$st/semantic.patch\";git apply --check \"$st/claim.patch\";git apply \"$st/claim.patch\");find \"$st\" -type f -exec chmod 644 {} +;for p in server/workflow.js server/adapters/command-model-gate.js server/control/invocation-compiler.js;do sha256sum \"$st/src/$p\" >> \"$f\";done;stage=red;set +e;timeout 15 docker run \"${opts[@]}\" -v \"$st/unit.cjs:/app/server/tests/unit.cjs:ro\" --entrypoint node \"$img\" --test server/tests/unit.cjs >> \"$f\" 2>&1;r=$?;set -e;echo BASELINE_EXIT=$r >> \"$f\";[[ \"$r\" == 1 ]];stage=candidate;mounts=();for p in server/workflow.js server/adapters/command-model-gate.js server/control/invocation-compiler.js;do mounts+=(-v \"$st/src/$p:/app/$p:ro\");done;timeout 115 docker run \"${opts[@]}\" \"${mounts[@]}\" -v \"$st/unit.cjs:/app/server/tests/unit.cjs:ro\" -v \"$st/api.cjs:/app/server/tests/api.cjs:ro\" -v \"$st/later.cjs:/app/server/tests/later.cjs:ro\" --entrypoint node \"$img\" --test --test-concurrency=1 server/tests/unit.cjs server/tests/api.cjs server/tests/later.cjs >> \"$f\" 2>&1;stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
