@@ -181,6 +181,7 @@ class ResultSinkReadinessTests(unittest.TestCase):
                 return
             # Real readiness requires the existing publisher to be alive. An
             # inert worker suffices here; this read-only test must never POST.
+            self.assertFalse(server.verify_request(None, None))
             stop_publisher = threading.Event()
             publisher = threading.Thread(target=stop_publisher.wait, daemon=True)
             server.bind_publisher(publisher)
