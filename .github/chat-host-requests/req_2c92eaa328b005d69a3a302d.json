@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8192002076",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r2-locator-v2-image.hn5mdLuJ;ctr=dots-r2-real-20261229-d3272333-debug-ai-1;uuid=3ed0f687-082f-4031-a97e-6277f5a166a7;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$st/packet.json\"|cut -d' ' -f1) == bd0998a989bd5b49a079d756015f653883d68859cccec37432e078cebac66cef && $(head -n1 \"$st/dispatched\") == \"$uuid\" && $(docker inspect \"$ctr\" --format '{{.Id}} {{.Image}}') == \"606b05cbccfb0a163e2c61fef3926388ce8807d67c85314f0ddd22a9ac44c78d sha256:51cea5f8240e3810914dccf1c81af4a2ef003d6a43f1222660f068832181a416\" ]];f=$(mktemp /tmp/r2-locator-v2-live.XXXXXXXX);l=\"$f.lookup\";curl --noproxy '*' --max-time 10 -fsS -H 'Content-Type: application/json' --data-binary @\"$st/packet.json\" http://127.0.0.1:18958/v1/develop/lookup > \"$l\";python3 -c 'import json,sys,re;j=json.load(open(sys.argv[1]));d=(j.get(\"run_status\")or{}).get(\"durable\")or{};e=d.get(\"last_execution_failure\")or{};assert j.get(\"request_id\")==sys.argv[2];v=j.get(\"run_id\");assert v is None or re.fullmatch(r\"run_[a-z0-9_]+\",v);print(json.dumps(dict(request_id=j.get(\"request_id\"),run_id=v,state=j.get(\"state\"),job=d.get(\"job_status\"),generation=d.get(\"generation\"),active_in_process=d.get(\"active_in_process\"),failure_code=e.get(\"code\"),last_execution_error=d.get(\"last_execution_error\"),complete=j.get(\"complete\"))))' \"$l\" \"$uuid\" > \"$f\";timeout 8s docker exec ai-core-model-gate python3 -B -c 'import http.client,socket,json;exec(\"class U(http.client.HTTPConnection):\\n def connect(self):\\n  self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);self.sock.settimeout(3);self.sock.connect(\\\"/run/ai-core-backend/mimo9b.sock\\\")\");c=U(\"localhost\",timeout=3);c.request(\"GET\",\"/slots\");r=c.getresponse();s=json.loads(r.read(1048576));assert r.status==200;print(json.dumps(dict(mimo_slots=[{k:x.get(k) for k in (\"n_ctx\",\"n_prompt_tokens\",\"n_prompt_tokens_processed\",\"is_processing\")} for x in s])))' >> \"$f\" || printf 'SLOT_READBACK_NOT_OBSERVED\\n' >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"One finite same fresh R2 UUID lookup and physical slot evidence\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-locator-v2-actual-lookup-9a3a302d.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
