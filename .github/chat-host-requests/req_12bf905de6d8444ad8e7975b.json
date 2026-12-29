@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178043563",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != PRIVATE ]; then printf 'PRIVATE_PROOF_UNAVAILABLE\\n'; exit 45; fi; data=$(python3 -B -c 'exec(\"import json,subprocess,re,base64,pathlib,urllib.request\\nsvc=\\\"gserver-terminal-host.service\\\"\\np=subprocess.run([\\\"journalctl\\\",\\\"--user\\\",\\\"-u\\\",svc,\\\"--since\\\",\\\"2026-12-29 07:20:00 UTC\\\",\\\"--no-pager\\\",\\\"-o\\\",\\\"json\\\"],capture_output=True,text=True,timeout=20)\\nentries=[]\\nfor l in p.stdout.splitlines():\\n try: d=json.loads(l); msg=d.get(\\\"MESSAGE\\\",\\\"\\\")\\n except ValueError: continue\\n if not isinstance(msg,str):continue\\n if re.search(r\\\"Traceback|Exception|Error|Failed|Main process exited|Scheduled restart|Starting|Started|Stopping|Stopped|exit-code|address already in use|Permission denied\\\",msg,re.I):\\n  if re.search(r\\\"-----BEGIN|gh[pousr]_|github_pat_|(?i:Bearer\\\\s+)|(?i:password|secret|token|authorization)\\\\s*[:=]\\\",msg): msg=\\\"[RESTRICTED_MESSAGE]\\\"\\n  else: msg=re.sub(r\\\"https?://[^\\\\s]+\\\",\\\"[URL]\\\",msg); msg=re.sub(r\\\"[A-Za-z0-9+/=_-]{48,}\\\",\\\"[OPAQUE]\\\",msg); msg=msg[:350]\\n  entries.append({\\\"time\\\":d.get(\\\"__REALTIME_TIMESTAMP\\\"),\\\"pid\\\":d.get(\\\"_PID\\\"),\\\"message\\\":msg})\\nq=subprocess.run([\\\"systemctl\\\",\\\"--user\\\",\\\"--no-pager\\\",\\\"show\\\",svc,\\\"-p\\\",\\\"MainPID\\\",\\\"-p\\\",\\\"ActiveState\\\",\\\"-p\\\",\\\"SubState\\\",\\\"-p\\\",\\\"Result\\\",\\\"-p\\\",\\\"ExecMainCode\\\",\\\"-p\\\",\\\"ExecMainStatus\\\",\\\"-p\\\",\\\"NRestarts\\\",\\\"-p\\\",\\\"ExecMainStartTimestamp\\\"],capture_output=True,text=True,timeout=10)\\ntry: health=json.load(urllib.request.urlopen(\\\"http://127.0.0.1:8790/healthz\\\",timeout=3)).get(\\\"ok\\\") is True\\nexcept Exception: health=False\\nh=subprocess.check_output([\\\"git\\\",\\\"-C\\\",\\\"/home/gace/server-core\\\",\\\"rev-parse\\\",\\\"HEAD\\\"],text=True,timeout=10).strip()\\ndata={\\\"head\\\":h,\\\"journal_exit\\\":p.returncode,\\\"journal_entries\\\":entries[-100:],\\\"service\\\":q.stdout.splitlines(),\\\"health\\\":health}\\nb=json.dumps(data,indent=2,sort_keys=True).encode();print(json.dumps({\\\"message\\\":\\\"Preserve restricted Gserver Terminal restart failure diagnostics\\\",\\\"branch\\\":\\\"dots/formal-integration-20261228\\\",\\\"content\\\":base64.b64encode(b).decode(\\\"ascii\\\")}))\\n\")') || { printf 'DIAGNOSTIC_READBACK_FAILED\\n'; exit 46; }; printf '%s' \"$data\" | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-terminal-restart-diagnostic-req_12bf905de6d8444ad8e7975b.json --input - --jq .commit.sha 2>/dev/null || { printf 'PRIVATE_PROOF_WRITE_FAILED\\n'; exit 47; }; printf 'GSERVER_RESTART_DIAGNOSTIC_PUBLISHED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
