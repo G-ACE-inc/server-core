@@ -41,7 +41,20 @@ def load_target(path=CONTRACT):
             or any(type(n) is not int or n < 1 for n in successors)
             or len(set([issue, *successors])) != 1 + len(successors)):
         raise ResultTargetError("RESULT_TARGET_CONTRACT_INVALID")
+    if "previous_registry" in target:
+        validate_registry_link(target, target["previous_registry"])
     return target
+
+
+def validate_registry_link(target, link):
+    active = [target["issue_number"], *target.get("successor_issue_numbers", [])]
+    if (not isinstance(link, dict) or set(link) != {"source_sha", "retired_issue_number", "evidence_sha256"}
+            or not isinstance(link.get("source_sha"), str) or not re.fullmatch(r"[0-9a-f]{40}", link["source_sha"])
+            or not isinstance(link.get("evidence_sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", link["evidence_sha256"])
+            or type(link.get("retired_issue_number")) is not int or link["retired_issue_number"] < 1
+            or link["retired_issue_number"] in active):
+        raise ResultTargetError("RESULT_REGISTRY_HISTORY_INVALID")
+    return link
 
 
 def candidate_targets(target):
