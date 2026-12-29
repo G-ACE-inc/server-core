@@ -267,3 +267,5 @@ Do not copy delegation policy or changing Runtime/Current into this navigation i
 - `scripts/servercore_result_successor_tick.py`: bounded Owner-local metadata-only entry into existing successor preparation; current Source/actor/lock/previous-attempt checks, no automatic adoption.
 - `operations/systemd/user/gace-servercore-owner-successor.{service,timer}`: disabled-by-default user systemd candidate assets; no auto-install or enable.
 - `tests/servercore_result_successor_tick_test.py`: isolated Owner tick contract and refusal tests.
+
+- `scripts/servercore_result_sink_lifecycle_test.py`: isolated UNIX transport reproduction and publisher liveness / admitted handler drain / bounded recovery / ordinary shutdown / unknown result preservation.

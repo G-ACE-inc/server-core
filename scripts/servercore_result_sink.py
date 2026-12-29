@@ -770,8 +770,81 @@ class Handler(socketserver.StreamRequestHandler):
         self.wfile.write((json.dumps(reply, separators=(",", ":")) + "\n").encode("utf-8"))
 
 
+def run_publisher(*args, **kwargs):
+    """A dead publisher must be observed without exposing exception contents."""
+    try:
+        publisher_loop(*args, **kwargs)
+    except Exception:
+        # The existing publication path retains its durable pin/unknown state.
+        # Never log an unexpected exception carrying remote response material.
+        print("RESULT_PUBLISHER_LOOP_TERMINATED", flush=True)
+
+
+# Each accepted connection already has a 30-second I/O timeout. Allow an
+# admitted handler to finish a durable write/ACK, but do not keep a falsely
+# healthy Sink alive indefinitely if a handler is stuck. The Writer retains
+# its pending marker until a verified durable ACK; restart never runs commands.
+PUBLISHER_RECOVERY_DRAIN_SECONDS = 35
+
+
 class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
+
+    def __init__(self, *args, **kwargs):
+        self.publisher_thread = None
+        self._handler_lock = threading.Lock()
+        self._active_handlers = 0
+        self._publisher_recovery_deadline = None
+        super().__init__(*args, **kwargs)
+
+    def bind_publisher(self, thread):
+        if self.publisher_thread is not None:
+            raise SinkError("RESULT_PUBLISHER_ALREADY_BOUND")
+        self.publisher_thread = thread
+
+    def _publisher_stopped(self):
+        return self.publisher_thread is None or not self.publisher_thread.is_alive()
+
+    def verify_request(self, request, client_address):
+        # A successful local query must not mask a dead result publisher.
+        return not self._publisher_stopped() and super().verify_request(request, client_address)
+
+    def process_request(self, request, client_address):
+        with self._handler_lock:
+            # Recheck at the handler admission boundary. Requests admitted
+            # before the worker is observed dead may finish; no new ones do.
+            if self._publisher_stopped():
+                self.shutdown_request(request)
+                return
+            self._active_handlers += 1
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            with self._handler_lock:
+                self._active_handlers -= 1
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            with self._handler_lock:
+                self._active_handlers -= 1
+
+    def service_actions(self):
+        super().service_actions()
+        if not self._publisher_stopped():
+            return
+        with self._handler_lock:
+            if self._active_handlers == 0:
+                raise SinkError("RESULT_PUBLISHER_THREAD_STOPPED")
+            now = time.monotonic()
+            if self._publisher_recovery_deadline is None:
+                self._publisher_recovery_deadline = now + PUBLISHER_RECOVERY_DRAIN_SECONDS
+            elif now >= self._publisher_recovery_deadline:
+                # No handler is an execution owner. A lost ACK is recovered
+                # by the existing same-ID result-only retry/atomic ledger.
+                raise SinkError("RESULT_PUBLISHER_RECOVERY_DRAIN_DEADLINE")
 
 
 def watch_socket(path, inode):
@@ -801,7 +874,9 @@ def serve(path=SOCKET_PATH):
             if stat.S_IMODE(info.st_mode) & 0o007:
                 raise SinkError("SOCKET_WORLD_ACCESS_DENIED")
             threading.Thread(target=watch_socket, args=(path, info.st_ino), daemon=True).start()
-            threading.Thread(target=publisher_loop, daemon=True).start()
+            publisher = threading.Thread(target=run_publisher, daemon=True)
+            server.bind_publisher(publisher)
+            publisher.start()
             _WAKE.set()  # publish anything left unpublished before a restart
             server.serve_forever()
     finally:
