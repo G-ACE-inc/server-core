@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:7887b297de7de9e0544555e18fd735a73728d7cf06e98b9298763d6178500c5a;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-0743 --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-e07-green-reference-0752.XXXXXXXX);f=\"$st/admission.txt\";stage=materialize;publish(){ local rc=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s NO_MODEL_DISPATCH=true\\n' \"$stage\" \"$rc\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact Master-approved existing E07 green reference fixture source-only admission and genuine baseline oracle\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-green-reference-host-admission-0752.txt\" --input - --jq .content.sha;exit \"$rc\";};trap publish EXIT;printf 'STAGE=%s IMAGE=%s\\n' \"$st\" \"$img\" > \"$f\";mkdir -m700 \"$st/suite\";fetch(){ gh api \"repos/$1/contents/$2?ref=$3\" --jq .content|base64 -d > \"$4\";[[ $(git hash-object \"$4\") == \"$5\" ]];chmod 644 \"$4\";};fetch seigo-gace/debug-ai scripts/real-debug-suite.cjs 5f91763643ccd9ec9814f20c5c60328dd738f739 \"$st/suite/real-debug-suite.cjs\" d21c20053846fa6eeaeb61981ab3fe3126ebeb86;fetch seigo-gace/debug-ai scripts/real-debug-corpus.json 5f91763643ccd9ec9814f20c5c60328dd738f739 \"$st/suite/real-debug-corpus.json\" a2f41fd3c35def15705717f7b2b45242da50ad1b;fetch \"$repo\" dots-formal-lord-20261228/e07-green-reference-admission-preflight-1229.cjs 23807e51abf72725b68af9efa58e4a778a1bbb19 \"$st/green-preflight.cjs\" 40e9cf2795952d260cb58eb1694e3608560835a6;[[ $(sha256sum \"$st/green-preflight.cjs\"|cut -d' ' -f1) == b86ede899dbeac3348d6b6e8ce354f84b434361df6a886a2786bc39413127e9c ]];opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 256m --tmpfs /tmp:rw,nosuid,nodev,size=32m --user 1000:1000 --entrypoint node);stage=generate_existing_reference;timeout 15s docker run \"${opts[@]}\" -v \"$st:/stage:rw\" \"$img\" -e 'const s=require(\"/stage/suite/real-debug-suite.cjs\");s.writeNew(\"/stage/reference\",s.payload(s.select(\"L5-02\"),{reference:true,holdout:false}))';git -C \"$st/reference\" init -q;git -C \"$st/reference\" add -- .;GIT_AUTHOR_DATE='2026-12-29T00:00:00Z' GIT_COMMITTER_DATE='2026-12-29T00:00:00Z' git -C \"$st/reference\" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name='E07 isolated fixture' -c user.email='fixture@example.invalid' commit -qm 'E07 reference baseline fixture candidate only';[[ $(git -C \"$st/reference\" rev-parse HEAD) == d63b5d1b6b9da7f94eb1736276f11d5ffc5936b3 && $(git -C \"$st/reference\" rev-parse HEAD^{tree}) == 3b8de5f98798e79ccd0bd2089a9268ed2a65e158 ]];stage=read_only_preflight;timeout 20s docker run \"${opts[@]}\" -v \"$st:/stage:ro\" \"$img\" /stage/green-preflight.cjs /stage/reference /stage/suite/real-debug-suite.cjs >> \"$f\";stage=baseline_oracle;for x in index core load;do timeout 10s docker run \"${opts[@]}\" -v \"$st/reference:/reference:ro\" \"$img\" --check \"/reference/src/$x.cjs\";done;timeout 20s docker run \"${opts[@]}\" -v \"$st/reference:/reference:ro\" -w /reference \"$img\" reproduce.cjs > \"$st/oracle.txt\" 2>&1;grep -E '^DEBUGAI_ORACLE_COMPLETE:[a-f0-9]{64}$' \"$st/oracle.txt\" >> \"$f\";[[ -z $(git --no-optional-locks -C \"$st/reference\" status --porcelain --untracked-files=all) ]];echo BASELINE_GENUINE_ORACLE_PASS_SOURCE_UNCHANGED_NOT_E07_FORMAL >> \"$f\";stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
