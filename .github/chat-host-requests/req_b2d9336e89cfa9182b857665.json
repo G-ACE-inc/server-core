@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178419404",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;ctr=dots-r2-real-20261229-0704-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker inspect \"$ctr\" --format '{{.Id}} {{.Image}}') == 'c6ae515be54e59e7f3b626eaac3998d7897d7fc5c356d65a188cb24ec4099258 sha256:ecd56b6a7427742614162e887222fe37f6257852959eb1ba87a457a6dcdfe7e1' ]]; f=$(mktemp /tmp/r2-same-run-observation.XXXXXXXX);timeout 15s docker exec \"$ctr\" node -e 'const fs=require(\"node:fs\"),p=require(\"node:path\"),a=require(\"node:assert/strict\"),{decodeEnvelope}=require(\"/app/orchestrator/durable-primitives.js\"),{digestManifest}=require(\"/app/orchestrator/execution-manifest.js\");const id=\"run_my8edrte_5ddf2f57db\",c=[\"/app/runtime\",\"/app/runtime/durable\"].filter(x=>fs.existsSync(p.join(x,\"durable/run-state-v2\",id+\".json\")));a.equal(c.length,1);const d=x=>decodeEnvelope(fs.readFileSync(p.join(c[0],x)));let state,manifest;for(let i=0;i<3;i++){try{const s=d(\"durable/run-state-v2/\"+id+\".json\"),m=d(\"durable/execution-manifest/\"+s.execution_ref.manifest_id+\".json\");if(m.digest===s.execution_ref.digest&&digestManifest(m)===m.digest&&m.job.status===s.job_status){state=s;manifest=m;break}}catch{}}a.ok(state&&manifest,\"CONCURRENT_CHANGE\");const refs=manifest.workflow_input_refs||{},keys=Object.keys(refs),evidence=[];const dir=p.join(c[0],\"durable/effect-ledger\");if(fs.existsSync(dir))for(const n of fs.readdirSync(dir).filter(n=>n.endsWith(\".json\")&&!n.endsWith(\".dispatch.json\"))){try{const e=d(\"durable/effect-ledger/\"+n);if(e.run_id!==id)continue;const q={op:e.operation_name,status:e.status};if(e.status===\"SUCCEEDED\"&&e.result_ref===\"durable/tool-result/\"+e.effect_id+\".json\"){const r=d(e.result_ref),v=r.data;q.result_status=r.status;q.bytes=Buffer.byteLength(JSON.stringify(r),\"utf8\");q.read_chars=typeof v?.content===\"string\"?v.content.length:null;q.search_hits=Array.isArray(v)?v.length:null}evidence.push(q)}catch{}}\nconst refusals=[];for(const [k,v] of Object.entries(refs))if(k.startsWith(\"native_scout_refusal_\"))try{const q=d(v).payload.native_scout_capacity_refusal;refusals.push({model_request:q.model_request,token_budget:q.token_budget,completed_tool_observations:q.completed_tool_observations})}catch{};const cur=manifest.workflow_cursor||{};console.log(JSON.stringify({run_id:id,generation:state.generation,job:manifest.job.status,step_phase:cur.step_phase,role:cur.role??null,step:cur.step??null,effect_count:evidence.length,effects:evidence.slice(0,70),native_ref_count:keys.filter(k=>k.startsWith(\"native_scout\")).length,refusals}));' > \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Observe exact R2 same-Run durable shape without replay\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-0648-same-run-observation-req_b2d9336e89cfa9182b857665.json\" --input - --jq .content.sha;printf 'SAME_RUN_DURABLE_OBSERVATION_ONLY\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
