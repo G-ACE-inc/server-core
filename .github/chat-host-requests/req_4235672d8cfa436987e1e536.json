@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178563011",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r2-real-freshscope-4235672d.rGjBJiQM;ctr=dots-r2-real-20261229-4235672d-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$st/packet.json\"|cut -d' ' -f1) == 396f41842716d385ce61f187172204addae43cbc2dbf79cdb3e187461f515f09 && $(head -n1 \"$st/dispatched\") == 695fc1ba-cd61-48b3-9235-2065ceedacd5 && $(docker inspect \"$ctr\" --format '{{.Id}}') == 3e5111ea64c8dfff5a90b3597f020199ffffa6dfbad0b7d7a141dad46880dfff ]]; out=$(mktemp /tmp/r2-actual-scoped-page-metric.XXXXXXXX);timeout 15s docker exec \"$ctr\" node -e 'const fs=require(\"node:fs\"),p=require(\"node:path\"),a=require(\"node:assert/strict\"),{decodeEnvelope}=require(\"/app/orchestrator/durable-primitives.js\"),{digestManifest}=require(\"/app/orchestrator/execution-manifest.js\");const id=\"run_my8mg7wj_2cd292e771\",roots=[\"/app/runtime\",\"/app/runtime/durable\"].filter(x=>fs.existsSync(p.join(x,\"durable/run-state-v2\",id+\".json\")));a.equal(roots.length,1);const d=x=>decodeEnvelope(fs.readFileSync(p.join(roots[0],x))),s=d(\"durable/run-state-v2/\"+id+\".json\"),m=d(\"durable/execution-manifest/\"+s.execution_ref.manifest_id+\".json\");a.equal(m.digest,s.execution_ref.digest);a.equal(digestManifest(m),m.digest);a.equal(s.job_status,\"BLOCKED\");const rows=Object.entries(m.workflow_input_refs).filter(([k])=>k.startsWith(\"native_scout_page_proof\")).map(([k,v])=>d(v).payload);a.equal(rows.length,1);const r=rows[0],v=r.value;a.equal(r.kind,\"MODEL_STEP_ONLY\");const finite={};for(const k of [\"core_input_count\",\"core_context_limit\",\"core_requested_output_limit\",\"core_effective_output_limit\",\"provider_input_count\",\"provider_output_count\",\"provider_prefill_count\",\"provider_reasoning_count\",\"provider_timing_cache_count\",\"provider_usage_cache_count\",\"answer_reserve_count\",\"requested_answer_reserve_count\",\"reasoning_budget_count\",\"cache_match_count\",\"provider_alignment\",\"physical_cache_verified\",\"model_requests\",\"model_usages\",\"tools\"]){if(typeof v[k]===\"number\"||typeof v[k]===\"boolean\"||v[k]===null||v[k]===\"MATCH\")finite[k]=v[k]};console.log(JSON.stringify({run_id:id,generation:s.generation,step:r.step,kind:r.kind,finite,output_digest:v.output_digest,prior_actual_semantic_output_not_retained:true},null,2));' > \"$out\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Actual prior R2 scoped page finite native metrics and output digest\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$out\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-actual-prior-scoped-page-metrics-4235672d.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
