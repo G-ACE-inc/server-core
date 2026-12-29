@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:7887b297de7de9e0544555e18fd735a73728d7cf06e98b9298763d6178500c5a;prior=/tmp/dots-e07-cumulative-source-0754.ZJuYLi3r;oldtests=/tmp/dots-r2-window-e07-isolated-0742.SmRLKrai;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-0743 --format '{{.Id}}') == \"$img\" && $(grep -c '^FINAL_GUARD=complete HOST_EXIT=0 NO_MODEL_DISPATCH=true$' \"$prior/result.txt\") == 1 && $(sha256sum \"$prior/current/server/workflow.js\"|cut -d' ' -f1) == 0422f33a96e28d876c9aaa1fb43085a33d9e7a65284e6d6f312d5b0a5110b350 ]];st=$(mktemp -d /tmp/dots-e07-green-cumulative-0768.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s NO_MODEL_DISPATCH=true\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact E07 cumulative green baseline phase projection on verified current R2 candidate and independent runtime tests\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-green-cumulative-0768.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;printf 'STAGE=%s BASE_IMAGE=%s\\n' \"$st\" \"$img\" > \"$f\";mkdir -p \"$st/src/server\" \"$st/only/server\";cp \"$prior/current/server/workflow.js\" \"$st/src/server/workflow.js\";cp \"$prior/original/server/workflow.js\" \"$st/only/server/workflow.js\";fetch(){ gh api \"repos/$repo/contents/dots-formal-lord-20261228/$1?ref=$2\" --jq .content|base64 -d > \"$3\";[[ $(git hash-object \"$3\") == \"$4\" ]];chmod 644 \"$3\";};fetch e07-green-baseline-stage-projection-0755.patch be1455e919395908c79a479ccdb2499a3cd1151b \"$st/green.patch\" 8794c1c5c7a0e953c2f572a83ca68128c4417c08;fetch e07-green-baseline-stage-projection-test-0755.cjs 8288297813da41e71e86773804a3a9de388c779a \"$st/green.orig.test.cjs\" 76a6752b865f5ca12040206d82bf36e68a39f0e6;[[ $(sha256sum \"$st/green.patch\"|cut -d' ' -f1) == 057b2c264e958bb4b09e3c341a8ed7b7e3f5209b97f8c5beae65b89fa5471481 && $(sha256sum \"$st/green.orig.test.cjs\"|cut -d' ' -f1) == c165469112e6ad9be614574d267a932783dcd28ee5fd3031436a7e080063e08f && $(sha256sum \"$prior/actual-packets.js\"|cut -d' ' -f1) == ffa0d7f7baafde21333298abed81688b6a175aba3555c53f0813182bdce6c83a ]];stage=patch;(cd \"$st/src\";git apply --check \"$st/green.patch\";git apply \"$st/green.patch\";git apply --reverse --check \"$st/green.patch\");(cd \"$st/only\";git apply --check \"$st/green.patch\";git apply \"$st/green.patch\");sha256sum \"$st/src/server/workflow.js\" \"$st/only/server/workflow.js\" >> \"$f\";python3 -c 'import sys,pathlib;a,b=map(pathlib.Path,sys.argv[1:]);s=a.read_text();old=\"path.join(__dirname,\\\".e07-green-gate-\\\")\";assert s.count(old)==1;new=\"path.join(require(\\\"node:os\\\").tmpdir(),\\\".e07-green-gate-\\\")\";s=s.replace(old,new);s+=\"\\nconst currentBound=fs.readFileSync(\\\"/app/server/workflow.js\\\",\\\"utf8\\\");for(const k of [\\\"helper\\\",\\\"review\\\",\\\"newBaseline\\\",\\\"post\\\",\\\"ancestor\\\",\\\"nativeTask\\\",\\\"promptView\\\",\\\"nativeInput\\\",\\\"policy\\\"])assert.ok(currentBound.includes(sections[k]),\\\"Exact combined source section mismatch: \\\"+k);console.log(\\\"ALL_NINE_GREEN_TEST_SECTIONS_MATCH_COMBINED_RUNTIME_SOURCE\\\");\\n\";b.write_text(s)' \"$st/green.orig.test.cjs\" \"$st/green.test.cjs\";find \"$st\" -type f -exec chmod 644 {} +;stage=tests;opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 768m --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);timeout 75s docker run \"${opts[@]}\" -v \"$st/src/server/workflow.js:/app/server/workflow.js:ro\" -v \"$st/green.test.cjs:/app/e07-green-baseline.local.test.cjs:ro\" -v \"$prior/actual-packets.js:/app/server/control/e07-runtime-packets.actual.local.js:ro\" -v \"$oldtests/e07.test.cjs:/app/server/tests/e07-insuff-reason.test.cjs:ro\" --entrypoint /bin/bash \"$img\" -c 'set -euo pipefail;node --check /app/server/workflow.js;node --test /app/e07-green-baseline.local.test.cjs;node --test /app/server/tests/e07-insuff-reason.test.cjs /app/server/tests/native-scout-retry-accounting.test.cjs' >> \"$f\" 2>&1;stage=prior_proof;grep -F 'GREEN 8 request-view/binding scenarios' \"$prior/result.txt\" >> \"$f\";grep -F 'GREEN 6 durable ancestor source-only scenarios' \"$prior/result.txt\" >> \"$f\";grep -F 'ACTUAL_CURRENT_0743_DURABLE_BLOCKS_AND_RUNTIME_PACKETS_EXACT' \"$prior/result.txt\" >> \"$f\";stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
