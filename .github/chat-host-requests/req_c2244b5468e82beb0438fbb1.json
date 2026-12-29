@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/469#issuecomment-8195423283",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "repo_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "command": "set -eu; umask 077; export GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0; d=$(mktemp -d /tmp/contabo-owner-gh-source.XXXXXXXX); f=\"$d/reflect.py\"; gh api repos/seigo-gace/gaybbs-private-diagnostics/git/blobs/ee760294d54d9f6ee2ef2aef4361206eecdbebf0 --jq .content | base64 -d >\"$f\"; test \"$(sha256sum \"$f\" | cut -d' ' -f1)\" = ac86f993df35a6d8539f1e8a0b8be0ed93afaadbcc4aa17914748fb99363422c; test \"$(git hash-object --no-filters \"$f\")\" = ee760294d54d9f6ee2ef2aef4361206eecdbebf0; python3 -I -B -c 'import sys;compile(open(sys.argv[1],\"rb\").read(),sys.argv[1],\"exec\")' \"$f\"; python3 -I -B \"$f\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
