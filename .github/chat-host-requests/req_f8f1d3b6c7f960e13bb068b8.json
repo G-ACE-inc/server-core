@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/469#issuecomment-8179917173",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "python3 -B -c 'exec(\"import os,pwd,stat,pathlib,subprocess,json,re\\ndef call(argv,t=12):\\n try:\\n  p=subprocess.run(argv,stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=t,check=False)\\n  return p.stdout if p.returncode==0 else None\\n except (OSError,subprocess.TimeoutExpired): return None\\nuid=os.geteuid()\\nwho=pwd.getpwuid(uid)\\nroot=pathlib.Path(\\\"/home/admin1/server-core\\\")\\ndef parent_meta(p):\\n try:\\n  st=p.lstat()\\n  return {\\\"exists\\\":True,\\\"dir\\\":stat.S_ISDIR(st.st_mode),\\\"same_owner\\\":st.st_uid==uid,\\\"mode\\\":format(stat.S_IMODE(st.st_mode),\\\"04o\\\"),\\\"canonical\\\":p.resolve()==p}\\n except OSError:return {\\\"exists\\\":False}\\ngh=next((p for p in [\\\"/home/admin1/bin/gh\\\",\\\"/usr/local/bin/gh\\\",\\\"/usr/bin/gh\\\"] if os.path.isfile(p) and os.access(p,os.X_OK)),None)\\nauth={\\\"available\\\":bool(gh)}\\nif gh:\\n body=call([gh,\\\"api\\\",\\\"user\\\"])\\n raw=call([gh,\\\"api\\\",\\\"-i\\\",\\\"user\\\"])\\n try:\\n  auth[\\\"actor_id\\\"]=json.loads(body)[\\\"id\\\"]\\n except (TypeError,ValueError,KeyError):auth[\\\"actor_id\\\"]=None\\n scopes=None\\n if raw:\\n  for line in raw.splitlines():\\n   if line.lower().startswith(\\\"x-oauth-scopes:\\\"):\\n    scopes={x.strip() for x in line.split(\\\":\\\",1)[1].split(\\\",\\\") if x.strip()}\\n    break\\n auth.update({\\\"scope_header_observed\\\":scopes is not None,\\\"classic_repo_scope\\\":scopes is not None and \\\"repo\\\" in scopes,\\\"classic_public_repo_scope\\\":scopes is not None and \\\"public_repo\\\" in scopes})\\n try:\\n  d=json.loads(call([gh,\\\"api\\\",\\\"repos/G-ACE-inc/server-core\\\"]))\\n  p=d.get(\\\"permissions\\\",{})\\n  auth[\\\"repository_permission\\\"]={k:p.get(k) is True for k in (\\\"admin\\\",\\\"maintain\\\",\\\"push\\\",\\\"pull\\\")}\\n except (TypeError,ValueError):auth[\\\"repository_permission\\\"]=None\\ndef git(*x):return call([\\\"git\\\",\\\"--no-optional-locks\\\",\\\"-C\\\",str(root),*x])\\nhead=git(\\\"rev-parse\\\",\\\"HEAD\\\")\\nbranch=git(\\\"branch\\\",\\\"--show-current\\\")\\ndirty=git(\\\"status\\\",\\\"--porcelain\\\",\\\"--untracked-files=no\\\")\\nscope={\\\"registry_verified\\\":False}\\ntry:\\n entries=json.loads((root/\\\"operations/master-internal-repositories.json\\\").read_text())[\\\"repositories\\\"]\\n e=[r for r in entries if isinstance(r,dict) and r.get(\\\"repository\\\")==\\\"G-ACE-inc/server-core\\\"]\\n if len(e)==1:\\n  e=e[0];grants=e.get(\\\"allowed_operations\\\",[]);rt=e.get(\\\"runtime_target\\\",{})\\n  scope={\\\"registry_verified\\\":True,\\\"enabled\\\":e.get(\\\"enabled\\\") is True,\\\"revoked\\\":e.get(\\\"revoked\\\") is not False,\\\"allow_production\\\":e.get(\\\"allow_production\\\") is True,\\\"reflect_registered\\\":\\\"reflect\\\" in grants,\\\"deploy_registered\\\":\\\"deploy\\\" in grants,\\\"source_only\\\":rt.get(\\\"kind\\\")==\\\"source_only\\\"}\\nexcept (OSError,ValueError,KeyError,TypeError):pass\\nout={\\\"owner_uid\\\":uid,\\\"owner_matches_admin1\\\":who.pw_name==\\\"admin1\\\",\\\"auth\\\":auth,\\\"parents\\\":{\\\"home_state\\\":parent_meta(pathlib.Path(who.pw_dir)/\\\".local/state\\\"),\\\"logs_parent\\\":parent_meta(pathlib.Path(\\\"/home/admin1/logs\\\"))},\\\"source\\\":{\\\"head_matches\\\":head is not None and head.strip()==\\\"d354229f5b8329bc9af8c7852bdc81b056847445\\\",\\\"main\\\":branch is not None and branch.strip()==\\\"main\\\",\\\"tracked_clean\\\":dirty==\\\"\\\" if dirty is not None else None,\\\"scope\\\":scope,\\\"sink_active\\\":(call([\\\"systemctl\\\",\\\"--user\\\",\\\"is-active\\\",\\\"gace-servercore-result-sink.service\\\"]) or \\\"\\\").strip()==\\\"active\\\"},\\\"no_mutation\\\":True}\\nprint(json.dumps(out,sort_keys=True,separators=(\\\",\\\",\\\":\\\")))\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
