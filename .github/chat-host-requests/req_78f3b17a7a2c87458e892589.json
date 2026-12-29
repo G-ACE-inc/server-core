@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;c=dots-r2-real-20261229-8035e24b-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker inspect \"$c\" --format '{{.Id}} {{.Image}} {{.State.Running}}') == \"f206d02040d7b675b857dafc94887dfbb43392b5b5859954d3b987e983b9bbb7 sha256:cf8e2f135718880dc29efce123afeeb2423f07dc15d33140e2e0fc131bcf955c true\" ]];d=$(mktemp -d /tmp/dots-r2-residual-census-7a623a.XXXXXXXX);s=\"$d/classifier.cjs\";gh api \"repos/$repo/contents/r2-live-window-20261229/r2-residual-activity-classifier-cf8e-two-pins.cjs?ref=8150a3faf3cbf079bba43510743f0cea66cb4745\" --jq .content|base64 -d > \"$s\";[[ $(git hash-object \"$s\") == cea70327f9003790e4bdefc63693dfbbe6c08384 && $(sha256sum \"$s\"|cut -d' ' -f1) == 7a623a226b982815529252b711d47c7c9ea8297e2180b1bc9e53744ca60a41ba ]];set +e;timeout 20s docker exec -i \"$c\" node - /app /app/runtime/durable < \"$s\" > \"$d/raw.private.json\" 2> \"$d/stderr.private.txt\";rc=$?;set -e;python3 -c 'import json,base64,sys,pathlib,hashlib;d=pathlib.Path(sys.argv[1]);rc=int(sys.argv[2]);raw=(d/\"raw.private.json\").read_bytes();err=(d/\"stderr.private.txt\").read_bytes();v=json.loads(raw);assert v.get(\"read_only\") is True and v.get(\"operational_exclusion_proven\") is False;safe=dict(schema=\"dots.residual-census-observation/v1\",classifier_sha256=\"7a623a226b982815529252b711d47c7c9ea8297e2180b1bc9e53744ca60a41ba\",source_image=\"sha256:cf8e2f135718880dc29efce123afeeb2423f07dc15d33140e2e0fc131bcf955c\",classifier_exit=rc,read_only=True,operational_exclusion_proven=False,model_dispatches=0,source_runtime_mutation=False,stdout_sha256=hashlib.sha256(raw).hexdigest(),stderr_sha256=hashlib.sha256(err).hexdigest(),stderr_bytes=len(err));allowed={\"QUEUED\",\"RUNNING\",\"RETRY_WAIT\",\"PAUSED\",\"DONE\",\"CANCELLED\",\"BLOCKED\",\"FAILED\"};exec(\"if rc==0:\\n assert v.get(\\\"schema\\\")==\\\"dots.owner.validated-durable-state-read-only/v1\\\" and isinstance(v.get(\\\"active\\\"),list) and isinstance(v.get(\\\"counts\\\"),dict) and type(v.get(\\\"invalid\\\")) is int\\n assert all(k in allowed and type(n) is int and n>=0 for k,n in v[\\\"counts\\\"].items())\\n assert all(x.get(\\\"job_status\\\") in allowed for x in v[\\\"active\\\"])\\n safe.update(counts=v[\\\"counts\\\"],active_count=len(v[\\\"active\\\"]),invalid=v[\\\"invalid\\\"])\\nelse:\\n safe[\\\"observation_status\\\"]=v.get(\\\"observation_status\\\") if v.get(\\\"observation_status\\\") in (\\\"INVALID_OR_UNBOUND\\\",\\\"CONCURRENT_CHANGE\\\",\\\"BOUNDED_READ_LIMIT\\\",\\\"MISSING\\\") else \\\"UNCLASSIFIED\\\"\");print(json.dumps(dict(message=\"Bounded adapted read-only residual R2 owner census aggregate\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(json.dumps(safe,sort_keys=True).encode()).decode())))' \"$d\" \"$rc\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-residual-adapted-census-7a623a.json\" --input - --jq .content.sha;exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
