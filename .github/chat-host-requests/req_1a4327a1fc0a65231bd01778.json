@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/469#issuecomment-8178606969",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]]; f=$(mktemp /tmp/terminal-owner-identity.XXXXXXXX); gh api user --jq '{id,login}' > \"$f\"; python3 -B -c 'import json,sys,subprocess; j=json.load(open(sys.argv[1])); assert type(j.get(\"id\")) is int and isinstance(j.get(\"login\"),str); p=subprocess.run([\"systemctl\",\"--user\",\"--no-pager\",\"show\",\"gace-servercore-result-sink.service\",\"-p\",\"MainPID\",\"-p\",\"ActiveState\",\"-p\",\"ExecMainStartTimestamp\"],capture_output=True,text=True,timeout=10); assert p.returncode==0; print(json.dumps({\"owner_cli_identity\":j,\"sink_service\":p.stdout.splitlines()}))' \"$f\" | python3 -B -c 'import sys,json,base64; print(json.dumps(dict(message=\"Preserve existing authenticated owner identity without credential values\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(sys.stdin.buffer.read()).decode())))' | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/serverterminal-publisher-identity-req_1a4327a1fc0a65231bd01778.json\" --input - --jq .content.sha; printf 'EXISTING_OWNER_IDENTITY_READBACK\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
