@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/469#issuecomment-8178471678",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != PRIVATE ]; then printf 'PRIVATE_PROOF_UNAVAILABLE\\n'; exit 45; fi; data=$(python3 -B -c 'exec(\"import subprocess,json,base64,shutil,pathlib\\ndef run(a,t=15):\\n try:\\n  p=subprocess.run(a,capture_output=True,timeout=t); raw=p.stdout\\n  try:s=raw.decode(\\\"utf-8-sig\\\")\\n  except UnicodeDecodeError:s=raw.decode(\\\"utf-16-le\\\",errors=\\\"replace\\\")\\n  if \\\"\\\\x00\\\" in s:s=raw.decode(\\\"utf-16-le\\\",errors=\\\"replace\\\")\\n  return p.returncode,s.strip()\\n except Exception:return 99,\\\"\\\"\\nu=\\\"gserver-wsl-stack-boot.service\\\"; keys=(\\\"LoadState\\\",\\\"ActiveState\\\",\\\"UnitFileState\\\",\\\"FragmentPath\\\",\\\"Type\\\",\\\"RemainAfterExit\\\",\\\"Restart\\\",\\\"RestartUSec\\\",\\\"Result\\\",\\\"ExecMainStatus\\\")\\nrc,o=run([\\\"systemctl\\\",\\\"--user\\\",\\\"--no-pager\\\",\\\"show\\\",u]+[x for k in keys for x in (\\\"-p\\\",k)])\\ndata={\\\"stack_unit\\\":{\\\"exit\\\":rc,\\\"props\\\":dict(x.split(\\\"=\\\",1) for x in o.splitlines() if \\\"=\\\" in x)}}\\nps=shutil.which(\\\"powershell.exe\\\") or \\\"/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe\\\"; wsl=shutil.which(\\\"wsl.exe\\\") or \\\"/mnt/c/Windows/System32/wsl.exe\\\"\\nscript=\\\"\\\"\\\"$ErrorActionPreference='\\''Stop'\\''; $rows=@(Get-ScheduledTask | Where-Object {$_.TaskName -match '\\''Gserver|G-ACE|WSL'\\''} | ForEach-Object { $i=Get-ScheduledTaskInfo -TaskName $_.TaskName -TaskPath $_.TaskPath; [pscustomobject]@{ name=$_.TaskName; path=$_.TaskPath; state=[string]$_.State; logon_type=[string]$_.Principal.LogonType; trigger_types=@($_.Triggers|ForEach-Object{$_.CimClass.CimClassName}); enabled=$_.Settings.Enabled; last_result=$i.LastTaskResult; last_run=$i.LastRunTime.ToString('\\''o'\\''); next_run=$i.NextRunTime.ToString('\\''o'\\'')} }); ConvertTo-Json -InputObject $rows -Depth 4 -Compress\\\"\\\"\\\"\\nif pathlib.Path(ps).is_file():\\n rc,o=run([ps,\\\"-NoProfile\\\",\\\"-NonInteractive\\\",\\\"-Command\\\",script],25)\\n data[\\\"windows_task_exit\\\"]=rc\\n if rc==0:\\n  try:data[\\\"windows_tasks\\\"]=json.loads(o)\\n  except ValueError:data[\\\"windows_tasks\\\"]=\\\"UNPARSEABLE\\\"\\nelse:data[\\\"windows_task_exit\\\"]=\\\"NOT_AVAILABLE\\\"\\nif pathlib.Path(wsl).is_file():\\n rc,o=run([wsl,\\\"--list\\\",\\\"--verbose\\\"],10);data[\\\"wsl_list_exit\\\"]=rc;data[\\\"wsl_list\\\"]=o.splitlines()[:15]\\nelse:data[\\\"wsl_list_exit\\\"]=\\\"NOT_AVAILABLE\\\"\\nb=json.dumps(data,sort_keys=True,indent=2).encode();print(json.dumps({\\\"message\\\":\\\"Preserve existing Gserver Windows/WSL startup metadata, read-only\\\",\\\"branch\\\":\\\"dots/formal-integration-20261228\\\",\\\"content\\\":base64.b64encode(b).decode(\\\"ascii\\\")}))\\n\")') || { printf 'LIFECYCLE_READBACK_FAILED\\n'; exit 46; }; printf '%s' \"$data\" | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-windows-lifecycle-readonly-req_ae5d58c2ef57fdbb549e5bf5.json --input - --jq .commit.sha 2>/dev/null || { printf 'PRIVATE_PROOF_WRITE_FAILED\\n'; exit 47; }; printf 'GSERVER_LIFECYCLE_PROOF_PUBLISHED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
