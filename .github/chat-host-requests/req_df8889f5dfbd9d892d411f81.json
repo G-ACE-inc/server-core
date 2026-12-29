@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8191407039",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;c=lord-dev-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-kb-injection-readonly.XXXXXXXX);trap 'rm -f -- \"$d/collector.cjs\" \"$d/raw.private.json\" \"$d/stderr.private.txt\";rmdir -- \"$d\"' EXIT;before=$(docker inspect \"$c\" --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}');[[ \"$before\" =~ ^/lord-dev-debug-ai-1\\ [0-9a-f]{64}\\ sha256:ed75b899742c7208dbabe81b8009aaee5c38c2fc90ed15de591405c195d7696c\\ true$ ]] || { printf 'FORMAL_IMAGE_CHANGED_STOP\\n';exit 75; };rev=$(docker inspect \"$c\" --format '{{index .Config.Labels \"org.opencontainers.image.revision\"}}');gh api \"repos/$repo/contents/dots-formal-lord-20261228/formal-lord-kb-consumer-source-readonly-1710.cjs?ref=6002f7fbfddec5c8e5a1c606ba17703743d7c05e\" --jq .content|base64 -d > \"$d/collector.cjs\";[[ $(git hash-object \"$d/collector.cjs\") == ab854be1d6cc388399e0352497b23a4e50e2f00b ]];if ! timeout 25s docker exec -i \"$c\" node - < \"$d/collector.cjs\" > \"$d/raw.private.json\" 2> \"$d/stderr.private.txt\";then printf 'EXACT_INJECTION_SOURCE_READ_FAILED\\n';exit 75;fi;[[ $(docker inspect \"$c\" --format '{{.Name}} {{.Id}} {{.Image}} {{.State.Running}}') == \"$before\" ]];python3 -c 'import json,sys,pathlib,hashlib,base64,re,gzip\nd=pathlib.Path(sys.argv[1]);before=sys.argv[2];rev=sys.argv[3]\nv=json.loads((d/'\\''raw.private.json'\\'').read_bytes())\nassert v['\\''schema'\\'']=='\\''dots.formal-lord-kb-consumer-preimages/v1'\\'' and v['\\''read_only'\\''] is True and v['\\''root_exact'\\''] is True\nexpected=['\\''server/control/evidence-registry.js'\\'','\\''server/control/role-work-item/adapters/researcher-work-item-adapter.js'\\'','\\''server/adapters/command-model-gate.js'\\'','\\''server/adapters/ai-core.js'\\'']\nassert [r['\\''path'\\''] for r in v['\\''files'\\'']]==expected\nfor i,r in enumerate(v['\\''files'\\'']):\n if r['\\''status'\\'']=='\\''ABSENT'\\'': raise ValueError('\\''MANDATORY_SOURCE_MISSING'\\'')\n assert r['\\''status'\\'']=='\\''PRESENT'\\'' and 1<=r['\\''bytes'\\'']<=1500000\n gz=base64.b64decode(r['\\''content_gzip_base64'\\''],validate=True);assert len(gz)==r['\\''gzip_bytes'\\'']\n b=gzip.decompress(gz)\n assert len(b)==r['\\''bytes'\\''] and hashlib.sha256(b).hexdigest()==r['\\''sha256'\\''] and hashlib.sha1(('\\''blob '\\''+str(len(b))+'\\''\\0'\\'').encode()+b).hexdigest()==r['\\''git_blob'\\'']\nassert len(v['\\''callbacks'\\''])<=4 and all(c['\\''path'\\''] in expected and all(re.fullmatch(r'\\''[A-Za-z0-9_.]{1,50}'\\'',x) for x in c['\\''identifiers'\\'']) for c in v['\\''callbacks'\\''])\nassert len(v['\\''explicit_source_config_key_presence'\\''])<=12 and all(re.fullmatch(r'\\''(DEBUG_AI_(GACE_)?KB_|GACE_KB_)[A-Z0-9_]+'\\'',c['\\''key'\\'']) and type(c['\\''present'\\'']) is bool for c in v['\\''explicit_source_config_key_presence'\\''])\nfields=before.split('\\'' '\\'')\nassert len(fields)==4 and fields[0]=='\\''/lord-dev-debug-ai-1'\\'' and re.fullmatch(r'\\''[0-9a-f]{64}'\\'',fields[1]) and fields[2]==\"sha256:ed75b899742c7208dbabe81b8009aaee5c38c2fc90ed15de591405c195d7696c\" and fields[3]=='\\''true'\\''\nv.update(container_name=fields[0],container_id=fields[1],image=fields[2],image_revision=rev if re.fullmatch(r'\\''[0-9a-f]{40,64}'\\'',rev) else None,model_dispatches=0,source_runtime_mutation=False,source_changed_during_read=False)\nb=json.dumps(v,sort_keys=True,separators=('\\'','\\'','\\'':'\\'')).encode()\nassert len(b)<800000\nprint(json.dumps(dict(message='\\''Read-only actual formal Lord KB injection preimages and source-bound config presence'\\'',branch='\\''dots/formal-integration-20261228'\\'',content=base64.b64encode(b).decode())))' \"$d\" \"$before\" \"$rev\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/formal-lord-kb-consumer-live-preimages-1710.json\" --input - --jq .content.sha;printf 'FORMAL_INJECTION_READ_ONLY_COMPLETE\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
