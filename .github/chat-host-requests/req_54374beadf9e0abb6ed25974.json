@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/469#issuecomment-8179917173",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "python3 -B -c 'exec(\"import sys,os,json,hashlib,base64,pathlib,subprocess,re\\nroot=pathlib.Path(\\\"/home/admin1/server-core\\\")\\nsys.path.insert(0,str(root/\\\"scripts\\\"))\\nfrom servercore_service_deploy_socket import read_result\\nrid=\\\"req_f8f1d3b6c7f960e13bb068b8\\\"\\npin=\\\"d354229f5b8329bc9af8c7852bdc81b056847445\\\"\\nraw=read_result(rid)\\nassert raw[\\\"request_id\\\"]==rid and raw[\\\"state\\\"]==\\\"HOST_COMMAND_PASS\\\" and raw[\\\"exit_code\\\"]==0 and raw[\\\"accepted_dispatcher_sha\\\"]==pin and raw[\\\"source_sha\\\"]==pin\\nout=raw[\\\"stdout\\\"].encode(\\\"utf-8\\\")\\ndigest=hashlib.sha256(out).hexdigest()\\nassert len(out)==716 and digest==\\\"40b6182de46c3d23ed42a704c4d4e7192600cc074140e41a888e2990792bc4e7\\\" and raw[\\\"stderr\\\"]==\\\"\\\"\\nx=json.loads(out)\\nassert set(x)=={\\\"auth\\\",\\\"no_mutation\\\",\\\"owner_matches_admin1\\\",\\\"owner_uid\\\",\\\"parents\\\",\\\"source\\\"} and x[\\\"no_mutation\\\"] is True\\na=x[\\\"auth\\\"];s=x[\\\"source\\\"];parents=x[\\\"parents\\\"]\\ndef nullable_bool(v):return v is None or type(v) is bool\\nassert type(x[\\\"owner_uid\\\"]) is int and type(x[\\\"owner_matches_admin1\\\"]) is bool\\nassert set(a)=={\\\"actor_id\\\",\\\"available\\\",\\\"classic_public_repo_scope\\\",\\\"classic_repo_scope\\\",\\\"repository_permission\\\",\\\"scope_header_observed\\\"} and (a[\\\"actor_id\\\"] is None or type(a[\\\"actor_id\\\"]) is int)\\nassert all(type(a[k]) is bool for k in (\\\"available\\\",\\\"classic_public_repo_scope\\\",\\\"classic_repo_scope\\\",\\\"scope_header_observed\\\"))\\nassert a[\\\"repository_permission\\\"] is None or (set(a[\\\"repository_permission\\\"])=={\\\"admin\\\",\\\"maintain\\\",\\\"push\\\",\\\"pull\\\"} and all(type(v) is bool for v in a[\\\"repository_permission\\\"].values()))\\nassert set(parents)=={\\\"home_state\\\",\\\"logs_parent\\\"}\\nfor m in parents.values():\\n assert (set(m)=={\\\"exists\\\"} and m[\\\"exists\\\"] is False) or (set(m)=={\\\"exists\\\",\\\"dir\\\",\\\"same_owner\\\",\\\"mode\\\",\\\"canonical\\\"} and all(type(m[k]) is bool for k in (\\\"exists\\\",\\\"dir\\\",\\\"same_owner\\\",\\\"canonical\\\")) and isinstance(m[\\\"mode\\\"],str) and re.fullmatch(\\\"[0-7]{4}\\\",m[\\\"mode\\\"]))\\nassert set(s)=={\\\"head_matches\\\",\\\"main\\\",\\\"tracked_clean\\\",\\\"scope\\\",\\\"sink_active\\\"} and all(nullable_bool(s[k]) for k in (\\\"head_matches\\\",\\\"main\\\",\\\"tracked_clean\\\",\\\"sink_active\\\"))\\nsc=s[\\\"scope\\\"];assert (set(sc)=={\\\"registry_verified\\\"} and sc[\\\"registry_verified\\\"] is False) or (set(sc)=={\\\"registry_verified\\\",\\\"enabled\\\",\\\"revoked\\\",\\\"allow_production\\\",\\\"reflect_registered\\\",\\\"deploy_registered\\\",\\\"source_only\\\"} and all(type(v) is bool for v in sc.values()))\\ngh=next((p for p in [\\\"/home/admin1/bin/gh\\\",\\\"/usr/local/bin/gh\\\",\\\"/usr/bin/gh\\\"] if os.path.isfile(p) and os.access(p,os.X_OK)),None)\\nassert gh\\ndef api(args,payload=None):\\n r=subprocess.run([gh,\\\"api\\\",*args],input=json.dumps(payload) if payload is not None else None,stdin=subprocess.DEVNULL if payload is None else None,capture_output=True,text=True,timeout=15,check=False)\\n if r.returncode!=0:raise RuntimeError(\\\"PRIVATE_METADATA_DELIVERY_UNVERIFIED\\\")\\n return json.loads(r.stdout)\\nrepo=\\\"seigo-gace/gaybbs-private-diagnostics\\\"; branch=\\\"dots/formal-integration-20261228\\\"; path=\\\"dots-formal-lord-20261228/serverterminal-owner-meta-recovery-req_f8f1d3b6c7f960e13bb068b8.json\\\"\\nd=api([\\\"repos/\\\"+repo]);assert d.get(\\\"private\\\") is True and d.get(\\\"visibility\\\")==\\\"private\\\" and d.get(\\\"full_name\\\")==repo\\npayload=json.dumps({\\\"schema\\\":\\\"servercore.owner-read-only-meta/v1\\\",\\\"request_id\\\":rid,\\\"source_sha\\\":pin,\\\"original_stdout_sha256\\\":digest,\\\"original_stdout_bytes\\\":len(out),\\\"metadata\\\":x},sort_keys=True,indent=2)+\\\"\\\\n\\\"\\nencoded=base64.b64encode(payload.encode()).decode()\\nresult=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path,\\\"--method\\\",\\\"PUT\\\",\\\"--input\\\",\\\"-\\\"],{\\\"message\\\":\\\"Preserve Control 469 Owner metadata from exact original result\\\",\\\"content\\\":encoded,\\\"branch\\\":branch})\\nreadback=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path+\\\"?ref=\\\"+branch])\\nassert base64.b64decode(readback[\\\"content\\\"])==payload.encode()\\nprint(json.dumps({\\\"result_recovered\\\":True,\\\"request_id\\\":rid,\\\"original_stdout_sha256\\\":digest,\\\"private_blob_sha\\\":readback[\\\"sha\\\"],\\\"private_commit_sha\\\":result[\\\"commit\\\"][\\\"sha\\\"]},sort_keys=True,separators=(\\\",\\\",\\\":\\\")))\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
