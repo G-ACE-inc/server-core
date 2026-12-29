@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;base=dots/lord-r2-r7-e07:20261229-1242;oldimg=sha256:1824014920db1f9e7a71b467aa4df1a66515ef8ddedbbff69749c07917dcfbc2;tag=dots/lord-r2-r7-e07:20261229-keyfix;src=/tmp/dots-e07-correction-coupled.TsAj8eWR/src;fixed=/tmp/dots-e07-correction-keyfix.f1raAa79;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect \"$base\" --format '{{.Id}}') == \"$oldimg\" && $(docker inspect dots-e07-real-native-20261229-phase1242-run --format '{{.Id}} {{.Image}} {{.State.Status}}') == \"8817e1e21b4e3eb7f71fff092b36d2f8b7e2940c0975b90f471341e14d800fd1 $oldimg exited\" && $(grep -c '^ACTUAL_WORKFLOW_PINNED_SDK_DISTINCT_ATTEMPT2_AND_NO_REPLAY_PASS$' \"$fixed/result.txt\") == 1 && $(grep -c '^FINAL_GUARD=complete HOST_EXIT=0 NO_PHYSICAL_GENERATION=true$' \"$fixed/result.txt\") == 1 ]];! docker image inspect \"$tag\" >/dev/null 2>&1;dr=$(docker info --format '{{.DockerRootDir}}');[[ $(df -Pk \"$dr\"|awk 'NR==2{print $4}') -ge 5242880 && $(df -Pk /tmp|awk 'NR==2{print $4}') -ge 2097152 && $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge 2097152 ]];st=$(mktemp -d /tmp/dots-e07-keyfix-copy.XXXXXXXX);f=\"$st/result.txt\";stage=source;publish(){ local rc=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s NO_MODEL_GENERATION=true\\n' \"$stage\" \"$rc\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"E07 exact tier2 key correction COPY-only image proof\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-keyfix-copy-image.txt\" --input - --jq .content.sha;exit \"$rc\";};trap publish EXIT;printf 'BUILD_STAGE=%s BASE_IMAGE=%s\\n' \"$st\" \"$oldimg\" > \"$f\";for pair in bc509e5703d45e043b6891ab4f3ccd5d8ddfef396172ca22602e62bcecec4b14:pydantic-candidate-port.js 272611e6f1a76b2ab03a2d03dad10d96b48369671ed796c5f03bd7c6c74fcec3:native-mimo-candidate.js 7101632bea36ad4e121d494bf7a3b3c1e333ca28f35e360f1ae9a2ecf9a0845e:native-scout-owner-failure.js 598b188710d82c5d8749dd39bed1497685ad6eba8946e63124cbba302e9321c0:work-graph-execution.js;do h=${pair%%:*};p=${pair#*:};[[ $(sha256sum \"$src/server/control/$p\"|cut -d' ' -f1) == \"$h\" ]];install -m644 \"$src/server/control/$p\" \"$st/$p\";done;[[ $(sha256sum \"$fixed/src/server/workflow.js\"|cut -d' ' -f1) == 02473f183aecf3b1c72b37fb4f7d0082aab5746fe8516b7a91d89908de978d3c ]];install -m644 \"$fixed/src/server/workflow.js\" \"$st/workflow.js\";stage=copy_only;printf '%s\\n' 'FROM dots/lord-r2-r7-e07:20261229-1242' 'COPY --chown=node:node pydantic-candidate-port.js native-mimo-candidate.js native-scout-owner-failure.js work-graph-execution.js /app/server/control/' 'COPY --chown=node:node workflow.js /app/server/workflow.js' > \"$st/Dockerfile\";timeout 90s taskset -c 8-11 docker build --network none --pull=false -t \"$tag\" \"$st\" > \"$st/build.log\" 2>&1;image=$(docker image inspect \"$tag\" --format '{{.Id}}');printf 'IMAGE=%s TAG=%s\\n' \"$image\" \"$tag\" >> \"$f\";stage=post_hash;docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 256m --user 1000:1000 --entrypoint /bin/sh \"$image\" -c 'set -eu;for p in /app/server/workflow.js /app/server/control/pydantic-candidate-port.js /app/server/control/native-mimo-candidate.js /app/server/control/native-scout-owner-failure.js /app/server/control/work-graph-execution.js;do node --check \"$p\";sha256sum \"$p\";done;sha256sum /app/server/control/pydantic-coder-worker.py' >> \"$f\";for pair in 02473f183aecf3b1c72b37fb4f7d0082aab5746fe8516b7a91d89908de978d3c:/app/server/workflow.js bc509e5703d45e043b6891ab4f3ccd5d8ddfef396172ca22602e62bcecec4b14:/app/server/control/pydantic-candidate-port.js 272611e6f1a76b2ab03a2d03dad10d96b48369671ed796c5f03bd7c6c74fcec3:/app/server/control/native-mimo-candidate.js 7101632bea36ad4e121d494bf7a3b3c1e333ca28f35e360f1ae9a2ecf9a0845e:/app/server/control/native-scout-owner-failure.js 598b188710d82c5d8749dd39bed1497685ad6eba8946e63124cbba302e9321c0:/app/server/control/work-graph-execution.js 987c4d523babc87c74c65652f07385c6805e3017b0b827ea394208c24962b1c8:/app/server/control/pydantic-coder-worker.py;do h=${pair%%:*};p=${pair#*:};[[ $(grep -c \"^$h  $p$\" \"$f\") == 1 ]];done;docker image inspect \"$oldimg\" \"$image\" --format '{{json .}}' | python3 -c 'import json,sys;a,b=[json.loads(x) for x in sys.stdin];aa=a[\"RootFS\"][\"Layers\"];bb=b[\"RootFS\"][\"Layers\"];assert len(bb)==len(aa)+2 and bb[:len(aa)]==aa and a[\"Config\"]==b[\"Config\"];print(\"COPY_ONLY_TWO_LAYERS_EXACT_CONFIG_AND_BASE_PREFIX\")' >> \"$f\";stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
