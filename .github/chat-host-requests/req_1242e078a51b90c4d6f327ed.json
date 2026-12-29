@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:1824014920db1f9e7a71b467aa4df1a66515ef8ddedbbff69749c07917dcfbc2;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-1242 --format '{{.Id}}') == \"$img\" && $(docker inspect dots-e07-real-native-20261229-phase1242-run --format '{{.Id}} {{.Image}} {{.State.Status}}') == \"8817e1e21b4e3eb7f71fff092b36d2f8b7e2940c0975b90f471341e14d800fd1 $img exited\" && $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge 2097152 && $(df -Pk /tmp|awk 'NR==2{print $4}') -ge 2097152 ]];taskset -c 8-11 true;base=/tmp/dots-e07-correction-coupled.TsAj8eWR;[[ -d \"$base/src/server/control\" && -f \"$base/result.txt\" ]];grep -Fx 'EXACT_APPLY_REVERSE_POST_HASHES_PASS' \"$base/result.txt\" >/dev/null;grep -Fx 'BASELINE_ACTUAL_WORKFLOW_NO_CORRECTION_VERIFIED' \"$base/result.txt\" >/dev/null;for pair in bc509e5703d45e043b6891ab4f3ccd5d8ddfef396172ca22602e62bcecec4b14:server/control/pydantic-candidate-port.js 272611e6f1a76b2ab03a2d03dad10d96b48369671ed796c5f03bd7c6c74fcec3:server/control/native-mimo-candidate.js 598b188710d82c5d8749dd39bed1497685ad6eba8946e63124cbba302e9321c0:server/control/work-graph-execution.js d440e989297ee7a9e4a2998bd6bcd4c001a61e40d53cffbb4ea36955978819e6:server/workflow.js 7101632bea36ad4e121d494bf7a3b3c1e333ca28f35e360f1ae9a2ecf9a0845e:server/control/native-scout-owner-failure.js;do h=${pair%%:*};p=${pair#*:};[[ $(sha256sum \"$base/src/$p\"|cut -d' ' -f1) == \"$h\" ]];done;st=$(mktemp -d /tmp/dots-e07-correction-trace.XXXXXXXX);f=\"$st/result.txt\";stage=source;publish(){ local rc=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s NO_PHYSICAL_GENERATION=true\\n' \"$stage\" \"$rc\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Synthetic E07 exact admission boundary trace only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-native-preflight-correction-workflow-helper-trace.txt\" --input - --jq .content.sha;exit \"$rc\";};trap publish EXIT;printf 'STAGE=%s IMAGE=%s\\n' \"$st\" \"$img\" > \"$f\";gh api \"repos/$repo/contents/dots-formal-lord-20261228/e07-native-preflight-correction-workflow-helper-trace.test.cjs?ref=43ca416a0a5535cf05da0b665a89f4a0b1fc8fbb\" --jq .content|base64 -d > \"$st/trace.cjs\";[[ $(sha256sum \"$st/trace.cjs\"|cut -d' ' -f1) == a19d9b442cb980c02e250f14bc3de12deeb74eb714eb47c09d6591b4852d4392 ]];stage=trace;set +e;timeout 190s docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 768m --tmpfs /tmp:rw,nosuid,nodev,mode=1777,size=128m --user 1000:1000 -e DEBUG_AI_CORE_URL=http://127.0.0.1:18189 -v \"$base/src/server/control/pydantic-candidate-port.js:/app/server/control/pydantic-candidate-port.js:ro\" -v \"$base/src/server/control/native-mimo-candidate.js:/app/server/control/native-mimo-candidate.js:ro\" -v \"$base/src/server/control/native-scout-owner-failure.js:/app/server/control/native-scout-owner-failure.js:ro\" -v \"$base/src/server/control/work-graph-execution.js:/app/server/control/work-graph-execution.js:ro\" -v \"$base/src/server/workflow.js:/app/server/workflow.js:ro\" -v \"$st/trace.cjs:/app/server/tests/e07-native-correction-workflow.test.cjs:ro\" --entrypoint node \"$img\" --test --test-reporter=tap --test-concurrency=1 '--test-name-pattern=candidate_on_second|empty_twice' /app/server/tests/e07-native-correction-workflow.test.cjs > \"$st/trace.log\" 2>&1;rc=$?;set -e;printf 'TRACE_EXIT=%s\\n' \"$rc\" >> \"$f\";grep -E '^# (Subtest:|tests |pass |fail |cancelled |skipped |\\{.*SYNTHETIC_CORRECTION_(ADMISSION|HELPER))|^(ok|not ok) [0-9]+' \"$st/trace.log\" >> \"$f\" || true;grep -q 'SYNTHETIC_CORRECTION_HELPER_DIAGNOSTIC' \"$st/trace.log\";stage=complete;exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
