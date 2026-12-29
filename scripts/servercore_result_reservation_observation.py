@@ -79,6 +79,42 @@ def _index(rows, *, require_request=True):
     return output
 
 
+def _admission_index(rows):
+    """Merge repeated Workflow observations of one exact effect, never retry it."""
+    groups = {}
+    for row in rows:
+        indexed = _index([row], require_request=False)
+        rid, value = next(iter(indexed.items()))
+        groups.setdefault(rid, []).append(value)
+    result = {}
+    priority = {"NO_SEND_TERMINAL": 0, "ACTIVE_PRE_SEND": 1, "SENDER_UNKNOWN": 2,
+                "SENDER_ACCEPTED": 3, "TERMINAL_RETURNED": 4}
+    fields = ("host", "command_id", "expected_sha", "repo_sha", "command_sha256", "request_fingerprint")
+    for rid, values in groups.items():
+        first = values[0]
+        if all(v == first for v in values):
+            result[rid] = first
+            continue
+        if (not REQ.fullmatch(rid) or not all(v.get("identity_verified") is True
+                    and type(v.get("run_id")) is int and v["run_id"] > 0
+                    and v.get("state") in priority
+                    and all(v.get(k) == first.get(k) for k in fields) for v in values)
+                or len({v["run_id"] for v in values}) != len(values)
+                or (first.get("command_id") == "host.command" and
+                    (not isinstance(first.get("command_sha256"), str) or
+                     not SHA256.fullmatch(first["command_sha256"])))
+                or (first.get("command_id") == "dev.job" and
+                    (not isinstance(first.get("request_fingerprint"), str) or
+                     not SHA256.fullmatch(first["request_fingerprint"])))):
+            raise ObservationError("REQUEST_DUPLICATE_CONFLICT")
+        selected = max(values, key=lambda v: priority[v["state"]])
+        result[rid] = {**selected, "observed_run_count": len(values)}
+        if selected["state"] == "NO_SEND_TERMINAL":
+            result[rid]["no_send_verified"] = all(v.get("no_send_verified") is True for v in values)
+    return result
+
+
+
 def _gateway_state(request_id, host, observation, gateway_sha):
     """Return transport classification, not Host acceptance or publication."""
     if not isinstance(observation, dict):
@@ -172,8 +208,12 @@ def _classify(rid, workflow, writers, sink, gateway_read, gateway_sha):
         return "NO_DISPATCH_TERMINAL" if (workflow.get("no_send_verified") is True
                     and not writer and not sink) else "UNKNOWN"
     if sink and sink.get("published") is True:
-        if writer and writer.get("state") == "RUNNING":
-            return "UNKNOWN"
+        if writer:
+            ws = writer.get("state")
+            outcome = ("PASS" if ws == "HOST_COMMAND_PASS" else "FAIL") if host == "contabo" else writer.get("result_state")
+            if (ws == "RUNNING" or writer.get("terminal_verified") is not True
+                    or outcome != sink.get("state")):
+                return "UNKNOWN"
         return "PUBLISHED" if _receipt_verified(workflow, sink) else "UNKNOWN"
     if sink and sink.get("discarded") is True:
         return "DISCARDED_TERMINAL" if (sink.get("disposition_verified") is True
@@ -340,7 +380,7 @@ class ExistingOwnerReservationObserver:
             for scope, snap in snapshots:
                 if not _bound(snap, main, contract, lock_id, scope):
                     raise ObservationError("INCOMPLETE_ADMISSION_OR_LEDGER_CENSUS")
-            admission = _index(snapshots[0][1]["rows"], require_request=False)
+            admission = _admission_index(snapshots[0][1]["rows"])
             contabo = _index(snapshots[1][1]["rows"])
             gserver = _index(snapshots[2][1]["rows"])
             sink = _index(snapshots[3][1]["rows"])
