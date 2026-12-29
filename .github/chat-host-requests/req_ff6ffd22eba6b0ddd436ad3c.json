@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;c=dots-r2-real-20261229-8035e24b-debug-ai-1;s=/tmp/dots-approved-pair-restore.SEEElbDS/activity-new.cjs;st=/tmp/dots-r2-first-refusal-704531fc-r1.eQZbgTlL;[[ $(gh api \"repos/$repo\" --jq .private) == true && -f \"$s\" && ! -L \"$s\" && $(sha256sum \"$s\"|cut -d' ' -f1) == a30b9af4f9857be5b9b6b88ee4f0770af7b07a4721e3d0af0a650f94b84c8358 && $(docker inspect \"$c\" --format '{{.Id}} {{.Image}} {{.State.Running}}') == \"f206d02040d7b675b857dafc94887dfbb43392b5b5859954d3b987e983b9bbb7 sha256:cf8e2f135718880dc29efce123afeeb2423f07dc15d33140e2e0fc131bcf955c true\" && -d \"$st\" && ! -L \"$st\" && $(sha256sum \"$st/residual-r2-before.private.json\"|cut -d' ' -f1) == a729b6ad79ca7ba3abdf3a7903137adc70ca8ff82dafba287d2eeb4e7dbc57e6 ]];python3 -c 'import json,base64,sys; print(json.dumps(dict(message=\"Preserve exact source-pinned activity classifier for offline compatibility review only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$s\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-residual-formal-activity-classifier-a30b9af4.cjs\" --input - --jq .content.sha;python3 -c 'import json,re,sys,pathlib,subprocess,hashlib,base64;source=pathlib.Path(sys.argv[1]);c=sys.argv[2];st=pathlib.Path(sys.argv[3]);txt=source.read_text();m=re.search(r\"const PINS=Object\\.freeze\\(\\{(.*?)\\}\\);\",txt,re.S);assert m;pairs=dict(re.findall(r\"\\\"([^\\\"]+)\\\":\\\"([a-f0-9]{64})\\\"\",m[1]));expected=set([\"orchestrator/durable-primitives.js\",\"orchestrator/durable-contracts.js\",\"orchestrator/contracts.js\",\"orchestrator/execution-manifest.js\",\"orchestrator/commit-protocol.js\",\"orchestrator/store.js\",\"server/run-authority.js\",\"server/personal-development-api.js\",\"server/control/durable-workflow-input.js\",\"server/roles.js\",\"server/main.js\",\"server/workflow.js\",\"server/control/durable-workflow-stage.js\",\"server/runtime-evidence.js\",\"server/control/run-observation-context.js\",\"server/control/evidence-registry.js\"]);assert set(pairs)==expected;paths=sorted(pairs);p=subprocess.run([\"docker\",\"exec\",c,\"sha256sum\",*(\"/app/\"+x for x in paths)],capture_output=True,text=True,timeout=15,check=True);actual={line.split()[1].removeprefix(\"/app/\"):line.split()[0] for line in p.stdout.splitlines()};assert set(actual)==expected and all(re.fullmatch(r\"[a-f0-9]{64}\",v) for v in actual.values());r=dict(schema=\"dots.residual-source-pin-comparison/v1\",classifier_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),expected=pairs,actual=actual,mismatches=[{\"path\":x,\"expected\":pairs[x],\"actual\":actual[x]} for x in paths if pairs[x]!=actual[x]],prior_invalid_unbound=json.loads((st/\"residual-r2-before.private.json\").read_bytes()),classification_execution_performed=False,run_or_model_changed=False);print(json.dumps(dict(message=\"Exact residual R2 immutable source pins and existing invalid classifier result\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(json.dumps(r,sort_keys=True).encode()).decode())))' \"$s\" \"$c\" \"$st\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-residual-source-pin-comparison-a30b9af4.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
