@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:74b1c14317c92230d284d7b7587579ddb42c424c845aa625251d69928c5cb27b;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-1216 --format '{{.Id}}') == \"$img\" ]];d=$(mktemp -d /tmp/dots-e07-sdk-capability-1235.XXXXXXXX);docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus .5 --memory 128m --user 1000:1000 --entrypoint /opt/lord-pydantic/bin/python \"$img\" -B -c 'import importlib.metadata as m,pathlib,pydantic_ai;assert m.version(\"pydantic-ai-slim\")==\"2.84.0\";root=pathlib.Path(pydantic_ai.__file__).parent;out=[];exec(\"for p in root.rglob(\\\"*.py\\\"):\\n b=p.read_text()\\n if \\\"def load_capability\\\" in b or \\\"Load a listed capability\\\" in b or \\\"already loaded\\\" in b.lower():\\n  out.append((str(p.relative_to(root)),len(b),b))\");assert len(out)<=12;print(\"\\n\".join(\"=== \"+n+\" \"+str(s)+\" ====\\n\"+b for n,s,b in out))' > \"$d/capability-sdk.txt\";[[ $(wc -c < \"$d/capability-sdk.txt\") -le 350000 ]];python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Pinned public SDK load_capability implementation exact isolated version, no model\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/capability-sdk.txt\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-pinned-sdk-capability-contract-1235.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
