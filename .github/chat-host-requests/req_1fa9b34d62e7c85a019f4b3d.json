@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8196207421",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "repo_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "command": "set -euo pipefail; umask 077; repo=seigo-gace/gaybbs-private-diagnostics; [[ $(gh api \"repos/$repo\" --jq .private) == true ]]; d=$(mktemp -d /tmp/owner-timer-failed-journal.XXXXXXXX); f=\"$d/proof.json\"; python3 -B -c 'import os,stat,pathlib,json,re,subprocess\nP=pathlib.Path;uid=os.geteuid();assert uid==1000\nhome=P(\"/home/admin1\");ctx=home/\".serverterminal-owner-timer-469-b13fc42a\";service=\"gace-servercore-owner-successor.service\";timer=\"gace-servercore-owner-successor.timer\"\ndef read(path):\n s=path.lstat();assert path.resolve()==path and stat.S_ISREG(s.st_mode) and s.st_uid==uid and stat.S_IMODE(s.st_mode)==0o600 and 0<s.st_size<=1048576\n return json.loads(path.read_text())\ndef show(n):\n q=subprocess.run([\"systemctl\",\"--user\",\"--no-pager\",\"show\",n,*sum([[\"-p\",k] for k in (\"LoadState\",\"ActiveState\",\"SubState\",\"UnitFileState\",\"MainPID\",\"Result\",\"ExecMainCode\",\"ExecMainStatus\",\"ExecMainStartTimestampMonotonic\",\"ExecMainExitTimestampMonotonic\",\"InvocationID\")],[])],capture_output=True,timeout=10)\n assert q.returncode==0\n return dict(x.split(\"=\",1) for x in q.stdout.decode().splitlines() if \"=\" in x)\nn=read(ctx/\"noop-context.json\");a=read(ctx/\"noop-admitted.json\");assert a=={\"state\":\"ADMITTED\",\"epoch\":n[\"epoch\"]} and n[\"main\"]==\"bd985caa58f9eb77e01e85ff0de08ae150cc90a9\"\ns=show(service);t=show(timer);assert s.get(\"ExecMainStartTimestampMonotonic\")==\"2852764331\" and s.get(\"ActiveState\")==\"failed\" and s.get(\"ExecMainStatus\")==\"1\" and t.get(\"ActiveState\")==\"inactive\" and t.get(\"UnitFileState\")==\"disabled\"\nq=subprocess.run([\"journalctl\",\"--user\",\"-u\",service,\"--since\",\"@\"+str(n[\"epoch\"]),\"--no-pager\",\"-o\",\"json\"],capture_output=True,timeout=15)\nassert q.returncode==0 and len(q.stdout)<=262144\nrows=[json.loads(x) for x in q.stdout.decode().splitlines() if x];assert len(rows)<=128\ninv=s.get(\"InvocationID\",\"\");known_inv=bool(re.fullmatch(\"[a-f0-9]{32}\",inv))\nstart=int(s[\"ExecMainStartTimestampMonotonic\"]);end=int(s.get(\"ExecMainExitTimestampMonotonic\",\"0\"));assert end>=start\ncounts={};matched=0;linked=0\nfor row in rows:\n m=row.get(\"MESSAGE\",\"\")\n if not isinstance(m,str):continue\n stamp=row.get(\"__MONOTONIC_TIMESTAMP\")\n try:stamp=int(stamp)\n except (ValueError,TypeError):continue\n # Allow current unit process rows inside exact invocation monotonic window.\n rowinv=row.get(\"_SYSTEMD_INVOCATION_ID\",\"\")\n if rowinv and known_inv and rowinv!=inv:continue\n if not start<=stamp<=end+2000000:continue\n linked+=int(bool(known_inv and rowinv==inv));matched+=1\n marks=(\"OWNER_TICK_STOPPED_REVIEW_LOCAL_OWNER_EVIDENCE\",\"OWNER_TICK_ARGUMENTS_FORBIDDEN\",\"OWNER_MAIN_CHANGED\",\"OWNER_LOCAL_APPROVED_SOURCE_MISMATCH\",\"OWNER_ACTOR_OR_EXISTING_PERMISSION_UNVERIFIED\",\"OWNER_SOURCE_ANCESTOR_UNPROTECTED\",\"ModuleNotFoundError\",\"ImportError\",\"PermissionError\",\"FileNotFoundError\",\"Traceback\",\"status=1/FAILURE\",\"Failed with result\",\"Failed to start\")\n for k in marks:\n  if k in m:counts[k]=counts.get(k,0)+1\n try:v=json.loads(m)\n except ValueError:continue\n if isinstance(v,dict) and \"metadata_draft_only\" in v:counts[\"TICK_METADATA_JSON\"]=counts.get(\"TICK_METADATA_JSON\",0)+1\n# Never emit raw journal content or unclassified messages.\nprint(json.dumps({\"schema\":\"serverterminal.owner-timer-failed-journal-classification/v1\",\"service\":{\"state\":s[\"ActiveState\"],\"result\":s[\"Result\"],\"exit_code\":s[\"ExecMainStatus\"],\"start_monotonic\":start,\"end_monotonic\":end,\"invocation_correlated\":known_inv},\"timer\":{\"active\":t[\"ActiveState\"],\"enabled\":t[\"UnitFileState\"]},\"stage_source\":n[\"main\"],\"matched_rows\":matched,\"invocation_linked_rows\":linked,\"finite_markers\":counts},sort_keys=True))\n' >\"$f\"; python3 -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact existing Owner service failed invocation finite journal classification, read-only\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\" | gh api --method PUT \"repos/$repo/contents/dots-serverterminal-469/owner-timer-failed-journal-1fa9b34d.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
