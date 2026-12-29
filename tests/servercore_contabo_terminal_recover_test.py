@@ -37,7 +37,7 @@ class RecoverTests(unittest.TestCase):
         self.origin = "https://github.com/G-ACE-inc/server-core.git"
         self.dirty = False
         self.fail_reflect = False
-        self.socket_patcher = patch.object(m.SOCKET.__class__, "is_socket", return_value=True)
+        self.socket_patcher = patch.object(m, "result_sink_readiness", return_value=True)
         self.socket_patcher.start()
         self.addCleanup(self.socket_patcher.stop)
         uid_patcher = patch.object(m.os, "geteuid", return_value=self.uid)
@@ -160,6 +160,98 @@ class RecoverTests(unittest.TestCase):
             result = m.recover(root=self.root)
         self.assertNotEqual(result["result_publication"], "VERIFIED")
 
+
+class ResultSinkReadinessTests(unittest.TestCase):
+    """Actual existing read-only UNIX query; no Host or result publication."""
+    def test_existing_sink_query_and_stale_socket(self):
+        import threading
+        sys.path.insert(0, str(SCRIPTS))
+        self.addCleanup(sys.path.remove, str(SCRIPTS))
+        import servercore_result_sink as sink
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "fixture.sock"
+            try:
+                server = sink.Server(str(path), sink.Handler)
+            except PermissionError:
+                # Restricted developer sandboxes may forbid a filesystem
+                # UNIX listener while allowing socketpair. Exercise the same
+                # actual Handler over a real connected stream, never fake its
+                # response or skip the lookup assertion.
+                self.check_socketpair_query(sink)
+                return
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with patch.object(sink, "read_record", return_value=None) as read, \
+                        patch.object(sink, "accept_record") as accept:
+                    self.assertTrue(m.result_sink_readiness(path=path, timeout=2))
+                    read.assert_called_once()
+                    self.assertRegex(read.call_args.args[0], r"^req_[a-f0-9]{24}$")
+                    accept.assert_not_called()
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(3)
+            self.assertFalse(m.result_sink_readiness(path=path, timeout=1))
+
+    def check_socketpair_query(self, sink):
+        import socket
+        import threading
+        from types import SimpleNamespace
+
+        client, server = socket.socketpair()
+        metadata = SimpleNamespace(st_uid=os.geteuid(), st_dev=1, st_ino=2)
+        path = SimpleNamespace(is_symlink=lambda: False, is_socket=lambda: True,
+                               stat=lambda: metadata)
+
+        class Connected:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                client.close()
+
+            def connect(self, _):
+                pass
+
+            def __getattr__(self, name):
+                return getattr(client, name)
+
+        with patch.object(sink, "read_record", return_value=None) as read, \
+                patch.object(sink, "accept_record") as accept:
+            def serve():
+                with server:
+                    sink.Handler(server, None, SimpleNamespace())
+
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.start()
+            try:
+                with patch.object(m.socket, "socket", return_value=Connected()):
+                    self.assertTrue(m.result_sink_readiness(path=path, timeout=2))
+            finally:
+                client.close()
+                thread.join(3)
+            read.assert_called_once()
+            self.assertRegex(read.call_args.args[0], r"^req_[a-f0-9]{24}$")
+            accept.assert_not_called()
+        with patch.object(m.socket, "socket", side_effect=ConnectionRefusedError):
+            self.assertFalse(m.result_sink_readiness(path=path, timeout=1))
+
+
+    def test_bounded_startup_wait(self):
+        clock = [0.0]
+        with patch.object(m.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(m.time, "sleep", side_effect=lambda delay: clock.__setitem__(0, clock[0] + delay)), \
+                patch.object(m, "command", return_value="active"), \
+                patch.object(m, "result_sink_readiness", side_effect=[False, False, True]) as probe:
+            self.assertTrue(m.wait_for_result_sink(timeout=5))
+        self.assertEqual(probe.call_count, 3)
+        clock[0] = 0.0
+        with patch.object(m.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(m.time, "sleep", side_effect=lambda delay: clock.__setitem__(0, clock[0] + delay)), \
+                patch.object(m, "command", return_value="active"), \
+                patch.object(m, "result_sink_readiness", return_value=False):
+            self.assertFalse(m.wait_for_result_sink(timeout=3))
 
 
 class ReconciliationTests(unittest.TestCase):

@@ -220,8 +220,25 @@ class AcceptedResultPublisher:
         self._stopping = False
         self._thread = None
 
+    def is_ready(self):
+        """Report local result-owner readiness, not remote sink availability."""
+        with self._cv:
+            return (not self._stopping and self._thread is not None
+                    and self._thread.is_alive())
+
+    def seal_for_recovery_if_idle(self):
+        """Atomically stop new accepted claims before existing service recovery."""
+        with self._cv:
+            if self._stopping or self.is_ready() or self._active:
+                return False
+            self._stopping = True
+            self._cv.notify_all()
+            return True
+
     def mark_live(self, rid, fingerprint):
         with self._cv:
+            if not self.is_ready():
+                raise GserverTargetError("GSERVER_RESULT_PUBLISHER_UNAVAILABLE")
             if rid in self._active:
                 raise GserverTargetError("GSERVER_REQUEST_ALREADY_ACTIVE")
             self._active[rid] = fingerprint
@@ -382,6 +399,9 @@ def receive_delivery(headers, body, *, contract, delivery_key, root, result_dir,
     validate_request(request, contract)
     if target["status"] != "HOST_ADMITTED":
         raise GserverTargetError("GSERVER_HOST_NOT_ADMITTED")
+    # Authenticate and validate before exposing readiness or claiming a command.
+    if runtime is not None and not runtime.is_ready():
+        raise GserverTargetError("GSERVER_RESULT_PUBLISHER_UNAVAILABLE")
     root = Path(root)
     if root.is_symlink() or str(root.resolve(strict=True)) != target["canonical_host_root"]:
         raise GserverTargetError("GSERVER_HOST_ROOT_MISMATCH")
@@ -434,10 +454,12 @@ def receive_delivery(headers, body, *, contract, delivery_key, root, result_dir,
             else:
                 if preflight is not None:
                     preflight(execution_request, root)
-                persist({"state": "RUNNING", "request_fingerprint": fingerprint})
                 if runtime is not None:
                     runtime.mark_live(rid, fingerprint)
                 try:
+                    # Active reservation precedes durable claim so recovery cannot
+                    # exit between the RUNNING receipt and live-owner tracking.
+                    persist({"state": "RUNNING", "request_fingerprint": fingerprint})
                     acknowledge("RUNNING")
                     result = execute(execution_request, root)
                     validate_result(result, request)
