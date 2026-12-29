@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8196207421",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "repo_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "command": "set -euo pipefail; umask 077; repo=seigo-gace/gaybbs-private-diagnostics; [[ $(gh api \"repos/$repo\" --jq .private) == true ]]; d=$(mktemp -d /tmp/owner-timer-gh-bin-protection.XXXXXXXX); f=\"$d/protect.py\"; gh api \"repos/$repo/contents/dots-serverterminal-469/owner-timer-gh-bin-only-protection-candidate.py?ref=cbb705927876ffce8c84b98ea100b405a342937d\" --jq .content | base64 -d >\"$f\"; [[ $(sha256sum \"$f\" | cut -d\" \" -f1) == e906255d9e7653d979924981167ad11c5433d6160b79cd95dc4957cf938bf0d5 ]]; python3 -I -B -c 'import ast,sys;ast.parse(open(sys.argv[1]).read())' \"$f\"; python3 -I -B \"$f\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
