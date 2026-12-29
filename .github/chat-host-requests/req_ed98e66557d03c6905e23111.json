@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8191394982",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:a19287f6f33a7263007b74ffe0ef5ffc46d802e13da4521cb9b5e72fa2823cb1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-first-refusal:20261229-704531fc-r1 --format '{{.Id}}') == \"$img\" && $(docker inspect dots-r2-real-20261229-704531fc-debug-ai-1 --format '{{.Id}} {{.Image}} {{.State.Status}}') == \"833ce0c3d3b44fa1c0b1721da827c5929f1f5eb1c97507348ea97d389d6a77e5 $img exited\" && $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge 2097152 && $(df -Pk /tmp|awk 'NR==2{print $4}') -ge 2097152 ]];taskset -c 8-11 true;st=$(mktemp -d /tmp/dots-r2-locator-api.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2 exact authenticated locator pinned SDK API comparison\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-admitted-locator-pinned-api-05e23111.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st IMAGE=$img\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/r2-live-window-20261229/$1?ref=$2\" --jq .content|base64 -d > \"$3\";[[ $(git hash-object \"$3\") == \"$4\" ]];};fetch r2-admitted-locator-recovery-candidate.json 4b9492d8c4dd2b7e2eb97f952b2d2bd4eb47bcf3 \"$st/source.json\" b6128f59a62adeba66547ed86195ddd2db74fe69;fetch r2-admitted-locator-recovery-pinned-api.test.cjs 51dadfdfe7cdd8b5af4c4a5ccd579f157f79af2a \"$st/test.cjs\" 705af129357efdcb183144a53eb2a9646a065eac;[[ $(sha256sum \"$st/source.json\"|cut -d' ' -f1) == ebe957cb1938b61e355411bb237a54ba5fa1142224e1ea8e8997ca6beaace766 && $(sha256sum \"$st/test.cjs\"|cut -d' ' -f1) == b58f8e7651b3cb5c331df2c9a65f901af732cd3777004dbbdcdfed6369e2ca89 ]];python3 -c 'import json,pathlib,sys,hashlib;root=pathlib.Path(sys.argv[1]);data=json.loads((root/\"source.json\").read_text());allowed={\"server/control/scout-proof-acquire-port.js\",\"server/control/role-work-item/adapters/code-scout-work-item-adapter.js\"};assert len(data[\"files\"])==2 and {f[\"path\"] for f in data[\"files\"]}==allowed;[(lambda p,b:(p.parent.mkdir(parents=True,exist_ok=True),p.write_bytes(b)))(root/\"src\"/f[\"path\"],f[\"content\"].encode()) for f in data[\"files\"] if hashlib.sha256(f[\"content\"].encode()).hexdigest()==f[\"after\"]];assert all((root/\"src\"/p).is_file() for p in allowed)' \"$st\";opts=(--rm --network none --read-only -e DEBUG_AI_CORE_URL=http://127.0.0.1:18189 --cpuset-cpus 8-11 --cpus 1 --memory 768m --pids-limit 100 --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);paths=(server/control/scout-proof-acquire-port.js server/control/role-work-item/adapters/code-scout-work-item-adapter.js);before=(82848d8184733561a911db8b4b5b98c2eecc6dec7b2f48ae816f5b3886f12b54 0067c4d60ca2cc66ec59f8d3c3d3bea48a3c4c484461fb6ec5d441b6116cb5fc);after=(68dce1b5e00574033605cc78a600ca9e2a7bb58989eda185edd2fd705f8aae07 fa66c5a7ceeacbc759dfc72412a92549ccf7361a5b0b43c1ebe6ed6363ea3975);mounts=();for i in \"${!paths[@]}\";do q=\"${paths[$i]}\";[[ $(docker run \"${opts[@]}\" --entrypoint /bin/cat \"$img\" \"/app/$q\"|sha256sum|cut -d' ' -f1) == \"${before[$i]}\" && $(sha256sum \"$st/src/$q\"|cut -d' ' -f1) == \"${after[$i]}\" ]];chmod 644 \"$st/src/$q\";mounts+=(-v \"$st/src/$q:/app/$q:ro\");done;chmod 644 \"$st/test.cjs\";stage=baseline;set +e;timeout 60 docker run \"${opts[@]}\" -e R2_LOCATOR_BASELINE=1 -v \"$st/test.cjs:/app/server/tests/locator.cjs:ro\" --entrypoint node \"$img\" --test --test-name-pattern='locator$' server/tests/locator.cjs >> \"$f\" 2>&1;b=$?;set -e;echo BASELINE_EXIT=$b >> \"$f\";stage=candidate;set +e;timeout 125 docker run \"${opts[@]}\" \"${mounts[@]}\" -v \"$st/test.cjs:/app/server/tests/locator.cjs:ro\" --entrypoint node \"$img\" --test --test-concurrency=1 server/tests/locator.cjs >> \"$f\" 2>&1;c=$?;set -e;echo CANDIDATE_EXIT=$c >> \"$f\";stage=complete;[[ $b == 0 && $c == 0 ]]"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
