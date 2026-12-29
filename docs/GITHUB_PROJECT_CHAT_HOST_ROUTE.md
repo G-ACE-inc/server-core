@@ -20,6 +20,11 @@
 
 既存の結果専用Issueを順序付きで登録する。主 #376、予備 #380・#446・#467。各2,400件のdispatch上限は変更しない。Actionsはopen/unlockedかつ上限未満の最初のIssueを選ぶ。登録候補がすべて満杯または閉鎖なら従来どおり送信前に停止し、API応答不明の場合は推測で切り替えない。Sinkは公開前に元request IDのmarkerを検査し、選択したIssue番号を保護台帳に永続化してからPOSTする。再起動・不明応答後は同じ番号でmarkerを照合し、既存結果を再利用する。pin先が物理上限・閉鎖に達したと確認でき、同一markerがないときのみ登録済み候補へ移す。元コマンドを実行し直さない。Actionsは最初の結果候補を優先し、長時間未着の場合に登録候補も読み、切替中の結果を取りこぼさない。旧受領記録を削除・改変せず、公開内容はmetadata-onlyのまま。新規service/token/Gateway経路は追加しない。予備追加は同一登録契約を更新し、Actionsと稼働Sinkの一致を確認する。無制限の容量ではない。
 
+### 容量枯渇の事前予防（Control #469 candidate）
+既存のActions選択・Sinkの動的Source読込・pin・2400 dispatch/2500物理上限は変更しない。選択済Issue単独の残余がdispatch上限の10%以下（現行240 receipt）になった場合のみ順序付き後継の既知残余を追加照会し、不足又は未知なら `RESULT_TARGET_POOL_WARNING` と警告を既存Actionsの標準エラーへ出す。十分な場合は追加APIなし。選択stdoutはIssue番号のまま、未知の後継の警告は既に確認した選択を無効化せず、選択時点の未知API fail-closedは保持する。残余は瞬間観測であり未公開/実行中receiptの予約ではない。
+既存Owner管理経路で `python3 scripts/servercore_result_target.py --repository G-ACE-inc/server-core --pool-health` を利用すると、登録済各Issueの状態、既知dispatch残余、登録上限の残りを安全に確認できる。未知を空きとして数えない。
+`--plan-successor` は、低残余又は枯渇が確認された場合に限り、同じ登録順序/上限に対する決定的後継idempotency marker、metadata-only Issue title/body、現Source contract SHA256及び既存候補の再利用可否を出す。既存Issue全ページを読取り、同一marker/名称の候補が複数、閉鎖、非空、内容相違、又はAPI不明ならOwner reviewへ停止する。登録候補上限に達した場合も自動圧縮・履歴削除をせずOwner reviewへ停止する。認可済みOwner単一Writerが最新contractと実容量を再確認し、既存GitHub権限で候補がなお不存在の場合のみ作成し、後継が存在する場合は同一候補を再利用して既存の4ファイルSource PR・全CI・承認・稼働Sink parity・新規read-only receipt相関を通す。計画コマンド自体はPOST・Source変更・Run再送を行わない。既存Actionsのissues:read/contents:readを増権せず、保護操作の認可・単一Writer実証・実稼働反映は独立ゲートとする。
+
 ## 結果検索の効率化（2026-12-02）
 
 Actionsはdispatch直後の検索から既存Issueの `since` を実際に利用し、該当期間だけをページ取得する。通常100件以内ではIssue metadata＋末尾2ページの最大3 HTTP readを1 readに減らす。100件超では全該当ページを取得し、ページ取得失敗は未着ではなくAPI障害として扱う。初期待機3秒、最大間隔12秒、元の240秒の期限は維持する。独立したSinkの再公開確認も元recorded_atから検索し、末尾200件より古くなった同一markerを取りこぼさない。複数markerは再公開せず異常とする。Git checkoutはcommit-local selectorに必要なHEADと親の深さ2とし、認可・Source gate・元request再実行禁止は維持する。Source変更と稼働Sinkへの反映は別に実証する。
