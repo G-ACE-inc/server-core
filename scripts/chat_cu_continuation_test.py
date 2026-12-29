@@ -41,7 +41,10 @@ class LateReceiptTests(unittest.TestCase):
             "marker":"GACE_BOUNDED_HOST_RESULT","issue_number":376,"successor_issue_numbers":[380]}}
         # Synthetic permitted ID in test only. Original Source predates the
         # new publisher field; current explicit admission is still required.
-        current_authority = {"publisher_user_ids":[123]}
+        current_authority = {"publisher_user_ids":[123],"repository":late.OWNER,
+                             "issue_number":500,"successor_issue_numbers":[501,502]}
+        # The current active set excludes original 376/380. Historical late
+        # recovery reads only the immutable original Source issue scope.
         authority = patch.object(late.result_target, "load_target", side_effect=lambda: dict(current_authority))
         authority.start()
         self.addCleanup(authority.stop)

@@ -170,3 +170,5 @@ The authenticated Receiver now preserves only allowlisted deployment failure cod
 
 ### 2026-12-29 結果返却の真正性（候補）
 Master承認済み・既存Publisher読戻し照合済みのGitHub不変user ID `216270240` のみを既存 result_return.publisher_user_ids に登録する。新たな認証情報、アカウント、権限、通信経路は追加しない。公開Issueのmarkerは索引であり結果認可ではない。新規Host dispatch前に登録契約を検証し、既存Sinkは現行GH認証主体と登録IDを照合、Pollは登録author・正確なIssue/要求/結果を全登録先から照合する。真正結果の重複・作者不明・読戻し不能をUNKNOWNのまま保全し、元処理の再送を禁止する。POST前のIssueと本文SHA固定、正式容量枯渇時のみ既存pin切替を維持する。過去の完全previewも同一真正author/結果証拠が必要で、新規公開はmetadataのみ。Source/CI、稼働Runtime、両Hostの実際のread-only相関を独立に検証する。既存容量・旧pinの保護、履歴/稼働登録分離の別候補は最終統合時に意味照合する。
+
+既存late receipt復帰は原Run・原Source SHA・原Issue集合を読戻し、現行明示Publisher登録を適用する。原SourceにもPublisher登録がある場合は両者の共通許可主体だけを認める。現行activeの移動によって旧原Issueの真正readbackを否定しない一方、非active pinからの新規POST/repinは認めない。通常Pollは caller fallback省略でも現行active全体の真正結果重複を検査する。

@@ -16,10 +16,15 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
-if __package__:
-    from .servercore_result_receipt import ResultReceiptError, registered_publishers, find_bound_receipt
-    from .servercore_result_target import load_target, candidate_targets
-else:
+# Repository namespace imports cover the existing command-center loader
+# (importlib filename module, no scripts path). Direct CLI execution from
+# the scripts directory uses the existing same-directory module path.
+try:
+    from scripts.servercore_result_receipt import ResultReceiptError, registered_publishers, find_bound_receipt
+    from scripts.servercore_result_target import load_target, candidate_targets
+except ModuleNotFoundError as exc:
+    if exc.name != "scripts":
+        raise
     from servercore_result_receipt import ResultReceiptError, registered_publishers, find_bound_receipt
     from servercore_result_target import load_target, candidate_targets
 
@@ -254,7 +259,8 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic, target
     try:
         target = target_loader()
         publishers = registered_publishers(target)
-        allowed = {row["issue_number"] for row in candidate_targets(target)}
+        registered_issues = [row["issue_number"] for row in candidate_targets(target)]
+        allowed = set(registered_issues)
         if (args.repository != target["repository"] or
                 any(n not in allowed for n in [args.issue, *args.fallback_issue])):
             raise ResultReceiptError("RESULT_RECEIPT_TARGET_NOT_ADMITTED")
@@ -266,7 +272,12 @@ def main(argv=None, fetch=gh_api, sleep=time.sleep, clock=time.monotonic, target
     def issue_path(issue):
         return f"repos/{args.repository}/issues/{issue}/comments?per_page=100&since={since}"
     path = issue_path(args.issue)
-    fallback_paths = [(issue, issue_path(issue)) for issue in args.fallback_issue]
+    # A caller-supplied fallback subset cannot narrow the canonical active
+    # receipt uniqueness check. Historic source-bound lookup remains with
+    # the existing late-receipt recovery, not this new-request active poll.
+    fallback_issues = [*args.fallback_issue, *(n for n in registered_issues
+                       if n != args.issue and n not in args.fallback_issue)]
+    fallback_paths = [(issue, issue_path(issue)) for issue in fallback_issues]
     started = clock()
     deadline = started + max(1, min(args.timeout, 600))
     grace_used = False

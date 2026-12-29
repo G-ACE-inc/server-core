@@ -227,6 +227,15 @@ class SinkAuthorityTests(unittest.TestCase):
                 publish()
             self.assertEqual((state["record"]["publication_issue"], state["posted"]), (376, 0))
 
+    def test_nonactive_pin_does_not_render_old_record_or_read_any_api(self):
+        state, publish = self.fixture()
+        state["record"] = {"request_id": RID, "state": "PASS", "publication_issue": 100,
+                           "published": None}
+        with self.assertRaisesRegex(sink.SinkError, "PIN_NOT_REGISTERED"):
+            publish()
+        self.assertEqual(state["calls"], [])
+        self.assertEqual(state["record"]["publication_issue"], 100)
+
     def test_pinned_genuine_duplicate_across_capacity_pool_not_certified(self):
         state, publish = self.fixture(pin=376, initial={376:[comment()],380:[comment(issue=380,cid=43)]})
         with self.assertRaisesRegex(sink.SinkError, "AMBIGUOUS"):
@@ -309,7 +318,7 @@ class PendingCapacityAuthorityTests(unittest.TestCase):
 
 
 class PollAuthorityTests(unittest.TestCase):
-    def run_poll(self, by_issue, *, configured=True):
+    def run_poll(self, by_issue, *, configured=True, fallback=True):
         target = dict(TARGET)
         if not configured:
             target.pop("publisher_user_ids")
@@ -324,7 +333,8 @@ class PollAuthorityTests(unittest.TestCase):
             return value
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            code = poll.main(["--repository", REPO, "--issue", "376", "--fallback-issue", "380",
+            code = poll.main(["--repository", REPO, "--issue", "376",
+                              *(["--fallback-issue", "380"] if fallback else []),
                               "--request-id", RID, "--command-id", "host.command",
                               "--expected-sha", "a"*40, "--timeout", "1", "--interval", "1"],
                              fetch=fetch, sleep=lambda n: current.__setitem__(0,current[0]+n),
@@ -345,6 +355,12 @@ class PollAuthorityTests(unittest.TestCase):
         self.assertEqual(code,3)
         self.assertIn("RESULT_PUBLICATION_AMBIGUOUS",output)
         self.assertNotIn("RESULT=RETURNED",output)
+
+    def test_caller_cannot_omit_active_pool_uniqueness_check(self):
+        code, output, calls = self.run_poll({376:[comment()],380:[comment(issue=380,cid=43)]},
+                                            fallback=False)
+        self.assertEqual((code,calls),(3,[376,380]))
+        self.assertIn("RESULT_PUBLICATION_AMBIGUOUS",output)
 
     def test_unknown_alternate_api_never_certifies_uniqueness(self):
         code, output, _ = self.run_poll({376:[comment()],380:RuntimeError("fixture unavailable")})

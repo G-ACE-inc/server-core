@@ -421,6 +421,16 @@ def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_
     contract = current_publish_target()
     try:
         publishers = registered_publishers(contract)
+    except ResultReceiptError as exc:
+        raise SinkError(str(exc)) from None
+    # Active placement is not historical receipt lookup authority. Deny an
+    # inactive/retired pin before rendering content, touching old writer
+    # evidence, reading comment APIs or attempting any publication.
+    targets = {t["issue_number"]: t for t in candidate_targets(contract)}
+    pinned = record.get("publication_issue")
+    if pinned is not None and (type(pinned) is not int or pinned not in targets):
+        raise SinkError("RESULT_PUBLICATION_PIN_NOT_REGISTERED")
+    try:
         expected_body = comment_body(record, writer_dir=writer_dir)
         expected_digest = body_sha256(expected_body)
     except ResultReceiptError as exc:
@@ -428,12 +438,8 @@ def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_
     previous_digest = record.get("publication_body_sha256")
     if previous_digest is not None and (not isinstance(previous_digest, str) or not SHA256.fullmatch(previous_digest)):
         raise SinkError("RESULT_PUBLICATION_BODY_PIN_INVALID")
-    targets = {t["issue_number"]: t for t in candidate_targets(contract)}
     recorded = datetime.strptime(record["recorded_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     since = (recorded - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    pinned = record.get("publication_issue")
-    if pinned is not None and (type(pinned) is not int or pinned not in targets):
-        raise SinkError("RESULT_PUBLICATION_PIN_NOT_REGISTERED")
     target = targets[pinned] if pinned is not None else contract
     found = None
     # The durable pin identifies the intended POST destination. Because
