@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/469#issuecomment-8192086525",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "python3 -I -B -c 'exec(\"import os,subprocess,json,re\\nREPO=\\\"G-ACE-inc/server-core\\\"\\nHEAD=\\\"be5c45c605747d0fc1b11fd0b0f3cbba19c024a8\\\"\\nBASE=\\\"a57c1c1ea9ee4082f40f23f6980c13c555eccdeb\\\"\\nFILES={\\\"scripts/servercore_secret_pattern_guard.py\\\",\\\"tests/servercore_secret_pattern_guard_test.py\\\"}\\nSTAGE=\\\"OWNER\\\"\\ndef api(path):\\n p=subprocess.run([\\\"gh\\\",\\\"api\\\",path],capture_output=True,text=True,timeout=15)\\n if p.returncode:\\n  m=re.search(r\\\"HTTP ([0-9]{3})\\\",p.stderr or \\\"\\\")\\n  return int(m.group(1)) if m else 0,None\\n return 200,json.loads(p.stdout)\\ndef get(path):\\n c,d=api(path);assert c==200;return d\\ndef repo(path):return \\\"repos/\\\"+REPO+\\\"/\\\"+path\\ndef sha(v):return isinstance(v,str) and re.fullmatch(\\\"[a-f0-9]{40}\\\",v)\\ntry:\\n assert os.geteuid()==1000\\n for k in (\\\"GH_TOKEN\\\",\\\"GITHUB_TOKEN\\\",\\\"GH_ENTERPRISE_TOKEN\\\",\\\"GITHUB_ENTERPRISE_TOKEN\\\",\\\"GH_HOST\\\",\\\"GH_CONFIG_DIR\\\",\\\"PYTHONPATH\\\",\\\"PYTHONHOME\\\"):os.environ.pop(k,None)\\n os.environ.update(GH_PROMPT_DISABLED=\\\"1\\\",GH_NO_UPDATE_NOTIFIER=\\\"1\\\")\\n u=get(\\\"user\\\");r=get(\\\"repos/\\\"+REPO);assert u.get(\\\"id\\\")==216270240 and r.get(\\\"full_name\\\")==REPO and r.get(\\\"permissions\\\",{}).get(\\\"push\\\") is True\\n STAGE=\\\"LEGACY_POLICY\\\"\\n b=get(repo(\\\"branches/main\\\"));main=b[\\\"commit\\\"][\\\"sha\\\"];assert sha(main)\\n pc,prot=api(repo(\\\"branches/main/protection\\\"))\\n if b.get(\\\"protected\\\") is False and b.get(\\\"protection\\\",{}).get(\\\"enabled\\\") is False and pc==404:\\n  legacy=\\\"NONE\\\"\\n elif pc==200 and isinstance(prot,dict):\\n  legacy=\\\"ACTIVE\\\"\\n else:\\n  print(\\\"CAPACITY_PR487_POLICY_BLOCKED_LEGACY_HTTP_\\\"+str(pc));raise SystemExit(0)\\n STAGE=\\\"RULESET\\\"\\n rc,rules=api(repo(\\\"rules/branches/main\\\"))\\n if rc!=200 or not isinstance(rules,list):\\n  print(\\\"CAPACITY_PR487_POLICY_BLOCKED_RULESET_HTTP_\\\"+str(rc));raise SystemExit(0)\\n assert all(isinstance(x,dict) and isinstance(x.get(\\\"type\\\"),str) for x in rules)\\n rules_state=\\\"NONE\\\" if not rules else \\\"ACTIVE\\\"\\n STAGE=\\\"PR_IDENTITY\\\"\\n p=get(repo(\\\"pulls/487\\\"))\\n assert p.get(\\\"number\\\")==487 and p.get(\\\"state\\\")==\\\"open\\\" and p.get(\\\"draft\\\") is True and p.get(\\\"merged\\\") is False and p.get(\\\"head\\\",{}).get(\\\"sha\\\")==HEAD and p.get(\\\"head\\\",{}).get(\\\"repo\\\",{}).get(\\\"full_name\\\")==REPO and p.get(\\\"base\\\",{}).get(\\\"ref\\\")==\\\"main\\\"\\n merge=p.get(\\\"merge_commit_sha\\\");assert sha(merge)\\n STAGE=\\\"PR_COMPARE\\\"\\n d=get(repo(\\\"compare/\\\"+main+\\\"...\\\"+merge))\\n assert type(d.get(\\\"behind_by\\\")) is int and isinstance(d.get(\\\"files\\\"),list) and {x.get(\\\"filename\\\") for x in d[\\\"files\\\"]}==FILES and all(x.get(\\\"status\\\")==\\\"modified\\\" for x in d[\\\"files\\\"])\\n behind=d[\\\"behind_by\\\"]\\n c=get(repo(\\\"compare/\\\"+BASE+\\\"...\\\"+main))\\n assert c.get(\\\"behind_by\\\")==0 and isinstance(c.get(\\\"files\\\"),list) and all(x.get(\\\"status\\\")==\\\"added\\\" and re.fullmatch(r\\\"\\\\.github/chat-host-requests/req_[a-f0-9]{24}\\\\.json\\\",x.get(\\\"filename\\\",\\\"\\\")) for x in c[\\\"files\\\"])\\n STAGE=\\\"BASE_STABLE\\\"\\n again=get(repo(\\\"branches/main\\\"));assert again[\\\"commit\\\"][\\\"sha\\\"]==main\\n print(\\\"CAPACITY_PR487_POLICY_LEGACY_\\\"+legacy+\\\"_RULESETS_\\\"+rules_state+\\\"_MERGE_\\\"+(\\\"CURRENT\\\" if behind==0 else \\\"STALE_DISJOINT\\\"))\\nexcept Exception:\\n print(\\\"CAPACITY_PR487_POLICY_BLOCKED_\\\"+STAGE)\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
