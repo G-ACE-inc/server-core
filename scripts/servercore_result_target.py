@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -65,18 +66,30 @@ def _select_available_target_with_count(target, runner=subprocess.run, *, exclud
     raise ResultTargetError("RESULT_TARGET_POOL_EXHAUSTED")
 
 
+def api_error_is_throttled(result):
+    """Only explicit throttling evidence, never a generic 403 or capacity count."""
+    evidence = str(getattr(result, "stderr", "") or "") + "\n" + str(getattr(result, "stdout", "") or "")
+    return bool(re.search(r"(?i)(?:\bHTTP[ /]+429\b|rate limit (?:exceeded|reached)|secondary rate limit|"
+                          r"retry-after:\s*\d+|x-ratelimit-remaining:\s*0\b)", evidence))
+
+
 def check_capacity(target, runner=subprocess.run):
     path = f"repos/{target['repository']}/issues/{target['issue_number']}"
     try:
         result = runner(["gh", "api", path], capture_output=True, text=True,
                         timeout=20, check=False)
-        if result.returncode:
-            raise ResultTargetError("RESULT_TARGET_API_UNAVAILABLE")
-        issue = json.loads(result.stdout)
     except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
         raise ResultTargetError("RESULT_TARGET_API_UNAVAILABLE") from None
+    if result.returncode:
+        raise ResultTargetError("RESULT_TARGET_API_THROTTLED" if api_error_is_throttled(result)
+                                else "RESULT_TARGET_API_UNAVAILABLE")
+    try:
+        issue = json.loads(result.stdout)
+    except (ValueError, TypeError):
+        raise ResultTargetError("RESULT_TARGET_RESPONSE_INVALID") from None
     if (not isinstance(issue, dict) or type(issue.get("comments")) is not int
-            or issue["comments"] < 0):
+            or issue["comments"] < 0 or type(issue.get("locked")) is not bool
+            or issue.get("state") not in ("open", "closed")):
         raise ResultTargetError("RESULT_TARGET_RESPONSE_INVALID")
     if issue.get("locked") is True or issue.get("state") != "open":
         raise ResultTargetError("RESULT_TARGET_NOT_WRITABLE")
@@ -164,10 +177,13 @@ def _find_existing_successor(target, identity, runner):
                          f"repos/{target['repository']}/issues?state=all&per_page=100"],
                         capture_output=True, text=True, timeout=60, check=False)
         if result.returncode:
-            raise ValueError()
+            raise ResultTargetError("RESULT_SUCCESSOR_DISCOVERY_THROTTLED" if api_error_is_throttled(result)
+                                    else "RESULT_SUCCESSOR_DISCOVERY_UNAVAILABLE")
         pages = json.loads(result.stdout)
         if not isinstance(pages, list) or not pages or any(not isinstance(p, list) for p in pages):
             raise ValueError()
+    except ResultTargetError:
+        raise
     except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
         raise ResultTargetError("RESULT_SUCCESSOR_DISCOVERY_UNAVAILABLE") from None
     matches = []
@@ -200,6 +216,7 @@ def plan_successor(target, source_sha256, runner=subprocess.run):
     report = pool_capacity_report(target, runner)
     plan = {"capacity": report, "source_contract_sha256": source_sha256,
             "owner_single_writer_required": True, "owner_approval_required": True,
+            "owner_reservation_verification_required": True,
             "applied": False, "runtime_cutover_verified": False}
     if report["status"] not in ("LOW", "EXHAUSTED"):
         return {**plan, "action": "WAIT_FOR_CAPACITY_EVIDENCE" if report["status"] == "UNKNOWN" else "NONE"}
