@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8174112488",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "repo_sha": "0571bb26ef6a01c2cc88bfda8acc2f241478abe8",
+    "command": "set -euo pipefail; gh api repos/G-ACE-inc/server-core/issues/comments/8174112488 --jq .body | python3 -B -c 'import sys; s=sys.stdin.read(65537); assert len(s)<=65536 and \"req_3ffd1fad1cc6cba779a4adf1\" in s; print(\"EXACT_PUBLIC_RECEIPT_READBACK=true\"); print(\"COMMENT_BYTES=\"+str(len(s.encode()))); print(\"STDOUT_PREVIEW_PRESENT=\"+str(\"KB_SOURCE_PROBE_BLOBS=PASS\" in s)); print(\"SAFE_METADATA_BEGIN\"); print(\"\\n\".join(x[:300] for x in s.splitlines() if any(k in x.lower() for k in (\"stdout\",\"stderr\",\"exit_code\",\"request_id\",\"artifact\",\"host_target\",\"sha256\",\"kb_source_probe_blobs\",\"f_kb_mount_state\",\"kb_current\",\"f_capacity_bytes\",\"f_used_bytes\",\"f_free_bytes\",\"no_model_or_service_mutation\")))[:3000]); print(\"SAFE_METADATA_END\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
