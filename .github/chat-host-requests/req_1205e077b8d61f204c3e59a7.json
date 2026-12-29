@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-e07-source-first-real-1151.Hh60bwWS;ws=/tmp/dots-e07-source-first-wire-1151.IASJJbjs;img=sha256:182d137fb0a2fb2a47a77d8de3136ba097dc2051d5b44fe55143ad560a6ecf67;ctr=dots-e07-real-native-20261229-1151-run;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker inspect \"$ctr\" --format '{{.Id}} {{.Image}} {{.State.Status}}') == \"e475b78d13c1c6b0121a3ae6db9788cbb54979645652cba35cad4defc2ba330a $img exited\" && $(sha256sum \"$ws/wire.private.json\"|cut -d' ' -f1) == 93b07f64cbe30173cea4b010e395ee2285af93110a2fdf1295097d66113ff6dc ]];d=$(mktemp -d /tmp/dots-e07-structured-audit-1205.XXXXXXXX);docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus .5 --memory 128m --user 1000:1000 --entrypoint cat \"$img\" /app/server/control/pydantic-coder-worker.py > \"$d/worker.py\";[[ $(sha256sum \"$d/worker.py\"|cut -d' ' -f1) == fa50732afc8d9edbb98bc7a24eafd1d4b43d8dfdda913c7cc52f9eb939aa146f ]];python3 -c 'import json,sys,hashlib;raw=open(sys.argv[1],\"rb\").read();j=json.loads(raw);r=j.get(\"response_format\");assert r.get(\"type\")==\"json_schema\" and isinstance(j[\"tools\"],list);tools=[];exec(\"for t in j[\\\"tools\\\"]:\\n f=t.get(\\\"function\\\",{});tools.append(dict(type=t.get(\\\"type\\\"),name=f.get(\\\"name\\\"),parameters=f.get(\\\"parameters\\\"),description=f.get(\\\"description\\\")))\");print(json.dumps(dict(wire_sha256=hashlib.sha256(raw).hexdigest(),response_format=r,tools=tools,tool_choice=j.get(\"tool_choice\"),parallel_tool_calls=j.get(\"parallel_tool_calls\"),max_tokens=j.get(\"max_tokens\"),inference_fields=sorted((j.get(\"ai_core_inference\")or{}).keys()),messages_count=len(j[\"messages\"]))))' \"$ws/wire.private.json\" > \"$d/schema.json\";docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus .5 --memory 128m --user 1000:1000 --entrypoint /opt/lord-pydantic/bin/python \"$img\" -B -c 'import importlib.metadata as m;print(\"pydantic-ai-slim=\"+m.version(\"pydantic-ai-slim\"));print(\"pydantic-ai-harness=\"+m.version(\"pydantic-ai-harness\"));print(\"pydantic=\"+m.version(\"pydantic\"));print(\"openai=\"+m.version(\"openai\"))' > \"$d/versions.txt\";for spec in \"worker.py:e07-actual-worker-1205.py\" \"schema.json:e07-actual-wire-schema-tools-1205.json\" \"versions.txt:e07-actual-sdk-versions-1205.txt\";do src=\"${spec%%:*}\";dst=\"${spec#*:}\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact E07 current SDK worker/schema contract private evidence, no generation\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/$src\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/$dst\" --input - --jq .content.sha;done;printf 'EXACT_SOURCE_CONTRACT_READ_ONLY=%s\\n' \"$d\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
