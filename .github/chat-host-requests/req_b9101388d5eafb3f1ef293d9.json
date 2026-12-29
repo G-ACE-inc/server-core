@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/481#issuecomment-8184381028",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "python3 -B -c 'exec(\"import os,pwd,pathlib,stat,json,hashlib,base64,subprocess,re\\nuid=os.geteuid()\\nassert uid==1000 and pwd.getpwuid(uid).pw_name==\\\"admin1\\\"\\nbase=pathlib.Path(\\\"/home/admin1/logs/servercore-bounded-results\\\")\\npins=[(\\\"req_37b8625f0d7353099220fc88\\\",\\\"f0f07d29e336454cb5c60b7e846d45c1b1d27cdd75db3b54c631b611902e46c1\\\",878,\\\"gace\\\"),(\\\"req_f38744ca8d449371c064a62e\\\",\\\"f4f35d547c087810db40ae494f18a701fc2e47f68e44632b2b336c11721ea5d3\\\",317,\\\"admin1\\\")]\\nrows=[]\\nkeys={\\\"LoadState\\\",\\\"ActiveState\\\",\\\"SubState\\\",\\\"Restart\\\",\\\"RestartUSec\\\",\\\"NRestarts\\\",\\\"UnitFileState\\\",\\\"Requires\\\",\\\"After\\\",\\\"PartOf\\\",\\\"BindsTo\\\",\\\"Wants\\\"}\\ndef safe(x):\\n assert type(x) is str and len(x)<=1500 and re.fullmatch(r\\\"[A-Za-z0-9_@.=:+\\\\\\\\/| \\\\-\\\\n]*\\\",x)\\n return x\\ndef values(x,units=False):\\n assert isinstance(x,dict) and type(x.get(\\\"rc\\\")) is int\\n out=x.get(\\\"output\\\",\\\"\\\")\\n assert type(out) is str\\n if units:\\n  parsed={}\\n  for line in out.splitlines():\\n   k,sep,v=line.partition(\\\"=\\\")\\n   assert sep and k in keys and k not in parsed\\n   parsed[k]=safe(v)\\n  return {\\\"rc\\\":x[\\\"rc\\\"],\\\"properties\\\":parsed}\\n return {\\\"rc\\\":x[\\\"rc\\\"],\\\"output\\\":safe(out)}\\nfor req,digest,n,owner in pins:\\n p=base/(req+\\\".json\\\")\\n fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)\\n with os.fdopen(fd,\\\"rb\\\") as f:\\n  st=os.fstat(f.fileno());assert stat.S_ISREG(st.st_mode) and 0<st.st_size<=1048576\\n  raw=f.read(1048577);assert len(raw)==st.st_size\\n data=json.loads(raw)\\n assert data[\\\"request_id\\\"]==req and data[\\\"state\\\"]==\\\"PASS\\\" and data[\\\"exit_code\\\"]==0\\n stdout=data[\\\"stdout\\\"].encode();assert len(stdout)==n and hashlib.sha256(stdout).hexdigest()==digest\\n z=json.loads(stdout)\\n assert z[\\\"owner\\\"]==owner and z[\\\"read_only\\\"] is True and z[\\\"no_service_change\\\"] is True\\n row={\\\"request_id\\\":req,\\\"stdout_sha256\\\":digest,\\\"stdout_bytes\\\":n,\\\"owner\\\":owner,\\\"linger\\\":values(z[\\\"linger\\\"])}\\n if owner==\\\"gace\\\":\\n  assert set(z[\\\"units\\\"])=={\\\"gserver-terminal-host.service\\\",\\\"gserver-terminal-cloudflared.service\\\"}\\n  row[\\\"units\\\"]={k:values(v,True) for k,v in z[\\\"units\\\"].items()}\\n else:\\n  row[\\\"sink\\\"]=values(z[\\\"sink\\\"],True);row[\\\"receiver\\\"]=values(z[\\\"receiver\\\"])\\n rows.append(row)\\nrecord={\\\"schema\\\":\\\"servercore.owner-unit-policy-durable-readback/v1\\\",\\\"request_id\\\":\\\"req_b9101388d5eafb3f1ef293d9\\\",\\\"source_sha\\\":\\\"d354229f5b8329bc9af8c7852bdc81b056847445\\\",\\\"original_receipts\\\":rows,\\\"no_reexecution\\\":True,\\\"host_mutation\\\":False}\\ngh=next((p for p in [\\\"/home/admin1/bin/gh\\\",\\\"/usr/local/bin/gh\\\",\\\"/usr/bin/gh\\\"] if os.path.isfile(p) and os.access(p,os.X_OK)),None);assert gh\\ndef api(args,payload=None):\\n p=subprocess.run([gh,\\\"api\\\",*args],input=json.dumps(payload) if payload is not None else None,stdin=subprocess.DEVNULL if payload is None else None,capture_output=True,text=True,timeout=15,check=False)\\n if p.returncode:raise RuntimeError(\\\"PRIVATE_POLICY_METADATA_DELIVERY_UNVERIFIED\\\")\\n return json.loads(p.stdout)\\nrepo=\\\"seigo-gace/gaybbs-private-diagnostics\\\";branch=\\\"dots/formal-integration-20261228\\\";path=\\\"dots-formal-lord-20261228/serverterminal-469-live-policy-readback-req_b9101388d5eafb3f1ef293d9.json\\\"\\nd=api([\\\"repos/\\\"+repo]);assert d.get(\\\"private\\\") is True and d.get(\\\"visibility\\\")==\\\"private\\\" and d.get(\\\"full_name\\\")==repo\\npayload=json.dumps(record,sort_keys=True,indent=2)+\\\"\\\\n\\\"\\nresult=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path,\\\"--method\\\",\\\"PUT\\\",\\\"--input\\\",\\\"-\\\"],{\\\"message\\\":\\\"Preserve exact existing Terminal policy receipt readback\\\",\\\"content\\\":base64.b64encode(payload.encode()).decode(),\\\"branch\\\":branch})\\nback=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path+\\\"?ref=\\\"+branch]);assert base64.b64decode(back[\\\"content\\\"])==payload.encode()\\nprint(json.dumps({\\\"proof\\\":True,\\\"blob\\\":back[\\\"sha\\\"],\\\"commit\\\":result[\\\"commit\\\"][\\\"sha\\\"],\\\"metadata_sha256\\\":hashlib.sha256(payload.encode()).hexdigest()},sort_keys=True))\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
