@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:5d815526434023bfae6deb1498c378432f12d6c612cf4e15d0c1d765b4ba3777;r2ref=c4cf9edc564e5eb7348964e18bccd5cc45df4e14;eref=66742e7dac87f941f99b3ebbdb12db3e0da04c38;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-0712 --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-r2-api-handoff-0740.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Finite durable page proof normalization diagnostic\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-api-sdk-handoff-0740.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st IMAGE=$img\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/$1/$2?ref=$3\" --jq .content|base64 -d > \"$4\";[[ $(git hash-object \"$4\") == \"$5\" ]];};base=/tmp/dots-r2-window-e07-isolated-0736.uQSbHvVr;[[ -d \"$base/src\" ]];[[ $(sha256sum \"$base/src/server/workflow.js\"|cut -d' ' -f1) == de7ffd058dde21b0c7acfdc807fe01416b4d8f38a62ac98db4889241c75cb2d8 && $(sha256sum \"$base/src/server/control/pydantic-candidate-port.js\"|cut -d' ' -f1) == b69deeb8c7c42ec5a28b3f5234388cdebb1226b94f4fbcafdbf2dd6d0fbe2c57 && $(sha256sum \"$base/src/server/control/pydantic-coder-worker.py\"|cut -d' ' -f1) == fa50732afc8d9edbb98bc7a24eafd1d4b43d8dfdda913c7cc52f9eb939aa146f && $(sha256sum \"$base/src/server/control/native-scout-window.js\"|cut -d' ' -f1) == d29036b59c4b6e4bdfda8ca68a73cc29f1161858c3dd206acc20e6ba0e48c0ec ]];fetch r2-live-window-20261229 api-sdk-handoff.test.cjs f1d664239fbcfcabc153e7936d991fe9debd6359 \"$st/api-sdk-handoff.test.cjs\" f5853a5801fd954f1a35bd472852e6b514caf304;chmod 644 \"$st/api-sdk-handoff.test.cjs\";opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 768m --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);cp \"$base/src/server/workflow.js\" \"$st/workflow.js\";python3 -c 'import sys; p=sys.argv[1];s=open(p).read();needle=\"if(contentHash(made.payload)!==contentHash(payload))throw Error(\\\"NATIVE_SCOUT_PAGE_STORAGE_NOT_EXACT\\\");\";assert s.count(needle)==1;probe=\"\"\"if(contentHash(made.payload)!==contentHash(payload)){const diff=[];function walk(a,b,p){if(contentHash(a)===contentHash(b))return;if(a&&b&&typeof a===\"object\"&&typeof b===\"object\"){for(const k of new Set([...Object.keys(a),...Object.keys(b)])){if(!Object.hasOwn(a,k)||!Object.hasOwn(b,k)){diff.push([p+\".\"+k,typeof a[k],typeof b[k]]);continue;}walk(a[k],b[k],p+\".\"+k)}return;}diff.push([p,typeof a,typeof b,typeof a===\"string\"?a.length:null,typeof b===\"string\"?b.length:null]);}walk(payload,made.payload,\"root\");console.error(\"FINITE_PAGE_STORAGE_DIFF\",JSON.stringify(diff));throw Error(\"NATIVE_SCOUT_PAGE_STORAGE_NOT_EXACT\");}\"\"\";open(p,\"w\").write(s.replace(needle,probe))' \"$st/workflow.js\";chmod 644 \"$st/workflow.js\";stage=api_fixture;set +e;timeout 105s docker run \"${opts[@]}\" -v \"$st/api-sdk-handoff.test.cjs:/app/server/tests/api-sdk-handoff.test.cjs:ro\" -v \"$st/workflow.js:/app/server/workflow.js:ro\" -v \"$base/src/server/control/pydantic-candidate-port.js:/app/server/control/pydantic-candidate-port.js:ro\" -v \"$base/src/server/control/pydantic-coder-worker.py:/app/server/control/pydantic-coder-worker.py:ro\" -v \"$base/src/server/control/native-scout-window.js:/app/server/control/native-scout-window.js:ro\" --entrypoint /bin/bash \"$img\" -c 'set -euo pipefail;node --check /app/server/tests/api-sdk-handoff.test.cjs;node --test /app/server/tests/api-sdk-handoff.test.cjs' >> \"$f\" 2>&1;rc=$?;set -e;echo \"EXIT=$rc\" >> \"$f\";[[ \"$rc\" == 0 ]];stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
