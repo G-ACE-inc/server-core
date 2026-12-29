@@ -7,9 +7,13 @@ from datetime import datetime, timedelta, timezone
 
 try:
     from scripts import servercore_bounded_result_poll as poll
+    from scripts import servercore_result_target as result_target
+    from scripts.servercore_result_receipt import registered_publishers, ResultReceiptError
     from scripts.chat_host_observation_artifact_readback import validate
 except ModuleNotFoundError:
     import servercore_bounded_result_poll as poll
+    import servercore_result_target as result_target
+    from servercore_result_receipt import registered_publishers, ResultReceiptError
     from chat_host_observation_artifact_readback import validate
 
 OWNER = "G-ACE-inc/server-core"
@@ -88,6 +92,18 @@ def recover(checkpoint, current, jobs, api):
     issues = [contract.get("issue_number"), *extra]
     if len(issues) > 9 or any(type(n) is not int or n < 1 for n in issues) or len(set(issues)) != len(issues):
         raise ValueError("LATE_RESULT_TARGET_INVALID")
+    # Original dispatch Source defines the bounded issue scope and identity.
+    # Current explicitly admitted Publisher authority also applies to pre-field
+    # legacy receipts. If the original Source had an authority registry, both
+    # contracts must agree; old Source alone cannot reinstate revoked identity.
+    try:
+        publishers = registered_publishers(result_target.load_target())
+        if "publisher_user_ids" in contract:
+            publishers &= registered_publishers(contract)
+            if not publishers:
+                raise ResultReceiptError("RESULT_PUBLISHER_AUTHORITY_MISMATCH")
+    except (ResultReceiptError, result_target.ResultTargetError) as exc:
+        raise ValueError(str(exc)) from None
     matches = []
     needle = f"<!-- {poll.MARKER} request_id={rid} -->"
     for issue in issues:
@@ -98,7 +114,11 @@ def recover(checkpoint, current, jobs, api):
             for item in items:
                 if needle not in str(item.get("body") or ""):
                     continue
-                comment, record = poll.find_result([item], rid)
+                comment, record = poll.find_result([item], rid, repository=OWNER,
+                                                   issue_number=issue, publishers=publishers)
+                if comment is None and record is None:
+                    # Known foreign author: its public locator is not a result.
+                    continue
                 if not isinstance(record, dict) or not comment:
                     raise ValueError("LATE_RECEIPT_INVALID")
                 url = item.get("html_url")

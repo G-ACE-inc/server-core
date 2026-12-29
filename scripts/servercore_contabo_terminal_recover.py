@@ -10,6 +10,9 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
+import socket
+import time
 import stat
 import subprocess
 import sys
@@ -241,6 +244,64 @@ def reconcile_source(expected_before, target, *, root=ROOT):
             "reconciled_count": len(dirty), "runtime_deploy": "NOT_EXECUTED"}
 
 
+def result_sink_readiness(*, path=SOCKET, timeout=2):
+    """Probe the existing read-only Sink query; never submit a result or command."""
+    # Synthetic lookup only; no durable execution request. Never return record data.
+    rid = "req_" + secrets.token_hex(12)
+    request = (json.dumps({"schema": "gace.servercore-bounded-result.query/v1",
+                           "request_id": rid}, separators=(",", ":")) + "\n").encode()
+    deadline = time.monotonic() + timeout
+    try:
+        if path.is_symlink() or not path.is_socket():
+            return False
+        before = path.stat()
+        if before.st_uid != os.geteuid():
+            return False
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+            conn.settimeout(timeout)
+            conn.connect(str(path))
+            conn.settimeout(max(0.001, deadline - time.monotonic()))
+            conn.sendall(request)
+            reply = bytearray()
+            while len(reply) <= 256 and not reply.endswith(b"\n"):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                conn.settimeout(remaining)
+                part = conn.recv(257 - len(reply))
+                if not part:
+                    return False
+                reply.extend(part)
+        after = path.stat()
+        if (len(reply) > 256 or not reply.endswith(b"\n")
+                or (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)):
+            return False
+        value = json.loads(reply.decode("utf-8"))
+        return (isinstance(value, dict) and set(value) == {"ok", "found", "record"}
+                and value["ok"] is True and value["found"] is False
+                and value["record"] is None)
+    except (OSError, ValueError, UnicodeError):
+        return False
+
+
+def wait_for_result_sink(*, root=ROOT, env=None, timeout=20):
+    """Bounded readiness wait; does not restart/replay any work."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            active = command("systemctl", "--user", "is-active", SERVICE,
+                             root=root, timeout=min(2, deadline - time.monotonic()), env=env)
+        except RecoveryError:
+            active = None
+        remaining = deadline - time.monotonic()
+        if active == "active" and remaining > 0 and result_sink_readiness(timeout=min(2, remaining)):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(1, remaining))
+    return False
+
+
 def recover(*, root=ROOT):
     root = checked_local_root(root)
     git = lambda *args: command("git", "-C", str(root), *args, root=root)
@@ -279,12 +340,12 @@ def recover(*, root=ROOT):
     if runtime.is_dir():
         env["XDG_RUNTIME_DIR"] = str(runtime)
     command("systemctl", "--user", "restart", SERVICE, root=root, timeout=40, env=env)
-    active = command("systemctl", "--user", "is-active", SERVICE, root=root, timeout=20, env=env)
-    if active != "active" or not SOCKET.is_socket():
+    if not wait_for_result_sink(root=root, env=env):
         raise RecoveryError("RESULT_SINK_NOT_READY")
     return {"state": "SOURCE_AND_SINK_ACTIVE", "before_head": before,
             "target_head": target, "after_head": after, "result_issue": issue,
-            "result_sink_service": active, "result_publication": "NOT_VERIFIED"}
+            "result_sink_service": "active", "result_sink_readiness": "LOCAL_QUERY_VERIFIED",
+            "result_publication": "NOT_VERIFIED"}
 
 
 def require_source_authority(target, *, root=ROOT):
