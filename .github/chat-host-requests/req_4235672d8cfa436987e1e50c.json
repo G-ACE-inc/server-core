@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;shopt -s nullglob;d=(/tmp/dots-r2-freshscoped-20261229.????????);[[ ${#d[@]} == 1 && -d ${d[0]} && ! -L ${d[0]} && -O ${d[0]} ]];p=\"${d[0]}/result.txt\";[[ -f \"$p\" && ! -L \"$p\" && -O \"$p\" && $(stat -c %s \"$p\") -lt 131072 ]];repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];python3 -c 'import json,base64,sys;print(json.dumps(dict(branch=\"dots/r2-scout-window-checkpoint-20261229\",message=\"Preserve already finished isolated fixture readback only\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$p\"|gh api --method PUT \"repos/$repo/contents/r2-live-window-20261229/fullapi-4235672d-readback.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
