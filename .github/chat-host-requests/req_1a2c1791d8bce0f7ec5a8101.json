@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8180015542",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -S -B -c 'exec(\"import sys,os,json,hashlib,base64,pathlib,subprocess,stat\\nrid=\\\"req_1a2c0febc993ec6d3b2ca9cf\\\"\\npin=\\\"422bca2963b80ac2d051263fa4c35d35d25b0965\\\"\\ndispatcher=\\\"e715cd9bfecaab52d54ba1eb3c5fc17bc9f15801\\\"\\ncmdhash=\\\"9d7c018e90a0400b61edca6c95e87542912c0611632ec721a16d0253f5e7fd83\\\"\\ndigest=\\\"2503879c483503652f293a3ed06b3d2cb401cadcc3a5d7d50b97a5bfbb6c5ab7\\\"\\nroot=pathlib.Path(\\\"/home/gace/server-core\\\")\\nstate=pathlib.Path(\\\"/home/gace/.local/state/gserver-terminal/results\\\")\\np=state/(rid+\\\".json\\\")\\nassert state.resolve(strict=True)==state and p.resolve(strict=True)==p\\nfd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)\\nwith os.fdopen(fd,\\\"rb\\\") as f:\\n st=os.fstat(f.fileno())\\n assert stat.S_ISREG(st.st_mode) and st.st_size<=32768\\n raw=json.loads(f.read(32769))\\nassert raw.get(\\\"state\\\")==\\\"COMPLETED\\\"\\nr=raw[\\\"result\\\"]\\nexpected={\\\"request_id\\\":rid,\\\"host_target\\\":\\\"gserver\\\",\\\"repository\\\":\\\"seigo-gace/G-ACEserver\\\",\\\"repo_sha\\\":pin,\\\"host_sha\\\":pin,\\\"dispatcher_sha\\\":dispatcher,\\\"command_sha256\\\":cmdhash,\\\"state\\\":\\\"PASS\\\",\\\"exit_code\\\":0,\\\"stdout_sha256\\\":digest,\\\"stderr\\\":\\\"\\\",\\\"stderr_sha256\\\":\\\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\\\"}\\nassert all(r.get(k)==v for k,v in expected.items())\\nblob=r[\\\"stdout\\\"].encode(\\\"utf-8\\\")\\nassert len(blob)==771 and hashlib.sha256(blob).hexdigest()==digest\\nx=json.loads(blob)\\ntop={\\\"checkout_head_matches_reference\\\",\\\"owner_app_source_matches_reviewed_blob\\\",\\\"terminal_active\\\",\\\"tunnel_candidate_present\\\",\\\"tunnel_candidate_active\\\",\\\"gserver\\\",\\\"vault_on_this_host\\\",\\\"scope\\\",\\\"no_credential_source_read\\\",\\\"no_kb_query\\\",\\\"no_mutation\\\"}\\nassert set(x)==top and x[\\\"scope\\\"]==\\\"CONFIG_LABEL_METADATA_ONLY_NOT_GRANT_PROOF\\\"\\nassert all(x[k] is True for k in [\\\"no_credential_source_read\\\",\\\"no_kb_query\\\",\\\"no_mutation\\\"])\\ndef nullable_bool(v):return v is None or type(v) is bool\\nassert all(nullable_bool(x[k]) for k in (\\\"checkout_head_matches_reference\\\",\\\"owner_app_source_matches_reviewed_blob\\\",\\\"terminal_active\\\",\\\"tunnel_candidate_present\\\",\\\"tunnel_candidate_active\\\"))\\nbase={\\\"inventory_verified\\\",\\\"present\\\",\\\"unique\\\"}\\next={\\\"running\\\",\\\"config_key_metadata_verified\\\",\\\"known_labels\\\",\\\"lord_named_config_label\\\",\\\"kb_scope_named_config_label\\\",\\\"port_binding_metadata_verified\\\",\\\"any_loopback_host_binding\\\",\\\"any_nonloopback_host_binding\\\"}\\nfor name,allowed in ((\\\"gserver\\\",{\\\"GSERVER_AUTH_FILE\\\",\\\"GSERVER_BOT_AUTH_FILE\\\",\\\"GSERVER_KB_ROOT\\\"}),(\\\"vault_on_this_host\\\",{\\\"LIBRAL_VAULT_INTERNAL_TOKEN_FILE\\\",\\\"LIBRAL_VAULT_BILLING_TOKEN_FILE\\\",\\\"LIBRAL_VAULT_APP_API_TOKEN_FILE\\\",\\\"LIBRAL_VAULT_AI_CORE_TOKEN_FILE\\\"})):\\n v=x[name]\\n assert isinstance(v,dict) and (set(v)==base or set(v)==base|ext)\\n assert all(nullable_bool(a) for k,a in v.items() if k!=\\\"known_labels\\\")\\n if \\\"known_labels\\\" in v:\\n  assert set(v[\\\"known_labels\\\"])==allowed and all(nullable_bool(a) for a in v[\\\"known_labels\\\"].values())\\nrepo=\\\"seigo-gace/gaybbs-private-diagnostics\\\";branch=\\\"dots/formal-integration-20261228\\\";path=\\\"dots-formal-lord-20261228/gserver-kb-existing-ingress-labels-recovery-req_1a2c0febc993ec6d3b2ca9cf.json\\\"\\ndef api(args,data=None):\\n p=subprocess.run([\\\"gh\\\",\\\"api\\\",*args],input=json.dumps(data) if data is not None else None,stdin=subprocess.DEVNULL if data is None else None,capture_output=True,text=True,timeout=20)\\n if p.returncode:raise RuntimeError(\\\"PRIVATE_RESULT_DELIVERY_UNVERIFIED\\\")\\n return json.loads(p.stdout)\\nd=api([\\\"repos/\\\"+repo]); assert d.get(\\\"private\\\") is True and d.get(\\\"visibility\\\")==\\\"private\\\" and d.get(\\\"full_name\\\")==repo\\npayload=(json.dumps({\\\"schema\\\":\\\"gace.kb.existing-ingress-labels-recovery/v1\\\",\\\"original_request_id\\\":rid,\\\"original_host_sha\\\":pin,\\\"original_dispatcher_sha\\\":dispatcher,\\\"original_command_sha256\\\":cmdhash,\\\"original_stdout_sha256\\\":digest,\\\"original_stdout_bytes\\\":len(blob),\\\"metadata\\\":x},sort_keys=True,indent=2)+\\\"\\\\n\\\").encode()\\nencoded=base64.b64encode(payload).decode()\\nres=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path,\\\"--method\\\",\\\"PUT\\\",\\\"--input\\\",\\\"-\\\"],{\\\"message\\\":\\\"Preserve exact Gserver nonsecret KB ingress metadata from completed result without replay\\\",\\\"branch\\\":branch,\\\"content\\\":encoded})\\nback=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path+\\\"?ref=\\\"+branch]); assert base64.b64decode(back[\\\"content\\\"])==payload\\nprint(json.dumps({\\\"result_recovered\\\":True,\\\"original_request_id\\\":rid,\\\"original_stdout_sha256\\\":digest,\\\"private_blob_sha\\\":back[\\\"sha\\\"],\\\"private_commit_sha\\\":res[\\\"commit\\\"][\\\"sha\\\"]},sort_keys=True,separators=(\\\",\\\",\\\":\\\")))\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
