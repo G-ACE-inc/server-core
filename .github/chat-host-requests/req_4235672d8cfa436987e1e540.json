@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178563011",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r2-real-cumulative-8035e24b.9Gvsr7Ap;ctr=dots-r2-real-20261229-8035e24b-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$st/packet.json\"|cut -d' ' -f1) == 4d3345f1bd50ed42b7566225f88fd16b1df2f58745b1ad389421ed7c391450d4 && $(head -n1 \"$st/dispatched\") == fc3e71c4-297b-4912-8ed8-e0ecdc1d73f3 && $(docker inspect \"$ctr\" --format '{{.Id}}') == f206d02040d7b675b857dafc94887dfbb43392b5b5859954d3b987e983b9bbb7 ]]; f=$(mktemp /tmp/r2-cumulative-detailed.XXXXXXXX);{ timeout 10s docker exec \"$ctr\" node -e 'const fs=require(\"node:fs\"),p=require(\"node:path\"),a=require(\"node:assert/strict\"),{decodeEnvelope}=require(\"/app/orchestrator/durable-primitives.js\"),{digestManifest}=require(\"/app/orchestrator/execution-manifest.js\"),{contentHash}=require(\"/app/orchestrator/durable-contracts.js\");const id=\"run_my8owccb_59ffaafe87\",roots=[\"/app/runtime\",\"/app/runtime/durable\"].filter(x=>fs.existsSync(p.join(x,\"durable/run-state-v2\",id+\".json\")));a.equal(roots.length,1);const read=x=>decodeEnvelope(fs.readFileSync(p.join(roots[0],x)));let s,m;for(let i=0;i<4;i++){s=read(\"durable/run-state-v2/\"+id+\".json\");m=read(\"durable/execution-manifest/\"+s.execution_ref.manifest_id+\".json\");if(m.digest===s.execution_ref.digest&&digestManifest(m)===m.digest&&m.job.status===s.job_status)break;s=null}a.ok(s);let counts={},refusals=[],windows=[],pages=[],failures=[],work=[],steps=[];for(const[k,v]of Object.entries(m.workflow_input_refs||{})){if(!/^(native_scout|role_limit_|role_step_|role_work_item_)/.test(k))continue;let rec;try{rec=read(v)}catch{continue}let q=rec.payload||rec;if(q.kind)counts[q.kind]=(counts[q.kind]||0)+1;if(k.startsWith(\"native_scout_refusal_\")&&q.native_scout_capacity_refusal){const r=q.native_scout_capacity_refusal;refusals.push({ordinal:r.model_request,budget:r.token_budget,completed_tools:r.completed_tool_observations})}if(q.native_scout_window)windows.push({effect_refs:q.native_scout_window.effect_refs.length,required_output:q.native_scout_window.required_output});if(k.startsWith(\"native_scout_page_proof_\"))pages.push({kind:q.kind,step:q.step,req:q.request_event_digest,usage:q.usage_event_digest,input:q.value?.core_input_count,output:q.value?.provider_output_count,requested:q.value?.core_requested_output_limit,effective:q.value?.core_effective_output_limit});if(k.startsWith(\"native_scout_semantic_failure_\"))failures.push({schema:q.schema,failure_class:q.failure_class,generation_outcome:q.generation_outcome,step:q.evidence?.step,page_refs:q.evidence?.page_refs?.length});if(k.startsWith(\"role_work_item_\"))work.push({schema:rec.schema,status:rec.status,revision:rec.revision,steps:rec.steps});if(k.startsWith(\"role_step_\"))steps.push({step:q.step,prior_revision:q.prior_revision})}console.log(JSON.stringify({run_id:id,generation:s.generation,job:m.job.status,phase:m.workflow_cursor?.step_phase,counts,refusals,windows,pages,failures,work,steps,manifest_verified:true}));';timeout 10s docker exec ai-core-model-gate python3 -B -c 'import http.client,socket,json\nclass U(http.client.HTTPConnection):\n def connect(self):\n  self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);self.sock.settimeout(3);self.sock.connect(self.p)\nd={}\nfor n in (\"mimo9b\",\"qwen38\",\"deepseek4b\",\"dasd4b\"):\n try:\n  c=U(\"localhost\",timeout=3);c.p=\"/run/ai-core-backend/\"+n+\".sock\";c.request(\"GET\",\"/slots\");r=c.getresponse();s=json.loads(r.read(1048576));c.close();d[n]={\"http\":r.status,\"slots\":len(s),\"idle\":all(x.get(\"is_processing\") is False for x in s)}\n except OSError:d[n]={\"unavailable\":True}\nprint(json.dumps({\"slots\":d}))';pid=$(docker inspect ai-mimo9b --format '{{.State.Pid}}');cg=$(awk -F: '$1==\"0\"{print $3}' \"/proc/$pid/cgroup\");for n in memory.current memory.peak memory.max memory.events memory.swap.current cpu.stat;do echo \"$n\";cat \"/sys/fs/cgroup$cg/$n\";done;} > \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact current cumulative R2 durable page and WorkItem finite proof\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-cumulative-detailed-8035e24b-06.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
