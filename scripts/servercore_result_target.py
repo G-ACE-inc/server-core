@@ -211,14 +211,38 @@ def _find_existing_successor(target, identity, runner):
     return issue["number"]
 
 
-def plan_successor(target, source_sha256, runner=subprocess.run):
-    """Prepare an idempotent owner plan; this function cannot POST or mutate Source."""
+def effective_capacity_report(target, reserved_slots, runner=subprocess.run):
+    """Known headroom minus a conservative pending+queued upper bound.
+
+    Reservation exhaustion is distinct from actual GitHub comment exhaustion.
+    The caller must derive the bound from authenticated owner observation.
+    """
     report = pool_capacity_report(target, runner)
+    if reserved_slots is None:
+        return {**report, "reservation_status": "UNKNOWN"}
+    if type(reserved_slots) is not int or reserved_slots < 0:
+        raise ResultTargetError("RESULT_RESERVATION_BOUND_INVALID")
+    report["reservation_status"] = "VERIFIED_UPPER_BOUND"
+    report["reservation_upper_bound"] = reserved_slots
+    report["raw_status"] = report["status"]
+    effective = max(0, report["known_dispatch_slots"] - reserved_slots)
+    report["effective_known_dispatch_slots"] = effective
+    if report["status"] not in ("UNKNOWN", "EXHAUSTED"):
+        if effective == 0:
+            report["status"] = "RESERVATION_EXHAUSTED"
+        elif effective <= report["warning_reserve"] and report["status"] != "LOW":
+            report["status"] = "RESERVATION_LOW"
+    return report
+
+
+def plan_successor(target, source_sha256, runner=subprocess.run, *, reserved_slots=None):
+    """Prepare an idempotent owner plan; this function cannot POST or mutate Source."""
+    report = effective_capacity_report(target, reserved_slots, runner)
     plan = {"capacity": report, "source_contract_sha256": source_sha256,
             "owner_single_writer_required": True, "owner_approval_required": True,
             "owner_reservation_verification_required": True,
             "applied": False, "runtime_cutover_verified": False}
-    if report["status"] not in ("LOW", "EXHAUSTED"):
+    if report["status"] not in ("LOW", "EXHAUSTED", "RESERVATION_LOW", "RESERVATION_EXHAUSTED"):
         return {**plan, "action": "WAIT_FOR_CAPACITY_EVIDENCE" if report["status"] == "UNKNOWN" else "NONE"}
     if report["successor_registration_slots"] <= 0:
         return {**plan, "action": "REGISTERED_POOL_LIMIT_REQUIRES_OWNER_REVIEW"}
