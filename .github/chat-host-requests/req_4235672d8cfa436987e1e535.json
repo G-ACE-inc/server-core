@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:cf8e2f135718880dc29efce123afeeb2423f07dc15d33140e2e0fc131bcf955c;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-cumulative:r2-claim-8035e24b --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-cumulative-e07-ordinary-8035e24b.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Separate E07 ordinary cumulative candidate bound to proved R2 Basis\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-cumulative-e07-ordinary-8035e24b.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st IMAGE=$img\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/$1/$2?ref=$3\" --jq .content|base64 -d > \"$4\";[[ $(git hash-object \"$4\") == \"$5\" ]];};[[ $(df --output=avail \"$st\"|tail -1) -gt 8388608 && $(awk '/MemAvailable/{print $2}' /proc/meminfo) -gt 2097152 ]];tag=dots/lord-cumulative:r2-claim-8035e24b-e07ordinary;! docker image inspect \"$tag\" >/dev/null 2>&1 || exit 13;mkdir -p \"$st/context/overlay/server/control\";fetch dots-formal-lord-20261228 e07-native-ordinary-admission-1207.patch fdef5fd2ee95d178a35cedde0585293ad468f58a \"$st/e07.patch\" 9a6561dbc9082b5f2b17a3584860d7a8e7ed824a;fetch dots-formal-lord-20261228 e07-native-ordinary-admission-1208.test.cjs 30840280bd77b63f073978ed9da1a68e888587ea \"$st/e07.test.cjs\" 0248dad66422f0a7d781e8aadb72f1bc5d3bf3d2;[[ $(sha256sum \"$st/e07.patch\"|cut -d' ' -f1) == cd82acc0c0d57a3393a899ec808e41bfbe2e382576b69db5fd7f4fe5694e5a1c ]];opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 768m --pids-limit 100 --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);p=server/control/pydantic-candidate-port.js;docker run \"${opts[@]}\" --entrypoint /bin/cat \"$img\" \"/app/$p\" > \"$st/context/overlay/$p\";[[ $(sha256sum \"$st/context/overlay/$p\"|cut -d' ' -f1) == c71108646a6be41aa527e360c63b3c9b6f00fb9de8867117e3b2842cf1a286dd ]];stage=patch;(cd \"$st/context/overlay\";git apply --check \"$st/e07.patch\";git apply \"$st/e07.patch\");[[ $(sha256sum \"$st/context/overlay/$p\"|cut -d' ' -f1) == 9b2f2b17c9938bb94e142c72d58b6b2d65dd8afc02ca85be92334152132407e3 && $(find \"$st/context/overlay\" -type f|wc -l) == 1 ]];chmod 644 \"$st/context/overlay/$p\" \"$st/e07.test.cjs\";printf '%s\\n' 'FROM dots/lord-cumulative:r2-claim-8035e24b' 'COPY --chown=node:node overlay/ /app/' > \"$st/context/Dockerfile\";stage=build;timeout 45 docker build --pull=false --network=none --quiet --iidfile \"$st/id\" -t \"$tag\" \"$st/context\" >> \"$f\";child=$(cat \"$st/id\");[[ $(docker image inspect \"$tag\" --format '{{.Id}}') == \"$child\" && $(docker image inspect \"$child\" --format '{{.Config.User}}') == node ]];base_layers=$(docker image inspect \"$img\" --format '{{json .RootFS.Layers}}');child_layers=$(docker image inspect \"$child\" --format '{{json .RootFS.Layers}}');python3 -c 'import json,sys;a,b=map(json.loads,sys.argv[1:]);assert len(b)==len(a)+1 and b[:-1]==a' \"$base_layers\" \"$child_layers\";printf 'IMAGE=%s BASE=%s ONLY_ONE_COPY_LAYER_ONE_FILE=true\\n' \"$child\" \"$img\" >> \"$f\";stage=verify;docker run \"${opts[@]}\" --entrypoint /bin/sh \"$child\" -c 'set -eu;cd /app;sha256sum server/control/pydantic-candidate-port.js server/workflow.js server/control/pydantic-coder-worker.py server/control/native-scout-window.js server/adapters/command-model-gate.js server/control/invocation-compiler.js server/control/role-work-item/adapters/local-reviewer-work-item-adapter.js;node --check server/control/pydantic-candidate-port.js;/opt/lord-pydantic/bin/python -B -c \"from importlib.metadata import version;assert version(\\\"pydantic-ai-slim\\\")==\\\"2.84.0\\\" and version(\\\"pydantic-ai-harness\\\")==\\\"1.0.0\\\";print(\\\"PINNED_SDK_2.84.0_HARNESS_1.0.0\\\")\"' >> \"$f\";stage=isolated_tests;timeout 65 docker run \"${opts[@]}\" -v \"$st/e07.test.cjs:/app/server/tests/e07.test.cjs:ro\" --entrypoint node \"$child\" --test --test-concurrency=1 server/tests/e07.test.cjs >> \"$f\" 2>&1;stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
