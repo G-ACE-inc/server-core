@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8192002076",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-r2-v2-start-guard-diag.XXXXXXXX);python3 -B -c 'import pathlib,json,hashlib,stat,re,subprocess\nrid=\"req_217f30ae9234a72c4f13ec24\";p=pathlib.Path(\"/home/admin1/logs/servercore-service-deploy\")/(rid+\".json\")\ns=p.lstat();assert stat.S_ISREG(s.st_mode) and not p.is_symlink() and s.st_size<65536\nr=json.loads(p.read_bytes());assert r[\"request_id\"]==rid and r[\"exit_code\"]==1 and r[\"state\"]==\"FAIL\"\nb=r.get(\"stderr\",\"\").encode();assert len(b)==754 and hashlib.sha256(b).hexdigest()==\"c1e9c77c07f2c35b95ae2c08bdb4ac053fbc36352ae943c8e04794c156cb5de0\"\nt=b.decode(\"utf-8\",\"replace\");assert not re.search(r\"(?i)password|secret|api[_-]?key|bearer|access[_-]?token|private[_-]?key|authorization\",t)\nst=pathlib.Path(\"/tmp/dots-r2-locator-v2-image.hn5mdLuJ\");assert st.is_dir() and not st.is_symlink()\nassert hashlib.sha256((st/\"packet.json\").read_bytes()).hexdigest()==\"bd0998a989bd5b49a079d756015f653883d68859cccec37432e078cebac66cef\"\nassert not (st/\"dispatched\").exists() and not (st/\"start.private.json\").exists()\ndef run(args):return subprocess.run(args,capture_output=True,text=True,timeout=15,check=True).stdout.strip()\nctr=\"dots-r2-real-20261229-704531fc-debug-ai-1\";assert run([\"docker\",\"inspect\",ctr,\"--format\",\"{{.Id}} {{.Image}} {{.State.Running}}\"])==\"833ce0c3d3b44fa1c0b1721da827c5929f1f5eb1c97507348ea97d389d6a77e5 sha256:a19287f6f33a7263007b74ffe0ef5ffc46d802e13da4521cb9b5e72fa2823cb1 true\"\njs='\\''const a=require(\"node:assert/strict\"),f=require(\"node:fs\"),p=require(\"node:path\"),{decodeEnvelope}=require(\"/app/orchestrator/durable-primitives.js\"),{digestManifest}=require(\"/app/orchestrator/execution-manifest.js\"),id=\"run_my8ttqqy_8e93130025\",roots=[\"/app/runtime\",\"/app/runtime/durable\"].filter(x=>f.existsSync(p.join(x,\"durable/run-state-v2\",id+\".json\")));a.equal(roots.length,1);const read=x=>decodeEnvelope(f.readFileSync(p.join(roots[0],x))),s=read(\"durable/run-state-v2/\"+id+\".json\"),m=read(\"durable/execution-manifest/\"+s.execution_ref.manifest_id+\".json\");a.equal(m.digest,s.execution_ref.digest);a.equal(digestManifest(m),m.digest);const refs=m.workflow_input_refs||{},work=Object.entries(refs).filter(([k])=>k.startsWith(\"role_work_item_\")).map(([k,v])=>{const w=read(v);return {status:w.status,revision:w.revision,steps:w.steps,result_present:w.result!==null&&w.result!==undefined}});console.log(JSON.stringify({run_id:id,generation:s.generation,job_status:s.job_status,manifest_status:m.job.status,manifest_verified:true,work,revision:m.snapshot_refs.repository_snapshot_id}))'\\''\nold=json.loads(run([\"docker\",\"exec\",ctr,\"node\",\"-e\",js]))\nprint(json.dumps({\"request_id\":rid,\"stderr_digest_verified\":True,\"stderr\":t,\"fresh_start_markers_absent\":True,\"old_terminal\":old,\"no_runtime_or_model_mutation\":True}))\n' > \"$d/r.json\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Existing exact V2 R2 pre-POST guard terminal diagnostic only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/r.json\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-locator-v2-prepost-guard-diagnostic-39c7d528.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
