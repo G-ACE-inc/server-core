@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-e07-ordinary-real-1216.qAs4pxf0;img=sha256:74b1c14317c92230d284d7b7587579ddb42c424c845aa625251d69928c5cb27b;ctr=dots-e07-real-native-20261229-1216-run;vol=dots-e07-real-native-20261229-1216-runtime;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker inspect \"$ctr\" --format '{{.Id}} {{.Image}} {{.State.Status}}') == \"493fc2bf818e81c8f0f0d941059d41766b3b3e9cb7b5fc6a8217ee62531ff0d3 $img exited\" && $(docker inspect \"$ctr\" --format '{{range .Mounts}}{{if eq .Destination \"/app/runtime\"}}{{.Name}}{{end}}{{end}}') == \"$vol\" ]];f=\"$st/tool-equality-1234.json\";docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus .5 --memory 128m --user 1000:1000 -v \"$vol:/app/runtime:ro\" --entrypoint node \"$img\" -e 'const fs=require(\"node:fs\"),p=require(\"node:path\"),a=require(\"node:assert/strict\"),{RuntimeEvidenceStore}=require(\"/app/server/runtime-evidence.js\");const id=\"run_my8obph7_f52edbc028\",dirs=[\"/app/runtime\",\"/app/runtime/evidence\",\"/app/runtime/durable\"].filter(x=>fs.existsSync(p.join(x,id)));const r=dirs.flatMap(x=>new RuntimeEvidenceStore(x).list(id,{types:[\"native_candidate_tool_repeat_observation\"],limit:4}));a.equal(r.length,1);const x=r[0].payload;a.equal(x.binding_digest,\"51db48349c3943b361d074798e0f27fb8e5c642c1961879c00d8d5f35323759c\");a.equal(x.tool_requests,13);a.equal(x.omitted_count,0);a.equal(x.rows.length,13);const out=[];for(const [i,row] of x.rows.entries()){const sameArgs=[],sameResults=[],samePair=[];for(let k=0;k<i;k++){const old=x.rows[k];if(row.tool!==old.tool)continue;const arg=typeof row.arguments_digest===\"string\"&&row.arguments_digest===old.arguments_digest,res=typeof row.result_digest===\"string\"&&row.result_digest===old.result_digest;if(arg)sameArgs.push(k+1);if(res)sameResults.push(k+1);if(arg&&res)samePair.push(k+1);}out.push({ordinal:i+1,model_request:row.model_request,tool:row.tool,status:row.status,owner_ack_write_invoked:row.owner_ack_write_invoked,same_args_as:sameArgs,same_result_as:sameResults,same_pair_as:samePair,has_args_digest:typeof row.arguments_digest===\"string\",has_result_digest:typeof row.result_digest===\"string\"});}console.log(JSON.stringify({run_id:id,authority:x.authority,equality_scope:x.equality_scope,effect_epoch:x.effect_epoch,rows:out,raw_private_fields_exported:false}));' > \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"E07 exact terminal tool equality classes only; no raw arguments/results/digests\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-ordinary-tool-equality-1234.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
