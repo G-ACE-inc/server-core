@@ -278,6 +278,45 @@ def plan_successor(target, source_sha256, runner=subprocess.run, *, reserved_slo
                                "docs/GITHUB_PROJECT_CHAT_HOST_ROUTE.md", "docs/DESIGN_DELTA.md"]}
 
 
+def plan_monotonic_successor(target, source_sha256, runner=subprocess.run):
+    """Prepare one empty standby ahead of need, without retiring any target.
+
+    Unlike effective reservation admission this read-only decision does not
+    require global queue census: it can create only an unmerged append plan.
+    A partial/unknown API snapshot cannot authorize preparation.
+    """
+    report = pool_capacity_report(target, runner)
+    plan = {"capacity": report, "source_contract_sha256": source_sha256,
+            "owner_approval_required": True, "source_prepare_claim_required": True,
+            "global_admission_lock_required_for_runtime_cutover": True,
+            "applied": False, "runtime_cutover_verified": False}
+    if report["status"] == "UNKNOWN":
+        return {**plan, "action": "WAIT_FOR_CAPACITY_EVIDENCE"}
+    writable = [i for i, row in enumerate(report["observations"]) if row["state"] == "WRITABLE"]
+    selected_index = writable[0] if writable else -1
+    spare = any(row["state"] == "WRITABLE" and row["available"] > 0
+                for row in report["observations"][selected_index+1:])
+    if spare and report["status"] == "SUFFICIENT":
+        return {**plan, "action": "NONE", "writable_standby_verified": True}
+    if report["successor_registration_slots"] <= 0:
+        return {**plan, "action": "REGISTERED_POOL_LIMIT_REQUIRES_OWNER_REVIEW"}
+    identity = _successor_issue_identity(target)
+    try:
+        issue = _find_existing_successor(target, identity, runner)
+    except ResultTargetError as exc:
+        return {**plan, "action": "OWNER_REVIEW", "reason": str(exc), "identity": identity["identity"]}
+    plan.update({"identity": identity["identity"], "issue_title": identity["title"],
+                 "issue_body": identity["body"], "registered": identity["registered"],
+                 "proposed_branch": "fix/terminal-result-capacity-preallocate-" + identity["identity"]})
+    if issue is None:
+        return {**plan, "action": "OWNER_CREATE_IF_STILL_ABSENT", "successor_issue": None}
+    return {**plan, "action": "OWNER_REUSE_AND_PREPARE_PR", "successor_issue": issue,
+            "proposed_successor_issue_numbers": [*target.get("successor_issue_numbers", []), issue],
+            "required_paths": ["operations/github-project-bounded-host.json",
+                               "tests/servercore_result_target_test.py",
+                               "docs/GITHUB_PROJECT_CHAT_HOST_ROUTE.md", "docs/DESIGN_DELTA.md"]}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
