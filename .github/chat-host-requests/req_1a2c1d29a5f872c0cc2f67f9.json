@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8183612945",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -S -B -c 'exec(\"import json,subprocess,base64,pathlib,os,stat,uuid,re\\nhome=pathlib.Path.home()\\np=home/\\\".local/state/gserver/verification/cloudflare-discovery.json\\\"\\nout={\\\"scope\\\":\\\"PROTECTED_SAVED_DISCOVERY_RECEIPT_METADATA_ONLY\\\",\\\"receipt_available\\\":False,\\\"schema_verified\\\":False,\\\"domain_owner_verified\\\":False,\\\"provider_live_route_verified\\\":False,\\\"owner_mapping_verified\\\":False,\\\"kb_private_access_verified\\\":False,\\\"no_provider_query\\\":True,\\\"no_credential_content_read\\\":True,\\\"no_secret_or_provider_id_output\\\":True,\\\"no_runtime_mutation\\\":True}\\ntry:\\n directory=p.parent\\n ds=directory.lstat()\\n if directory.resolve()!=directory or not stat.S_ISDIR(ds.st_mode) or ds.st_uid!=os.getuid() or ds.st_mode&0o077:raise ValueError(\\\"directory_guard\\\")\\n fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC)\\n with os.fdopen(fd,\\\"rb\\\") as fp:\\n  s=os.fstat(fp.fileno())\\n  if not stat.S_ISREG(s.st_mode) or s.st_uid!=os.getuid() or s.st_mode&0o077 or s.st_nlink!=1 or not 0<s.st_size<=131072:raise ValueError(\\\"receipt_guard\\\")\\n  b=fp.read(131073);t=os.fstat(fp.fileno())\\n  if len(b)!=s.st_size or (s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)!=(t.st_dev,t.st_ino,t.st_size,t.st_mtime_ns,t.st_ctime_ns):raise ValueError(\\\"changed\\\")\\n d=json.loads(b);out[\\\"receipt_available\\\"]=True\\n if not isinstance(d,dict) or d.get(\\\"scope\\\")!=\\\"read_only_native_tunnel_list\\\" or d.get(\\\"provider_mutations\\\")!=\\\"NONE\\\" or d.get(\\\"domain_owner\\\")!=\\\"NOT_VERIFIED\\\":raise ValueError(\\\"schema\\\")\\n rows=d.get(\\\"tunnels\\\")\\n if not isinstance(rows,list) or not 0<len(rows)<=32:raise ValueError(\\\"tunnels\\\")\\n ids=set()\\n for r in rows:\\n  if not isinstance(r,dict) or set(r)!={\\\"id\\\",\\\"name\\\",\\\"connections\\\",\\\"deleted\\\"} or str(uuid.UUID(r[\\\"id\\\"]))!=r[\\\"id\\\"] or type(r[\\\"name\\\"]) is not str or not 0<len(r[\\\"name\\\"])<=256 or type(r[\\\"connections\\\"]) is not int or not 0<=r[\\\"connections\\\"]<=65535 or type(r[\\\"deleted\\\"]) is not bool or r[\\\"id\\\"] in ids:raise ValueError(\\\"row\\\")\\n  ids.add(r[\\\"id\\\"])\\n out.update(schema_verified=True,source_native_scope=True,historical_provider_read_only=True,domain_owner_verified=False,account_zone_metadata_present=all(isinstance(d.get(k),str) and bool(re.fullmatch(r\\\"[a-fA-F0-9]{32}\\\",d[k])) for k in (\\\"account_id\\\",\\\"zone_id\\\")),tunnel_rows=len(rows),historical_connected_non_deleted_count=sum(r[\\\"connections\\\"]>0 and not r[\\\"deleted\\\"] for r in rows),terminal_name_label_count=sum(r[\\\"name\\\"].lower() in (\\\"gserver-terminal\\\",\\\"gserver-terminal-cloudflared\\\") for r in rows),terminal_name_label_not_identity_proof=True)\\nexcept (ValueError,KeyError,TypeError,FileNotFoundError,PermissionError,OSError):out[\\\"receipt_unavailable_or_untrusted\\\"]=True\\nrepo=\\\"seigo-gace/gaybbs-private-diagnostics\\\";branch=\\\"dots/formal-integration-20261228\\\";path=\\\"dots-formal-lord-20261228/gserver-kb-saved-discovery-receipt-metadata-1130.json\\\"\\ndef api(args,data=None):\\n p=subprocess.run([\\\"gh\\\",\\\"api\\\",*args],input=json.dumps(data) if data is not None else None,stdin=subprocess.DEVNULL if data is None else None,capture_output=True,text=True,timeout=20)\\n if p.returncode:raise RuntimeError(\\\"PRIVATE_METADATA_DELIVERY_UNVERIFIED\\\")\\n return json.loads(p.stdout)\\nd=api([\\\"repos/\\\"+repo]);assert d.get(\\\"private\\\") is True and d.get(\\\"visibility\\\")==\\\"private\\\" and d.get(\\\"full_name\\\")==repo\\ndata=(json.dumps(out,sort_keys=True,indent=2)+\\\"\\\\n\\\").encode()\\nres=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path,\\\"--method\\\",\\\"PUT\\\",\\\"--input\\\",\\\"-\\\"],{\\\"message\\\":\\\"Preserve protected existing Gserver tunnel discovery receipt metadata only\\\",\\\"branch\\\":branch,\\\"content\\\":base64.b64encode(data).decode()})\\nback=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path+\\\"?ref=\\\"+branch]);assert base64.b64decode(back[\\\"content\\\"])==data\\nprint(json.dumps({\\\"metadata_private\\\":True,\\\"private_blob_sha\\\":back[\\\"sha\\\"],\\\"private_commit_sha\\\":res[\\\"commit\\\"][\\\"sha\\\"]},separators=(\\\",\\\",\\\":\\\")))\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
