@@ -75,8 +75,13 @@ class GitHubOwner:
     def __init__(self, runner=subprocess.run):
         self.runner = runner
         self.repo = target.OWNER
+        self.prewrite_guard = None
 
     def api(self, path, *, method="GET", payload=None):
+        if method != "GET":
+            if self.prewrite_guard is None:
+                raise PrepareError("OWNER_WRITE_GUARD_REQUIRED")
+            self.prewrite_guard()
         args = ["gh", "api", path, "--method", method]
         kwargs = {"capture_output": True, "text": True, "timeout": 60, "check": False}
         if payload is not None:
@@ -103,6 +108,11 @@ class GitHubOwner:
         # An existing authorized Owner adapter must provide a verified observation.
         return {"status": "UNKNOWN", "main": expected_main,
                 "contract_sha256": expected_contract, "pending": None, "queued": None}
+
+    def owner_lock_snapshot(self, expected_main, expected_contract):
+        # Real proof belongs to the existing external Owner single-writer lock.
+        return {"status": "UNKNOWN", "main": expected_main,
+                "contract_sha256": expected_contract, "lock_id": None}
 
     def main_sha(self):
         return self.repo_api("git/ref/heads/main")["object"]["sha"]
@@ -228,6 +238,24 @@ class GitHubOwner:
         return {"branch": branch, "head": head, "pr": exact["number"]}
 
 
+def _reservation_observation(owner, main, contract_sha):
+    value = owner.reservation_snapshot(main, contract_sha)
+    verified = (isinstance(value, dict) and value.get("status") == "VERIFIED"
+        and value.get("main") == main and value.get("contract_sha256") == contract_sha
+        and type(value.get("pending")) is int and value["pending"] >= 0
+        and type(value.get("queued")) is int and value["queued"] >= 0)
+    return value if verified else None
+
+
+def _lock_observation(owner, main, contract_sha):
+    value = owner.owner_lock_snapshot(main, contract_sha)
+    verified = (isinstance(value, dict) and value.get("status") == "VERIFIED"
+        and value.get("main") == main and value.get("contract_sha256") == contract_sha
+        and value.get("single_writer") is True and isinstance(value.get("lock_id"), str)
+        and bool(value["lock_id"]))
+    return value if verified else None
+
+
 def prepare(owner, expected_main, expected_contract, *, approved_identity=None,
             apply=False, owner_single_writer=False, recheck_only=False):
     if owner.main_sha() != expected_main:
@@ -236,17 +264,21 @@ def prepare(owner, expected_main, expected_contract, *, approved_identity=None,
     if digest(sources[PATHS[0]]) != expected_contract:
         raise PrepareError("SUCCESSOR_CONTRACT_CHANGED")
     contract = json.loads(sources[PATHS[0]])["result_return"]
-    # Validate the exact remote contract's same selected owner, registry and limits.
     if contract != target.load_target():
         raise PrepareError("LOCAL_REMOTE_CONTRACT_MISMATCH")
-    plan = target.plan_successor(contract, expected_contract, owner.runner)
-    reservation = owner.reservation_snapshot(expected_main, expected_contract)
-    reservation_verified = (isinstance(reservation, dict) and reservation.get("status") == "VERIFIED"
-        and reservation.get("main") == expected_main and reservation.get("contract_sha256") == expected_contract
-        and type(reservation.get("pending")) is int and reservation["pending"] >= 0
-        and type(reservation.get("queued")) is int and reservation["queued"] >= 0)
-    plan["reservation_status"] = "VERIFIED" if reservation_verified else "UNKNOWN"
-    if reservation_verified:
+
+    def observation():
+        # A unique pending observation may overlap queued requests. Sum is a
+        # conservative upper bound, not a claim of exact disjoint reservations.
+        evidence = _reservation_observation(owner, expected_main, expected_contract)
+        return evidence, (evidence["pending"] + evidence["queued"] if evidence is not None else None)
+
+    reservation, bound = observation()
+    plan = target.plan_successor(contract, expected_contract, owner.runner, reserved_slots=bound)
+    lock = _lock_observation(owner, expected_main, expected_contract)
+    plan["owner_lock_status"] = "VERIFIED" if lock is not None else "UNKNOWN"
+    plan["reservation_status"] = "VERIFIED_UPPER_BOUND" if reservation is not None else "UNKNOWN"
+    if reservation is not None:
         plan["observed_pending"] = reservation["pending"]
         plan["observed_queued"] = reservation["queued"]
     if recheck_only:
@@ -261,29 +293,52 @@ def prepare(owner, expected_main, expected_contract, *, approved_identity=None,
     if (not owner_single_writer or not approved_identity
             or plan.get("identity") != approved_identity):
         raise PrepareError("OWNER_APPROVAL_OR_SINGLE_WRITER_REQUIRED")
-    if not reservation_verified:
+    if reservation is None:
         raise PrepareError("OWNER_RESERVATION_EVIDENCE_UNKNOWN")
-    if plan["action"] == "OWNER_CREATE_IF_STILL_ABSENT":
+    if lock is None:
+        raise PrepareError("OWNER_LOCK_EVIDENCE_UNKNOWN")
+    lock_id = lock["lock_id"]
+
+    def live_evidence():
         if owner.main_sha() != expected_main:
             raise PrepareError("OWNER_MAIN_CHANGED")
-        plan = target.plan_successor(contract, expected_contract, owner.runner)
-        if plan.get("identity") != approved_identity or plan["action"] not in (
-                "OWNER_CREATE_IF_STILL_ABSENT", "OWNER_REUSE_AND_PREPARE_PR"):
+        current_lock = _lock_observation(owner, expected_main, expected_contract)
+        if current_lock is None or current_lock["lock_id"] != lock_id:
+            raise PrepareError("OWNER_LOCK_EVIDENCE_CHANGED")
+        current, upper_bound = observation()
+        if current is None:
+            raise PrepareError("OWNER_RESERVATION_EVIDENCE_UNKNOWN")
+        report = target.effective_capacity_report(contract, upper_bound, owner.runner)
+        if report["status"] not in ("LOW", "EXHAUSTED", "RESERVATION_LOW", "RESERVATION_EXHAUSTED"):
+            raise PrepareError("OWNER_CAPACITY_EVIDENCE_CHANGED")
+        return current, upper_bound
+
+    def replan():
+        current, upper = live_evidence()
+        fresh = target.plan_successor(contract, expected_contract, owner.runner, reserved_slots=upper)
+        if fresh.get("identity") != approved_identity:
             raise PrepareError("OWNER_SUCCESSOR_PLAN_CHANGED")
-        created = owner.create_issue(plan) if plan["action"] == "OWNER_CREATE_IF_STILL_ABSENT" else plan["successor_issue"]
-        plan = target.plan_successor(contract, expected_contract, owner.runner)
-        if plan.get("successor_issue") != created or plan.get("identity") != approved_identity:
-            raise PrepareError("OWNER_ISSUE_READBACK_MISMATCH")
-    if plan["action"] != "OWNER_REUSE_AND_PREPARE_PR":
-        raise PrepareError("OWNER_SUCCESSOR_PLAN_NOT_ADMITTED")
-    if owner.main_sha() != expected_main or owner.source(expected_main) != sources:
-        raise PrepareError("OWNER_SOURCE_CHANGED")
-    changes = successor_changes(sources, plan)
-    result = owner.prepare_pr(expected_main, changes, plan)
-    return {**plan, **result, "applied": True, "dry_run": False, "main_updated": False,
-            "reservation_status": "VERIFIED", "observed_pending": reservation["pending"],
-            "observed_queued": reservation["queued"],
-            "runtime_cutover_verified": False}
+        return fresh
+
+    owner.prewrite_guard = live_evidence
+    try:
+        plan = replan()
+        if plan["action"] == "OWNER_CREATE_IF_STILL_ABSENT":
+            created = owner.create_issue(plan)
+            plan = replan()
+            if plan.get("successor_issue") != created:
+                raise PrepareError("OWNER_ISSUE_READBACK_MISMATCH")
+        if plan["action"] != "OWNER_REUSE_AND_PREPARE_PR":
+            raise PrepareError("OWNER_SUCCESSOR_PLAN_NOT_ADMITTED")
+        if owner.main_sha() != expected_main or owner.source(expected_main) != sources:
+            raise PrepareError("OWNER_SOURCE_CHANGED")
+        changes = successor_changes(sources, plan)
+        result = owner.prepare_pr(expected_main, changes, plan)
+        return {**plan, **result, "applied": True, "dry_run": False, "main_updated": False,
+                "reservation_status": "VERIFIED_UPPER_BOUND", "owner_lock_status": "VERIFIED",
+                "runtime_cutover_verified": False}
+    finally:
+        owner.prewrite_guard = None
 
 
 def main(argv=None):
