@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178563011",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r2-real-cumulative-8035e24b.9Gvsr7Ap;ctr=dots-r2-real-20261229-8035e24b-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$st/packet.json\"|cut -d' ' -f1) == 4d3345f1bd50ed42b7566225f88fd16b1df2f58745b1ad389421ed7c391450d4 && $(head -n1 \"$st/dispatched\") == fc3e71c4-297b-4912-8ed8-e0ecdc1d73f3 && $(docker inspect \"$ctr\" --format '{{.Id}}') == f206d02040d7b675b857dafc94887dfbb43392b5b5859954d3b987e983b9bbb7 ]]; f=$(mktemp /tmp/r2-cumulative-terminal-failure.XXXXXXXX);lookup=$(mktemp /tmp/r2-cumulative-terminal-lookup.XXXXXXXX);curl --noproxy '*' --max-time 10 -fsS -H 'Content-Type: application/json' --data-binary @\"$st/packet.json\" http://127.0.0.1:18954/v1/develop/lookup > \"$lookup\";{ python3 -c 'import json,sys;j=json.load(open(sys.argv[1]));d=(j.get(\"run_status\")or{}).get(\"durable\")or{};assert j.get(\"run_id\")==\"run_my8owccb_59ffaafe87\" and d.get(\"job_status\")==\"BLOCKED\" and d.get(\"active_in_process\") is False;f=d.get(\"last_execution_failure\")or{};print(json.dumps(dict(run_id=j.get(\"run_id\"),generation=d.get(\"generation\"),job=d.get(\"job_status\"),active=False,failure_code=f.get(\"code\"),last_execution_error=d.get(\"last_execution_error\"),recovery=f.get(\"upstream_generation_recovery\"),invocations=[dict(role=x.get(\"role\"),status=x.get(\"status\"),phase=x.get(\"phase\"),failure_code=x.get(\"failure_code\")) for x in d.get(\"role_invocations\",[])[:20]])))' \"$lookup\";timeout 12s docker exec \"$ctr\" node -e 'const fs=require(\"node:fs\"),p=require(\"node:path\"),a=require(\"node:assert/strict\"),{decodeEnvelope}=require(\"/app/orchestrator/durable-primitives.js\"),{digestManifest}=require(\"/app/orchestrator/execution-manifest.js\");const id=\"run_my8owccb_59ffaafe87\",roots=[\"/app/runtime\",\"/app/runtime/durable\"].filter(x=>fs.existsSync(p.join(x,\"durable/run-state-v2\",id+\".json\")));a.equal(roots.length,1);const d=x=>decodeEnvelope(fs.readFileSync(p.join(roots[0],x))),s=d(\"durable/run-state-v2/\"+id+\".json\"),m=d(\"durable/execution-manifest/\"+s.execution_ref.manifest_id+\".json\");a.equal(m.digest,s.execution_ref.digest);a.equal(digestManifest(m),m.digest);a.equal(s.job_status,\"BLOCKED\");const refs=m.workflow_input_refs||{},out=[];for(const[k,v]of Object.entries(refs)){if(!/native_scout_refusal|native_scout_timeout|native_scout_result|native_scout_budget|native_scout_.*retry|role_limit/.test(k))continue;const rec=d(v),q=rec.payload||rec;if(k.startsWith(\"native_scout_refusal_\")){const r=q.native_scout_capacity_refusal;out.push({kind:\"capacity\",proof_keys:Object.keys(r),model_request:r.model_request,completed_model_usages:r.completed_model_usages,completed_tool_observations:r.completed_tool_observations,wire_bytes:r.wire_bytes,wire_sha256:r.wire_sha256,prior_refusals:r.prior_refusals,projection_count:r.projection_count,token_budget:r.token_budget,context_refusal:{generation_dispatch_status:r.context_refusal?.generation_dispatch_status,generation_authorized:r.context_refusal?.generation_authorized}})}else if(!k.startsWith(\"native_scout_budget\"))out.push({kind:k.replace(/[a-f0-9]{16,}/g,\"[digest]\"),keys:Object.keys(q),reason:typeof q.reason===\"string\"&&/^[A-Z_0-9]{1,80}$/.test(q.reason)?q.reason:null})}console.log(JSON.stringify({run_id:id,generation:s.generation,job:s.job_status,refs:out,all_terminal_keys:Object.keys(refs).filter(k=>!k.startsWith(\"native_scout_budget\")).map(k=>k.replace(/[a-f0-9]{16,}/g,\"[digest]\"))},null,2));';} > \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Actual cumulative R2 first authenticated refusal and terminal disposition\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-cumulative-terminal-first-refusal-8035e24b.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
