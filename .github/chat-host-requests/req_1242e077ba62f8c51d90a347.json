@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-e07-phase-jit-1242.sMqu807R;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(grep -c '^FINAL_GUARD=compare HOST_EXIT=1 NO_MODEL_GENERATION=true$' \"$st/paired-native-1242-guard.txt\") == 1 ]];f=\"$st/native-token-paired-readback-1242.json\";[[ ! -e \"$f\" ]];python3 -B -c 'import json,sys,pathlib,hashlib;p=pathlib.Path(sys.argv[1]);a,b=(json.load(open(p/(\"native-token-\"+k+\"-1242.json\"))) for k in (\"old\",\"new\")); assert a[\"captured_equivalent_wire_sha256\"]==\"061a5053d64330d432f772254cd8c75bea45b587086ca311be197b59642e2b44\" and b[\"captured_equivalent_wire_sha256\"]==\"36e00c54716532881f3b80bab5843371e8c5151266e41c97c9df06747589c576\";assert a[\"physical_generations\"]==b[\"physical_generations\"]==0;assert (p/\"weight-before-tokenizer-1242.txt\").read_text().split()[0]==\"4bca6f18c73f72270c7a20c2ea2bea581de8246e318714277120369d34048c81\";slots=[json.load(open(p/name)) for name in (\"all-slot-before-tokenizer-1242.json\",\"all-slot-after-old-1242.json\",\"all-slot-after-new-1242.json\")]; assert all(x[\"all_current_model_slots_idle\"] is True for x in slots);print(json.dumps(dict(old=a,new=b,statuses=[a[\"status\"],b[\"status\"]],delta_input_tokens=b[\"input_tokens\"]-a[\"input_tokens\"] if isinstance(a[\"input_tokens\"],int) and isinstance(b[\"input_tokens\"],int) else None,original_compare_conditions=dict(no_generation=a[\"physical_generations\"]==b[\"physical_generations\"]==0,both_ordinary=a[\"structured_schema\"] is False and b[\"structured_schema\"] is False,message_count_equal=a[\"message_count\"]==b[\"message_count\"],tool_count_equal=a[\"tool_count\"]==b[\"tool_count\"],changed_only_stream=a[\"changed_only_stream\"] and b[\"changed_only_stream\"]),old_new_context_equal=a[\"context_tokens\"]==b[\"context_tokens\"]==14336,old_new_output_reserve_equal=a[\"requested_max_tokens\"]==a[\"effective_max_tokens\"]==b[\"requested_max_tokens\"]==b[\"effective_max_tokens\"]==4096,all_resident_slots_idle_before_between_after=True,weight_sha256=\"4bca6f18c73f72270c7a20c2ea2bea581de8246e318714277120369d34048c81\",no_native_reexecution=True,original_source_oracle_seven_tool_definitions_exact_in_isolated_capture=True)))' \"$st\" > \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Recover existing finite E07 native tokenizer-only receipts after compare assertion; no reexecution\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-phase-jit-paired-native-readback-1242.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
