@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178043563",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != PRIVATE ]; then printf 'PRIVATE_PROOF_UNAVAILABLE\\n'; exit 45; fi; data=$(nice -n 15 python3 -B -c 'exec(\"import os,pathlib,json,time,subprocess,base64\\nr=pathlib.Path(\\\"/home/gace/.local/state/gserver-terminal/results\\\"); t=time.monotonic(); files=[]; total=0\\nfor p in r.glob(\\\"req_*.json\\\"):\\n if p.is_file() and not p.is_symlink():\\n  n=p.stat().st_size; total+=n; files.append((p,n))\\ninventory=time.monotonic()-t; scanned=0; readbytes=0; pending=0; errors=0; states={}; t=time.monotonic()\\nfor p,n in files:\\n if time.monotonic()-t>=20 or readbytes+n>134217728 or n>16777216: break\\n try:\\n  data=json.loads(p.read_text()); state=data.get(\\\"state\\\",\\\"UNKNOWN\\\"); states[state]=states.get(state,0)+1; pending+=int(state==\\\"COMPLETED\\\" and data.get(\\\"publication_pending\\\") is True)\\n except (OSError,ValueError):errors+=1\\n readbytes+=n;scanned+=1\\ndata={\\\"ledger_files\\\":len(files),\\\"total_bytes\\\":total,\\\"inventory_s\\\":round(inventory,3),\\\"read_files\\\":scanned,\\\"read_bytes\\\":readbytes,\\\"read_s\\\":round(time.monotonic()-t,3),\\\"full_scan\\\":scanned==len(files),\\\"pending_observed\\\":pending,\\\"scan_errors\\\":errors,\\\"states\\\":states}\\nfor unit in (\\\"gserver-terminal-host.service\\\",\\\"gserver-terminal-cloudflared.service\\\"):\\n x=subprocess.run([\\\"systemctl\\\",\\\"--user\\\",\\\"--no-pager\\\",\\\"show\\\",unit,\\\"-p\\\",\\\"MainPID\\\",\\\"-p\\\",\\\"ActiveState\\\",\\\"-p\\\",\\\"SubState\\\"],capture_output=True,text=True,timeout=5);data[unit]=x.stdout.splitlines()\\nb=json.dumps(data,indent=2,sort_keys=True).encode();print(json.dumps({\\\"message\\\":\\\"Preserve bounded read-only Gserver startup ledger scan measurement\\\",\\\"branch\\\":\\\"dots/formal-integration-20261228\\\",\\\"content\\\":base64.b64encode(b).decode(\\\"ascii\\\")}))\\n\")') || { printf 'SCAN_PREPARATION_FAILED\\n'; exit 46; }; printf '%s' \"$data\" | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-startup-ledger-scan-req_9a58edb5e3e5a8bdd8c6f320.json --input - --jq .commit.sha 2>/dev/null || { printf 'PRIVATE_PROOF_WRITE_FAILED\\n'; exit 47; }; printf 'GSERVER_BOUNDED_SCAN_PROOF_PUBLISHED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
