@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/483#issuecomment-8185847764",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -B -c 'exec(\"import os,pwd,pathlib,stat,json,hashlib,subprocess\\nP=pathlib.Path;d=P(\\\"/home/gace/.serverterminal-owner-noop-5f897b8e\\\");assert pwd.getpwuid(os.geteuid()).pw_name==\\\"gace\\\" and d.resolve()==d and d.stat().st_uid==os.geteuid() and stat.S_IMODE(d.stat().st_mode)==0o700\\ndef rd(p):\\n s=p.lstat();assert p.resolve()==p and stat.S_ISREG(s.st_mode) and s.st_uid==os.geteuid() and s.st_size<=1048576\\n return p.read_bytes()\\na=json.loads(rd(d/\\\"stage.json\\\"));b=json.loads(rd(d/\\\"terminal.json\\\"));l=rd(P(\\\"/home/gace/.local/state/gserver-terminal/results/req_5f897b8e74d65d882ed74d01.json\\\"));v=json.loads(l)\\nassert a[\\\"rid\\\"]==b[\\\"rid\\\"]==\\\"req_5f897b8e74d65d882ed74d01\\\" and b[\\\"state\\\"]==\\\"PASS\\\" and b[\\\"uid\\\"]==a[\\\"uid\\\"]==os.geteuid() and b[\\\"independent_cgroup\\\"] is True and a[\\\"parent_cgroup\\\"]!=b[\\\"child_cgroup\\\"] and \\\"gace-serverterminal-owner-noop-5f897b8e.service\\\" in b[\\\"child_cgroup\\\"] and b[\\\"publication_pending\\\"] is False and b[\\\"stage_terminal\\\"] is True and b[\\\"stage_ledger_sha256\\\"]==hashlib.sha256(l).hexdigest() and v[\\\"state\\\"]==\\\"COMPLETED\\\" and v[\\\"publication_pending\\\"] is False\\nu=subprocess.run([\\\"systemctl\\\",\\\"--user\\\",\\\"show\\\",\\\"gace-serverterminal-owner-noop-5f897b8e.service\\\",\\\"-p\\\",\\\"LoadState\\\",\\\"-p\\\",\\\"ActiveState\\\",\\\"-p\\\",\\\"SubState\\\"],capture_output=True,text=True,timeout=5)\\nassert \\\"ActiveState=inactive\\\" in u.stdout and (\\\"LoadState=not-found\\\" in u.stdout or \\\"LoadState=loaded\\\" in u.stdout)\\nassert subprocess.run([\\\"systemctl\\\",\\\"--user\\\",\\\"is-active\\\",\\\"gserver-terminal-host.service\\\",\\\"gserver-terminal-cloudflared.service\\\"],capture_output=True,text=True,timeout=5).stdout.split()==[\\\"active\\\",\\\"active\\\"]\\nprint(\\\"GSERVER_OWNER_NOOP_INDEPENDENT_ACK_PASS\\\")\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
