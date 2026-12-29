@@ -40,7 +40,7 @@ class FakeOwner(prepare.GitHubOwner):
 
     def reservation_snapshot(self, expected_main, expected_contract):
         return {"status": "VERIFIED", "main": expected_main, "contract_sha256": expected_contract,
-                "pending": 2, "queued": 1}
+                "pending": 2, "queued": 1, "lock_id": "existing-fixture-owner-lock"}
 
     def owner_lock_snapshot(self, expected_main, expected_contract):
         return {"status": "VERIFIED", "main": expected_main, "contract_sha256": expected_contract,
