@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178686625",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];f=$(mktemp /tmp/dots-r2-highload-durable-budget.XXXXXXXX);docker exec dots-r2-real-20261229-0743-debug-ai-1 node -e 'const fs=require(\"node:fs\"),p=require(\"node:path\"),a=require(\"node:assert/strict\"),{decodeEnvelope}=require(\"/app/orchestrator/durable-primitives.js\"),{digestManifest}=require(\"/app/orchestrator/execution-manifest.js\");const id=\"run_my8geyb4_ec9a65721e\",c=[\"/app/runtime\",\"/app/runtime/durable\"].filter(x=>fs.existsSync(p.join(x,\"durable/run-state-v2\",id+\".json\")));a.equal(c.length,1);const d=x=>decodeEnvelope(fs.readFileSync(p.join(c[0],x))),s=d(\"durable/run-state-v2/\"+id+\".json\"),m=d(\"durable/execution-manifest/\"+s.execution_ref.manifest_id+\".json\");a.equal(m.digest,s.execution_ref.digest);a.equal(digestManifest(m),m.digest);a.equal(m.job.status,s.job_status);const idx=Object.keys(m.workflow_input_refs).filter(k=>/^native_scout_[a-f0-9]{40}$/.test(k));a.equal(idx.length,1);const b=d(m.workflow_input_refs[idx[0]]).payload.binding;a.equal(s.job_status,\"BLOCKED\");a.ok(s.generation>=62);const rs=[];for(const n of fs.readdirSync(p.join(c[0],\"durable/effect-ledger\")).filter(n=>n.endsWith(\".json\")&&!n.endsWith(\".dispatch.json\"))){const e=d(\"durable/effect-ledger/\"+n);if(e.run_id!==id||e.role_execution_id!==idx[0]||e.input_binding_digest!==b.binding_digest||![\"SUCCEEDED\",\"FAILED\"].includes(e.status))continue;const keys=Object.keys(e).filter(k=>/fingerprint|digest/.test(k)),fingerprints=Object.fromEntries(keys.filter(k=>typeof e[k]===\"string\"&&/^[a-f0-9]{64}$/.test(e[k])).map(k=>[k,e[k]]));rs.push({effect_id:e.effect_id,tool:e.operation_name,status:e.status,keys,fingerprints});}const distinct={};for(const k of new Set(rs.flatMap(x=>Object.keys(x.fingerprints))))distinct[k]=new Set(rs.map(x=>x.fingerprints[k]).filter(Boolean)).size;console.log(JSON.stringify({count:rs.length,unique_effects:new Set(rs.map(x=>x.effect_id)).size,distinct_fingerprints:distinct,rows:rs.map(x=>({tool:x.tool,status:x.status,keys:x.keys}))}));' > \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact current R2 terminal effect fingerprint counts without raw arguments\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-window-terminal-fingerprint-count-0766.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
