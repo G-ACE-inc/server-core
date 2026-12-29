@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8174112488",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; candidates=(); while IFS= read -r -d '' p; do d=${p%/scripts/servercore_host_output_private_artifact_publish.py}; if [ \"$(git -C \"$d\" config --get remote.origin.url 2>/dev/null || true)\" = 'https://github.com/G-ACE-inc/server-core.git' ] || [ \"$(git -C \"$d\" config --get remote.origin.url 2>/dev/null || true)\" = 'git@github.com:G-ACE-inc/server-core.git' ] || [ \"$(git -C \"$d\" config --get remote.origin.url 2>/dev/null || true)\" = 'https://github.com/G-ACE-inc/server-core' ]; then if [ \"$(git -C \"$d\" hash-object scripts/servercore_host_output_private_artifact_publish.py)\" = \"$(git -C \"$d\" rev-parse HEAD:scripts/servercore_host_output_private_artifact_publish.py)\" ]; then candidates+=(\"$d\"); fi; fi; done < <(find /mnt/g/Project -maxdepth 5 -type f -name servercore_host_output_private_artifact_publish.py -print0 2>/dev/null); printf 'CHECKOUT_CANDIDATES=%s\\n' \"${#candidates[@]}\"; [ \"${#candidates[@]}\" = 1 ]; cd \"${candidates[0]}\"; python3 -B scripts/servercore_host_output_private_artifact_publish.py req_3ffd1fad1cc6cba779a4adf1 --writer-ledger --writer-dir \"$HOME/.local/state/gserver-terminal/results\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
