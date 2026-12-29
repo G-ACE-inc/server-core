@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8177626251",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -B -c 'exec(\"import json,subprocess,pathlib,sys,urllib.request\\nr=pathlib.Path(\\\"/home/gace/server-core\\\")\\ndef g(*a):\\n return subprocess.check_output([\\\"git\\\",\\\"--no-optional-locks\\\",\\\"-C\\\",str(r),*a],text=True,timeout=10).strip()\\nif not r.is_dir(): print(\\\"GSERVER_SHARED_SOURCE_MISSING\\\"); sys.exit(41)\\nh=g(\\\"rev-parse\\\",\\\"HEAD\\\"); b=g(\\\"hash-object\\\",\\\"--no-filters\\\",\\\"operations/github-project-bounded-host.json\\\"); clean=not g(\\\"status\\\",\\\"--porcelain\\\",\\\"--untracked-files=no\\\")\\nz=json.loads((r/\\\"operations/github-project-bounded-host.json\\\").read_text())[\\\"result_return\\\"]\\nprint(\\\"GSERVER_SOURCE\\\",h,\\\"CONTRACT\\\",b,\\\"CLEAN\\\",int(clean),\\\"POOL\\\",z.get(\\\"issue_number\\\"),z.get(\\\"successor_issue_numbers\\\"))\\nif h!=\\\"d354229f5b8329bc9af8c7852bdc81b056847445\\\" or b!=\\\"7e1a3d3e690287e382a362f75ea7eb3c5ac03146\\\" or z.get(\\\"successor_issue_numbers\\\")!=[380,446,467] or z.get(\\\"dispatch_comment_ceiling\\\")!=2400 or not clean: sys.exit(42)\\np=subprocess.run([\\\"systemctl\\\",\\\"--user\\\",\\\"is-active\\\",\\\"gserver-terminal-host.service\\\"],capture_output=True,text=True,timeout=5)\\nif p.returncode or p.stdout.strip()!=\\\"active\\\": sys.exit(43)\\ntry:\\n q=json.load(urllib.request.urlopen(\\\"http://127.0.0.1:8790/healthz\\\",timeout=3))\\nexcept Exception: sys.exit(44)\\nif q.get(\\\"ok\\\") is not True: sys.exit(44)\\nprint(\\\"GSERVER_RECOVERY_PROBE_PASS\\\")\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
