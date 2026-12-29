@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8191434747",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "python3 -I -B -c 'exec(\"import os,sys,pathlib,stat,json,re\\nR=pathlib.Path(\\\"/home/admin1/server-core\\\")\\nID=\\\"65ba276a98bf1c2a7bb9e387a81bd569d0fa67493ed288c29e167c426533644f\\\"\\nDIGEST=\\\"a88642071d9b15e79c2a48fa12578bce0f9cd58158bfcbfec35eb7cdd9d5d259\\\"\\ntry:\\n assert os.geteuid()==1000 and R.resolve()==R\\n for key in (\\\"GH_TOKEN\\\",\\\"GITHUB_TOKEN\\\",\\\"GH_ENTERPRISE_TOKEN\\\",\\\"GITHUB_ENTERPRISE_TOKEN\\\",\\\"GH_HOST\\\",\\\"GH_CONFIG_DIR\\\",\\\"PYTHONPATH\\\",\\\"PYTHONHOME\\\"):os.environ.pop(key,None)\\n os.environ.update(GH_PROMPT_DISABLED=\\\"1\\\",GH_NO_UPDATE_NOTIFIER=\\\"1\\\")\\n os.umask(0o077);sys.path.insert(0,str(R/\\\"scripts\\\"))\\n import servercore_result_successor_tick as tick\\n import servercore_result_successor_prepare as prepare\\n import servercore_result_target as target\\n owner=tick.Owner();owner.require_actor()\\n main,digest=tick.verify_source(owner,R)\\n assert digest==DIGEST and target._successor_issue_identity(target.load_target())[\\\"identity\\\"]==ID\\n attempt=pathlib.Path(tick.ATTEMPTS)\\n assert attempt==pathlib.Path(\\\"/home/admin1/.servercore-terminal-owner-attempts\\\")\\n # Only the existing prescribed owner-private leaf may be created if absent.\\n parent=attempt.parent;parts=parent.parts;fds=[os.open(\\\"/\\\",os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)]\\n try:\\n  for part in parts[1:]:fds.append(os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fds[-1]))\\n  for i,fd in enumerate(fds):\\n   a=os.fstat(fd);b=os.stat(\\\"/\\\",follow_symlinks=False) if i==0 else os.stat(parts[i],dir_fd=fds[i-1],follow_symlinks=False)\\n   assert stat.S_ISDIR(a.st_mode) and a.st_uid in (0,1000) and not stat.S_IMODE(a.st_mode)&0o022 and (a.st_dev,a.st_ino)==(b.st_dev,b.st_ino)\\n  assert os.fstat(fds[-1]).st_uid==1000\\n  try:os.stat(attempt.name,dir_fd=fds[-1],follow_symlinks=False)\\n  except FileNotFoundError:\\n   os.mkdir(attempt.name,0o700,dir_fd=fds[-1]);os.fsync(fds[-1])\\n finally:\\n  for fd in reversed(fds):os.close(fd)\\n chain,parts=prepare._owner_attempt_chain(str(attempt))\\n try:prepare._verify_owner_attempt_chain(chain,parts)\\n finally:\\n  for fd in reversed(chain):os.close(fd)\\n # Exact existing unit entry function. It rechecks source and current capacity,\\n # owns descriptor flock, durable record and each external POST guard.\\n result=tick.tick(owner)\\n state=result.get(\\\"state\\\",\\\"UNKNOWN\\\")\\n if state==\\\"FRESH_CLAIM_PREPARED\\\":\\n  assert result.get(\\\"identity\\\")==ID and result.get(\\\"durable_attempt\\\")==\\\"RECORDED_BEFORE_WRITE\\\" and result.get(\\\"metadata_draft_only\\\") is True and result.get(\\\"mutation_retry_authorized\\\") is False\\n  print(\\\"CAPACITY_OWNER_EXISTING_TICK_FRESH_DRAFT_PREPARED\\\")\\n else:\\n  assert result.get(\\\"identity\\\",ID)==ID\\n  print(\\\"CAPACITY_OWNER_EXISTING_TICK_NO_NEW_WRITE_\\\"+(state if isinstance(state,str) and re.fullmatch(\\\"[A-Z_]{1,70}\\\",state) else \\\"UNKNOWN\\\"))\\nexcept Exception:\\n print(\\\"CAPACITY_OWNER_EXISTING_TICK_STOPPED_RECHECK_ONLY\\\")\\n raise SystemExit(1)\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
