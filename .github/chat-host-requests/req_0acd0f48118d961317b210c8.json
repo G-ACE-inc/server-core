@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:cf8e2f135718880dc29efce123afeeb2423f07dc15d33140e2e0fc131bcf955c;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-cumulative:r2-claim-8035e24b --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-r2-single-refusal-8035e24b.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2 first authenticated refusal no-lawful-retry scoped SDK proof\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-single-refusal-c711-exact-sdk-8035e24b.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st IMAGE=$img\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/$1/$2?ref=$3\" --jq .content|base64 -d > \"$4\";[[ $(git hash-object \"$4\") == \"$5\" ]];};mkdir -p \"$st/src/server/control\";ref=cc2659e4cb114cf94b029753e3f7b2dbd96bfb89;fetch r2-live-window-20261229 r2-single-refusal-no-lawful-retry-c711-exact.patch 844f91339b1ac1eaf637eabb3ae46faf3dc556ae \"$st/single.patch\" e5d6c871059196e1f0e377dbd527282ac3fb9d19;fetch r2-live-window-20261229 r2-single-refusal-owner.test.cjs \"$ref\" \"$st/unit.cjs\" eb3bcb783602f3e169556b5ed23a16021911d99b;fetch r2-live-window-20261229 r2-single-refusal-api.test.cjs \"$ref\" \"$st/single.cjs\" f92039b0ecc04aa5089663ecdbf963173b7d977e;fetch r2-live-window-20261229 api-sdk-handoff-and-page-refusal-0741.test.cjs 4e8926f786066733f41ac32625a3b92abd4c83d5 \"$st/old.cjs\" 4d3ef4e542b560a38938881505109247c5ece317;[[ $(df --output=avail \"$st\"|tail -1) -gt 2097152 && $(awk '/MemAvailable/{print $2}' /proc/meminfo) -gt 2097152 ]];opts=(--rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 768m --pids-limit 100 --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 -w /app);paths=(server/workflow.js server/control/native-scout-window.js server/control/pydantic-candidate-port.js);digests=(b9cadd98f8f148f845b17e5c32c0c9a3d4ac2afff9c11910e8ff3cd74dc1ecf7 f7615afe6c834f65f4fd64e083abff978c10aada8bb9436a8cf7a3db1d4598e8 c71108646a6be41aa527e360c63b3c9b6f00fb9de8867117e3b2842cf1a286dd);for i in \"${!paths[@]}\";do p=\"${paths[$i]}\";docker run \"${opts[@]}\" --entrypoint /bin/cat \"$img\" \"/app/$p\" > \"$st/src/$p\";[[ $(sha256sum \"$st/src/$p\"|cut -d' ' -f1) == \"${digests[$i]}\" ]];done;stage=patch;(cd \"$st/src\";git apply --check \"$st/single.patch\";git apply \"$st/single.patch\") >> \"$f\" 2>&1;expected_post=(f44a0b664c56676d2a137ccf7ba2a37b0eac7249bbc888ab5598928e0b982ae7 15369bc7d62e1666562ee1c1ee31d8eb5229d418b78edcba3e5a5ae571b1de9d 2cede31ee9a60a8ae3a156509704748541b14bd7464e187ae85ad6dda37622a1);for i in \"${!paths[@]}\";do [[ $(sha256sum \"$st/src/${paths[$i]}\"|cut -d' ' -f1) == \"${expected_post[$i]}\" ]];done;find \"$st\" -type f -exec chmod 644 {} +;mounts=();for p in \"${paths[@]}\";do sha256sum \"$st/src/$p\" >> \"$f\";mounts+=(-v \"$st/src/$p:/app/$p:ro\");done;stage=baseline_red;set +e;timeout 40 docker run \"${opts[@]}\" -v \"$st/single.cjs:/app/server/tests/single.cjs:ro\" --entrypoint node \"$img\" --test --test-name-pattern='single$' server/tests/single.cjs >> \"$f\" 2>&1;r=$?;set -e;echo BASELINE_EXIT=$r >> \"$f\";[[ \"$r\" == 1 ]];stage=candidate;timeout 110 docker run \"${opts[@]}\" \"${mounts[@]}\" -v \"$st/unit.cjs:/app/server/tests/unit.cjs:ro\" -v \"$st/single.cjs:/app/server/tests/single.cjs:ro\" -v \"$st/old.cjs:/app/server/tests/old.cjs:ro\" --entrypoint node \"$img\" --test --test-concurrency=1 server/tests/unit.cjs server/tests/single.cjs server/tests/old.cjs >> \"$f\" 2>&1;stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
