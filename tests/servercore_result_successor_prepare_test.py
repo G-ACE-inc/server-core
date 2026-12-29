@@ -329,6 +329,11 @@ class MonotonicPreparationTests(unittest.TestCase):
             prepare.prepare_monotonic(owner, BASE, self.pin, apply=True,
                                       approved_identity=plan["identity"])
         self.assertEqual(owner.writes, [("git/refs", "POST")])
+        observed = prepare.prepare_monotonic(owner, BASE, self.pin, recheck_only=True)
+        self.assertEqual((observed["claim_state"], observed["current_main"]),
+                         ("EXISTING_CLAIM_RECHECK_REQUIRED", "f"*40))
+        self.assertFalse(observed["mutation_retry_authorized"])
+        self.assertEqual(owner.writes, [("git/refs", "POST")])
 
 
 if __name__ == "__main__":
