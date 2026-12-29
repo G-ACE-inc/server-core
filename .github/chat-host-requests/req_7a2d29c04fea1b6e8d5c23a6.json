@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; exe=$(wslpath -u 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' 2>/dev/null || true); [ -n \"$exe\" ] && [ -x \"$exe\" ]; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != 'PRIVATE' ]; then printf 'PRIVATE_INPUT_UNAVAILABLE\\n'; exit 1; fi; gate=$(gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-kb-query-acceptance-gate-0806.py?ref=24718497f7ff5fddc5cab7fed5d1bf2de1dcfff8' --jq .content 2>/dev/null | tr -d '\\r\\n'); mvs=$(gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-actual-mvs-query-only-source-candidate-0745.json?ref=f75987d3589dda88ddd5796dfafd15b8402ed663' --jq .content 2>/dev/null | tr -d '\\r\\n'); offline=$(gh api 'repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-mvs-offline-owner-query-candidate-0754.json?ref=4b62e7b909962580036c76f267df6b301b97bcc8' --jq .content 2>/dev/null | tr -d '\\r\\n'); [ -n \"$gate\" ] && [ -n \"$mvs\" ] && [ -n \"$offline\" ]; if ! data=$(printf '%s\\n%s\\n%s\\n' \"$gate\" \"$mvs\" \"$offline\" | timeout 120s \"$exe\" -NoProfile -NonInteractive -Command '$ErrorActionPreference='\\''Stop'\\'';$p='\\''F:\\G-ACE-KB\\runtime\\mcp-vector-search\\Scripts\\python.exe'\\'';if(-not(Test-Path -LiteralPath $p -PathType Leaf)){throw '\\''PYTHON_MISSING'\\''};$c='\\''import sys,json,hashlib,base64,types,importlib.metadata,re\nfrom pathlib import Path\no={\"schema\":\"gace.kb.actual-query-preflight/v1\",\"status\":\"PREFLIGHT_BLOCKED\",\"snapshot_created\":False,\"query_executed\":False,\"owner_proof_required\":True}\ntry:\n raw=PAYLOAD.strip().encode(\"ascii\")\n if len(raw)>1048576:raise RuntimeError(\"KB_INPUT_LIMIT\")\n lines=raw.splitlines()\n if len(lines)!=3:raise RuntimeError(\"KB_INPUT_FRAMING\")\n code,mvs,offline=[base64.b64decode(x,validate=True) for x in lines]\n if hashlib.sha256(code).hexdigest()!=\"c9d8285ee7359da8a3eb2d050d89bdae3d6bcc3e8367b90838e729825601b95a\":raise RuntimeError(\"KB_GATE_HASH\")\n n=types.ModuleType(\"gace_kb_preflight\");sys.modules[n.__name__]=n;exec(compile(code,\"gate.py\",\"exec\"),n.__dict__)\n d=importlib.metadata.distribution(\"mcp-vector-search\")\n if d.version!=\"4.1.14\":raise RuntimeError(\"KB_MVS_VERSION\")\n files,owner=n.candidate_payload(mvs,offline)\n plan=n.preflight(Path(r\"F:\\G-ACE-KB\"),Path(d.locate_file(\"mcp_vector_search\")),files,owner)\n o.update(status=\"READ_ONLY_PREFLIGHT_PASS\",plan_digest=plan.digest,projected_bytes=plan.projected_bytes,index_bytes=plan.index[\"total_bytes\"],records_bytes=plan.records[\"total_bytes\"],package_bytes=plan.package_manifest[\"total_bytes\"])\nexcept Exception as e:\n msg=str(e);o[\"error_code\"]=msg if re.fullmatch(r\"KB_[A-Z_]+\",msg) else \"KB_PREFLIGHT_UNAVAILABLE\"\nprint(json.dumps(o,separators=(\",\",\":\")))\n'\\'';$payload=[Console]::In.ReadToEnd();$q=[string][char]34;$triple=$q+$q+$q;$program=\"PAYLOAD = \"+$triple+$payload+$triple+\"`n\"+$c;$program|& $p -B -;if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}' 2>/dev/null | python3 -B -c 'import sys,json,re; b=sys.stdin.buffer.read(4097); assert len(b)<=4096; x=json.loads(b.decode(\"utf-8-sig\")); nums={\"projected_bytes\",\"index_bytes\",\"records_bytes\",\"package_bytes\"}; assert set(x)<=nums|{\"schema\",\"status\",\"snapshot_created\",\"query_executed\",\"owner_proof_required\",\"plan_digest\",\"error_code\"} and x[\"schema\"]==\"gace.kb.actual-query-preflight/v1\" and x[\"status\"] in {\"READ_ONLY_PREFLIGHT_PASS\",\"PREFLIGHT_BLOCKED\"} and x[\"snapshot_created\"] is False and x[\"query_executed\"] is False and x[\"owner_proof_required\"] is True; assert all(type(x[k]) is int and 0<=x[k]<=128*1024**2 for k in nums if k in x); assert \"plan_digest\" not in x or re.fullmatch(\"[0-9a-f]{64}\",x[\"plan_digest\"]); assert \"error_code\" not in x or re.fullmatch(\"KB_[A-Z_]+\",x[\"error_code\"]); print(json.dumps(x,separators=(\",\",\":\")))' 2>/dev/null); then printf 'CURRENT_DATA_EXECUTION_UNAVAILABLE=true\\n'; exit 1; fi; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != 'PRIVATE' ]; then printf 'DATA_PRIVATE_OUTPUT_UNAVAILABLE=true\\n'; exit 1; fi; printf '%s\\n' \"$data\" | python3 -B -c 'import sys,json,base64; s=sys.stdin.buffer.read(4097); assert len(s)<=4096; print(json.dumps({\"message\":\"Preserve nonsecret Gserver Windows KB actual read-only fixed candidate preflight\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(s).decode(\"ascii\")}))' | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-windows-kb-query-preflight-req_7a2d29c04fea1b6e8d5c23a6.json --input - --jq .commit.sha 2>/dev/null; printf 'DATA_PRIVATE_OUTPUT_PUBLISHED=true\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
