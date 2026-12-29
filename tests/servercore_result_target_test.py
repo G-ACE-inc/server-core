@@ -247,6 +247,25 @@ class ResultTargetTests(unittest.TestCase):
         self.assertEqual((plan["action"], plan["reason"]),
                          ("OWNER_REVIEW", "RESULT_SUCCESSOR_DISCOVERY_THROTTLED"))
 
+    def test_verified_reservations_reduce_effective_headroom_conservatively(self):
+        value = target.load_target()
+        def runner(args, **_kwargs):
+            if "?state=all" in args[-1]:
+                return SimpleNamespace(returncode=0, stdout=json.dumps([[]]))
+            n = int(args[-1].rsplit("/", 1)[1])
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 2100 if n == EXPECTED_REGISTERED[-1] else 2400,
+                "locked": False, "state": "open"}))
+        self.assertEqual(target.plan_successor(value, "a"*64, runner)["action"], "NONE")
+        plan = target.plan_successor(value, "a"*64, runner, reserved_slots=100)
+        self.assertEqual(plan["capacity"]["raw_status"], "SUFFICIENT")
+        self.assertEqual(plan["capacity"]["status"], "RESERVATION_LOW")
+        self.assertEqual(plan["capacity"]["effective_known_dispatch_slots"], 200)
+        self.assertEqual(plan["action"], "OWNER_CREATE_IF_STILL_ABSENT")
+        exhausted = target.plan_successor(value, "a"*64, runner, reserved_slots=500)
+        self.assertEqual(exhausted["capacity"]["status"], "RESERVATION_EXHAUSTED")
+        self.assertEqual(exhausted["capacity"]["known_dispatch_slots"], 300)
+
     def test_workflow_checks_capacity_before_sender_and_polls_same_issue(self):
         workflow = (ROOT / ".github/workflows/chatgpt-live-api-verify.yml").read_text()
         dispatch = workflow.split("- name: Common bounded Host gateway dispatch", 1)[1]
