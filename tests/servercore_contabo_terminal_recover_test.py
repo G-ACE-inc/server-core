@@ -179,6 +179,12 @@ class ResultSinkReadinessTests(unittest.TestCase):
                 # response or skip the lookup assertion.
                 self.check_socketpair_query(sink)
                 return
+            # Real readiness requires the existing publisher to be alive. An
+            # inert worker suffices here; this read-only test must never POST.
+            stop_publisher = threading.Event()
+            publisher = threading.Thread(target=stop_publisher.wait, daemon=True)
+            server.bind_publisher(publisher)
+            publisher.start()
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -192,6 +198,8 @@ class ResultSinkReadinessTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join(3)
+                stop_publisher.set()
+                publisher.join(3)
             self.assertFalse(m.result_sink_readiness(path=path, timeout=1))
 
     def check_socketpair_query(self, sink):
