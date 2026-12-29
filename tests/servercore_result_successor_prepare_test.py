@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -374,6 +376,90 @@ class MonotonicPreparationTests(unittest.TestCase):
         self.assertFalse(observed["mutation_retry_authorized"])
         self.assertEqual(owner.writes, [("git/refs", "POST")])
 
+
+
+class DurableMonotonicPreparationTests(unittest.TestCase):
+    def setUp(self):
+        self.sources = {p: (ROOT / p).read_text(encoding="utf-8") for p in prepare.PATHS}
+        self.contract = json.loads(self.sources[prepare.PATHS[0]])["result_return"]
+        self.pin = prepare.digest(self.sources[prepare.PATHS[0]])
+        self.owner = MonotonicOwner(self.sources, self.contract)
+        self.identity = prepare.prepare_monotonic(self.owner, BASE, self.pin)["identity"]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.directory = self.tmp.name
+        self.marker = Path(self.directory) / ("successor-" + self.identity + ".json")
+
+    def apply(self, **kwargs):
+        return prepare.prepare_monotonic_durable(self.owner, BASE, self.pin,
+            approved_identity=self.identity, attempt_dir=kwargs.get("directory", self.directory))
+
+    def test_attempt_is_fsynced_before_first_remote_write_and_absent_unknown_never_replayed(self):
+        self.owner.deny_claim = True
+        prior = self.owner.repo_api
+        def assert_durable(suffix, **kwargs):
+            if kwargs.get("method") == "POST":
+                record = json.loads(self.marker.read_text())
+                self.assertEqual(record["identity"], self.identity)
+                self.assertEqual(record["source_sha"], BASE)
+                self.assertEqual(self.marker.stat().st_mode & 0o777, 0o600)
+            return prior(suffix, **kwargs)
+        self.owner.repo_api = assert_durable
+        with self.assertRaisesRegex(prepare.PrepareError, "OUTCOME_UNKNOWN_RECHECK_ONLY"):
+            self.apply()
+        self.assertIsNone(self.owner.head)
+        self.assertEqual(self.owner.writes, [("git/refs", "POST")])
+        self.owner.deny_claim = False
+        result = self.apply()
+        self.assertEqual(result["claim_state"], "ABSENT_NOT_PROOF_OF_TERMINAL")
+        self.assertEqual(result["durable_attempt"], "EXISTING_READBACK_ONLY")
+        self.assertFalse(result["mutation_retry_authorized"])
+        self.assertEqual(self.owner.writes, [("git/refs", "POST")])
+
+    def test_success_is_preserved_and_second_invocation_only_reads_back(self):
+        first = self.apply()
+        self.assertTrue(first["applied"])
+        self.assertEqual(first["durable_attempt"], "RECORDED_BEFORE_WRITE")
+        prepared = json.loads(self.owner.files[prepare.PATHS[0]])["result_return"]
+        self.assertEqual(prepared["publisher_user_ids"], self.contract["publisher_user_ids"])
+        self.assertEqual(prepared["successor_issue_numbers"].pop(), ISSUE)
+        self.assertEqual(prepared, self.contract)
+        self.assertTrue(first["source_prepare_only"])
+        self.assertFalse(first["main_updated"])
+        self.assertFalse(first["runtime_cutover_verified"])
+        previous = list(self.owner.writes)
+        result = self.apply()
+        self.assertEqual(result["state"], "PR_OBSERVED")
+        self.assertEqual(result["durable_attempt"], "EXISTING_READBACK_ONLY")
+        self.assertEqual(self.owner.writes, previous)
+
+    def test_unconfigured_insecure_symlink_and_malformed_attempt_fail_closed(self):
+        for directory in (None, self.directory + "/missing"):
+            with self.assertRaisesRegex(prepare.PrepareError, "PROTECTED_ATTEMPT_DIR_REQUIRED"):
+                self.apply(directory=directory)
+        os.chmod(self.directory, 0o755)
+        with self.assertRaisesRegex(prepare.PrepareError, "PROTECTED_ATTEMPT_DIR_REQUIRED"):
+            self.apply()
+        os.chmod(self.directory, 0o700)
+        symlink = Path(self.directory) / "link"
+        symlink.symlink_to(self.directory)
+        with self.assertRaisesRegex(prepare.PrepareError, "PROTECTED_ATTEMPT_DIR_REQUIRED"):
+            self.apply(directory=str(symlink))
+        self.marker.write_text("{")
+        os.chmod(self.marker, 0o600)
+        with self.assertRaisesRegex(prepare.PrepareError, "ATTEMPT_READBACK_INVALID"):
+            self.apply()
+        self.assertEqual(self.owner.writes, [])
+
+    def test_failed_fsync_never_dispatches_and_marker_forbids_automatic_retry(self):
+        with patch.object(prepare.os, "fsync", side_effect=OSError()):
+            with self.assertRaisesRegex(prepare.PrepareError, "ATTEMPT_STORAGE_FAILED"):
+                self.apply()
+        self.assertEqual(self.owner.writes, [])
+        self.assertTrue(self.marker.exists())
+        result = self.apply()
+        self.assertEqual(result["durable_attempt"], "EXISTING_READBACK_ONLY")
+        self.assertEqual(self.owner.writes, [])
 
 if __name__ == "__main__":
     unittest.main()

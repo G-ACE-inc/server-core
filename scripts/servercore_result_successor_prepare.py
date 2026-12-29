@@ -9,8 +9,10 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import re
 import subprocess
+import stat
 from urllib.parse import quote
 
 import servercore_result_target as target
@@ -487,6 +489,101 @@ def prepare_monotonic(owner, expected_main, expected_contract, *, approved_ident
         owner.monotonic_claim_expected_head = None
 
 
+def prepare_monotonic_durable(owner, expected_main, expected_contract, *, approved_identity,
+                              attempt_dir):
+    """Reserve one Owner attempt durably before any remote mutation.
+
+    The supplied directory must already exist, be private and belong to the
+    executing Owner. An exclusive marker is never removed or overwritten by
+    this operation, including on failure. It binds the plan across Source
+    changes; a later invocation can only read back the original attempt.
+    """
+    if (not isinstance(expected_main, str) or not re.fullmatch(r"[0-9a-f]{40}", expected_main)
+            or not isinstance(expected_contract, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_contract)):
+        raise PrepareError("OWNER_SOURCE_PINS_REQUIRED")
+    if not isinstance(approved_identity, str) or not re.fullmatch(r"[0-9a-f]{64}", approved_identity):
+        raise PrepareError("OWNER_APPROVAL_IDENTITY_REQUIRED")
+    if (not attempt_dir or not os.path.isabs(attempt_dir)
+            or os.path.normpath(attempt_dir) != attempt_dir
+            or os.path.realpath(attempt_dir) != attempt_dir):
+        raise PrepareError("OWNER_PROTECTED_ATTEMPT_DIR_REQUIRED")
+    try:
+        directory = os.open(attempt_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        raise PrepareError("OWNER_PROTECTED_ATTEMPT_DIR_REQUIRED") from None
+    name = "successor-" + approved_identity + ".json"
+    record = {"schema": "servercore.owner-successor-attempt/v1", "identity": approved_identity,
+              "source_sha": expected_main, "contract_sha256": expected_contract}
+
+    def existing():
+        try:
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID") from None
+        with os.fdopen(fd, "rb") as stream:
+            st = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid()
+                    or stat.S_IMODE(st.st_mode) != 0o600 or st.st_nlink != 1 or st.st_size > 1024):
+                raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID")
+            try:
+                prior = json.loads(stream.read(1025))
+            except (ValueError, UnicodeError):
+                raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID") from None
+            if (not isinstance(prior, dict) or set(prior) != set(record)
+                    or prior.get("schema") != record["schema"] or prior.get("identity") != approved_identity
+                    or not isinstance(prior.get("source_sha"), str)
+                    or not re.fullmatch(r"[0-9a-f]{40}", prior["source_sha"])
+                    or not isinstance(prior.get("contract_sha256"), str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", prior["contract_sha256"])):
+                raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID")
+            return prior
+
+    def readback(prior):
+        result = prepare_monotonic(owner, prior["source_sha"], prior["contract_sha256"], recheck_only=True)
+        if result.get("identity") != approved_identity:
+            raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID")
+        return {**result, "durable_attempt": "EXISTING_READBACK_ONLY", "mutation_retry_authorized": False}
+
+    try:
+        st = os.fstat(directory)
+        if st.st_uid != os.geteuid() or stat.S_IMODE(st.st_mode) != 0o700:
+            raise PrepareError("OWNER_PROTECTED_ATTEMPT_DIR_REQUIRED")
+        prior = existing()
+        if prior is not None:
+            return readback(prior)
+        plan = prepare_monotonic(owner, expected_main, expected_contract)
+        if plan.get("claim_state") != "ABSENT_OBSERVED":
+            return plan
+        if plan.get("identity") != approved_identity:
+            raise PrepareError("OWNER_APPROVAL_IDENTITY_REQUIRED")
+        try:
+            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                         0o600, dir_fd=directory)
+        except FileExistsError:
+            # A simultaneous claimant won. Never dispatch, even if its record
+            # has not yet finished writing; malformed/incomplete is fail closed.
+            prior = existing()
+            if prior is None:
+                raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID")
+            return readback(prior)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.fsync(directory)
+        if existing() != record:
+            raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID")
+        result = prepare_monotonic(owner, expected_main, expected_contract, approved_identity=approved_identity,
+                                   apply=True)
+        return {**result, "durable_attempt": "RECORDED_BEFORE_WRITE", "mutation_retry_authorized": False}
+    except OSError:
+        raise PrepareError("OWNER_ATTEMPT_STORAGE_FAILED_RECHECK_ONLY") from None
+    finally:
+        os.close(directory)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-main", required=True)
@@ -501,6 +598,7 @@ def main(argv=None):
     mode.add_argument("--apply-monotonic-owner-approved", action="store_true")
     mode.add_argument("--recheck-monotonic-unknown-only", action="store_true")
     parser.add_argument("--owner-single-writer-confirmed", action="store_true")
+    parser.add_argument("--owner-attempt-dir", help="Existing private Owner directory; required for monotonic apply")
     args = parser.parse_args(argv)
     if (not re.fullmatch(r"[0-9a-f]{40}", args.expected_main)
             or not re.fullmatch(r"[0-9a-f]{64}", args.expected_contract_sha256)):
@@ -508,9 +606,12 @@ def main(argv=None):
     try:
         owner = GitHubOwner()
         if args.plan_monotonic_preparation or args.apply_monotonic_owner_approved or args.recheck_monotonic_unknown_only:
-            result = prepare_monotonic(owner, args.expected_main, args.expected_contract_sha256,
-                approved_identity=args.approved_plan_identity, apply=args.apply_monotonic_owner_approved,
-                recheck_only=args.recheck_monotonic_unknown_only)
+            if args.apply_monotonic_owner_approved:
+                result = prepare_monotonic_durable(owner, args.expected_main, args.expected_contract_sha256,
+                    approved_identity=args.approved_plan_identity, attempt_dir=args.owner_attempt_dir)
+            else:
+                result = prepare_monotonic(owner, args.expected_main, args.expected_contract_sha256,
+                    recheck_only=args.recheck_monotonic_unknown_only)
             print(json.dumps(result, sort_keys=True))
             return 0
         if args.plan_registry_rotation or args.history_issue is not None:
