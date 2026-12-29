@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r7-real-0712-0725.HvnK6cll;proj=dots-r7-real-20261229-0725;vol=$proj-runtime;img=sha256:5d815526434023bfae6deb1498c378432f12d6c612cf4e15d0c1d765b4ba3777;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$st/packet.json\"|cut -d' ' -f1) == c2d46ba24f59800e66e52f69a85fe790103588b114549540676d0c88ec2e5c26 && ! -e \"$st/dispatched\" ]];f=\"$st/init-diagnostic.txt\";{ for n in runtime-init.log private-root.log;do if [[ -f \"$st/$n\" ]];then echo \"FILE=$n\";tail -10 \"$st/$n\"|cut -c1-300;fi;done;docker ps -a --filter label=com.docker.compose.project=\"$proj\" --format '{{.Names}} {{.Status}}';docker volume inspect \"$vol\" --format '{{.Name}} {{index .Labels \"com.docker.compose.project\"}}';docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 128m --user 1000:1000 --mount type=volume,source=\"$vol\",target=/inspect,volume-nocopy,readonly --entrypoint /bin/sh \"$img\" -c 'stat -c \"ROOT=%u:%a\" /inspect;find /inspect -mindepth 1 -maxdepth 1 -printf \"%f %u:%m\\n\"|sort;echo FILES=$(find /inspect -type f|wc -l)';echo NO_INIT_OR_MODEL_RETRY;} > \"$f\" 2>&1;python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Read exact R7 private volume init failure only, no model\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r7-0712-prep-init-diagnostic-0728.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
