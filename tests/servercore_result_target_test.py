@@ -99,6 +99,106 @@ class ResultTargetTests(unittest.TestCase):
         with self.assertRaisesRegex(target.ResultTargetError, "POOL_EXHAUSTED"):
             target.select_available_target(value, runner=full)
 
+    def test_capacity_warning_is_lazy_and_never_changes_selection(self):
+        value = target.load_target()
+        calls = []
+        def runner(args, **_kwargs):
+            issue = int(args[-1].rsplit("/", 1)[1])
+            calls.append(issue)
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 2400 if issue in (376, 380, 446) else 2200,
+                "locked": False, "state": "open"}))
+        selected, count = target._select_available_target_with_count(value, runner)
+        self.assertEqual(selected["issue_number"], 467)
+        self.assertEqual(calls, [376, 380, 446, 467])
+        self.assertEqual(target.dispatch_capacity_warning(value, selected, count, runner),
+                         {"status": "LOW", "known_dispatch_slots": 200, "warning_reserve": 240})
+        self.assertEqual(calls, [376, 380, 446, 467])
+        self.assertIsNone(target.dispatch_capacity_warning(value, selected, 0,
+                          runner=lambda *a, **kw: self.fail("unnecessary capacity read")))
+
+    def test_capacity_warning_later_successor_and_unknown(self):
+        value = target.load_target()
+        selected = target.candidate_targets(value)[0]
+        calls = []
+        def later_open(args, **_kwargs):
+            calls.append(int(args[-1].rsplit("/", 1)[1]))
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 0, "locked": False, "state": "open"}))
+        self.assertIsNone(target.dispatch_capacity_warning(value, selected, 2300, later_open))
+        self.assertEqual(calls, [380])
+        def failed_runner(*_args, **_kwargs):
+            return SimpleNamespace(returncode=1, stdout="")
+        warning = target.dispatch_capacity_warning(value, selected, 2300, failed_runner)
+        self.assertEqual(warning["status"], "UNKNOWN")
+        self.assertEqual(warning["known_dispatch_slots"], 100)
+        self.assertEqual(selected["issue_number"], 376)
+
+    def test_pool_plan_idempotency_and_conflicts_read_only(self):
+        value = target.load_target()
+        calls = []
+        existing = []
+        def runner(args, **_kwargs):
+            self.assertEqual(args[:2], ["gh", "api"])
+            self.assertNotIn("POST", args)
+            calls.append(args[-1])
+            if "?state=all" in args[-1]:
+                return SimpleNamespace(returncode=0, stdout=json.dumps([existing]))
+            n = int(args[-1].rsplit("/", 1)[1])
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 2400 if n != 467 else 2350, "locked": False, "state": "open"}))
+        plan = target.plan_successor(value, "a"*64, runner)
+        self.assertEqual(plan["capacity"]["status"], "LOW")
+        self.assertEqual(plan["capacity"]["known_dispatch_slots"], 50)
+        self.assertEqual(plan["action"], "OWNER_CREATE_IF_STILL_ABSENT")
+        self.assertFalse(plan["applied"])
+        self.assertTrue(plan["owner_single_writer_required"])
+        self.assertEqual(plan, target.plan_successor(value, "a"*64, runner))
+        issue = {"number": 9999, "title": plan["issue_title"], "body": plan["issue_body"],
+                 "state": "open", "locked": False, "comments": 0}
+        existing[:] = [issue]
+        reused = target.plan_successor(value, "a"*64, runner)
+        self.assertEqual(reused["action"], "OWNER_REUSE_AND_PREPARE_PR")
+        self.assertEqual(reused["successor_issue"], 9999)
+        self.assertEqual(reused["proposed_successor_issue_numbers"], [380, 446, 467, 9999])
+        self.assertEqual(reused["identity"], plan["identity"])
+        self.assertEqual(reused, target.plan_successor(value, "a"*64, runner))
+        for changed in ({"body": "unrelated"}, {"state": "closed"}, {"locked": True}, {"comments": 1}):
+            existing[:] = [{**issue, **changed}]
+            conflict = target.plan_successor(value, "a"*64, runner)
+            self.assertEqual((conflict["action"], conflict["reason"]),
+                             ("OWNER_REVIEW", "RESULT_SUCCESSOR_IDENTITY_CONFLICT"))
+        existing[:] = [issue, {**issue, "number": 10000}]
+        self.assertEqual(target.plan_successor(value, "a"*64, runner)["action"], "OWNER_REVIEW")
+
+    def test_pool_plan_unknown_registration_limit_and_discovery_failure(self):
+        value = target.load_target()
+        def unavailable(*_args, **_kwargs):
+            return SimpleNamespace(returncode=1, stdout="")
+        self.assertEqual(target.plan_successor(value, "b"*64, unavailable)["action"],
+                         "WAIT_FOR_CAPACITY_EVIDENCE")
+        def full(args, **_kwargs):
+            self.assertNotIn("?state=all", args[-1])
+            return SimpleNamespace(returncode=0, stdout=json.dumps({
+                "comments": 2400, "locked": False, "state": "open"}))
+        maxed = {**value, "successor_issue_numbers": list(range(500, 508))}
+        plan = target.plan_successor(maxed, "b"*64, full)
+        self.assertEqual(plan["action"], "REGISTERED_POOL_LIMIT_REQUIRES_OWNER_REVIEW")
+        self.assertEqual(plan["capacity"]["status"], "EXHAUSTED")
+        def discovery_fails(args, **kwargs):
+            if "?state=all" in args[-1]:
+                return unavailable()
+            return full(args, **kwargs)
+        plan = target.plan_successor(value, "b"*64, discovery_fails)
+        self.assertEqual((plan["action"], plan["reason"]),
+                         ("OWNER_REVIEW", "RESULT_SUCCESSOR_DISCOVERY_UNAVAILABLE"))
+
+    def test_negative_comment_count_cannot_create_false_headroom(self):
+        value = target.load_target()
+        with self.assertRaisesRegex(target.ResultTargetError, "RESPONSE_INVALID"):
+            target.check_capacity(value, runner=lambda *a, **kw: SimpleNamespace(
+                returncode=0, stdout=json.dumps({"comments": -1, "locked": False, "state": "open"})))
+
     def test_workflow_checks_capacity_before_sender_and_polls_same_issue(self):
         workflow = (ROOT / ".github/workflows/chatgpt-live-api-verify.yml").read_text()
         dispatch = workflow.split("- name: Common bounded Host gateway dispatch", 1)[1]
