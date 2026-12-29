@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;base=sha256:7887b297de7de9e0544555e18fd735a73728d7cf06e98b9298763d6178500c5a;src=/tmp/dots-e07-green-cumulative-1104.Sls6qtPr;img=dots/lord-r2-r7-e07:20261229-0765;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-0743 --format '{{.Id}}') == \"$base\" && $(grep -c '^FINAL_GUARD=complete HOST_EXIT=0 NO_MODEL_DISPATCH=true$' \"$src/result.txt\") == 1 && $(grep -c '^ALL_NINE_GREEN_TEST_SECTIONS_MATCH_COMBINED_RUNTIME_SOURCE$' \"$src/result.txt\") == 1 && $(sha256sum \"$src/src/server/workflow.js\"|cut -d' ' -f1) == 7ee2004d1787612f200242d5c7a5b3f9966269146b069945aae38fae30e4a9ef ]];! docker image inspect \"$img\" >/dev/null 2>&1;st=$(mktemp -d /tmp/dots-e07-green-image-1107.XXXXXXXX);f=\"$st/image-proof.txt\";stage=capacity;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s NO_MODEL_DISPATCH=true\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact cumulative E07 green phase COPY-only isolated image\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-green-image-1107.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st BASE=$base\" > \"$f\";root=$(docker info --format '{{.DockerRootDir}}');df -Pk \"$root\" /tmp >> \"$f\";echo \"MEM_AVAILABLE_KIB=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)\" >> \"$f\";[[ $(df -Pk \"$root\"|awk 'NR==2{print $4}') -ge 5242880 && $(df -Pk /tmp|awk 'NR==2{print $4}') -ge 5242880 && $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge 2097152 ]];taskset -c 8-11 true;stage=copy_only;install -m644 \"$src/src/server/workflow.js\" \"$st/workflow.js\";printf '%s\\n' 'FROM dots/lord-r2-r7-e07:20261229-0743' 'COPY --chown=node:node workflow.js /app/server/' > \"$st/Dockerfile\";timeout 90s taskset -c 8-11 docker build --network none --pull=false -t \"$img\" \"$st\" > \"$st/build.log\" 2>&1;stage=readback;docker image inspect \"$img\" --format 'IMAGE={{.Id}} USER={{.Config.User}} SIZE={{.Size}}' >> \"$f\";docker image inspect dots/lord-r2-r7-e07:20261229-0743 --format '{{.Id}}'|grep -Fx \"$base\" >> \"$f\";docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 768m --tmpfs /tmp:rw,nosuid,nodev,size=128m --user 1000:1000 --entrypoint /bin/sh \"$img\" -c 'set -eu;node --check /app/server/workflow.js;sha256sum /app/server/workflow.js /app/server/control/pydantic-candidate-port.js /app/server/control/pydantic-coder-worker.py /app/server/control/native-scout-window.js;/opt/lord-pydantic/bin/python -B -c \"import importlib.metadata as m;print(\\\"pydantic-ai-slim=\\\"+m.version(\\\"pydantic-ai-slim\\\"));print(\\\"pydantic-ai-harness=\\\"+m.version(\\\"pydantic-ai-harness\\\"))\";echo CUMULATIVE_ISOLATED_ONLY_NO_FORMAL_DEPLOY_NO_PHYSICAL_GENERATION' >> \"$f\" 2>&1;for pair in 7ee2004d1787612f200242d5c7a5b3f9966269146b069945aae38fae30e4a9ef:/app/server/workflow.js c71108646a6be41aa527e360c63b3c9b6f00fb9de8867117e3b2842cf1a286dd:/app/server/control/pydantic-candidate-port.js fa50732afc8d9edbb98bc7a24eafd1d4b43d8dfdda913c7cc52f9eb939aa146f:/app/server/control/pydantic-coder-worker.py d29036b59c4b6e4bdfda8ca68a73cc29f1161858c3dd206acc20e6ba0e48c0ec:/app/server/control/native-scout-window.js;do grep -Fx \"${pair%%:*}  ${pair#*:}\" \"$f\" >/dev/null;done;grep -Fx \"pydantic-ai-slim=2.84.0\" \"$f\" >/dev/null;grep -Fx \"pydantic-ai-harness=1.0.0\" \"$f\" >/dev/null;stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
