@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8201198329",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;[[ $(git -C /home/admin1/server-core rev-parse HEAD) == 732088bdc446bd354124d93f86de457ba407b8e4 ]];repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-core-structured-l501-released.XXXXXXXX);f=\"$d/guard.sh\";gh api \"repos/$repo/git/blobs/b92a5ebbd4d10cfb5b7780039a5cf30eb3ec9d33\" --jq .content|base64 -d > \"$f\";[[ $(sha256sum \"$f\"|cut -d' ' -f1) == 2bca65cac919ea482ce05520df4ecee8e272f4913112b13c72d22785da5e46cf ]];bash -n \"$f\";bash \"$f\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
