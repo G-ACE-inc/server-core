@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];python3 -B -c 'import json,sys,pathlib,hashlib,re\nw=pathlib.Path(\"/tmp/dots-e07-wire-green-0765.3b9WOV6T/wire.private.json\")\nraw=w.read_bytes();assert hashlib.sha256(raw).hexdigest()==\"c97a3d1e85336cba926f93d43bd2013cead0d3bd9afc361a5becedc4e9e07fa9\"\nq=json.loads(raw);root=pathlib.Path(\"/tmp/dots-e07-green-reference-0752.ARLOsQWX/reference\")\npaths=[\"src/index.cjs\",\"src/core.cjs\",\"src/load.cjs\"];src={p:(root/p).read_text() for p in paths}\nmarkers=[\"already contains complete SHA-verified original text\",\"BASELINE_SCOPE=ORIGINAL_SOURCE_ONLY\",\"ORIGINAL_BASELINE_CONFIGURED_TESTS_ONLY\",\"Future parent test, repair and review receipts are not initial source evidence gaps\",\"MISSING_SOURCE\",\"NO_SOURCE\",\"source_excerpts\",\"verbatim_task\",\"read_file\",\"fresh reads remain allowed\",\"candidate_tests_status\",\"INSUFFICIENT_EVIDENCE\"]\ndec=json.JSONDecoder();rows=[]\ndef walk(x,where,out,depth=0):\n if depth>16:return\n if isinstance(x,dict):\n  for k,v in x.items():\n   if k in (\"source_excerpts\",\"patch_packet\",\"caller_evidence\",\"verbatim_task\",\"reproduction_summary\"):\n    out.append({\"where\":where+\".\"+k,\"type\":type(v).__name__,\"serialized_bytes\":len(json.dumps(v,ensure_ascii=False).encode()),\"count\":len(v) if isinstance(v,(dict,list,str)) else None})\n   walk(v,where+\".\"+k,out,depth+1)\n elif isinstance(x,list):\n  for i,v in enumerate(x[:200]):walk(v,where+\"[\"+str(i)+\"]\",out,depth+1)\n elif isinstance(x,str):\n  for p,s in src.items():\n   if x==s:out.append({\"where\":where,\"exact_source_path\":p,\"chars\":len(s),\"sha256\":hashlib.sha256(s.encode()).hexdigest()})\nfor i,m in enumerate(q[\"messages\"]):\n c=m.get(\"content\");t=c if isinstance(c,str) else json.dumps(c,ensure_ascii=False)\n findings=[];pos=0;roots=0\n while pos<len(t) and roots<50:\n  match=re.search(r\"[{\\[]\",t[pos:])\n  if not match:break\n  n=pos+match.start()\n  try:x,end=dec.raw_decode(t[n:]);walk(x,\"object\"+str(roots),findings);roots+=1;pos=n+end\n  except (ValueError,RecursionError):pos=n+1\n rows.append({\"index\":i,\"role\":m.get(\"role\"),\"bytes\":len(t.encode()),\"char_count\":len(t),\"marker_counts\":{k:t.count(k) for k in markers if k in t},\"selected_source_presence\":[{\"path\":p,\"raw_exact_count\":t.count(s),\"json_escaped_exact_count\":t.count(json.dumps(s,ensure_ascii=False)[1:-1]),\"path_mention_count\":t.count(p)} for p,s in src.items()],\"parsed_objects\":roots,\"finite_findings\":findings[:100]})\nschema=q.get(\"response_format\",{}).get(\"json_schema\",{}).get(\"schema\",{});print(json.dumps({\"wire_sha256\":hashlib.sha256(raw).hexdigest(),\"wire_bytes\":len(raw),\"rows\":rows,\"source_hashes\":{p:hashlib.sha256(s.encode()).hexdigest() for p,s in src.items()},\"json_schema_properties\":list(schema.get(\"properties\",{})),\"json_schema_required\":schema.get(\"required\",[]),\"schema_bytes\":len(json.dumps(schema).encode()),\"tool_count\":len(q[\"tools\"]),\"no_model_dispatch\":True,\"raw_wire_returned\":False},sort_keys=True))' | python3 -c 'import json,base64,sys;d=sys.stdin.buffer.read();print(json.dumps(dict(message=\"Finite E07 native green wire source visibility and duplicate evidence audit, no raw source\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(d).decode())))' | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-green-wire-source-finite-audit-1126.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
