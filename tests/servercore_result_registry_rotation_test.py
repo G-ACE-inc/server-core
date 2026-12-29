@@ -1,14 +1,19 @@
 import copy
+import base64
+import hashlib
 import json
 import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import servercore_result_target as target
 import servercore_result_registry_rotation as rotation
+import servercore_result_successor_prepare as owner_prepare
+import servercore_result_sink as sink
 
 
 def proof(sha, contract_sha, oldest):
@@ -121,6 +126,40 @@ class RegistryRotationTests(unittest.TestCase):
         self.issues[0]["number"] = 110
         blocked = rotation.plan_rotation(self.contract, sha, digest, p, self.runner, self.reader)
         self.assertEqual(blocked["reason"], "REGISTRY_SUCCESSOR_HISTORY_CONFLICT_OR_UNKNOWN")
+
+    def test_old_pin_cannot_publish_or_repin_after_rotation(self):
+        retired = self.rotate(1, 109)
+        rid = "req_" + "a"*24
+        record = {"request_id": rid, "state": "PASS", "recorded_at": "2026-12-29T00:00:00Z",
+                  "publication_issue": retired, "published": None}
+        with patch.object(sink, "read_record", return_value=record), \
+             patch.object(sink, "current_publish_target", return_value=self.contract):
+            with self.assertRaisesRegex(sink.SinkError, "RESULT_PUBLICATION_PIN_NOT_REGISTERED"):
+                sink.publish_record(rid, runner=lambda *a, **kw: self.fail("historical POST/read not admitted here"))
+        # A previously published old receipt is still settled and no new work starts.
+        record["published"] = {"id": 7, "url": "https://github.com/G-ACE-inc/server-core/issues/100#issuecomment-7"}
+        with patch.object(sink, "read_record", return_value=record), \
+             patch.object(sink, "current_publish_target", side_effect=AssertionError("no new publication")):
+            self.assertIsNone(sink.publish_record(rid))
+        self.assertEqual(record["publication_issue"], retired)
+
+    def test_owner_history_adapter_checks_exact_commit_and_blob(self):
+        source_sha = "a"*40
+        raw = json.dumps({"result_return": self.contract}).encode()
+        row = {"content": base64.b64encode(raw).decode(),
+               "sha": hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()}
+        owner = owner_prepare.GitHubOwner()
+        with patch.object(owner, "repo_api", side_effect=[{"sha": source_sha}, row]) as api:
+            result = owner.read_registry_contract(source_sha)
+            self.assertTrue(result["verified"])
+            self.assertEqual(result["contract"], self.contract)
+            self.assertEqual(api.call_args_list[0].args[0], "git/commits/" + source_sha)
+        with patch.object(owner, "repo_api", return_value={"sha": "b"*40}):
+            with self.assertRaisesRegex(owner_prepare.PrepareError, "SOURCE_UNVERIFIED"):
+                owner.read_registry_contract(source_sha)
+        with patch.object(owner, "repo_api", side_effect=[{"sha": source_sha}, {**row, "sha": "b"*40}]):
+            with self.assertRaisesRegex(owner_prepare.PrepareError, "BLOB_MISMATCH"):
+                owner.read_registry_contract(source_sha)
 
     def test_active_registry_bound_and_link_validation_remain_strict(self):
         self.rotate(1,109)
