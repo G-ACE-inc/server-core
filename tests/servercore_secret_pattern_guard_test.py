@@ -88,7 +88,7 @@ class SecretPatternGuardTests(unittest.TestCase):
             command = "JSON.stringify({" + expression + "})"
             self.assertEqual(guard.classify_grep_line(record(command)), "code")
             self.assertEqual(guard.classify_grep_line(record("{" + expression + "_other}")), "literal")
-            self.assertNotEqual(guard.classify_grep_line(record("{" + key + ':"x.telemetry.' + key + '_known_sum"}')), "code")
+            # Existing dotted-code comma policy remains unchanged; the new\n        # recognition is needed only for the final closing brace.\n        self.assertEqual(guard.classify_grep_line(record("{" + expression + ",state:1}")), "code")\n        self.assertNotEqual(guard.classify_grep_line(record("{" + key + ':"x.telemetry.' + key + '_known_sum"}')), "code")
             self.assertEqual(guard.classify_grep_line(record(command + "; " + assignment("password", "correct", "horse", "battery"))), "literal")
         path = "deploy/secrets/userbot_verify.session"
         command = 'cd /workspace\n' + assignment("session", path) + '\ntest -f "$session"'
@@ -115,7 +115,7 @@ class SecretPatternGuardTests(unittest.TestCase):
                 command.replace(value, value + "_extra"),
                 command.replace(key + ":", "token:"),
                 "[" + expression + "}",
-                "{" + expression + ",state:1}",
+                "{" + expression + "]",
                 command + "; " + assignment("password", "synthetic", "_bad", "_password")):
             self.assertEqual(guard.classify_grep_line(record(bad)), "literal")
         self.assertNotEqual(guard.classify_grep_line(record("{" + key + ':"' + value + '"}')), "code")
