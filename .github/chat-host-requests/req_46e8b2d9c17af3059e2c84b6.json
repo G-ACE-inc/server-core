@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8196144343",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "repo_sha": "5ddffa002f99d9d2a9c5d930f79dbf01971fcaf3",
+    "command": "set -euo pipefail; umask 077; repo=seigo-gace/gaybbs-private-diagnostics; [[ $(gh api \"repos/$repo\" --jq .private) == true ]]; d=$(mktemp -d /tmp/owner-timer-noop-readback.XXXXXXXX); f=\"$d/readback.py\"; out=\"$d/proof.json\"; gh api \"repos/$repo/git/blobs/c06a1ac465191220c4a5bad668d776c8a5661679\" --jq .content | base64 -d >\"$f\"; test \"$(sha256sum \"$f\" | cut -d' ' -f1)\" = a5a4094d1bd5dfe3c27cc7345a5851711fefb72638d7654d6489728ce8292048; test \"$(git hash-object --no-filters \"$f\")\" = c06a1ac465191220c4a5bad668d776c8a5661679; python3 -I -B -c 'import sys;compile(open(sys.argv[1],\"rb\").read(),sys.argv[1],\"exec\")' \"$f\"; python3 -I -B \"$f\" >\"$out\"; python3 -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact existing Owner timer service NONE terminal, timer disabled\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$out\" | gh api --method PUT \"repos/$repo/contents/dots-serverterminal-469/owner-timer-noop-terminal-46e8b2d9.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
