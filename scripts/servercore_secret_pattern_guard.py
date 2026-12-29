@@ -109,6 +109,14 @@ def known_host_request_expression(content, match):
                 and content[start-1:start] in ("{", ",")
                 and content[match.end():match.end()+1] in (",", "}")):
             return True
+    # Exact numeric job-usage field used by the existing R2 receipt projection.
+    # Unquoted property access in the final object field only. Do not admit
+    # arbitrary aliases, literal strings, compact JSON, or other matches.
+    expression = "tokens_consumed" + ":" + "m.job.tokens_consumed"
+    if (match.group(0) == expression
+            and content[match.start()-1:match.start()] in ("{", ",")
+            and content[match.end():match.end()+1] == "}"):
+        return True
     # Fixed SQL join compares column references, not a session credential.
     # Match the exact table/aliases and WHERE boundary; continue scanning every
     # other match in this serialized command. No arbitrary SQL or value exemption.
