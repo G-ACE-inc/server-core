@@ -376,7 +376,7 @@ def prepare(owner, expected_main, expected_contract, *, approved_identity=None,
 
 
 def prepare_monotonic(owner, expected_main, expected_contract, *, approved_identity=None, apply=False,
-                      recheck_only=False):
+                      recheck_only=False, storage_guard=None):
     """Prepare only a monotonic append draft, with an atomic Source branch claim.
 
     A fresh claim is the existing GitHub ref that will become the PR branch.
@@ -447,6 +447,8 @@ def prepare_monotonic(owner, expected_main, expected_contract, *, approved_ident
     owner.monotonic_claim_expected_head = expected_main
 
     def source_guard():
+        if storage_guard is not None:
+            storage_guard()
         if owner.main_sha() != expected_main:
             raise PrepareError("OWNER_MAIN_CHANGED")
         # Before the claim, atomically create the precise absent ref. After it,
@@ -457,6 +459,8 @@ def prepare_monotonic(owner, expected_main, expected_contract, *, approved_ident
             raise PrepareError("OWNER_SOURCE_CLAIM_CONFLICT")
         if claimed and current != owner.monotonic_claim_expected_head:
             raise PrepareError("OWNER_SOURCE_CLAIM_CHANGED")
+        if storage_guard is not None:
+            storage_guard()
 
     owner.prewrite_guard = source_guard
     try:
@@ -489,12 +493,50 @@ def prepare_monotonic(owner, expected_main, expected_contract, *, approved_ident
         owner.monotonic_claim_expected_head = None
 
 
+def _owner_attempt_chain(attempt_dir):
+    """Open the entire canonical path by descriptor; no untrusted writable ancestor."""
+    if (not isinstance(attempt_dir, str) or not attempt_dir.startswith("/")
+            or attempt_dir == "/" or attempt_dir.startswith("//")
+            or os.path.normpath(attempt_dir) != attempt_dir):
+        raise PrepareError("OWNER_PROTECTED_ATTEMPT_DIR_REQUIRED")
+    parts = attempt_dir[1:].split("/")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    chain = []
+    try:
+        chain.append(os.open("/", flags))
+        for part in parts:
+            chain.append(os.open(part, flags, dir_fd=chain[-1]))
+        _verify_owner_attempt_chain(chain, parts)
+        return chain, parts
+    except (OSError, PrepareError):
+        for fd in reversed(chain):
+            os.close(fd)
+        raise PrepareError("OWNER_PROTECTED_ATTEMPT_DIR_REQUIRED") from None
+
+
+def _verify_owner_attempt_chain(chain, parts):
+    """Prove each name still refers to the same protected directory as its fd."""
+    uid = os.geteuid()
+    for index, fd in enumerate(chain):
+        st = os.fstat(fd)
+        current = (os.stat("/", follow_symlinks=False) if index == 0 else
+                   os.stat(parts[index - 1], dir_fd=chain[index - 1],
+                           follow_symlinks=False))
+        if (not stat.S_ISDIR(st.st_mode) or not stat.S_ISDIR(current.st_mode)
+                or (st.st_dev, st.st_ino) != (current.st_dev, current.st_ino)
+                or st.st_uid not in (0, uid) or stat.S_IMODE(st.st_mode) & 0o022):
+            raise PrepareError("OWNER_PROTECTED_ATTEMPT_DIR_REQUIRED")
+        if index == len(chain) - 1 and (st.st_uid != uid or stat.S_IMODE(st.st_mode) != 0o700):
+            raise PrepareError("OWNER_PROTECTED_ATTEMPT_DIR_REQUIRED")
+
+
 def prepare_monotonic_durable(owner, expected_main, expected_contract, *, approved_identity,
                               attempt_dir):
     """Reserve one Owner attempt durably before any remote mutation.
 
     The supplied directory must already exist, be private and belong to the
-    executing Owner. An exclusive marker is never removed or overwritten by
+    executing Owner. Every ancestor must be protected against untrusted rename.
+    An exclusive marker is never removed or overwritten by
     this operation, including on failure. It binds the plan across Source
     changes; a later invocation can only read back the original attempt.
     """
@@ -503,14 +545,8 @@ def prepare_monotonic_durable(owner, expected_main, expected_contract, *, approv
         raise PrepareError("OWNER_SOURCE_PINS_REQUIRED")
     if not isinstance(approved_identity, str) or not re.fullmatch(r"[0-9a-f]{64}", approved_identity):
         raise PrepareError("OWNER_APPROVAL_IDENTITY_REQUIRED")
-    if (not attempt_dir or not os.path.isabs(attempt_dir)
-            or os.path.normpath(attempt_dir) != attempt_dir
-            or os.path.realpath(attempt_dir) != attempt_dir):
-        raise PrepareError("OWNER_PROTECTED_ATTEMPT_DIR_REQUIRED")
-    try:
-        directory = os.open(attempt_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    except OSError:
-        raise PrepareError("OWNER_PROTECTED_ATTEMPT_DIR_REQUIRED") from None
+    chain, parts = _owner_attempt_chain(attempt_dir)
+    directory = chain[-1]
     name = "successor-" + approved_identity + ".json"
     record = {"schema": "servercore.owner-successor-attempt/v1", "identity": approved_identity,
               "source_sha": expected_main, "contract_sha256": expected_contract}
@@ -541,15 +577,15 @@ def prepare_monotonic_durable(owner, expected_main, expected_contract, *, approv
             return prior
 
     def readback(prior):
+        _verify_owner_attempt_chain(chain, parts)
         result = prepare_monotonic(owner, prior["source_sha"], prior["contract_sha256"], recheck_only=True)
+        _verify_owner_attempt_chain(chain, parts)
         if result.get("identity") != approved_identity:
             raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID")
         return {**result, "durable_attempt": "EXISTING_READBACK_ONLY", "mutation_retry_authorized": False}
 
     try:
-        st = os.fstat(directory)
-        if st.st_uid != os.geteuid() or stat.S_IMODE(st.st_mode) != 0o700:
-            raise PrepareError("OWNER_PROTECTED_ATTEMPT_DIR_REQUIRED")
+        _verify_owner_attempt_chain(chain, parts)
         prior = existing()
         if prior is not None:
             return readback(prior)
@@ -558,6 +594,7 @@ def prepare_monotonic_durable(owner, expected_main, expected_contract, *, approv
             return plan
         if plan.get("identity") != approved_identity:
             raise PrepareError("OWNER_APPROVAL_IDENTITY_REQUIRED")
+        _verify_owner_attempt_chain(chain, parts)
         try:
             fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
                          0o600, dir_fd=directory)
@@ -569,19 +606,28 @@ def prepare_monotonic_durable(owner, expected_main, expected_contract, *, approv
                 raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID")
             return readback(prior)
         with os.fdopen(fd, "wb") as stream:
+            marker_st = os.fstat(stream.fileno())
+            marker_identity = (marker_st.st_dev, marker_st.st_ino)
             stream.write(json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8"))
             stream.flush()
             os.fsync(stream.fileno())
         os.fsync(directory)
-        if existing() != record:
-            raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID")
+        def storage_guard():
+            _verify_owner_attempt_chain(chain, parts)
+            st = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            if (st.st_dev, st.st_ino) != marker_identity or existing() != record:
+                raise PrepareError("OWNER_ATTEMPT_READBACK_INVALID")
+
+        storage_guard()
         result = prepare_monotonic(owner, expected_main, expected_contract, approved_identity=approved_identity,
-                                   apply=True)
+                                   apply=True, storage_guard=storage_guard)
+        storage_guard()
         return {**result, "durable_attempt": "RECORDED_BEFORE_WRITE", "mutation_retry_authorized": False}
     except OSError:
         raise PrepareError("OWNER_ATTEMPT_STORAGE_FAILED_RECHECK_ONLY") from None
     finally:
-        os.close(directory)
+        for fd in reversed(chain):
+            os.close(fd)
 
 
 def main(argv=None):

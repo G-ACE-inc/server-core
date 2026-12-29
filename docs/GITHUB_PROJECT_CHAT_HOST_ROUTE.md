@@ -190,3 +190,5 @@ active は従来の主1＋最大8 successorのまま。全候補低残余、最�
 空standbyの単調事前準備は既存Publisher登録と全許可・履歴を不変とし、Source draftまでに限定する。通常Host dispatch前のPublisher admission/結果真正性はそのまま。公開Issueのmarker/titleは索引であり発行主体・採用決裁とは区別する。既存OwnerのSource review・空Issue provenance・真正全球lock/全census・正式反映を別ゲートとして保持する。
 
 事前準備の自動再実行防止: `--owner-attempt-dir` は実行Ownerが所有する既存0700ディレクトリのみ（未設定、シンボリックリンク、権限不正は停止）。remoteの最初のwrite前にidentity別0600記録を排他的に作成し、fileとdirectoryをfsyncして読戻す。この記録は成功・失敗・不明にかかわらず上書き/削除しない。次回は元Source/contract pinからreadbackのみ行い、refの不在でも再送しない。壊れた記録・保存障害・同時競合はfail-closed。実Ownerの継続認可・資格情報・保護ディレクトリ・既存管理実行主体は別途実証し、timer/Host設置や権限拡張は本候補に含めない。
+
+Owner attempt 保護親の追加条件: 実測の state/logs 親0775は不採用。既存Owner専用0700ディレクトリは、ルートから全祖先を no-follow の descriptor 経由で開き、root/実Owner所有かつ group/other write無し、各名前と開いた inode が一致することを検証する。marker file/directory fsync 後、全外部write直前にも同じchainと marker inode/内容を再確認する。既存書込可能な親をchmodしたり、別責務ledgerへ混載したりしない。root/Owner自身による意図的な置換を許可する仕組みではなく、実在の保護親とOwner決裁は別途実証する。実経路未成立時はapply停止、unknown readbackのみ。
