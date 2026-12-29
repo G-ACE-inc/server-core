@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/469#issuecomment-8192803577",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -B -c 'exec(\"import os,stat,pathlib,subprocess,re\\nR=pathlib.Path(\\\"/home/gace/Project/Gserver/repository\\\")\\nP=(\\\"scripts/gserver_terminal_host.py\\\",\\\"scripts/gserver_terminal_operational_check.py\\\")\\nOLD=(\\\"660cf185616bf2379d3825d624e32be0b50131f5\\\",\\\"afa2dc08f4c33a3aa92bfd148bd75877eb9ccedc\\\")\\nNEW=(\\\"11d31f3a1e2ddd3c5c4498bd98e4373da4998f98\\\",\\\"a119f75f9d74e6d6e4f3023475adce4eeaba2786\\\")\\nH0=\\\"61dc328b186db666e69758d00353c6f9d84fd7fb\\\"\\ndef git(*a):\\n q=subprocess.run([\\\"git\\\",\\\"--no-optional-locks\\\",\\\"-c\\\",\\\"core.hooksPath=/dev/null\\\",\\\"-c\\\",\\\"core.fsmonitor=false\\\",\\\"-C\\\",str(R),*a],capture_output=True,timeout=12,env=dict(os.environ,GIT_OPTIONAL_LOCKS=\\\"0\\\"))\\n assert q.returncode==0\\n return q.stdout\\ndef relation(i,b):\\n return \\\"OLD\\\" if b==OLD[i] else \\\"NEW\\\" if b==NEW[i] else \\\"HEAD\\\" if i==0 and b==H0 else \\\"OTHER\\\"\\ndef read_target(i,filemode):\\n p=P[i];w=R/p;st=w.lstat();assert w.resolve()==w and stat.S_ISREG(st.st_mode) and st.st_uid==1000\\n wb=git(\\\"hash-object\\\",\\\"--no-filters\\\",p).strip().decode();assert wb==OLD[i]\\n raw=git(\\\"ls-tree\\\",\\\"-z\\\",\\\"HEAD\\\",\\\"--\\\",p)\\n if raw:\\n  assert i==0\\n  entry,name=raw.rstrip(b\\\"\\\\0\\\").split(b\\\"\\\\t\\\",1);hm,kind,hb=entry.decode().split()\\n  assert name.decode()==p and kind==\\\"blob\\\" and hb==H0 and hm in (\\\"100644\\\",\\\"100755\\\")\\n else:\\n  assert i==1;hm=\\\"ABSENT\\\";hb=None\\n raw=git(\\\"ls-files\\\",\\\"--stage\\\",\\\"-z\\\",\\\"--\\\",p);entries=raw.rstrip(b\\\"\\\\0\\\").split(b\\\"\\\\0\\\")\\n assert len(entries)==1\\n entry,name=entries[0].split(b\\\"\\\\t\\\",1);im,ib,stage=entry.decode().split()\\n assert name.decode()==p and stage==\\\"0\\\" and im in (\\\"100644\\\",\\\"100755\\\") and re.fullmatch(\\\"[a-f0-9]{40}\\\",ib)\\n wm=\\\"100755\\\" if st.st_mode & stat.S_IXUSR else \\\"100644\\\"\\n raw=git(\\\"status\\\",\\\"--porcelain\\\",\\\"-z\\\",\\\"--untracked-files=no\\\",\\\"--\\\",p)\\n if not raw:xy=\\\"SS\\\"\\n else:\\n  entry=raw.rstrip(b\\\"\\\\0\\\")\\n  assert len(entry)>3 and entry[2:3]==b\\\" \\\" and entry[3:].decode()==p\\n  xy=entry[:2].decode().replace(\\\" \\\",\\\"S\\\")\\n expected_x=\\\"A\\\" if hb is None else \\\"M\\\" if hb!=ib or hm!=im else \\\"S\\\"\\n expected_y=\\\"M\\\" if wb!=ib or filemode and wm!=im else \\\"S\\\"\\n expected=expected_x+expected_y\\n assert xy in (\\\"MS\\\",\\\"AS\\\",\\\"MM\\\",\\\"AM\\\",\\\"SM\\\",\\\"SS\\\") and xy==expected\\n return (hm,relation(i,ib),im,stat.S_IMODE(st.st_mode),xy)\\ntry:\\n assert os.geteuid()==1000 and R.resolve()==R and git(\\\"rev-parse\\\",\\\"HEAD\\\").strip().decode()==\\\"422bca2963b80ac2d051263fa4c35d35d25b0965\\\"\\n fm=git(\\\"config\\\",\\\"--bool\\\",\\\"core.filemode\\\").strip();assert fm in (b\\\"true\\\",b\\\"false\\\")\\n a=[read_target(i,fm==b\\\"true\\\") for i in range(2)];b=[read_target(i,fm==b\\\"true\\\") for i in range(2)];assert a==b\\n print(\\\"GSERVER_TWO_TARGETS_EXACT_H0_\\\"+a[0][0]+\\\"_H1_ABSENT_I0_\\\"+a[0][1]+\\\"_\\\"+a[0][2]+\\\"_I1_\\\"+a[1][1]+\\\"_\\\"+a[1][2]+\\\"_W0_%04o_W1_%04o_XY0_%s_XY1_%s_FILEMODE_%s\\\"%(a[0][3],a[1][3],a[0][4],a[1][4],fm.decode().upper()))\\nexcept Exception:\\n print(\\\"GSERVER_TWO_TARGETS_METADATA_UNVERIFIED\\\")\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
