@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179946634",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;cid=50a712cbe629747bdae0381420fd02d57ec58e2ee1267520a399d8b89f55d8ac;img=sha256:7887b297de7de9e0544555e18fd735a73728d7cf06e98b9298763d6178500c5a;nm=dots-dap-policy-358c4fa318ab; [[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker inspect \"$cid\" --format '{{.Image}}') == \"$img\" && $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge 1048576 ]]; if docker container inspect \"$nm\" >/dev/null 2>&1;then exit 19;fi;d=$(mktemp -d /tmp/dap-overlay.XXXXXXXX); cleanup(){ if [[ $(docker container inspect \"$nm\" --format '{{index .Config.Labels \"dots.request\"}}' 2>/dev/null || true) == req_358c4fa318abd2c6e61e17b1 ]];then docker rm -f \"$nm\" >/dev/null 2>&1 || true;fi;rm -rf -- \"$d\";};trap cleanup EXIT;mkdir -p \"$d/server/control\" \"$d/server/tests\";p=server/control/dap-evidence-policy.js;t=server/tests/dap-evidence-policy.test.cjs;rt=server/tests/dap-evidence-runtime.test.cjs;for n in \"$p\" \"$t\" \"$rt\";do timeout 10s docker cp \"$cid:/app/$n\" \"$d/$n\";done; [[ $(git hash-object \"$d/$p\") == ca9284d5784b99f1bca3280c565a6a35c65d75d8 && $(git hash-object \"$d/$t\") == 2dd01a5a4bb70782c6a406b1f1f3d47c6b40835f && $(git hash-object \"$d/$rt\") == d4a37efe76603d5065bc54ab75dd7eb89ffe9059 ]];gh api \"repos/$repo/git/blobs/5c13fca853c9ceebc961fb8d942e0656e71a618b\" --jq .content | base64 -d > \"$d/fix.patch\";[[ $(sha256sum \"$d/fix.patch\"|cut -d' ' -f1) == 71ffe69fe068886b103012fd6a57b6467e99731cae110e43a5b5c6f6cc9ef797 ]];(cd \"$d\";git apply --check fix.patch;git apply fix.patch);check(){ [[ $(sha256sum \"$d/$p\"|cut -d' ' -f1) == 4aad163038cd00221476f1d98b39a109e4fb544c990d06915bc8e654ca8bb08d && $(sha256sum \"$d/$t\"|cut -d' ' -f1) == 405139be4ae9ed3ac8a48be700477d97e10fc2377b9ea9ea7ab5c990059cb4ea ]];};check;set +e;timeout --kill-after=8s 45s docker run --rm --name \"$nm\" --label dots.request=req_358c4fa318abd2c6e61e17b1 --network none --cpuset-cpus 8-11 --cpus 1 --memory 256m --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32m -w /app -v \"$d/$p:/app/$p:ro\" -v \"$d/$t:/app/$t:ro\" --entrypoint node \"$img\" --test --test-reporter=tap \"/app/$t\" \"/app/$rt\" > \"$d/log\" 2>&1;rc=$?;set -e;check;python3 -B -c 'exec(\"import json,re,hashlib,sys\\np=sys.argv[1];b=open(p,\\\"rb\\\").read();assert len(b)<=32768\\ns=b.decode(\\\"utf-8\\\",\\\"replace\\\")\\ncounts={k:int(m.group(1)) if (m:=re.search(r\\\"^# \\\"+k+r\\\"\\\\s+(\\\\d+)\\\",s,re.M)) else None for k in (\\\"tests\\\",\\\"pass\\\",\\\"fail\\\",\\\"skipped\\\")}\\nprint(json.dumps({\\\"image\\\":\\\"sha256:7887b297de7de9e0544555e18fd735a73728d7cf06e98b9298763d6178500c5a\\\",\\\"patch_sha256\\\":\\\"71ffe69fe068886b103012fd6a57b6467e99731cae110e43a5b5c6f6cc9ef797\\\",\\\"overlay_policy_sha256\\\":\\\"4aad163038cd00221476f1d98b39a109e4fb544c990d06915bc8e654ca8bb08d\\\",\\\"overlay_test_sha256\\\":\\\"405139be4ae9ed3ac8a48be700477d97e10fc2377b9ea9ea7ab5c990059cb4ea\\\",\\\"preimage_policy\\\":\\\"ca9284d5784b99f1bca3280c565a6a35c65d75d8\\\",\\\"preimage_test\\\":\\\"2dd01a5a4bb70782c6a406b1f1f3d47c6b40835f\\\",\\\"runtime_test\\\":\\\"d4a37efe76603d5065bc54ab75dd7eb89ffe9059\\\",\\\"exit\\\":int(sys.argv[2]),\\\"counts\\\":counts,\\\"log_sha256\\\":hashlib.sha256(b).hexdigest(),\\\"log_bytes\\\":len(b),\\\"network_none\\\":True,\\\"cpu_reserved\\\":True,\\\"model_dispatch\\\":False,\\\"runtime_mutation\\\":False,\\\"formal_acceptance\\\":False},sort_keys=True))\\n\")' \"$d/log\" \"$rc\" > \"$d/result.json\";python3 -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"DAP exact 0743 disposable nonmodel policy and runtime tests\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/result.json\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/dap-0743-overlay-test-req_358c4fa318abd2c6e61e17b1.json\" --input - --jq .content.sha;printf 'DAP_DISPOSABLE_OVERLAY_TEST_ONLY\\n';exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
