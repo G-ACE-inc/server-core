@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179211685",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;ctr=372925621e840f64f04981193b2ea875ff689f0caa7a119bf74978dfdd4f582d;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker inspect \"$ctr\" --format '{{.Id}}') == \"$ctr\" && $(docker inspect \"$ctr\" --format '{{.Image}}') == sha256:5d815526434023bfae6deb1498c378432f12d6c612cf4e15d0c1d765b4ba3777 && $(docker inspect \"$ctr\" --format '{{index .Config.Labels \"com.docker.compose.project\"}}') == dots-r7-real-20261229-0725 ]];d=$(mktemp -d /tmp/r7-0712-source-readback.XXXXXXXX); timeout 15s docker cp \"$ctr:/app/server/control/role-work-item/adapters/local-reviewer-work-item-adapter.js\" \"$d/adapter.js\";timeout 15s docker cp \"$ctr:/app/server/workflow.js\" \"$d/workflow.js\";[[ $(sha256sum \"$d/adapter.js\"|cut -d' ' -f1) == 2ac9b572f62adceb8e987c0f8d339b5ec656e1fbb03125f03769c0c5636b0d88 && $(sha256sum \"$d/workflow.js\"|cut -d' ' -f1) == 5e22dd8b1f095820713e1b11ddff6d029a94ec37ded7b7068f3ec174c14d3fea ]]; if [[ $(docker inspect \"$ctr\" --format '{{.State.Running}}') == true ]];then timeout 15s docker exec \"$ctr\" node -e 'const fs=require(\"node:fs\"),p=require(\"node:path\"),a=require(\"node:assert/strict\"),{decodeEnvelope}=require(\"/app/orchestrator/durable-primitives.js\"),{digestManifest}=require(\"/app/orchestrator/execution-manifest.js\");const id=\"run_my8ffcej_d5d8ebe311\",c=[\"/app/runtime\",\"/app/runtime/durable\"].filter(x=>fs.existsSync(p.join(x,\"durable/run-state-v2\",id+\".json\")));a.equal(c.length,1);const d=x=>decodeEnvelope(fs.readFileSync(p.join(c[0],x))),s=d(\"durable/run-state-v2/\"+id+\".json\"),m=d(\"durable/execution-manifest/\"+s.execution_ref.manifest_id+\".json\");a.equal(m.digest,s.execution_ref.digest);a.equal(digestManifest(m),m.digest);a.equal(m.job.status,s.job_status);a.equal(s.generation,313);a.equal(m.job.status,\"DONE\");const finite=[];for(const [k,v] of Object.entries(m.workflow_input_refs||{}))if(/role.work.item|local.reviewer|review.scope/i.test(k)&&typeof v===\"string\"){try{const q=d(v),b=q.payload??q;const g=b.progress??{};finite.push({record_kind:b.schema??null,record_status:b.status??null,revision:Number.isSafeInteger(b.revision)?b.revision:null,steps:Number.isSafeInteger(b.steps)?b.steps:null,claims_count:Array.isArray(g.completed_claims)?g.completed_claims.length:null,refs_count:Array.isArray(g.evidence_refs)?g.evidence_refs.length:null,scope_observed:!!g.review_scope,scope_completed:Array.isArray(g.review_scope?.completed)?g.review_scope.completed.length:null,page_observed:!!g.review_scope?.page,synthesis_observed:!!g.review_scope?.synthesis});}catch{finite.push({record_unreadable:true})}};console.log(JSON.stringify({run_id:id,generation:s.generation,job:m.job.status,step_phase:m.workflow_cursor?.step_phase,manifest_verified:true,finite_work_item:finite}));' > \"$d/finite.json\";else printf '{\"status\":\"CONTAINER_NOT_RUNNING_READBACK_UNAVAILABLE\"}\\n' > \"$d/finite.json\";fi; for n in adapter.js workflow.js finite.json;do f=\"$d/$n\";[[ -f \"$f\" && ! -L \"$f\" && $(stat -c %s \"$f\") -le 2097152 ]]; python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact R7 admitted source and finite readback\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r7-0712-source-2009-$n\" --input - --jq .content.sha;done;printf 'R7_EXACT_SOURCE_FINITE_READBACK_ONLY\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
