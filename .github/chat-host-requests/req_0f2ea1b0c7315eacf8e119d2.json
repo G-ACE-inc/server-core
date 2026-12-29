@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179946634",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];f=$(mktemp /tmp/dap-exact-proof.XXXXXXXX);trap 'rm -f \"$f\"' EXIT;python3 -B -c 'exec(\"import subprocess,hashlib,tarfile,io,json\\ncid=\\\"50a712cbe629747bdae0381420fd02d57ec58e2ee1267520a399d8b89f55d8ac\\\"\\nimage=\\\"sha256:7887b297de7de9e0544555e18fd735a73728d7cf06e98b9298763d6178500c5a\\\"\\ndef run(a):\\n return subprocess.run(a,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12,check=False)\\nq=run([\\\"docker\\\",\\\"inspect\\\",\\\"--format\\\",\\\"{{.Id}} {{.Image}}\\\",cid])\\nassert q.returncode==0 and q.stdout.decode().strip()==cid+\\\" \\\"+image\\nrows={}\\nfor p in (\\\"server/control/dap-evidence-policy.js\\\",\\\"server/tests/dap-evidence-policy.test.cjs\\\",\\\"server/tests/dap-evidence-runtime.test.cjs\\\"):\\n q=run([\\\"docker\\\",\\\"cp\\\",cid+\\\":/app/\\\"+p,\\\"-\\\"])\\n if q.returncode:\\n  rows[p]={\\\"readable\\\":False,\\\"exit\\\":q.returncode};continue\\n assert len(q.stdout)<=1048576\\n with tarfile.open(fileobj=io.BytesIO(q.stdout),mode=\\\"r:*\\\") as t:\\n  m=t.getmembers();assert len(m)==1 and m[0].isfile() and m[0].size<=524288 and m[0].name.rsplit(\\\"/\\\",1)[-1]==p.rsplit(\\\"/\\\",1)[-1]\\n  b=t.extractfile(m[0]).read();assert len(b)==m[0].size\\n rows[p]={\\\"readable\\\":True,\\\"bytes\\\":len(b),\\\"sha256\\\":hashlib.sha256(b).hexdigest(),\\\"git_blob\\\":hashlib.sha1((\\\"blob \\\"+str(len(b))+\\\"\\\\0\\\").encode()+b).hexdigest()}\\nprint(json.dumps({\\\"container\\\":cid,\\\"image\\\":image,\\\"files\\\":rows,\\\"model_dispatch\\\":False,\\\"runtime_mutation\\\":False},sort_keys=True))\\n\")' > \"$f\";python3 -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"DAP exact existing candidate image identity readback, no physical model\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/dap-0743-image-identity-req_0f2ea1b0c7315eacf8e119d2.json\" --input - --jq .content.sha;printf 'DAP_EXISTING_IMAGE_IDENTITY_ONLY\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
