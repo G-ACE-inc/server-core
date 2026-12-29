@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8195236167",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu; umask 077; export GIT_OPTIONAL_LOCKS=0; d=$(mktemp -d /tmp/gserver-capacity-reflect-readback.XXXXXXXX); f=\"$d/readback.py\"; gh api repos/seigo-gace/gaybbs-private-diagnostics/git/blobs/132fe79b9b905c38b84df69f296ca871658f6909 --jq .content | base64 -d >\"$f\"; test \"$(sha256sum \"$f\" | cut -d' ' -f1)\" = 705c0fee28e178c4f2fab7a813a76a1bdb324f429e8a79830382e29a41e1acb3; test \"$(git hash-object --no-filters \"$f\")\" = 132fe79b9b905c38b84df69f296ca871658f6909; python3 -I -B -c 'import sys;compile(open(sys.argv[1],\"rb\").read(),sys.argv[1],\"exec\")' \"$f\"; python3 -I -B \"$f\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
