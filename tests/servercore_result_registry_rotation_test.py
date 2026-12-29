@@ -16,14 +16,14 @@ import servercore_result_successor_prepare as owner_prepare
 import servercore_result_sink as sink
 
 
-def proof(sha, contract_sha, oldest):
+def proof(sha, contract_sha, oldest, historical_max=0):
     host = {"status": "VERIFIED", "unresolved_retiring_pins": 0,
             "unknown_records": 0, "pending_writer": 0, "active_or_queued": 0,
             "receipt_inventory_sha256": "d"*64}
     return {"status": "VERIFIED", "source_sha": sha, "contract_sha256": contract_sha,
             "retired_issue": oldest, "owner_lock_status": "VERIFIED",
             "source_history_verified": True, "historical_receipts_verified": True,
-            "gateway_queued": 0, "hosts": {"contabo": host.copy(), "gserver": host.copy()}}
+            "historical_max_issue_number": historical_max, "gateway_queued": 0, "hosts": {"contabo": host.copy(), "gserver": host.copy()}}
 
 
 class RegistryRotationTests(unittest.TestCase):
@@ -53,9 +53,9 @@ class RegistryRotationTests(unittest.TestCase):
 
     def rotate(self, index, number):
         active = rotation.active_numbers(self.contract)
-        sha = str(index)*40
-        digest = str(index)*64
-        snapshot = proof(sha, digest, active[0])
+        sha = f"{index:040x}"
+        digest = f"{index:064x}"
+        snapshot = proof(sha, digest, active[0], self.contract.get("previous_registry", {}).get("historical_max_issue_number", 0))
         self.issues = []
         pre = rotation.plan_rotation(self.contract, sha, digest, snapshot, self.runner, self.reader)
         self.assertEqual(pre["status"], "OWNER_PREPARE_SUCCESSOR")
@@ -75,7 +75,7 @@ class RegistryRotationTests(unittest.TestCase):
     def test_multiple_generations_use_constant_active_registry_and_read_only_history(self):
         retired = [self.rotate(i,108+i) for i in (1,2,3,4)]
         self.assertEqual(retired, [100,101,102,103])
-        self.assertEqual(set(self.contract["previous_registry"]), {"source_sha", "retired_issue_number", "evidence_sha256"})
+        self.assertEqual(set(self.contract["previous_registry"]), {"source_sha", "retired_issue_number", "evidence_sha256", "historical_max_issue_number"})
         for issue in retired:
             history = rotation.read_history_target(self.contract, issue, self.reader)
             self.assertEqual(history["status"], "HISTORICAL")
@@ -87,6 +87,19 @@ class RegistryRotationTests(unittest.TestCase):
         with self.assertRaisesRegex(target.ResultTargetError, "POOL_EXHAUSTED"):
             target.select_available_target(self.contract, runner=self.runner)
         self.assertNotIn("repos/G-ACE-inc/server-core/issues/100", self.calls[-rotation.ACTIVE_LIMIT:])
+
+    def test_twenty_generations_remain_bounded_and_old_lookup_can_continue(self):
+        retired = [self.rotate(i, 108+i) for i in range(1, 21)]
+        self.assertEqual(len(rotation.active_numbers(self.contract)), rotation.ACTIVE_LIMIT)
+        self.assertEqual(self.contract["previous_registry"]["historical_max_issue_number"], retired[-1])
+        old = rotation.read_history_target(self.contract, retired[0], self.reader)
+        self.assertEqual((old["status"], old["reason"]), ("UNKNOWN", "REGISTRY_HISTORY_LOOKUP_BOUND"))
+        cursor = self.reader(old["next_source_sha"])
+        continued = rotation.read_history_target(cursor["contract"], retired[0], self.reader)
+        self.assertEqual(continued["status"], "HISTORICAL")
+        self.assertFalse(continued["publish_authorized"])
+        self.assertEqual(rotation.read_history_target(self.contract, retired[0], self.reader,
+                         max_steps=1000)["status"], "UNKNOWN")
 
     def test_unknown_or_unresolved_owner_pin_and_nonfull_or_throttle_never_retire(self):
         sha = "a"*40
@@ -114,14 +127,14 @@ class RegistryRotationTests(unittest.TestCase):
         self.rotate(1,109)
         sha = "2"*40
         digest = "2"*64
-        p = proof(sha, digest, 101)
+        p = proof(sha, digest, 101, 100)
         self.issues = []
         plan = rotation.plan_rotation(self.contract, sha, digest, p, self.runner, self.reader)
         self.issues.append({"number": 100, "title": plan["issue_title"], "body": plan["issue_body"],
                             "state": "open", "locked": False, "comments": 0})
         blocked = rotation.plan_rotation(self.contract, sha, digest, p, self.runner, self.reader)
         self.assertEqual(blocked["reason"], "REGISTRY_SUCCESSOR_HISTORY_CONFLICT_OR_UNKNOWN")
-        self.history["1"*40]["verified"] = False
+        self.history[f"{1:040x}"]["verified"] = False
         self.assertEqual(rotation.read_history_target(self.contract, 100, self.reader)["status"], "UNKNOWN")
         self.issues[0]["number"] = 110
         blocked = rotation.plan_rotation(self.contract, sha, digest, p, self.runner, self.reader)
