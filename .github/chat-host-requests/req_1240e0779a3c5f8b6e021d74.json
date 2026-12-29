@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-e07-phase-jit-1238.iRsKSrnx;[[ $(gh api \"repos/$repo\" --jq .private) == true && -f \"$st/tests.log\" && ! -L \"$st/tests.log\" && $(sha256sum \"$st/src/server/control/pydantic-candidate-port.js\"|cut -d' ' -f1) == fbcc428f59d5533576f681169c916147331914756d2df9f37a75bc539640430d && $(sha256sum \"$st/src/server/control/pydantic-coder-worker.py\"|cut -d' ' -f1) == 987c4d523babc87c74c65652f07385c6805e3017b0b827ea394208c24962b1c8 && $(wc -c < \"$st/tests.log\") -le 131072 ]];python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Pinned SDK JIT candidate synthetic failure diagnostic only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$st/tests.log\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-phase-jit-isolated-1238-diagnostic.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
