@@ -18,7 +18,7 @@
 
 ## 容量継続（2026-12-02 Master指示）
 
-既存の結果専用Issueを順序付きで登録する。主 #376、予備 #380・#446・#467。各2,400件のdispatch上限は変更しない。Actionsはopen/unlockedかつ上限未満の最初のIssueを選ぶ。登録候補がすべて満杯または閉鎖なら従来どおり送信前に停止し、API応答不明の場合は推測で切り替えない。Sinkは公開前に元request IDのmarkerを検査し、選択したIssue番号を保護台帳に永続化してからPOSTする。再起動・不明応答後は同じ番号でmarkerを照合し、既存結果を再利用する。pin先が物理上限・閉鎖に達したと確認でき、同一markerがないときのみ登録済み候補へ移す。元コマンドを実行し直さない。Actionsは最初の結果候補を優先し、長時間未着の場合に登録候補も読み、切替中の結果を取りこぼさない。旧受領記録を削除・改変せず、公開内容はmetadata-onlyのまま。新規service/token/Gateway経路は追加しない。予備追加は同一登録契約を更新し、Actionsと稼働Sinkの一致を確認する。無制限の容量ではない。
+既存の結果専用Issueを順序付きで登録する。主 #376、予備 #380・#446・#467・#485。各2,400件のdispatch上限は変更しない。Actionsはopen/unlockedかつ上限未満の最初のIssueを選ぶ。登録候補がすべて満杯または閉鎖なら従来どおり送信前に停止し、API応答不明の場合は推測で切り替えない。Sinkは公開前に元request IDのmarkerを検査し、選択したIssue番号を保護台帳に永続化してからPOSTする。再起動・不明応答後は同じ番号でmarkerを照合し、既存結果を再利用する。pin先が物理上限・閉鎖に達したと確認でき、同一markerがないときのみ登録済み候補へ移す。元コマンドを実行し直さない。Actionsは最初の結果候補を優先し、長時間未着の場合に登録候補も読み、切替中の結果を取りこぼさない。旧受領記録を削除・改変せず、公開内容はmetadata-onlyのまま。新規service/token/Gateway経路は追加しない。予備追加は同一登録契約を更新し、Actionsと稼働Sinkの一致を確認する。無制限の容量ではない。
 
 ### 容量枯渇の事前予防（Control #469 candidate）
 既存のActions選択・Sinkの動的Source読込・pin・2400 dispatch/2500物理上限は変更しない。選択済Issue単独の残余がdispatch上限の10%以下（現行240 receipt）になった場合のみ順序付き後継の既知残余を追加照会し、不足又は未知なら `RESULT_TARGET_POOL_WARNING` と警告を既存Actionsの標準エラーへ出す。十分な場合は追加APIなし。選択stdoutはIssue番号のまま、未知の後継の警告は既に確認した選択を無効化せず、選択時点の未知API fail-closedは保持する。残余は瞬間観測であり未公開/実行中receiptの予約ではない。
@@ -200,3 +200,6 @@ Owner attempt 保護親の追加条件: 実測の state/logs 親0775は不採用
 
 ### Control #469 — Sink publisher thread recovery候補
 既存Contabo Result Sinkのuser systemd `Restart=always` を利用する。publisher daemon thread が予期せず停止すると従来UNIX読戻しが健全に見える欠陥を、既存Server lifecycle内で検出する。停止観測後の新規ローカル接続は拒否し、既に受理済みの結果-only handlerを既存30秒I/O期限に合わせ最大35秒待つ。終端又は期限でnonzero終了し既存service manager再起動へ戻す。未確認ACK・原結果・pin・Writer pendingは保全、元命令再送禁止。通常の一時publication障害のbackoff・停止操作・容量選択を変更しない。実稼働のunit policy/readinessと同一receiptの回復は別正式受入。
+
+### Capacity successor #485
+Control #469 / adopted ordered result return: append the empty metadata-only standby under the existing Owner approval and preserve historical receipts, pin, limits and authority. Source/CI and actual running Sink parity remain separate gates; no replay.
