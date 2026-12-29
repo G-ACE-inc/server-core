@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8184341960",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -S -B -c 'exec(\"import pathlib,os,re,subprocess,json,base64,hashlib,shutil\\nout={\\\"scope\\\":\\\"MASTER_F04_SAME_WSL_IDENTITY_AND_NAMESPACE_READ_ONLY\\\",\\\"no_mount_or_nsenter\\\":True,\\\"no_f_data_read\\\":True,\\\"no_service_mutation\\\":True}\\nroot_machine=\\\"70706a94b5e1ca0bc0bf7c282686be4dd5496370c7dde005a67adc91ddc39038\\\"\\nroot_boot=\\\"28df787dcaca86ee4f2f936b3495ec2df7a894430a25a5bacea384257282aa7b\\\"\\nout[\\\"same_machine_as_master\\\"]=hashlib.sha256(pathlib.Path(\\\"/etc/machine-id\\\").read_bytes()).hexdigest()==root_machine\\nout[\\\"same_boot_as_master\\\"]=hashlib.sha256(pathlib.Path(\\\"/proc/sys/kernel/random/boot_id\\\").read_bytes()).hexdigest()==root_boot\\ndef ns(pid):\\n try:\\n  v=os.readlink(\\\"/proc/\\\"+str(pid)+\\\"/ns/mnt\\\")\\n  return v if v.startswith(\\\"mnt:[\\\") and v.endswith(\\\"]\\\") and v[5:-1].isdigit() else None\\n except OSError:return None\\ndef frows(pid):\\n try:\\n  with open(\\\"/proc/\\\"+str(pid)+\\\"/mountinfo\\\") as f:s=f.read(1048577)\\n  if len(s)>1048576:return {\\\"readable\\\":False,\\\"over_bound\\\":True}\\n  rows=[x.split(\\\" \\\") for x in s.splitlines() if len(x.split(\\\" \\\"))>6 and x.split(\\\" \\\")[4]==\\\"/mnt/f\\\"]\\n  return {\\\"readable\\\":True,\\\"exact_count\\\":len(rows),\\\"all_readonly\\\":all(\\\"ro\\\" in x[5].split(\\\",\\\") for x in rows) if rows else None}\\n except OSError:return {\\\"readable\\\":False}\\nme=ns(\\\"self\\\");one=ns(1)\\nout[\\\"self_mount\\\"]=frows(\\\"self\\\");out[\\\"pid1_mount\\\"]=frows(1)\\np=subprocess.run([\\\"systemctl\\\",\\\"--user\\\",\\\"show\\\",\\\"gserver-terminal-host.service\\\",\\\"-p\\\",\\\"MainPID\\\",\\\"-p\\\",\\\"ActiveState\\\"],capture_output=True,text=True,timeout=10)\\nd=dict(v.split(\\\"=\\\",1) for v in p.stdout.splitlines() if \\\"=\\\" in v) if p.returncode==0 else {}\\npid=int(d.get(\\\"MainPID\\\",\\\"0\\\")) if d.get(\\\"MainPID\\\",\\\"0\\\").isdigit() else 0\\nterm=None\\nout[\\\"terminal_active\\\"]=d.get(\\\"ActiveState\\\")==\\\"active\\\"\\nif pid>0:\\n try:\\n  same_owner=(pathlib.Path(\\\"/proc\\\")/str(pid)).stat().st_uid==os.getuid()\\n  out[\\\"terminal_same_owner\\\"]=same_owner\\n  if same_owner:term=ns(pid);out[\\\"terminal_mount\\\"]=frows(pid)\\n except OSError:out[\\\"terminal_same_owner\\\"]=False\\nout[\\\"namespaces\\\"]={\\\"self_readable\\\":me is not None,\\\"pid1_readable\\\":one is not None,\\\"terminal_readable\\\":term is not None,\\\"self_equals_pid1\\\":me==one if me and one else None,\\\"self_equals_terminal\\\":me==term if me and term else None,\\\"pid1_equals_terminal\\\":one==term if one and term else None}\\nout[\\\"nsenter_existing_binary_present\\\"]=shutil.which(\\\"nsenter\\\") is not None\\nout[\\\"self_exact_mount\\\"]=os.path.ismount(\\\"/mnt/f\\\")\\nrepo=\\\"seigo-gace/gaybbs-private-diagnostics\\\";branch=\\\"dots/formal-integration-20261228\\\";path=\\\"dots-formal-lord-20261228/gserver-kb-f04-master-same-wsl-mount-namespace-1146.json\\\"\\ndef api(args,data=None):\\n p=subprocess.run([\\\"gh\\\",\\\"api\\\",*args],input=json.dumps(data) if data is not None else None,stdin=subprocess.DEVNULL if data is None else None,capture_output=True,text=True,timeout=20)\\n if p.returncode:raise RuntimeError(\\\"PRIVATE_METADATA_DELIVERY_UNVERIFIED\\\")\\n return json.loads(p.stdout)\\nd=api([\\\"repos/\\\"+repo]);assert d.get(\\\"private\\\") is True and d.get(\\\"visibility\\\")==\\\"private\\\" and d.get(\\\"full_name\\\")==repo\\ndata=(json.dumps(out,sort_keys=True,indent=2)+\\\"\\\\n\\\").encode()\\nres=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path,\\\"--method\\\",\\\"PUT\\\",\\\"--input\\\",\\\"-\\\"],{\\\"message\\\":\\\"Preserve same WSL identity and exact F namespace read-only evidence\\\",\\\"branch\\\":branch,\\\"content\\\":base64.b64encode(data).decode()})\\nback=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path+\\\"?ref=\\\"+branch]);assert base64.b64decode(back[\\\"content\\\"])==data\\nprint(json.dumps({\\\"metadata_private\\\":True,\\\"private_blob_sha\\\":back[\\\"sha\\\"],\\\"private_commit_sha\\\":res[\\\"commit\\\"][\\\"sha\\\"]},separators=(\\\",\\\",\\\":\\\")))\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
