@@ -1424,3 +1424,6 @@ Preserve PR415–427, all original acceptance and nine rules. In adopted `plan_g
 
 ## 2026-12-10 — Terminal result receipt successor #446
 Control #10 / adopted PR #381: #376 and #380 at dispatch ceiling 2400, standby #446 open with zero comments. Append #446 to the existing ordered result_return successor list; no change to authority, per-issue limit, durable pin, metadata-only result, Gateway, or execution semantics. Verify Actions and running Sink contract parity before normal use. Historical receipts stay intact.
+
+## 2026-12-29 — Terminal result receipt successor #467
+Control #10 / adopted PR #381 and PR #447: #376, #380 and #446 each at dispatch ceiling 2400, standby #467 open with zero comments. Master authorized the existing capacity successor and conditional managed reflection. Append #467 to the existing ordered result_return successor list; preserve authority, per-issue dispatch/physical limits, durable pin, metadata-only result, Gateway, historic receipts, and execution semantics. Source acceptance and running Actions/Sink contract parity plus fresh read-only correlation are separate gates. No old request replay or result deletion.
