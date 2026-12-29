@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:7887b297de7de9e0544555e18fd735a73728d7cf06e98b9298763d6178500c5a;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-0743 --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-r2-image-4235672d.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2 fixed isolated COPY-only image + integrity readback\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-freshscoped-image-4235672d.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st IMAGE=$img\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/$1/$2?ref=$3\" --jq .content|base64 -d > \"$4\";[[ $(git hash-object \"$4\") == \"$5\" ]];};d=/tmp/dots-r2-freshscoped-20261229.C7pmN43O;file=\"$d/src/server/control/native-scout-window.js\";[[ ! -L \"$d\" && -O \"$d\" && ! -L \"$file\" && $(sha256sum \"$file\"|cut -d' ' -f1) == f7615afe6c834f65f4fd64e083abff978c10aada8bb9436a8cf7a3db1d4598e8 && $(sha256sum \"$d/result.txt\"|cut -d' ' -f1) == cbb31e9086d745428953d9d6ba9d349fdc3fb162c594dd1d7a617d1a11884c45 && $(df --output=avail \"$st\"|tail -1) -gt 5242880 && $(awk '/MemAvailable/{print $2}' /proc/meminfo) -gt 2097152 ]];tag=dots/lord-r2-freshscope:4235672d;! docker image inspect \"$tag\" >/dev/null 2>&1 || exit 13;mkdir \"$st/context\";install -m 644 \"$file\" \"$st/context/native-scout-window.js\";printf '%s\\n' 'FROM dots/lord-r2-r7-e07:20261229-0743' 'COPY --chown=node:node native-scout-window.js /app/server/control/native-scout-window.js' > \"$st/context/Dockerfile\";stage=build;timeout 45 docker build --pull=false --network=none --quiet --iidfile \"$st/id\" -t \"$tag\" \"$st/context\" >> \"$f\";child=$(cat \"$st/id\");[[ $(docker image inspect \"$tag\" --format '{{.Id}}') == \"$child\" && $(docker image inspect \"$child\" --format '{{.Config.User}}') == node ]];base_layers=$(docker image inspect \"$img\" --format '{{json .RootFS.Layers}}');child_layers=$(docker image inspect \"$child\" --format '{{json .RootFS.Layers}}');python3 -c 'import json,sys;a,b=map(json.loads,sys.argv[1:]);assert len(b)==len(a)+1 and b[:-1]==a' \"$base_layers\" \"$child_layers\";printf 'IMAGE=%s BASE=%s ONLY_ONE_COPY_LAYER=true\\n' \"$child\" \"$img\" >> \"$f\";stage=verify;timeout 35 docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 0.5 --memory 256m --pids-limit 40 --tmpfs /tmp:rw,nosuid,nodev,size=32m --user 1000:1000 --entrypoint /bin/sh \"$child\" -c 'set -eu;cd /app;sha256sum server/control/native-scout-window.js server/workflow.js server/control/pydantic-coder-worker.py server/control/pydantic-candidate-port.js;node -e \"if(typeof require(\\\"./server/control/native-scout-window\\\").createLiveScoutWindow!==\\\"function\\\")process.exit(1)\";/opt/lord-pydantic/bin/python -B -c \"from importlib.metadata import version;assert version(\\\"pydantic-ai-slim\\\")==\\\"2.84.0\\\" and version(\\\"pydantic-ai-harness\\\")==\\\"1.0.0\\\";print(\\\"PINNED_SDK_2.84.0_HARNESS_1.0.0\\\")\"' >> \"$f\";grep -q '^f7615afe6c834f65f4fd64e083abff978c10aada8bb9436a8cf7a3db1d4598e8' \"$f\";stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
