@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8183534553",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];f=$(mktemp /tmp/r7-readback-ledger.XXXXXXXX);python3 -B -c 'import os,pathlib,json,hashlib,re\nrid=\"req_30c786f7ca8d42af9e96b373\"\nhost_sha=\"d354229f5b8329bc9af8c7852bdc81b056847445\"\nexpected=\"a98c5ef9582be4ee24da4b69e760cb462958b0d943e3fec5d8ff9758cbae4421\"\nbase=pathlib.Path(\"/home/admin1/logs\")\ndef ledger(folder):\n p=base/folder/(rid+\".json\")\n assert p.is_file() and not p.is_symlink() and p.stat().st_size<1048576\n x=json.loads(p.read_text())\n assert x.get(\"request_id\")==rid and x.get(\"state\")==\"FAIL\" and x.get(\"exit_code\")==1\n assert x.get(\"source_sha\",x.get(\"host_sha\"))==host_sha\n e=x.get(\"stderr\")\n assert isinstance(e,str) and len(e.encode())==669 and hashlib.sha256(e.encode()).hexdigest()==expected\n assert x.get(\"stdout\",\"\")==\"\"\n return e\na=ledger(\"servercore-service-deploy\")\nb=ledger(\"servercore-bounded-results\")\nassert a==b\npatterns=[(\"CONTAINER_NOT_FOUND\",r\"(?i)no such (?:object|container)|container .* not found\"),(\"CONTAINER_NOT_RUNNING\",r\"(?i)container .*not running|container .*is stopped\"),(\"FILE_NOT_FOUND\",r\"(?i)could not find the file|no such file or directory|file not found\"),(\"MANIFEST_ASSERTION\",r\"AssertionError|ERR_ASSERTION\"),(\"DOCKER_PERMISSION_DENIED\",r\"(?i)permission denied.*docker|docker.*permission denied\"),(\"PRIVATE_GITHUB_ACCESS_ERROR\",r\"(?i)gh:|HTTP 40[134]\"),(\"NODE_MODULE_NOT_FOUND\",r\"MODULE_NOT_FOUND|Cannot find module\"),(\"NODE_PARSE_ERROR\",r\"SyntaxError\"),(\"TIMEOUT\",r\"(?i)timeout|timed out\")]\nmatches=[k for k,v in patterns if re.search(v,a)]\nprint(json.dumps(dict(request_id=rid,host_sha=host_sha,stderr_sha256=expected,stderr_bytes=669,ledger_pair_match=True,failure_classes=matches or [\"UNKNOWN_FINITE\"],raw_stderr_disclosed=False),sort_keys=True))' > \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Existing R7 bounded request finite failure result recovery only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r7-0712-readback-ledger-2011.json\" --input - --jq .content.sha;printf 'R7_EXISTING_LEDGER_FINITE_READBACK_ONLY\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
