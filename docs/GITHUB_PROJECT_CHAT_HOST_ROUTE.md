@@ -23,7 +23,8 @@
 ### 容量枯渇の事前予防（Control #469 candidate）
 既存のActions選択・Sinkの動的Source読込・pin・2400 dispatch/2500物理上限は変更しない。選択済Issue単独の残余がdispatch上限の10%以下（現行240 receipt）になった場合のみ順序付き後継の既知残余を追加照会し、不足又は未知なら `RESULT_TARGET_POOL_WARNING` と警告を既存Actionsの標準エラーへ出す。十分な場合は追加APIなし。選択stdoutはIssue番号のまま、未知の後継の警告は既に確認した選択を無効化せず、選択時点の未知API fail-closedは保持する。残余は瞬間観測であり未公開/実行中receiptの予約ではない。
 既存Owner管理経路で `python3 scripts/servercore_result_target.py --repository G-ACE-inc/server-core --pool-health` を利用すると、登録済各Issueの状態、既知dispatch残余、登録上限の残りを安全に確認できる。未知を空きとして数えない。
-`--plan-successor` は、低残余又は枯渇が確認された場合に限り、同じ登録順序/上限に対する決定的後継idempotency marker、metadata-only Issue title/body、現Source contract SHA256及び既存候補の再利用可否を出す。既存Issue全ページを読取り、同一marker/名称の候補が複数、閉鎖、非空、内容相違、又はAPI不明ならOwner reviewへ停止する。登録候補上限に達した場合も自動圧縮・履歴削除をせずOwner reviewへ停止する。認可済みOwner単一Writerが最新contractと実容量を再確認し、既存GitHub権限で候補がなお不存在の場合のみ作成し、後継が存在する場合は同一候補を再利用して既存の4ファイルSource PR・全CI・承認・稼働Sink parity・新規read-only receipt相関を通す。計画コマンド自体はPOST・Source変更・Run再送を行わない。既存Actionsのissues:read/contents:readを増権せず、保護操作の認可・単一Writer実証・実稼働反映は独立ゲートとする。
+`--plan-successor` は、低残余又は枯渇が確認された場合に限り、同じ登録順序/上限に対する決定的後継idempotency marker、metadata-only Issue title/body、現Source contract SHA256及び既存候補の再利用可否を出す。既存Issue全ページを読取り、同一marker/名称の候補が複数、閉鎖、非空、内容相違、又はAPI不明ならOwner reviewへ停止する。登録候補上限に達した場合も自動圧縮・履歴削除をせずOwner reviewへ停止する。認可済みOwner単一Writerが最新contractと実容量を再確認し、既存GitHub権限で候補がなお不存在の場合のみ作成し、後継が存在する場合は同一候補を再利用して既存の4ファイルSource PR・全CI・承認・稼働Sink parity・新規read-only receipt相関を通す。稼働Sinkの既存Owner読取り経路で `python3 scripts/servercore_result_sink.py --pending-capacity` を使うと、Sink未公開terminal、retryable、Writer `.publish-pending` marker、両者の重複を除いた既知未settle数を値だけで取得できる。欠損・読取り不能・不正recordはUNKNOWN、未観測実行中requestや未来receiptの予約とは主張しない。Source/実Sinkの両観測を突き合わせて安全予備を評価し、未知ならOwner容量計画の確定を止める。
+計画コマンド自体はPOST・Source変更・Run再送を行わない。既存Actionsのissues:read/contents:readを増権せず、保護操作の認可・単一Writer実証・実稼働反映は独立ゲートとする。
 
 ## 結果検索の効率化（2026-12-02）
 
