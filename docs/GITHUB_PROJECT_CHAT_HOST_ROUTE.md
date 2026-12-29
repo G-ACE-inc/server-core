@@ -167,3 +167,24 @@ The authenticated Receiver now preserves only allowlisted deployment failure cod
 
 ### 2026-12-29 結果返却容量
 #376/#380/#446 は各2400件到達を確認。Master承認の既存容量後継として #467（open、0 comments）を順序付き予備登録に追加する。既存の上限・履歴・pin・秘匿・認可は維持する。Source/CIと稼働Host/Sinkの同契約反映は区別し、正規の新規read-only相関確認までRuntime復旧を確定しない。未公開結果は元IDのまま保持し、元の処理を再送しない。
+
+### 2026-12-29 結果返却の真正性（候補）
+Master承認済み・既存Publisher読戻し照合済みのGitHub不変user ID `216270240` のみを既存 result_return.publisher_user_ids に登録する。新たな認証情報、アカウント、権限、通信経路は追加しない。公開Issueのmarkerは索引であり結果認可ではない。新規Host dispatch前に登録契約を検証し、既存Sinkは現行GH認証主体と登録IDを照合、Pollは登録author・正確なIssue/要求/結果を全登録先から照合する。真正結果の重複・作者不明・読戻し不能をUNKNOWNのまま保全し、元処理の再送を禁止する。POST前のIssueと本文SHA固定、正式容量枯渇時のみ既存pin切替を維持する。過去の完全previewも同一真正author/結果証拠が必要で、新規公開はmetadataのみ。Source/CI、稼働Runtime、両Hostの実際のread-only相関を独立に検証する。既存容量・旧pinの保護、履歴/稼働登録分離の別候補は最終統合時に意味照合する。
+
+既存late receipt復帰は原Run・原Source SHA・原Issue集合を読戻し、現行明示Publisher登録を適用する。原SourceにもPublisher登録がある場合は両者の共通許可主体だけを認める。現行activeの移動によって旧原Issueの真正readbackを否定しない一方、非active pinからの新規POST/repinは認めない。通常Pollは caller fallback省略でも現行active全体の真正結果重複を検査する。
+
+### Control #469 — 有限 active registry の世代回転（独立候補）
+active は従来の主1＋最大8 successorのまま。全候補低残余、最古Issueの真正な2400以上hard満杯、両Hostの退役対象pin未解決0・unknown0・Writer pending0・active/queued0、Gateway queued0、既存Owner lock、旧receipt inventory/source履歴の真正証拠が揃った場合にのみ、最古1件をactiveから外し、確認済み空の後継1件を同時登録するSource候補を作る。既存Git Source commitの全旧registryと旧receiptを保持し、現契約は固定長 `previous_registry`（前Source SHA・退役Issue・証拠digest・歴史退役Issue最大番号）を指す。旧履歴をactive候補へ混入させず、歴史照会は既存Gitの正確なcommit/blobをbounded read-onlyでたどる。真正Ownerの旧Source鎖検証済み最大番号と現active最大番号より大きい既存GitHub後継だけを採用し、過去非再利用の判定は毎回全歴史を走査しない。直前前世代Source/最大番号連鎖も照合する。link不正、未知、循環、旧番号再利用は停止。歴史照会が1回16 hopに達したらUNKNOWN+検証済み次Source SHAを返す。既存Ownerの読戻し証拠でそのSourceから次のread-only照会へ継続できるが、新規publication権限とはならない。歴史的照会はpublication権限を持たず、Sinkの現active外pinは従来通りfail-closed（未知旧pinを再送/repinしない）。
+既存Owner CLI `--plan-registry-rotation` はread-onlyで退役証拠とSource候補を扱い、`--history-issue <number>` はread-only history lookup。stock GitHub-only adapterは両Host/Gatewayの真正退役証拠を供給できないので既定UNKNOWN。実Owner認可・lock下の再証明・Source review/全CI・稼働Sink同時反映・新規read-only実receiptは別ゲート。旧pin/receiptを持つ未解決状態では退役禁止。実機反映未実施。
+
+### Control #469 — 予約残量の真正Owner観測候補
+既存 `GET /admin/events?sourceId=server-core-github&eventId=<request_id>` は既知requestのexact metadata-only event/delivery/outbox照会であり、通常recent-list上限200は全件inventoryの証拠ではない。空eventやHTTP202 deliveredはHost不在・実行完了・GitHub結果返却を証明しない。Gateway Source/runtime identity、全Sender/Workflowの完全受入census、両Host Writer全件/共有Sink全件のSource/evidence digest、同一global admission lockとsnapshot整合性を既存認可Owner readerが実証した場合だけ `ExistingOwnerReservationObserver` を利用する。既存の per-SHA Actions concurrency は全Sender共通lockの代用にしない。dev.job実Sender ID未確定・孤児Writer RUNNING・未知delivery・部分/矛盾・429/403等はUNKNOWN。既存Writerの真正RUNNING/COMPLETED、Gserver ACKと共有Sink publishedを分離し、同一IDを一度だけ保守的に計上する。既送結果は既存receipt marker/evaluateと正規歴史対象証拠を照合、原出力/コマンド/秘密はprojectionや集計へ渡さない。未解決known IDだけをexact Gateway読戻しにかける。予約pending/queuedとOwner lock_idが各POST前に同一でない場合は停止。プログラムは新認証/endpoint/ledgerを持たず、既存承認済みOwner readerの接続が実証されるまでは標準 `GitHubOwner()` がUNKNOWNを返し、保護変更は一切行わない。
+
+### Control #469 — 統合候補の認可・容量・回復境界
+予約量観測では旧markerだけでpublished扱いせず、既存Ownerの真正なpublication Sourceレジストリ（verified Source SHA/contract）、原登録Issue、現Publisher認可と原Sourceの明示認可（存在時）を照合する。pin/本文SHAがある場合は一致必須、原文は返さずmetadataのみ。stock Ownerの真正な全件観測・全球lockが成立しない場合はUNKNOWNで止める。PR #474の4既存server-core実装/試験パスは既存Sinkのlocal query/readinessとGserver result ownerのidle封止を接続し、別Gserver PR #43のOwner回復手順と正式配備時に照合する。既存Host/mainは未変更、実配備・全球lock/全census・両Host相関・復旧/起動独立性の正式受入は別。
+
+### Control #469 — 単調な後継事前準備（非退役・未merge Source候補）
+既存Owner認可・GitHub Source CASの範囲に限り、保護された予約観測/全Sender lock が未成立でも、active/pin/履歴/上限を一切外さない空後継の**未merge draft Source準備**は独立できる。既存のread-only全登録先容量確認がUNKNOWNなら停止、既に十分なwritable standbyがある場合は準備しない。選択後に予備がない又は総残余が警告域の場合だけ既存metadata-only後継identityを作る。`--plan-monotonic-preparation` はread-only。実Owner認可があるときだけ `--apply-monotonic-owner-approved --approved-plan-identity <identity>` により、決定的な既存PR専用Git branch refをatomic CREATEして今回成功した作成者のみ同一Issue marker再確認→必要なら1回のみ空Issue作成→exact readback→既存4path append-only変更→同branch non-forced fast-forward→draft PRを準備する。新規Issue/branch/PR実効権限がなければ停止し、権限を追加しない。同名refの既存/不明状態はread-only再確認のみ、同じPOSTを自動再送しない。未知時は既存Owner記録に操作ID/状態を保全し、`--recheck-monotonic-unknown-only` の不在観測も終端/再送許可にしない。主Source CAS競合、未知/throttle、登録上限、同名marker矛盾は停止。
+この準備は全Sender停止・予約censusの代替でなく、退役/repin/main merge/Sink/Host変更の認可ではない。古い実行中Actionsは後から追加したfallbackを知らない可能性があるため、正式Source採用と稼働反映は従来のOwnerレビュー・CI・実配備/同一contract・実receipt受入を別ゲートで扱う。候補の先行準備で枯渇前の手作業を削減する。
+
+空standbyの単調事前準備は既存Publisher登録と全許可・履歴を不変とし、Source draftまでに限定する。通常Host dispatch前のPublisher admission/結果真正性はそのまま。公開Issueのmarker/titleは索引であり発行主体・採用決裁とは区別する。既存OwnerのSource review・空Issue provenance・真正全球lock/全census・正式反映を別ゲートとして保持する。

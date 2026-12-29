@@ -9,6 +9,11 @@ from pathlib import Path
 import subprocess
 import sys
 
+try:
+    from .servercore_result_receipt import ResultReceiptError, registered_publishers
+except ImportError:
+    from servercore_result_receipt import ResultReceiptError, registered_publishers
+
 
 CONTRACT = Path(__file__).resolve().parents[1] / "operations" / "github-project-bounded-host.json"
 OWNER = "G-ACE-inc/server-core"
@@ -41,7 +46,22 @@ def load_target(path=CONTRACT):
             or any(type(n) is not int or n < 1 for n in successors)
             or len(set([issue, *successors])) != 1 + len(successors)):
         raise ResultTargetError("RESULT_TARGET_CONTRACT_INVALID")
+    if "previous_registry" in target:
+        validate_registry_link(target, target["previous_registry"])
     return target
+
+
+def validate_registry_link(target, link):
+    active = [target["issue_number"], *target.get("successor_issue_numbers", [])]
+    if (not isinstance(link, dict) or set(link) != {"source_sha", "retired_issue_number", "evidence_sha256", "historical_max_issue_number"}
+            or not isinstance(link.get("source_sha"), str) or not re.fullmatch(r"[0-9a-f]{40}", link["source_sha"])
+            or not isinstance(link.get("evidence_sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", link["evidence_sha256"])
+            or type(link.get("retired_issue_number")) is not int or link["retired_issue_number"] < 1
+            or link["retired_issue_number"] in active
+            or type(link.get("historical_max_issue_number")) is not int
+            or link["historical_max_issue_number"] < link["retired_issue_number"]):
+        raise ResultTargetError("RESULT_REGISTRY_HISTORY_INVALID")
+    return link
 
 
 def candidate_targets(target):
@@ -263,6 +283,45 @@ def plan_successor(target, source_sha256, runner=subprocess.run, *, reserved_slo
                                "docs/GITHUB_PROJECT_CHAT_HOST_ROUTE.md", "docs/DESIGN_DELTA.md"]}
 
 
+def plan_monotonic_successor(target, source_sha256, runner=subprocess.run):
+    """Prepare one empty standby ahead of need, without retiring any target.
+
+    Unlike effective reservation admission this read-only decision does not
+    require global queue census: it can create only an unmerged append plan.
+    A partial/unknown API snapshot cannot authorize preparation.
+    """
+    report = pool_capacity_report(target, runner)
+    plan = {"capacity": report, "source_contract_sha256": source_sha256,
+            "owner_approval_required": True, "source_prepare_claim_required": True,
+            "global_admission_lock_required_for_runtime_cutover": True,
+            "applied": False, "runtime_cutover_verified": False}
+    if report["status"] == "UNKNOWN":
+        return {**plan, "action": "WAIT_FOR_CAPACITY_EVIDENCE"}
+    writable = [i for i, row in enumerate(report["observations"]) if row["state"] == "WRITABLE"]
+    selected_index = writable[0] if writable else -1
+    spare = any(row["state"] == "WRITABLE" and row["available"] > 0
+                for row in report["observations"][selected_index+1:])
+    if spare and report["status"] == "SUFFICIENT":
+        return {**plan, "action": "NONE", "writable_standby_verified": True}
+    if report["successor_registration_slots"] <= 0:
+        return {**plan, "action": "REGISTERED_POOL_LIMIT_REQUIRES_OWNER_REVIEW"}
+    identity = _successor_issue_identity(target)
+    try:
+        issue = _find_existing_successor(target, identity, runner)
+    except ResultTargetError as exc:
+        return {**plan, "action": "OWNER_REVIEW", "reason": str(exc), "identity": identity["identity"]}
+    plan.update({"identity": identity["identity"], "issue_title": identity["title"],
+                 "issue_body": identity["body"], "registered": identity["registered"],
+                 "proposed_branch": "fix/terminal-result-capacity-preallocate-" + identity["identity"]})
+    if issue is None:
+        return {**plan, "action": "OWNER_CREATE_IF_STILL_ABSENT", "successor_issue": None}
+    return {**plan, "action": "OWNER_REUSE_AND_PREPARE_PR", "successor_issue": issue,
+            "proposed_successor_issue_numbers": [*target.get("successor_issue_numbers", []), issue],
+            "required_paths": ["operations/github-project-bounded-host.json",
+                               "tests/servercore_result_target_test.py",
+                               "docs/GITHUB_PROJECT_CHAT_HOST_ROUTE.md", "docs/DESIGN_DELTA.md"]}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
@@ -290,6 +349,12 @@ def main(argv=None):
                 raise ResultTargetError("RESULT_TARGET_CONTRACT_UNAVAILABLE") from None
             print(json.dumps(plan_successor(target, hashlib.sha256(raw).hexdigest()), sort_keys=True))
             return 0
+        # A new dispatch must have a return-authority contract. Read-only
+        # inspection and Owner preparation remain possible even if it is absent.
+        try:
+            registered_publishers(target)
+        except ResultReceiptError as exc:
+            raise ResultTargetError(str(exc)) from None
         selected, count = _select_available_target_with_count(target)
         warning = dispatch_capacity_warning(target, selected, count)
         if warning:

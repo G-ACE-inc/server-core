@@ -24,6 +24,8 @@ from datetime import datetime, timedelta, timezone
 from servercore_result_target import (load_target, ResultTargetError, candidate_targets,
                                       select_available_target, check_capacity, GITHUB_COMMENT_LIMIT)
 from types import SimpleNamespace
+from servercore_result_receipt import (ResultReceiptError, registered_publishers,
+                                       parse_result_body, find_bound_receipt, body_sha256, SHA256)
 
 SOCKET_PATH = Path("/run/gace/servercore-result.sock")
 RESULT_DIR = Path("/home/admin1/logs/servercore-bounded-results")
@@ -368,7 +370,8 @@ def _gh(args, stdin=None, timeout=40):
     return result.stdout
 
 
-def find_published(request_id, since, runner=_gh, *, target=None):
+def find_published(request_id, since, runner=_gh, *, target=None,
+                   expected_body=None, expected_body_sha256=None):
     """Look for the exact marker over the receipt's entire publication window.
 
     One filtered request in normal traffic. All matching pages are required
@@ -383,15 +386,17 @@ def find_published(request_id, since, runner=_gh, *, target=None):
             not isinstance(page, list) or any(not isinstance(item, dict) for item in page)
             for page in pages):
         raise SinkError("GH_COMMENT_PAGES_INVALID")
-    needle = f"<!-- {MARKER} request_id={request_id} -->"
-    matches = [item for page in pages for item in page
-               if needle in str(item.get("body") or "")]
-    if len(matches) > 1:
-        raise SinkError("RESULT_PUBLICATION_AMBIGUOUS")
-    if matches:
-        item = matches[0]
-        return {"comment_id": int(item["id"]), "url": str(item["html_url"])}
-    return None
+    try:
+        publishers = registered_publishers(target)
+        expected = parse_result_body(expected_body, request_id)
+        item, _ = find_bound_receipt(
+            [comment for page in pages for comment in page], request_id=request_id,
+            repository=target["repository"], issue_number=target["issue_number"],
+            publishers=publishers, expected=expected if expected_body_sha256 is None else None,
+            expected_body_sha256=expected_body_sha256)
+    except ResultReceiptError as exc:
+        raise SinkError(str(exc)) from None
+    return {"comment_id": item["id"], "url": item["html_url"]} if item else None
 
 
 def current_publish_target():
@@ -414,14 +419,44 @@ def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_
     # written BEFORE any POST, so a crash/unknown response cannot silently
     # move that request to a new Issue and create duplicate receipts.
     contract = current_publish_target()
+    try:
+        publishers = registered_publishers(contract)
+    except ResultReceiptError as exc:
+        raise SinkError(str(exc)) from None
+    # Active placement is not historical receipt lookup authority. Deny an
+    # inactive/retired pin before rendering content, touching old writer
+    # evidence, reading comment APIs or attempting any publication.
     targets = {t["issue_number"]: t for t in candidate_targets(contract)}
-    recorded = datetime.strptime(record["recorded_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    since = (recorded - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
     pinned = record.get("publication_issue")
     if pinned is not None and (type(pinned) is not int or pinned not in targets):
         raise SinkError("RESULT_PUBLICATION_PIN_NOT_REGISTERED")
+    try:
+        expected_body = comment_body(record, writer_dir=writer_dir)
+        expected_digest = body_sha256(expected_body)
+    except ResultReceiptError as exc:
+        raise SinkError(str(exc)) from None
+    previous_digest = record.get("publication_body_sha256")
+    if previous_digest is not None and (not isinstance(previous_digest, str) or not SHA256.fullmatch(previous_digest)):
+        raise SinkError("RESULT_PUBLICATION_BODY_PIN_INVALID")
+    recorded = datetime.strptime(record["recorded_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    since = (recorded - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
     target = targets[pinned] if pinned is not None else contract
-    found = find_published(request_id, since, runner, target=target)
+    found = None
+    # The durable pin identifies the intended POST destination. Because
+    # historical results may predate the pin protocol, every registered
+    # receipt target must be checked before certifying uniqueness or a new
+    # POST. A known pin cannot authorize a receipt from another Issue.
+    scan_order = ([target] + [c for c in targets.values() if c["issue_number"] != pinned]
+                  if pinned is not None else list(targets.values()))
+    for candidate in scan_order:
+        observed = find_published(request_id, since, runner, target=candidate,
+                                   expected_body=expected_body, expected_body_sha256=previous_digest)
+        if observed:
+            if found is not None:
+                raise SinkError("RESULT_PUBLICATION_AMBIGUOUS")
+            if pinned is not None and candidate["issue_number"] != pinned:
+                raise SinkError("RESULT_PUBLICATION_PIN_CONFLICT")
+            target, found = candidate, observed
     if not found and len(targets) > 1:
         def capacity_runner(args, **_kwargs):
             return SimpleNamespace(returncode=0, stdout=runner(args[1:]))
@@ -444,21 +479,54 @@ def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_
             raise SinkError(str(exc)) from None
         if chosen["issue_number"] != target["issue_number"]:
             target = chosen
-            found = find_published(request_id, since, runner, target=target)
+            found = find_published(request_id, since, runner, target=target,
+                               expected_body=expected_body, expected_body_sha256=previous_digest)
     if not found:
+        if previous_digest is not None and expected_digest != previous_digest:
+            raise SinkError("RESULT_PUBLICATION_BODY_CHANGED")
+        # Verify the existing GH CLI owner identity before a new POST. No
+        # credential is read, printed, changed, or selected by the caller.
+        user = json.loads(runner(["api", "user"]))
+        publisher = user.get("id") if isinstance(user, dict) else None
+        if type(publisher) is not int or publisher not in publishers:
+            raise SinkError("RESULT_PUBLISHER_AUTHORITY_MISMATCH")
         with _LOCK:
             current = read_record(request_id, result_dir)
             if current.get("published"):
                 return current["published"]
+            if (current.get("publication_issue") != pinned or
+                    current.get("publication_body_sha256") != previous_digest or
+                    body_sha256(comment_body(current, writer_dir=writer_dir)) != expected_digest):
+                raise SinkError("RESULT_PUBLICATION_PIN_CONFLICT")
             current["publication_issue"] = target["issue_number"]
+            current["publication_body_sha256"] = expected_digest
             _write(record_path(request_id, result_dir), current)
-        payload = json.dumps({"body": comment_body(record, writer_dir=writer_dir)})
+        payload = json.dumps({"body": expected_body})
         out = runner(["api", "-X", "POST", f"repos/{target['repository']}/issues/{target['issue_number']}/comments",
                       "--input", "-"], stdin=payload)
         data = json.loads(out)
-        found = {"comment_id": int(data["id"]), "url": str(data["html_url"])}
+        try:
+            item, _ = find_bound_receipt(
+                [data], request_id=request_id, repository=target["repository"],
+                issue_number=target["issue_number"], publishers=publishers,
+                expected_body_sha256=expected_digest)
+        except ResultReceiptError as exc:
+            raise SinkError(str(exc)) from None
+        if item is None:
+            raise SinkError("RESULT_PUBLICATION_POST_RECEIPT_UNVERIFIED")
+        found = {"comment_id": item["id"], "url": item["html_url"]}
     with _LOCK:
         current = read_record(request_id, result_dir)
+        existing = current.get("published")
+        if existing:
+            if any(existing.get(key) != found[key] for key in ("comment_id", "url")):
+                raise SinkError("RESULT_PUBLICATION_RECEIPT_CONFLICT")
+            return existing
+        if current.get("publication_issue") not in (pinned, target["issue_number"]):
+            raise SinkError("RESULT_PUBLICATION_PIN_CONFLICT")
+        # Legacy unpinned or verified rollover readback now records its exact
+        # result destination, without executing the original Host command.
+        current["publication_issue"] = target["issue_number"]
         current["published"] = {**found, "at": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")}
         _write(record_path(request_id, result_dir), current)
     return found

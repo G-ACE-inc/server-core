@@ -265,17 +265,22 @@ class PendingRequestTests(unittest.TestCase):
             args.extend(["--fallback-issue", str(fallback)])
         args.extend(["--late-grace", str(grace)])
         with contextlib.redirect_stdout(output):
-            code = poll.main(args, fetch=fetch, sleep=sleep, clock=lambda: now[0])
+            code = poll.main(args, fetch=fetch, sleep=sleep, clock=lambda: now[0],
+                             target_loader=lambda: {"repository": "G-ACE-inc/server-core",
+                                                    "issue_number": 10,
+                                                    "successor_issue_numbers": [fallback] if fallback else [],
+                                                    "publisher_user_ids": [123]})
         return code, output.getvalue(), calls, sleeps
 
-    def result(self, **overrides):
+    def result(self, *, issue=10, **overrides):
         record = dict(request_id="req_" + "a" * 24, command_id="host.command",
                       expected_sha="b" * 40, state="PASS", exit_code=0,
                       stdout="result", stderr="")
         record.update(overrides)
         return [{"body": "<!-- GACE_BOUNDED_HOST_RESULT request_id=req_" +
                  "a" * 24 + " -->\n```json\n" + json.dumps(record) + "\n```",
-                 "html_url": "https://github.com/G-ACE-inc/server-core/issues/10#issuecomment-1"}]
+                 "id": 1, "user": {"id": 123},
+                 "html_url": f"https://github.com/G-ACE-inc/server-core/issues/{issue}#issuecomment-1"}]
 
     def test_pending_wait_caps_latency_and_keeps_deadline(self):
         code, output, calls, sleeps = self.run_pending(lambda _: [])
@@ -336,7 +341,7 @@ class PendingRequestTests(unittest.TestCase):
 
     def test_rollover_fallback_checks_at_deadline_without_early_extra_reads(self):
         code, output, calls, sleeps = self.run_pending(
-            lambda n: self.result() if n == 5 else [], timeout=30, fallback=380)
+            lambda n: self.result(issue=380) if n == 5 else [], timeout=30, fallback=380)
         self.assertEqual(code, 0)
         self.assertEqual([t for t, _ in calls], [0, 6, 18, 30, 30])
         self.assertIn("/issues/380/comments?", calls[-1][1])
