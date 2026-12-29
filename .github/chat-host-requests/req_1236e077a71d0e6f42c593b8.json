@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:74b1c14317c92230d284d7b7587579ddb42c424c845aa625251d69928c5cb27b;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-1216 --format '{{.Id}}') == \"$img\" ]];d=$(mktemp -d /tmp/dots-e07-sdk-load-contract-1236.XXXXXXXX);f=\"$d/result.txt\";set +e;docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus .5 --memory 256m --user 1000:1000 --entrypoint /opt/lord-pydantic/bin/python \"$img\" -B -c 'import importlib.metadata as m,importlib.util,pathlib,ast,json\nassert m.version(\"pydantic-ai-slim\")==\"2.84.0\"\nroots=list(importlib.util.find_spec(\"pydantic_ai\").submodule_search_locations or [])\nprint(\"ROOT_COUNT\",len(roots))\nout=[]\nfor rr in roots:\n for p in pathlib.Path(rr).rglob(\"*.py\"):\n  b=p.read_text()\n  if \"Load a listed capability\" not in b and \"def load_capability\" not in b and \"already loaded\" not in b.lower(): continue\n  lines=b.splitlines()\n  for i,l in enumerate(lines):\n   if \"Load a listed capability\" in l or \"def load_capability\" in l or \"already loaded\" in l.lower():\n    start=max(0,i-12);end=min(len(lines),i+35)\n    out.append((str(p.relative_to(rr)),i+1,\"\\n\".join(f\"{n+1}: {lines[n]}\" for n in range(start,end))))\nassert len(out)<=40\nfor n,i,s in out: print(f\"=== {n}:{i} ===\\n{s}\")\nprint(\"MATCHES\",len(out))' > \"$f\" 2>&1;rc=$?;set -e;printf '\\nEXIT_CODE=%s\\n' \"$rc\" >> \"$f\";[[ $(wc -c < \"$f\") -le 120000 ]];python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Pinned SDK bounded exact loader implementation excerpts, no physical model\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-pinned-sdk-load-excerpts-1236.txt\" --input - --jq .content.sha;exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
