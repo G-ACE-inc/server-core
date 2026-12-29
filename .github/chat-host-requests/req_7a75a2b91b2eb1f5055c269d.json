@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r2-single-refusal-8035e24b.lRDYxOGE;f=\"$st/src/server/workflow.js\";[[ -d \"$st\" && ! -L \"$st\" && -f \"$f\" && ! -L \"$f\" && $(sha256sum \"$f\"|cut -d' ' -f1) == b9cadd98f8f148f845b17e5c32c0c9a3d4ac2afff9c11910e8ff3cd74dc1ecf7 && $(stat -c%s \"$f\") -lt 900000 && $(gh api \"repos/$repo\" --jq .private) == true ]];python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Preserve exact isolated cumulative R2 workflow preimage\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-single-refusal-cumulative-workflow-b9cadd98.js\" --input - --jq .content.sha;[[ -f \"$st/single.patch\" && ! -L \"$st/single.patch\" && $(git hash-object \"$st/single.patch\") == d95c6a96e05b8fd2396194d683a05550eae6ba74 ]];python3 -c 'import json,subprocess,base64,sys,hashlib; p=subprocess.run([\"git\",\"apply\",\"--check\",sys.argv[1]],cwd=sys.argv[2],capture_output=True,timeout=15); result=dict(exit_code=p.returncode,stderr=p.stderr.decode(\"utf-8\",\"replace\"),stderr_sha256=hashlib.sha256(p.stderr).hexdigest(),stdout_sha256=hashlib.sha256(p.stdout).hexdigest());print(json.dumps(dict(message=\"Preserve exact patch-check failure from isolated R2 source materialization\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(json.dumps(result).encode()).decode())))' \"$st/single.patch\" \"$st/src\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-single-refusal-isolated-patch-check-failure.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
