@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-e07-ordinary-admission-1208.hJvXM5wG;[[ $(gh api \"repos/$repo\" --jq .private) == true && -f \"$st/tests.log\" && ! -L \"$st/tests.log\" && $(sha256sum \"$st/src/server/control/pydantic-candidate-port.js\"|cut -d' ' -f1) == 9b2f2b17c9938bb94e142c72d58b6b2d65dd8afc02ca85be92334152132407e3 && $(wc -c < \"$st/tests.log\") -le 65536 ]];python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Existing isolated test failure log, synthetic fixture only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$st/tests.log\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-ordinary-admission-1208-diagnostic.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
