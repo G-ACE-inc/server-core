@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r2-first-refusal-704531fc-r1.eQZbgTlL;[[ -d \"$st\" && ! -L \"$st\" && $(gh api \"repos/$repo\" --jq .private) == true ]];python3 -c 'import pathlib,json,hashlib,base64,sys,stat;st=pathlib.Path(sys.argv[1]);rid=\"req_6fd88e548ff09b81c602e331\";result={\"stage\":str(st),\"request_id\":rid,\"read_only_saved_files\":True};names=[\"prepare.txt\",\"formal-before.private.json\",\"gate-before.private.json\",\"residual-r2-before.private.json\"];files={};exec(\"for key in names:\\n p=st/key\\n if not p.is_file() or p.is_symlink():files[key]={\\\"present\\\":False};continue\\n b=p.read_bytes();x={\\\"present\\\":True,\\\"bytes\\\":len(b),\\\"sha256\\\":hashlib.sha256(b).hexdigest()}\\n if key.endswith(\\\".json\\\"):\\n  try:\\n   d=json.loads(b);x[\\\"active_count\\\"]=len(d[\\\"active\\\"]) if isinstance(d.get(\\\"active\\\"),list) else None;x[\\\"invalid\\\"]=d.get(\\\"invalid\\\");x[\\\"gate_flags\\\"]={k:d[k] for k in (\\\"active_all_zero\\\",\\\"queue_all_zero\\\",\\\"no_pending\\\",\\\"no_handoff\\\",\\\"inflight_zero\\\",\\\"parent800\\\",\\\"cpus_0_7\\\") if type(d.get(k)) is bool}\\n  except (ValueError,TypeError):x[\\\"json_valid\\\"]=False\\n files[key]=x\");result[\"files\"]=files;ledgers=[pathlib.Path(\"/home/admin1/logs/servercore-bounded-results\")/(rid+\".json\"),pathlib.Path(\"/home/admin1/logs/servercore-service-deploy\")/(rid+\".json\")];result[\"ledger_stderr\"]=[];exec(\"for p in ledgers:\\n if not p.is_file() or p.is_symlink():continue\\n try:d=json.loads(p.read_bytes())\\n except (OSError,ValueError):continue\\n e=d.get(\\\"stderr\\\");\\n if isinstance(e,str):\\n  b=e.encode();h=hashlib.sha256(b).hexdigest();a={\\\"source\\\":p.parent.name,\\\"bytes\\\":len(b),\\\"sha256\\\":h};\\n  if len(b)==85 and h==\\\"6423b9f2e8704c2e52928499da3d535ee1cab27717ed53af6f7053946127aded\\\":a[\\\"stderr_exact_private\\\"]=e\\n  result[\\\"ledger_stderr\\\"].append(a)\");print(json.dumps(dict(message=\"Preserve existing R2 COPY preguard failure read-only metadata\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(json.dumps(result,sort_keys=True).encode()).decode())))' \"$st\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-first-refusal-r1-preguard-failure-readonly.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
