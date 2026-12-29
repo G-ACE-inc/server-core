@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; exe=$(wslpath -u 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' 2>/dev/null || true); [ -n \"$exe\" ] && [ -x \"$exe\" ]; if ! data=$(timeout 120s \"$exe\" -NoProfile -NonInteractive -Command '$ErrorActionPreference='\\''Stop'\\'';$p='\\''F:\\G-ACE-KB\\runtime\\mcp-vector-search\\Scripts\\python.exe'\\'';if(-not(Test-Path -LiteralPath $p -PathType Leaf)){throw '\\''PYTHON_MISSING'\\''};$c='\\''import sys,os,stat,re,json,hashlib,base64,importlib.metadata\nfrom pathlib import Path\nROOT=Path(r\"F:\\G-ACE-KB\")\ndef sha(b):return hashlib.sha256(b).hexdigest()\ndef safe(p):\n p=Path(p);rel=p.relative_to(ROOT)\n for x in [ROOT,*[ROOT.joinpath(*rel.parts[:n]) for n in range(1,len(rel.parts)+1)]]:\n  s=x.lstat()\n  if x.is_symlink() or getattr(s,\"st_file_attributes\",0)&getattr(stat,\"FILE_ATTRIBUTE_REPARSE_POINT\",1024):raise ValueError(\"reparse\")\n if str(p.resolve(strict=True)).casefold()!=str(p).casefold():raise ValueError(\"path\")\n return p\nexpected={\"vectors_backend.py\":\"47b02aeb8f46a18488dfb445d34c78a60ead2286ba030a6f57c4cbda7e622cde\",\"lancedb_backend.py\":\"77875db7ba29d6f9763df75ba53dc113c9cebf5e3b24cd194197bf7f8f9dec94\",\"search.py\":\"51628d33d37038f0411ff63c37b910be17b8c59b2ff27199d52bc567663a4622\"}\nd=importlib.metadata.distribution(\"mcp-vector-search\")\nassert d.version==\"4.1.14\"\no={\"schema\":\"gace.kb.mvs-installed-source/v1\",\"mvs_version\":\"4.1.14\",\"files\":{},\"no_mutation\":True}\nfor n,h in expected.items():\n p=safe(d.locate_file(\"mcp_vector_search/core/\"+n))\n st=p.stat()\n assert st.st_size<=131072 and st.st_nlink==1\n with p.open(\"rb\") as f:b=f.read(131073)\n assert len(b)==st.st_size and sha(b)==h\n t=p.stat()\n assert (st.st_ino,st.st_size,st.st_mtime_ns)==(t.st_ino,t.st_size,t.st_mtime_ns)\n o[\"files\"][n]={\"raw_sha256\":sha(b),\"lf_sha256\":sha(b.replace(b\"\\r\\n\",b\"\\n\")),\"bytes\":len(b),\"base64\":base64.b64encode(b).decode(\"ascii\")}\nprint(json.dumps(o,separators=(\",\",\":\")))\n'\\'';$c|& $p -B -;if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}' 2>/dev/null | python3 -B -c 'import sys,json,hashlib,base64; b=sys.stdin.buffer.read(524289); assert len(b)<=524288; x=json.loads(b.decode(\"utf-8-sig\")); expected={\"vectors_backend.py\":\"47b02aeb8f46a18488dfb445d34c78a60ead2286ba030a6f57c4cbda7e622cde\",\"lancedb_backend.py\":\"77875db7ba29d6f9763df75ba53dc113c9cebf5e3b24cd194197bf7f8f9dec94\",\"search.py\":\"51628d33d37038f0411ff63c37b910be17b8c59b2ff27199d52bc567663a4622\"}; assert set(x)=={\"schema\",\"mvs_version\",\"files\",\"no_mutation\"} and x[\"schema\"]==\"gace.kb.mvs-installed-source/v1\" and x[\"mvs_version\"]==\"4.1.14\" and x[\"no_mutation\"] is True and set(x[\"files\"])==set(expected); assert all(set(y)=={\"raw_sha256\",\"lf_sha256\",\"bytes\",\"base64\"} and len(base64.b64decode(y[\"base64\"],validate=True))==y[\"bytes\"]<=131072 and hashlib.sha256(base64.b64decode(y[\"base64\"],validate=True)).hexdigest()==y[\"raw_sha256\"]==expected[k] and hashlib.sha256(base64.b64decode(y[\"base64\"],validate=True).replace(b\"\\r\\n\",b\"\\n\")).hexdigest()==y[\"lf_sha256\"] for k,y in x[\"files\"].items()); print(json.dumps(x,separators=(\",\",\":\")))' 2>/dev/null); then printf 'CURRENT_DATA_EXECUTION_UNAVAILABLE=true\\n'; exit 1; fi; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != 'PRIVATE' ]; then printf 'DATA_PRIVATE_OUTPUT_UNAVAILABLE=true\\n'; exit 1; fi; printf '%s\\n' \"$data\" | python3 -B -c 'import sys,json,base64; s=sys.stdin.buffer.read(524289); assert len(s)<=524288; print(json.dumps({\"message\":\"Preserve nonsecret Gserver Windows KB installed MVS package source preimage proof\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(s).decode(\"ascii\")}))' | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-windows-kb-installed-mvs-source-req_7a2d29c04fea1b6e8d5c239b.json --input - --jq .commit.sha 2>/dev/null; printf 'DATA_PRIVATE_OUTPUT_PUBLISHED=true\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
