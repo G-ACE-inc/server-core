@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "93db6620c37f8e4c1fe2b31155d7a124ebe6fc03",
+    "command": "set -eu; cd /mnt/g/Project/Gserver/repository; test \"$(git hash-object scripts/gserver_kb_mount_probe.py)\" = 3af5a1a9a34145f510b9f082eee80fd4cfa7ae74; test \"$(git hash-object scripts/gserver_kb.py)\" = 7f944f99fb5e5db90774dd909929e693a23bf14d; test \"$(git hash-object app/kb_source.py)\" = cb1dc0dfc41c6b6cbb4936cee3643f1887463d06; printf 'KB_SOURCE_PROBE_BLOBS=PASS\\n'; python3 -B scripts/gserver_kb_mount_probe.py | grep -E '^(F_KB_MOUNT_STATE|KB_REPO_PRESENT|KB_FORMAL_PRESENT|KB_ACTIVE_MARKER_PRESENT|KB_SEARCH_RECORDS_PRESENT|VERIFY|AUTO_MOUNT|F_SOURCE_MODIFIED|CHANGES)=[A-Za-z0-9_]+$'; if mountpoint -q /mnt/f; then df -PB1 /mnt/f | awk 'NR==2 {printf \"F_CAPACITY_BYTES=%s\\nF_USED_BYTES=%s\\nF_FREE_BYTES=%s\\n\",$2,$3,$4}'; python3 -B scripts/gserver_kb.py 2>/dev/null | grep -E '^(KB_CURRENT|HISTORICAL_FORMAL_PRESENT|KB_SOURCE_PRESENT|KB_SEARCH_CORPUS_PRESENT|EXISTING_WINDOWS_MVS_PRESENT|KB_ASSETS|KB_KNOWLEDGE_UNITS|KB_CASES|KB_RELATIONSHIPS|KB_SEARCH_E2E|KB_CURRENT_CUTOVER|F_SOURCE_MODIFIED|CHANGES|VERIFY)=[A-Za-z0-9_]+$'; else printf 'F_MOUNT_AVAILABLE=false\\n'; fi; printf 'NO_MODEL_OR_SERVICE_MUTATION=true\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
