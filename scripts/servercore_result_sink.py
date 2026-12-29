@@ -24,8 +24,6 @@ from datetime import datetime, timedelta, timezone
 from servercore_result_target import (load_target, ResultTargetError, candidate_targets,
                                       select_available_target, check_capacity, GITHUB_COMMENT_LIMIT)
 from types import SimpleNamespace
-from servercore_result_receipt import (ResultReceiptError, registered_publishers,
-                                       parse_result_body, find_bound_receipt, body_sha256, SHA256)
 
 SOCKET_PATH = Path("/run/gace/servercore-result.sock")
 RESULT_DIR = Path("/home/admin1/logs/servercore-bounded-results")
@@ -370,8 +368,7 @@ def _gh(args, stdin=None, timeout=40):
     return result.stdout
 
 
-def find_published(request_id, since, runner=_gh, *, target=None,
-                   expected_body=None, expected_body_sha256=None):
+def find_published(request_id, since, runner=_gh, *, target=None):
     """Look for the exact marker over the receipt's entire publication window.
 
     One filtered request in normal traffic. All matching pages are required
@@ -386,17 +383,15 @@ def find_published(request_id, since, runner=_gh, *, target=None,
             not isinstance(page, list) or any(not isinstance(item, dict) for item in page)
             for page in pages):
         raise SinkError("GH_COMMENT_PAGES_INVALID")
-    try:
-        publishers = registered_publishers(target)
-        expected = parse_result_body(expected_body, request_id)
-        item, _ = find_bound_receipt(
-            [comment for page in pages for comment in page], request_id=request_id,
-            repository=target["repository"], issue_number=target["issue_number"],
-            publishers=publishers, expected=expected if expected_body_sha256 is None else None,
-            expected_body_sha256=expected_body_sha256)
-    except ResultReceiptError as exc:
-        raise SinkError(str(exc)) from None
-    return {"comment_id": item["id"], "url": item["html_url"]} if item else None
+    needle = f"<!-- {MARKER} request_id={request_id} -->"
+    matches = [item for page in pages for item in page
+               if needle in str(item.get("body") or "")]
+    if len(matches) > 1:
+        raise SinkError("RESULT_PUBLICATION_AMBIGUOUS")
+    if matches:
+        item = matches[0]
+        return {"comment_id": int(item["id"]), "url": str(item["html_url"])}
+    return None
 
 
 def current_publish_target():
@@ -419,44 +414,14 @@ def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_
     # written BEFORE any POST, so a crash/unknown response cannot silently
     # move that request to a new Issue and create duplicate receipts.
     contract = current_publish_target()
-    try:
-        publishers = registered_publishers(contract)
-    except ResultReceiptError as exc:
-        raise SinkError(str(exc)) from None
-    # Active placement is not historical receipt lookup authority. Deny an
-    # inactive/retired pin before rendering content, touching old writer
-    # evidence, reading comment APIs or attempting any publication.
     targets = {t["issue_number"]: t for t in candidate_targets(contract)}
+    recorded = datetime.strptime(record["recorded_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    since = (recorded - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
     pinned = record.get("publication_issue")
     if pinned is not None and (type(pinned) is not int or pinned not in targets):
         raise SinkError("RESULT_PUBLICATION_PIN_NOT_REGISTERED")
-    try:
-        expected_body = comment_body(record, writer_dir=writer_dir)
-        expected_digest = body_sha256(expected_body)
-    except ResultReceiptError as exc:
-        raise SinkError(str(exc)) from None
-    previous_digest = record.get("publication_body_sha256")
-    if previous_digest is not None and (not isinstance(previous_digest, str) or not SHA256.fullmatch(previous_digest)):
-        raise SinkError("RESULT_PUBLICATION_BODY_PIN_INVALID")
-    recorded = datetime.strptime(record["recorded_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    since = (recorded - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
     target = targets[pinned] if pinned is not None else contract
-    found = None
-    # The durable pin identifies the intended POST destination. Because
-    # historical results may predate the pin protocol, every registered
-    # receipt target must be checked before certifying uniqueness or a new
-    # POST. A known pin cannot authorize a receipt from another Issue.
-    scan_order = ([target] + [c for c in targets.values() if c["issue_number"] != pinned]
-                  if pinned is not None else list(targets.values()))
-    for candidate in scan_order:
-        observed = find_published(request_id, since, runner, target=candidate,
-                                   expected_body=expected_body, expected_body_sha256=previous_digest)
-        if observed:
-            if found is not None:
-                raise SinkError("RESULT_PUBLICATION_AMBIGUOUS")
-            if pinned is not None and candidate["issue_number"] != pinned:
-                raise SinkError("RESULT_PUBLICATION_PIN_CONFLICT")
-            target, found = candidate, observed
+    found = find_published(request_id, since, runner, target=target)
     if not found and len(targets) > 1:
         def capacity_runner(args, **_kwargs):
             return SimpleNamespace(returncode=0, stdout=runner(args[1:]))
@@ -479,54 +444,21 @@ def publish_record(request_id, *, result_dir=None, runner=_gh, now=None, writer_
             raise SinkError(str(exc)) from None
         if chosen["issue_number"] != target["issue_number"]:
             target = chosen
-            found = find_published(request_id, since, runner, target=target,
-                               expected_body=expected_body, expected_body_sha256=previous_digest)
+            found = find_published(request_id, since, runner, target=target)
     if not found:
-        if previous_digest is not None and expected_digest != previous_digest:
-            raise SinkError("RESULT_PUBLICATION_BODY_CHANGED")
-        # Verify the existing GH CLI owner identity before a new POST. No
-        # credential is read, printed, changed, or selected by the caller.
-        user = json.loads(runner(["api", "user"]))
-        publisher = user.get("id") if isinstance(user, dict) else None
-        if type(publisher) is not int or publisher not in publishers:
-            raise SinkError("RESULT_PUBLISHER_AUTHORITY_MISMATCH")
         with _LOCK:
             current = read_record(request_id, result_dir)
             if current.get("published"):
                 return current["published"]
-            if (current.get("publication_issue") != pinned or
-                    current.get("publication_body_sha256") != previous_digest or
-                    body_sha256(comment_body(current, writer_dir=writer_dir)) != expected_digest):
-                raise SinkError("RESULT_PUBLICATION_PIN_CONFLICT")
             current["publication_issue"] = target["issue_number"]
-            current["publication_body_sha256"] = expected_digest
             _write(record_path(request_id, result_dir), current)
-        payload = json.dumps({"body": expected_body})
+        payload = json.dumps({"body": comment_body(record, writer_dir=writer_dir)})
         out = runner(["api", "-X", "POST", f"repos/{target['repository']}/issues/{target['issue_number']}/comments",
                       "--input", "-"], stdin=payload)
         data = json.loads(out)
-        try:
-            item, _ = find_bound_receipt(
-                [data], request_id=request_id, repository=target["repository"],
-                issue_number=target["issue_number"], publishers=publishers,
-                expected_body_sha256=expected_digest)
-        except ResultReceiptError as exc:
-            raise SinkError(str(exc)) from None
-        if item is None:
-            raise SinkError("RESULT_PUBLICATION_POST_RECEIPT_UNVERIFIED")
-        found = {"comment_id": item["id"], "url": item["html_url"]}
+        found = {"comment_id": int(data["id"]), "url": str(data["html_url"])}
     with _LOCK:
         current = read_record(request_id, result_dir)
-        existing = current.get("published")
-        if existing:
-            if any(existing.get(key) != found[key] for key in ("comment_id", "url")):
-                raise SinkError("RESULT_PUBLICATION_RECEIPT_CONFLICT")
-            return existing
-        if current.get("publication_issue") not in (pinned, target["issue_number"]):
-            raise SinkError("RESULT_PUBLICATION_PIN_CONFLICT")
-        # Legacy unpinned or verified rollover readback now records its exact
-        # result destination, without executing the original Host command.
-        current["publication_issue"] = target["issue_number"]
         current["published"] = {**found, "at": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")}
         _write(record_path(request_id, result_dir), current)
     return found
@@ -572,78 +504,6 @@ def pending_ids(result_dir=None, *, settled=None):
         for key in set(settled) - seen:
             settled.pop(key, None)
     return ids
-
-
-def pending_capacity_snapshot(result_dir=None, writer_dir=None):
-    """Count observable pending receipts/Writer markers without mutating ledgers.
-
-    This is a read-only instantaneous observation, not a dispatch reservation.
-    An unreadable or non-regular record makes completeness UNKNOWN, not zero.
-    """
-    base = Path(result_dir or RESULT_DIR)
-    writer = Path(writer_dir or HOST_WRITER_RESULT_DIR)
-    pending = set()
-    settled = set()
-    markers = set()
-    retryable = 0
-    invalid = 0
-    scanned = 0
-
-    def listing(directory, pattern):
-        if directory.is_symlink() or not directory.is_dir():
-            raise OSError("ledger unavailable")
-        return sorted(directory.glob(pattern))
-
-    try:
-        paths = listing(base, "req_*.json")
-    except OSError:
-        paths = []
-        invalid += 1
-    for path in paths:
-        if not REQ_ID.fullmatch(path.stem):
-            invalid += 1
-            continue
-        scanned += 1
-        try:
-            before = path.lstat()
-            if not stat.S_ISREG(before.st_mode):
-                raise ValueError()
-            record = json.loads(path.read_text(encoding="utf-8"))
-            after = path.lstat()
-            stamp = lambda st: (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-            if stamp(before) != stamp(after):
-                raise ValueError()
-            if (not isinstance(record, dict) or record.get("request_id") != path.stem
-                    or record.get("schema", RECORD_SCHEMA) != RECORD_SCHEMA
-                    or record.get("state") not in STATES):
-                raise ValueError()
-            if record.get("state") in TERMINAL:
-                if record.get("published") or record.get("discarded"):
-                    settled.add(path.stem)
-                else:
-                    pending.add(path.stem)
-            elif record.get("state") == "RETRYABLE":
-                retryable += 1
-        except (OSError, ValueError, TypeError):
-            invalid += 1
-    try:
-        writer_paths = listing(writer, "req_*.publish-pending")
-    except OSError:
-        writer_paths = []
-        invalid += 1
-    for marker in writer_paths:
-        try:
-            if not REQ_ID.fullmatch(marker.stem) or not stat.S_ISREG(marker.lstat().st_mode):
-                raise ValueError()
-            markers.add(marker.stem)
-        except (OSError, ValueError):
-            invalid += 1
-    return {"status": "UNKNOWN" if invalid else "OBSERVED",
-            "sink_records_scanned": scanned, "unpublished_terminal": len(pending),
-            "retryable_records": retryable, "writer_pending_markers": len(markers),
-            "writer_markers_already_settled": len(markers & settled),
-            "known_unsettled_receipt_ids": len(pending | (markers - settled)),
-            "invalid_or_unavailable": invalid, "dispatch_reservation": False}
 
 
 def discard_failed_record(request_id, *, result_dir=None, now=None):
@@ -770,81 +630,8 @@ class Handler(socketserver.StreamRequestHandler):
         self.wfile.write((json.dumps(reply, separators=(",", ":")) + "\n").encode("utf-8"))
 
 
-def run_publisher(*args, **kwargs):
-    """A dead publisher must be observed without exposing exception contents."""
-    try:
-        publisher_loop(*args, **kwargs)
-    except Exception:
-        # The existing publication path retains its durable pin/unknown state.
-        # Never log an unexpected exception carrying remote response material.
-        print("RESULT_PUBLISHER_LOOP_TERMINATED", flush=True)
-
-
-# Each accepted connection already has a 30-second I/O timeout. Allow an
-# admitted handler to finish a durable write/ACK, but do not keep a falsely
-# healthy Sink alive indefinitely if a handler is stuck. The Writer retains
-# its pending marker until a verified durable ACK; restart never runs commands.
-PUBLISHER_RECOVERY_DRAIN_SECONDS = 35
-
-
 class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
-
-    def __init__(self, *args, **kwargs):
-        self.publisher_thread = None
-        self._handler_lock = threading.Lock()
-        self._active_handlers = 0
-        self._publisher_recovery_deadline = None
-        super().__init__(*args, **kwargs)
-
-    def bind_publisher(self, thread):
-        if self.publisher_thread is not None:
-            raise SinkError("RESULT_PUBLISHER_ALREADY_BOUND")
-        self.publisher_thread = thread
-
-    def _publisher_stopped(self):
-        return self.publisher_thread is None or not self.publisher_thread.is_alive()
-
-    def verify_request(self, request, client_address):
-        # A successful local query must not mask a dead result publisher.
-        return not self._publisher_stopped() and super().verify_request(request, client_address)
-
-    def process_request(self, request, client_address):
-        with self._handler_lock:
-            # Recheck at the handler admission boundary. Requests admitted
-            # before the worker is observed dead may finish; no new ones do.
-            if self._publisher_stopped():
-                self.shutdown_request(request)
-                return
-            self._active_handlers += 1
-        try:
-            super().process_request(request, client_address)
-        except BaseException:
-            with self._handler_lock:
-                self._active_handlers -= 1
-            raise
-
-    def process_request_thread(self, request, client_address):
-        try:
-            super().process_request_thread(request, client_address)
-        finally:
-            with self._handler_lock:
-                self._active_handlers -= 1
-
-    def service_actions(self):
-        super().service_actions()
-        if not self._publisher_stopped():
-            return
-        with self._handler_lock:
-            if self._active_handlers == 0:
-                raise SinkError("RESULT_PUBLISHER_THREAD_STOPPED")
-            now = time.monotonic()
-            if self._publisher_recovery_deadline is None:
-                self._publisher_recovery_deadline = now + PUBLISHER_RECOVERY_DRAIN_SECONDS
-            elif now >= self._publisher_recovery_deadline:
-                # No handler is an execution owner. A lost ACK is recovered
-                # by the existing same-ID result-only retry/atomic ledger.
-                raise SinkError("RESULT_PUBLISHER_RECOVERY_DRAIN_DEADLINE")
 
 
 def watch_socket(path, inode):
@@ -874,9 +661,7 @@ def serve(path=SOCKET_PATH):
             if stat.S_IMODE(info.st_mode) & 0o007:
                 raise SinkError("SOCKET_WORLD_ACCESS_DENIED")
             threading.Thread(target=watch_socket, args=(path, info.st_ino), daemon=True).start()
-            publisher = threading.Thread(target=run_publisher, daemon=True)
-            server.bind_publisher(publisher)
-            publisher.start()
+            threading.Thread(target=publisher_loop, daemon=True).start()
             _WAKE.set()  # publish anything left unpublished before a restart
             server.serve_forever()
     finally:
@@ -886,13 +671,7 @@ def serve(path=SOCKET_PATH):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Bounded Host result sink and publisher")
-    parser.add_argument("--pending-capacity", action="store_true",
-                        help="Read-only pending receipt/Writer marker count; no publication or command")
-    args = parser.parse_args()
-    if args.pending_capacity:
-        print(json.dumps(pending_capacity_snapshot(), sort_keys=True))
-        return
+    argparse.ArgumentParser(description="Bounded Host result sink and publisher").parse_args()
     serve()
 
 
