@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;root=/home/admin1/projects/debug-ai;st=/tmp/dots-e07-real-green-0765.EwgWv8BW;proj=dots-e07-real-native-20261229-0765;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$st/fixture.cjs\"|cut -d' ' -f1) == 2e8c753d06cd2200fb837755388a5854ddf700c2bf8200e5285d028fe4214856 && $(sha256sum \"$st/override.yml\"|cut -d' ' -f1) == 3ff8738f072c8acb2d01a9b5058ee76653daf754c1dc2dea808cef53dc738291 && ! -e \"$st/fixture-final.cjs\" && ! -e \"$st/retained-comparator.cjs\" && ! -e \"$st/override-final.yml\" && ! -e \"$st/dispatched\" && -z $(docker ps -a --filter label=com.docker.compose.project=\"$proj\" --format '{{.ID}}') ]];if docker volume inspect \"$proj-runtime\" >/dev/null 2>&1;then exit 1;fi;f=\"$st/final-source-prep.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s NO_RUNTIME_OR_MODEL_START=true\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"E07 exact final green fixture and retained comparator read-only bind prep, no runtime\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-final-fixture-compose-prep-0769.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;printf 'STAGE=%s PROJECT=%s\\n' \"$st\" \"$proj\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/dots-formal-lord-20261228/$1?ref=$2\" --jq .content|base64 -d > \"$3\";[[ $(git hash-object \"$3\") == \"$4\" ]];chmod 644 \"$3\";};fetch e07-green-reference-fixture-retained-proof-0767.cjs a46b48ca26c4cb4c9d6a5f81bd7bfd2bd86a5355 \"$st/fixture-final.cjs\" fb5b73bdf6d23e041b0e9d39f372462665bd4eb9;fetch e07-retained-green-red-repair-proof-1229.cjs 49799c0629edf201a436df0c017a1ab0220dea55 \"$st/retained-comparator.cjs\" 5c441a19f26323f29f91c800f18fe03cd9979459;[[ $(sha256sum \"$st/fixture-final.cjs\"|cut -d' ' -f1) == fcd185dfa47289342a499c35fc7c026d3713646a7a59e172cccc11f21e9f98ee && $(sha256sum \"$st/retained-comparator.cjs\"|cut -d' ' -f1) == 6e0c54ee8d4343add1cfbed5644d667be6b6463e6beb9a35177e6ef168e4c011 ]];python3 -c 'from pathlib import Path;import sys;p=Path(sys.argv[1]);s=(p/\"override.yml\").read_text();old=\"      - \"+str(p/\"fixture.cjs\")+\":/case/fixture.cjs:ro\";new=\"      - \"+str(p/\"fixture-final.cjs\")+\":/case/fixture.cjs:ro\\n      - \"+str(p/\"retained-comparator.cjs\")+\":/case/retained-comparator.cjs:ro\";assert s.count(old)==1 and \"/case/retained-comparator.cjs\" not in s;(p/\"override-final.yml\").write_text(s.replace(old,new))' \"$st\";stage=config;docker compose --project-directory \"$root\" -p \"$proj\" -f \"$root/compose.yaml\" -f \"$root/compose.pydantic.yml\" -f \"$st/override-final.yml\" config --format json|python3 -c 'import json,sys;j=json.load(sys.stdin);s=j[\"services\"][\"debug-ai\"];v={x[\"target\"]:x for x in s[\"volumes\"]};assert s[\"image\"]==\"dots/lord-r2-r7-e07:20261229-0765\" and s[\"network_mode\"]==\"host\" and j[\"volumes\"][\"debug_ai_runtime\"][\"name\"]==\"dots-e07-real-native-20261229-0765-runtime\" and \"/case/prior-candidate.json\" not in v;assert all(v[p].get(\"read_only\") is True for p in (\"/case/source\",\"/case/green-baseline-proof.txt\",\"/case/fixture.cjs\",\"/case/retained-comparator.cjs\"));assert v[\"/case/fixture.cjs\"][\"source\"]==sys.argv[1]+\"/fixture-final.cjs\" and v[\"/case/retained-comparator.cjs\"][\"source\"]==sys.argv[1]+\"/retained-comparator.cjs\";print(\"FINAL_FIXTURE_AND_COMPARATOR_PRIVATE_READ_ONLY_BIND\")' \"$st\" >> \"$f\";sha256sum \"$st/fixture-final.cjs\" \"$st/retained-comparator.cjs\" \"$st/override-final.yml\" >> \"$f\";stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
