@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;old=/tmp/dots-r2-window-e07-isolated-0742.SmRLKrai/src/server/control/pydantic-candidate-port.js;w=/tmp/dots-e07-wire-green-0765.3b9WOV6T/wire.private.json;img=sha256:51ac0704f4037d50b41d6433d370b43e89fb60521f1e58943da901364f249b63;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$old\"|cut -d' ' -f1) == c71108646a6be41aa527e360c63b3c9b6f00fb9de8867117e3b2842cf1a286dd && $(sha256sum \"$w\"|cut -d' ' -f1) == c97a3d1e85336cba926f93d43bd2013cead0d3bd9afc361a5becedc4e9e07fa9 && $(docker image inspect \"$img\" --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-e07-source-first-1130.XXXXXXXX);mkdir -p \"$st/src/server/control\" \"$st/out\";cp \"$old\" \"$st/src/server/control/pydantic-candidate-port.js\";gh api \"repos/$repo/git/blobs/edaffedd2a22ebf0e39ec843d834736b06f8412a\" --jq .content|base64 -d > \"$st/patch\";gh api \"repos/$repo/git/blobs/3079ca0ccd36406019b9f12c1941cc30c728b900\" --jq .content|base64 -d > \"$st/test.cjs\";[[ $(sha256sum \"$st/patch\"|cut -d' ' -f1) == b23556cd6eca758ff23473a07b7ae8168a872b26a55b26994d1f860e0004d868 && $(sha256sum \"$st/test.cjs\"|cut -d' ' -f1) == 5620ba5a110703af942cd5027ee44b8d4cabc8c7a6d077895b72ca1f335caade ]];(cd \"$st/src\";git apply --check \"$st/patch\";git apply \"$st/patch\";git apply --reverse --check \"$st/patch\");post=\"$st/src/server/control/pydantic-candidate-port.js\";[[ $(sha256sum \"$post\"|cut -d' ' -f1) == f6dc2b3af6f82be51a410ada4ffab88f2d93ec90feff4ce11216d13e81932686 ]];f=\"$st/receipt.txt\";{ echo \"STAGE=$st\";echo \"SOURCE_FIRST_EXACT_APPLY_REVERSE_PASS\";timeout 45s docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 256m --user 1000:1000 -v \"$post:/app/server/control/pydantic-candidate-port.js:ro\" -v \"$st/test.cjs:/app/source-first.test.cjs:ro\" -v \"$w:/tmp/original-wire.json:ro\" -v \"$st/out:/output:rw\" --entrypoint node \"$img\" /app/source-first.test.cjs /tmp/original-wire.json /output/wire.sourcefirst.private.json;sha256sum \"$st/out/wire.sourcefirst.private.json\";echo \"ACTUAL_CAPTURED_SOURCE_FIRST_PROJECTION_PASS NO_MODEL_GENERATION\";} > \"$f\" 2>&1 || { rc=$?; printf \"EXIT_CODE=%s\\n\" \"$rc\" >> \"$f\"; };python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact E07 source-first projection isolated captured-wire comparison, no model generation\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-source-first-actual-wire-1130.txt\" --input - --jq .content.sha;[[ $(grep -c \"^ACTUAL_CAPTURED_SOURCE_FIRST_PROJECTION_PASS NO_MODEL_GENERATION$\" \"$f\") == 1 ]]"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
