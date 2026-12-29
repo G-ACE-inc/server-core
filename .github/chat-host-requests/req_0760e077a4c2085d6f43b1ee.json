@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:7887b297de7de9e0544555e18fd735a73728d7cf06e98b9298763d6178500c5a;ref=/tmp/dots-e07-green-reference-0752.ARLOsQWX;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-r2-r7-e07:20261229-0743 --format '{{.Id}}') == \"$img\" && $(git -C \"$ref/reference\" rev-parse HEAD) == d63b5d1b6b9da7f94eb1736276f11d5ffc5936b3 && $(git -C \"$ref/reference\" rev-parse HEAD^{tree}) == 3b8de5f98798e79ccd0bd2089a9268ed2a65e158 && $(sha256sum \"$ref/admission.txt\"|cut -d' ' -f1) == cb9ad3aac48997b33815c9952d4bc726f4fba1c8d6f5912a07af4465a6850cbf ]];st=$(mktemp -d /tmp/dots-e07-green-fixture-preflight-0760.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s NO_MODEL_DISPATCH=true\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Green reference E07 exact new fixture acceptance catalogue preflight only, pinned current candidate\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-green-fixture-preflight-0760.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;printf 'STAGE=%s IMAGE=%s\\n' \"$st\" \"$img\" > \"$f\";gh api \"repos/$repo/contents/dots-formal-lord-20261228/e07-green-reference-fixture-0757.cjs?ref=e7555187603b818ab63ef88e6bd4f7fda8259b31\" --jq .content|base64 -d > \"$st/fixture.cjs\";[[ $(git hash-object \"$st/fixture.cjs\") == ef992de954f5eb02ca8b8682ff49058e3b06abe6 && $(sha256sum \"$st/fixture.cjs\"|cut -d' ' -f1) == 2e8c753d06cd2200fb837755388a5854ddf700c2bf8200e5285d028fe4214856 ]];chmod 644 \"$st/fixture.cjs\";stage=no_generation_preflight;timeout 25s docker run --rm --network none --read-only --cpuset-cpus 8-11 --cpus 1 --memory 256m --tmpfs /tmp:rw,nosuid,nodev,size=32m --tmpfs /app/runtime:rw,nosuid,nodev,size=16m,uid=1000,gid=1000,mode=0700 --user 1000:1000 -e E07_QUALIFICATION_PREFLIGHT_ONLY=1 -v \"$ref/reference:/case/source:ro\" -v \"$ref/admission.txt:/case/green-baseline-proof.txt:ro\" -v \"$st/fixture.cjs:/case/fixture.cjs:ro\" --entrypoint node \"$img\" /case/fixture.cjs >> \"$f\" 2>&1;python3 -c 'import json,sys;rows=[json.loads(x) for x in open(sys.argv[1]) if x.startswith(\"{\")];r=next(x for x in rows if x[\"event\"]==\"E07_EXPLICIT_ACCEPTANCE_CATALOG_VALIDATED\");assert r[\"requirements\"]==7 and r[\"original_task_sha256\"]==\"23e2672a35e656599316854be2459ad1d0defca0d4a1120e6544c2716f3ae6db\" and r[\"request_sha256\"]==\"13c59d43f04d47198b7d7e5b533e011449d76accb6724be2fc6e31e0ed00b747\" and r[\"model_dispatch\"]==0;q=next(x for x in rows if x[\"event\"]==\"E07_GREEN_REFERENCE_AND_ORIGINAL_ORACLE_PREFLIGHT\");assert q[\"run_created\"] is False and q[\"baseline_oracle_pass\"] is True and q[\"fixture_seed_count\"]==0 and q[\"model_dispatch\"]==0 and q[\"original_files\"]==6' \"$f\";stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
