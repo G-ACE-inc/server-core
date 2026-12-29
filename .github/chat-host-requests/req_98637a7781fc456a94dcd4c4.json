@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/446#issuecomment-8174446947",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; exe=$(wslpath -u 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' 2>/dev/null || true); [ -n \"$exe\" ] && [ -x \"$exe\" ]; data=$(timeout 30s \"$exe\" -NoProfile -NonInteractive -Command '$ErrorActionPreference='\\''Stop'\\'';$r='\\''F:\\G-ACE-KB'\\'';$o=[ordered]@{schema='\\''gace.kb.owner-postcheck.v1'\\'';lock_state='\\''UNKNOWN'\\'';journal_present=$null;active_runtime_processes=-1;unknown_python_paths=-1;no_mutation=$true};try{$lock=Join-Path $r '\\''data\\knowledge-intake\\modulecatalog\\receive.lock'\\'';$journal=Join-Path $r '\\''data\\knowledge-intake\\modulecatalog\\activation-transaction.json'\\'';$o.journal_present=Test-Path -LiteralPath $journal;if(Test-Path -LiteralPath $lock -PathType Leaf){try{$f=[IO.File]::Open($lock,'\\''Open'\\'','\\''Read'\\'','\\''ReadWrite'\\'');$f.Dispose();$o.lock_state='\\''PRESENT_READABLE_AT_OBSERVATION'\\''}catch{$o.lock_state='\\''BUSY_OR_DENIED'\\''}}else{$o.lock_state='\\''ABSENT'\\''};$py=Join-Path $r '\\''runtime\\mcp-vector-search\\Scripts\\python.exe'\\'';$procs=@(Get-CimInstance Win32_Process -Filter \"Name='\\''python.exe'\\'' OR Name='\\''mcp-vector-search.exe'\\''\");$o.active_runtime_processes=@($procs|Where-Object{$_.Name -ieq '\\''mcp-vector-search.exe'\\'' -or $_.ExecutablePath -ieq $py}).Count;$o.unknown_python_paths=@($procs|Where-Object{$_.Name -ieq '\\''python.exe'\\'' -and -not $_.ExecutablePath}).Count}catch{};$o|ConvertTo-Json -Compress' 2>/dev/null | python3 -B -c 'import sys,json; b=sys.stdin.buffer.read(4097); assert len(b)<=4096; x=json.loads(b.decode(\"utf-8-sig\")); assert set(x)=={\"schema\",\"lock_state\",\"journal_present\",\"active_runtime_processes\",\"unknown_python_paths\",\"no_mutation\"} and x[\"schema\"]==\"gace.kb.owner-postcheck.v1\" and x[\"no_mutation\"] is True and x[\"lock_state\"] in {\"UNKNOWN\",\"ABSENT\",\"PRESENT_READABLE_AT_OBSERVATION\",\"BUSY_OR_DENIED\"}; assert x[\"journal_present\"] is None or type(x[\"journal_present\"]) is bool; assert all(type(x[k]) is int and -1<=x[k]<=100000 for k in (\"active_runtime_processes\",\"unknown_python_paths\")); print(json.dumps(x,separators=(\",\",\":\")))' 2>/dev/null); if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != 'PRIVATE' ]; then printf 'POSTCHECK_PRIVATE_OUTPUT_UNAVAILABLE=true\\n'; exit 1; fi; printf '%s\\n' \"$data\" | python3 -B -c 'import sys,json,base64; s=sys.stdin.buffer.read(4097); assert len(s)<=4096; print(json.dumps({\"message\":\"Preserve nonsecret Windows KB owner postcheck\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(s).decode(\"ascii\")}))' | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-windows-kb-postcheck-req_98637a7781fc456a94dcd4c4.json --input - --jq .commit.sha 2>/dev/null; printf 'POSTCHECK_PRIVATE_OUTPUT_PUBLISHED=true\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
