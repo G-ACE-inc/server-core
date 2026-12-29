@@ -72,8 +72,9 @@ def successor_changes(sources, plan):
 
 class GitHubOwner:
     """Existing gh authentication only. Errors do not expose remote response bodies."""
-    def __init__(self, runner=subprocess.run):
+    def __init__(self, runner=subprocess.run, reservation_observer=None):
         self.runner = runner
+        self.reservation_observer = reservation_observer
         self.repo = target.OWNER
         self.prewrite_guard = None
 
@@ -104,12 +105,16 @@ class GitHubOwner:
         return self.api("repos/" + self.repo + "/" + suffix, **kwargs)
 
     def reservation_snapshot(self, expected_main, expected_contract):
+        if self.reservation_observer is not None:
+            return self.reservation_observer.reservation_snapshot(expected_main, expected_contract)
         # GitHub alone does not prove accepted, queued or unpublished Host receipts.
         # An existing authorized Owner adapter must provide a verified observation.
         return {"status": "UNKNOWN", "main": expected_main,
                 "contract_sha256": expected_contract, "pending": None, "queued": None}
 
     def owner_lock_snapshot(self, expected_main, expected_contract):
+        if self.reservation_observer is not None:
+            return self.reservation_observer.owner_lock_snapshot(expected_main, expected_contract)
         # Real proof belongs to the existing external Owner single-writer lock.
         return {"status": "UNKNOWN", "main": expected_main,
                 "contract_sha256": expected_contract, "lock_id": None}
@@ -254,7 +259,8 @@ def _reservation_observation(owner, main, contract_sha):
     verified = (isinstance(value, dict) and value.get("status") == "VERIFIED"
         and value.get("main") == main and value.get("contract_sha256") == contract_sha
         and type(value.get("pending")) is int and value["pending"] >= 0
-        and type(value.get("queued")) is int and value["queued"] >= 0)
+        and type(value.get("queued")) is int and value["queued"] >= 0
+        and isinstance(value.get("lock_id"), str) and bool(value["lock_id"]))
     return value if verified else None
 
 
@@ -308,6 +314,8 @@ def prepare(owner, expected_main, expected_contract, *, approved_identity=None,
         raise PrepareError("OWNER_RESERVATION_EVIDENCE_UNKNOWN")
     if lock is None:
         raise PrepareError("OWNER_LOCK_EVIDENCE_UNKNOWN")
+    if reservation["lock_id"] != lock["lock_id"]:
+        raise PrepareError("OWNER_RESERVATION_LOCK_MISMATCH")
     lock_id = lock["lock_id"]
 
     def live_evidence():
@@ -319,6 +327,8 @@ def prepare(owner, expected_main, expected_contract, *, approved_identity=None,
         current, upper_bound = observation()
         if current is None:
             raise PrepareError("OWNER_RESERVATION_EVIDENCE_UNKNOWN")
+        if current["lock_id"] != lock_id:
+            raise PrepareError("OWNER_RESERVATION_LOCK_MISMATCH")
         report = target.effective_capacity_report(contract, upper_bound, owner.runner)
         if report["status"] not in ("LOW", "EXHAUSTED", "RESERVATION_LOW", "RESERVATION_EXHAUSTED"):
             raise PrepareError("OWNER_CAPACITY_EVIDENCE_CHANGED")
