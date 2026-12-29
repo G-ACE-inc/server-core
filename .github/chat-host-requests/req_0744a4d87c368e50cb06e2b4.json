@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178686625",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;branch=dots/formal-integration-20261228;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];name=ai-core-model-gate;id=$(docker inspect --format '{{.Id}}' \"$name\");img=$(docker inspect --format '{{.Image}}' \"$name\");[[ $(docker inspect --format '{{.State.Running}}' \"$name\") == true ]];st=$(mktemp -d /tmp/dots-core-a4-source-0744.XXXXXXXX);docker cp \"$id:/app/runtime/model_gate.py\" \"$st/model_gate.py\";docker cp \"$id:/app/runtime/personal_inference_profile.py\" \"$st/personal_inference_profile.py\";policy=$(docker inspect --format '{{json .Args}}' \"$id\"|python3 -c 'import json,sys,re;a=json.load(sys.stdin);p=a[a.index(\"--policy\")+1] if \"--policy\" in a else next((x.split(\"=\",1)[1] for x in a if x.startswith(\"--policy=\")),\"/app/runtime/model-policy.yaml\");assert re.fullmatch(r\"/[A-Za-z0-9_./-]+[.]ya?ml\",p);print(p)');docker cp \"$id:$policy\" \"$st/policy.yaml\";python3 -c 'import json,sys,pathlib,re,hashlib\nroot=pathlib.Path(sys.argv[1]); result={}\nfor fn in (\"model_gate.py\",\"personal_inference_profile.py\"):\n p=root/fn;b=p.read_bytes()\n if re.search(rb'\\''(?:sk-[A-Za-z0-9_-]{24,}|gh[opusr]_[A-Za-z0-9_]{24,}|github_pat_[A-Za-z0-9_]{24,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)'\\'',b): raise SystemExit(\"SOURCE_TRANSFER_SENSITIVE_PATTERN\")\n result[fn]={\"sha256\":hashlib.sha256(b).hexdigest(),\"size\":len(b)}\npol=root/\"policy.yaml\"; raw=pol.read_bytes(); result[\"policy_file\"]={\"sha256\":hashlib.sha256(raw).hexdigest(),\"size\":len(raw)}\n# Only public model policy counts/flags and model IDs; never store policy text.\nkeys={\"model_context_tokens\",\"context_tokens\",\"max_context_tokens\",\"native_direct\",\"max_active\",\"max_loaded\",\"max_resident\",\"warm\",\"threads\",\"cpu_limit_percent\",\"memory_limit_bytes\",\"cpu_quota\",\"cpu_period\",\"cpus\",\"max_tokens\",\"reasoning_budget_tokens\",\"answer_reserve_tokens\",\"idle_seconds\",\"start_timeout\",\"parent_cpu_shared\",\"personal_model_resource_profile\"}\nmodels=(\"mimo9b\",\"deepseek4b\",\"qwen38\",\"dasd4b\")\ntry:\n import yaml\n data=yaml.safe_load(raw)\nexcept Exception:\n try:data=json.loads(raw)\n except Exception:data=None\ndef walk(v):\n if isinstance(v,dict):\n  out={}\n  for k,x in v.items():\n   if k in keys and (type(x) in (int,float,bool) or x is None): out[k]=x\n   elif k in models and isinstance(x,dict):out[k]=walk(x)\n   elif k in (\"models\",\"limits\",\"policy\",\"scheduler\",\"personal\",\"resources\") and isinstance(x,dict):\n    a=walk(x)\n    if a:out[k]=a\n  return out\n return {}\nresult[\"policy_safe_projection\"]=walk(data)\nresult.update({\"policy_projection_parse_status\":\"PARSED\" if isinstance(data,dict) else \"NOT_PARSED\",\"container_id\":sys.argv[2],\"image_id\":sys.argv[3],\"read_only\":True,\"physical_generation\":False})\n(root/\"receipt.json\").write_text(json.dumps(result,sort_keys=True,indent=2)+\"\\n\")' \"$st\" \"$id\" \"$img\";[[ $(docker inspect --format '{{.Id}}' \"$name\") == \"$id\" && $(docker inspect --format '{{.Image}}' \"$name\") == \"$img\" ]];publish(){ python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Read-only actual Core source and safe policy proof\",branch=sys.argv[2],content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$1\" \"$branch\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/$2\" --input - --jq .content.sha;};publish \"$st/model_gate.py\" core-actual-model-gate-0744.py;publish \"$st/personal_inference_profile.py\" core-actual-personal-profile-0744.py;publish \"$st/receipt.json\" core-actual-source-policy-proof-0744.json;echo SOURCE_ONLY_NO_GENERATION"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
