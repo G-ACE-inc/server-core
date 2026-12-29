@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/469#issuecomment-8195423283",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -eu; umask 077; export GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0; d=$(mktemp -d /tmp/owner-gh-existing-noop.XXXXXXXX); f=\"$d/noop.py\"; gh api repos/seigo-gace/gaybbs-private-diagnostics/git/blobs/2ec3c8702457c5e25227d21148b37090c1165157 --jq .content | base64 -d >\"$f\"; test \"$(sha256sum \"$f\" | cut -d' ' -f1)\" = b64f1c320431a95dc7dd93d945489fb0cbe928ec39fdd894fb3d848e59dcc3cb; test \"$(git hash-object --no-filters \"$f\")\" = 2ec3c8702457c5e25227d21148b37090c1165157; python3 -I -B -c 'import sys;compile(open(sys.argv[1],\"rb\").read(),sys.argv[1],\"exec\")' \"$f\"; python3 -I -B \"$f\" --verify-noop"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
