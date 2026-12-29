@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178360135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;old=/tmp/dots-e07-real-native-0718.M6byQQMI;[[ $(gh api \"repos/$repo\" --jq .private) == true && -f \"$old/fixture.cjs\" && ! -L \"$old/fixture.cjs\" && $(sha256sum \"$old/fixture.cjs\"|cut -d' ' -f1) == 40e676d20be8b60f3818893ff3fb2f0e72d212b0ec43af19a5a80fbf01635c66 ]];python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact existing formal E07 0718 fixture original private source for safe green reference admission-only adaptation\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$old/fixture.cjs\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/e07-original-fixture-0718-private-0755.cjs\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
