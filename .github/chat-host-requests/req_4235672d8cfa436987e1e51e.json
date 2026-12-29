@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8178563011",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r2-real-freshscope-4235672d.rGjBJiQM;ctr=dots-r2-real-20261229-4235672d-debug-ai-1;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(sha256sum \"$st/packet.json\"|cut -d' ' -f1) == 396f41842716d385ce61f187172204addae43cbc2dbf79cdb3e187461f515f09 && $(head -n1 \"$st/dispatched\") == 695fc1ba-cd61-48b3-9235-2065ceedacd5 && $(docker inspect \"$ctr\" --format '{{.Id}}') == 3e5111ea64c8dfff5a90b3597f020199ffffa6dfbad0b7d7a141dad46880dfff ]]; out=$(mktemp /tmp/r2-freshscope-terminal-diag.XXXXXXXX);timeout 20s docker exec \"$ctr\" node -e 'const fs=require(\"node:fs\"),p=require(\"node:path\"),a=require(\"node:assert/strict\"),{decodeEnvelope}=require(\"/app/orchestrator/durable-primitives.js\"),{digestManifest}=require(\"/app/orchestrator/execution-manifest.js\");const id=\"run_my8mg7wj_2cd292e771\",c=[\"/app/runtime\",\"/app/runtime/durable\"].filter(x=>fs.existsSync(p.join(x,\"durable/run-state-v2\",id+\".json\")));a.equal(c.length,1);const d=x=>decodeEnvelope(fs.readFileSync(p.join(c[0],x))),s=d(\"durable/run-state-v2/\"+id+\".json\"),m=d(\"durable/execution-manifest/\"+s.execution_ref.manifest_id+\".json\");a.equal(m.digest,s.execution_ref.digest);a.equal(digestManifest(m),m.digest);a.equal(s.job_status,\"BLOCKED\");const refs=m.workflow_input_refs||{},list=[],intents=[],windows=[],pages=[];for(const[k,v]of Object.entries(refs)){let q;try{q=d(v).payload}catch{continue}if(!q)continue;if(q.native_scout_window){const h=q.native_scout_window;windows.push({key:k,schema:h.schema,run_matches:h.run_id===id,repo_matches:h.repository_revision===m.snapshot_refs?.repository_snapshot_id,reason:q.reason,exhausted:q.tool_recovery_exhausted===true,payload_has_binding:typeof q.binding===\"string\",stateKeys:Object.keys(q.state||{}),state_observations:q.state?.observations?.length,pending_tools:q.state?.pending_tool_requests?.length,effect_refs:h.effect_refs?.length,handoffKeys:Object.keys(h),native_intent_ref_matches:Object.values(refs).includes(h.native_intent_ref),native_intent_ref:h.native_intent_ref,owner_route_binding:h.owner_route_binding,binding_digest:h.binding_digest,direct_binding:h.direct_binding})}if(k.startsWith(\"native_scout_intent\"))intents.push({key:k,ref:v,binding:q.binding?.binding_digest,owner_route:q.binding?.owner_route_binding,keys:Object.keys(q)});if(k.startsWith(\"native_scout_page_proof\"))pages.push({key:k,kind:q.kind,step:q.step,valueKeys:Object.keys(q.value||{})});if(/work.?item|role_limit|scout.*step|continuation/i.test(k))list.push({key:k.replace(/[a-f0-9]{16,}/g,\"[digest]\"),keys:Object.keys(q),status:typeof q.status===\"string\"?q.status:null,kind:q.kind||null,reason:typeof q.reason===\"string\"&&/^[A-Z_]{1,80}$/.test(q.reason)?q.reason:null})}console.log(JSON.stringify({run_id:id,generation:s.generation,job:s.job_status,workflow_cursor:m.workflow_cursor,windows:windows.map(w=>{let i=intents.find(x=>x.ref===w.native_intent_ref);let r={...w,intent_matched:!!i,owner_binding_matches:!!i&&i.owner_route===w.owner_route_binding,intent_binding_matches:!!i&&i.binding===w.binding_digest};delete r.native_intent_ref;delete r.owner_route_binding;delete r.binding_digest;delete r.direct_binding;return r}),pages,list:list.slice(-60)},null,2));' > \"$out\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2 actual terminal window and page proof finite diagnosis\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$out\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-freshscope-terminal-diagnostic-4235672d.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
