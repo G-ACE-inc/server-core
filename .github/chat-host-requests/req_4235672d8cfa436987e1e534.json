@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;img=sha256:cf8e2f135718880dc29efce123afeeb2423f07dc15d33140e2e0fc131bcf955c;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(docker image inspect dots/lord-cumulative:r2-claim-8035e24b --format '{{.Id}}') == \"$img\" ]];st=$(mktemp -d /tmp/dots-r2-cumulative-packet-8035e24b.XXXXXXXX);f=\"$st/result.txt\";stage=materialize;publish(){ local r=$?;trap - EXIT;printf 'FINAL_GUARD=%s HOST_EXIT=%s\\n' \"$stage\" \"$r\" >> \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"R2 protected original packet and cumulative image binding; no registration or generation\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-cumulative-packet-8035e24b.txt\" --input - --jq .content.sha;exit \"$r\";};trap publish EXIT;echo \"STAGE=$st IMAGE=$img\" > \"$f\";fetch(){ gh api \"repos/$repo/contents/$1/$2?ref=$3\" --jq .content|base64 -d > \"$4\";[[ $(git hash-object \"$4\") == \"$5\" ]];};stage=packet;python3 -B -c 'import pathlib,sys,json,os,uuid,hashlib\np=pathlib.Path(\"/tmp/dots-r2-r7-stage-ready-0592.oNgC6txw/R2/packet.json\"); old=pathlib.Path(\"/tmp/dots-r2-real-freshscope-4235672d.rGjBJiQM/packet.json\")\ndef load(f,h):\n assert f.is_file() and not f.is_symlink()\n b=f.read_bytes();assert hashlib.sha256(b).hexdigest()==h\n return b,json.loads(b)\nrb,a=load(p,\"6e65a0f2a6601f092890651994b85f196a8a057d1218158e679310e19f199af0\")\n_,b=load(old,\"396f41842716d385ce61f187172204addae43cbc2dbf79cdb3e187461f515f09\")\nassert a.keys()==b.keys() and [k for k in a if a[k]!=b[k]]==[\"request_id\"] and b[\"request_id\"]==\"695fc1ba-cd61-48b3-9235-2065ceedacd5\"\nnew=str(uuid.uuid4());assert new not in [a[\"request_id\"],b[\"request_id\"]];assert rb.count(a[\"request_id\"].encode())==1\nraw=rb.replace(a[\"request_id\"].encode(),new.encode());v=json.loads(raw);assert v[\"request_id\"]==new;v[\"request_id\"]=a[\"request_id\"];assert v==a\nf=pathlib.Path(sys.argv[1])/\"packet.json\"\nwith f.open(\"xb\") as h:h.write(raw);h.flush();os.fsync(h.fileno())\nprint(\"ORIGINAL_PACKET_UUID_ONLY_BYTE_REPLACEMENT=true\");print(\"NEW_UUID=\"+new);print(\"PACKET_SHA256=\"+hashlib.sha256(raw).hexdigest());print(\"NO_REGISTER_NO_RUNTIME_NO_MODEL=true\")\n' \"$st\" >> \"$f\";stage=complete"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
