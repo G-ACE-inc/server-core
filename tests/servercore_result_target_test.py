@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import servercore_result_target as target  # noqa: E402
 
-EXPECTED_REGISTERED = [376, 380, 446, 467]
+EXPECTED_REGISTERED = [376, 380, 446, 467, 485]
 
 
 class ResultTargetTests(unittest.TestCase):

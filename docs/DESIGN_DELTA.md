@@ -1471,3 +1471,6 @@ Existing Owner monotonic draft preparation from PR479 is the only mutation path.
 
 ## Control #469 — Contabo Sink publisher liveness recovery
 The existing Sink bootstrap already defines user systemd Restart=always. Previously a fatal publisher-loop exception could terminate only the daemon thread, leaving the UNIX query socket deceptively healthy and durable publication pending indefinitely. The existing Server now binds the one publisher thread, fails closed on new connections when it stops, allows already admitted result-only handlers to drain, and exits nonzero on completion or the bounded 35-second deadline for that same existing service restart. No command replay, new service, role, credential or registry mutation. A lost ACK remains an unknown result-only outcome; the existing atomic ledger, Writer pending markers, exact publication pin and duplicate readback remain authoritative. Ordinary shutdown and recoverable publication backoff retain prior behavior. Actual Host adoption/auto-restart readback still separate.
+
+## Control #469 — prepared capacity successor #485
+Existing ordered registry: [376, 380, 446, 467] → [376, 380, 446, 467, 485]. Preserve dispatch/physical ceilings, durable pin, old receipts and authorization; no Host change or automatic main update. Owner review/CI/Source adoption and actual Sink parity remain required.
