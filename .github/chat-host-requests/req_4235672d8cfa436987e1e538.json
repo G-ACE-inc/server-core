@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8179956282",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "repo_sha": "d354229f5b8329bc9af8c7852bdc81b056847445",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;st=/tmp/dots-r2-real-cumulative-8035e24b.9Gvsr7Ap;[[ $(gh api \"repos/$repo\" --jq .private) == true && -O \"$st\" && ! -e \"$st/dispatched\" && ! -e \"$st/start.private.json\" ]];f=\"$st/exact-previous-terminals.txt\";[[ ! -e \"$f\" ]];{ for spec in '18948:/tmp/dots-r2-real-14k-t6-window-0743.H2osEKqs:run_my8geyb4_ec9a65721e:c9bc9a3910cc90337a943db1931f7148032eccb8497b6919a465433c9d6009e1' '18952:/tmp/dots-r2-real-freshscope-4235672d.rGjBJiQM:run_my8mg7wj_2cd292e771:396f41842716d385ce61f187172204addae43cbc2dbf79cdb3e187461f515f09';do IFS=: read -r p q id h <<< \"$spec\";[[ $(sha256sum \"$q/packet.json\"|cut -d' ' -f1) == \"$h\" ]];curl --noproxy '*' --max-time 10 -fsS -H 'Content-Type: application/json' --data-binary @\"$q/packet.json\" \"http://127.0.0.1:$p/v1/develop/lookup\"|python3 -c 'import json,sys;j=json.load(sys.stdin);d=(j.get(\"run_status\")or{}).get(\"durable\")or{};assert j[\"run_id\"]==sys.argv[1] and d[\"job_status\"]==\"BLOCKED\" and d[\"active_in_process\"] is False;print(json.dumps(dict(run_id=j[\"run_id\"],generation=d[\"generation\"],job=d[\"job_status\"],active_in_process=False)))' \"$id\";done;docker inspect dots-e07-real-native-20261229-1216-run --format '{{.Id}} {{.Image}} {{.State.Status}} {{.RestartCount}}';printf 'NO_DISPATCH_MARKER=true\\n';} > \"$f\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Current exact previous R2 and E07 terminal guard before fresh cumulative\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$f\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-cumulative-exact-prior-terminal-8035e24b.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
