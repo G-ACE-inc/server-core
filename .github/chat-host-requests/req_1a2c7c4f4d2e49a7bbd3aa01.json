@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8184920452",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -S -B -c 'exec(\"import os, stat, pathlib, json, subprocess, base64\\np=pathlib.Path(\\\"/mnt/f/G-ACE-KB/data/learning/learning-assets.sqlite3\\\")\\nf=pathlib.Path(\\\"/mnt/f\\\")\\nout={\\\"scope\\\":\\\"HISTORICAL_F_LEARNING_ASSET_EXACT_STAT_ONLY\\\",\\\"no_file_open_query_hash_or_transfer\\\":True}\\ntry:\\n if not os.path.ismount(f) or not os.statvfs(f).f_flag&os.ST_RDONLY:raise PermissionError(\\\"F_NOT_READ_ONLY\\\")\\n if p.parent.resolve()!=p.parent:raise PermissionError(\\\"PARENT_ALIAS_DENIED\\\")\\n try:\\n  s=p.lstat();out[\\\"exists\\\"]=True\\n  out[\\\"regular\\\"]=stat.S_ISREG(s.st_mode);out[\\\"symlink\\\"]=stat.S_ISLNK(s.st_mode)\\n  if out[\\\"regular\\\"] and not out[\\\"symlink\\\"]:out.update(size_bytes=s.st_size,mtime_ns=s.st_mtime_ns)\\n except FileNotFoundError:out[\\\"exists\\\"]=False\\nexcept (OSError,PermissionError) as e:out[\\\"stat_access\\\"]=type(e).__name__\\nrepo=\\\"seigo-gace/gaybbs-private-diagnostics\\\";branch=\\\"dots/formal-integration-20261228\\\";path=\\\"dots-formal-lord-20261228/gserver-learning-historical-existing-asset-stat-1242.json\\\"\\ndef api(args,data=None):\\n p=subprocess.run([\\\"gh\\\",\\\"api\\\",*args],input=json.dumps(data) if data is not None else None,stdin=subprocess.DEVNULL if data is None else None,capture_output=True,text=True,timeout=20)\\n if p.returncode:raise RuntimeError(\\\"PRIVATE_METADATA_DELIVERY_UNVERIFIED\\\")\\n return json.loads(p.stdout)\\nd=api([\\\"repos/\\\"+repo]);assert d.get(\\\"private\\\") is True and d.get(\\\"visibility\\\")==\\\"private\\\" and d.get(\\\"full_name\\\")==repo\\ndata=(json.dumps(out,sort_keys=True,indent=2)+\\\"\\\\n\\\").encode()\\nres=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path,\\\"--method\\\",\\\"PUT\\\",\\\"--input\\\",\\\"-\\\"],{\\\"message\\\":\\\"Preserve exact historical F asset stat metadata only\\\",\\\"branch\\\":branch,\\\"content\\\":base64.b64encode(data).decode()})\\nback=api([\\\"repos/\\\"+repo+\\\"/contents/\\\"+path+\\\"?ref=\\\"+branch]);assert base64.b64decode(back[\\\"content\\\"])==data\\nprint(json.dumps({\\\"metadata_private\\\":True,\\\"private_blob_sha\\\":back[\\\"sha\\\"],\\\"private_commit_sha\\\":res[\\\"commit\\\"][\\\"sha\\\"]},separators=(\\\",\\\",\\\":\\\")))\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
