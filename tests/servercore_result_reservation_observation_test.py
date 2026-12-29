@@ -197,6 +197,18 @@ class ReservationTests(unittest.TestCase):
         self.assertFalse(reservation.project_writer_record(wf, {**done, "request_fingerprint": "b"*64},
                          file_request_id=rid(3), marker_present=False)["identity_verified"])
 
+    def test_distinct_workflow_runs_of_same_verified_effect_count_once(self):
+        self.admission.append({**self.admission[0], "run_id": 101, "state": "SENDER_UNKNOWN"})
+        self.admission.append({**self.admission[0], "run_id": 102, "state": "NO_SEND_TERMINAL",
+                               "no_send_verified": True})
+        observed = self.observer().reservation_snapshot(MAIN, CONTRACT)
+        self.assertEqual((observed["status"], observed["request_count"], observed["queued"]),
+                         ("VERIFIED", 5, 1))
+        self.assertEqual(self.calls, [reservation.exact_gateway_path(rid(1))])
+        self.admission[-1]["command_sha256"] = "a"*64
+        self.assertEqual(self.observer().reservation_snapshot(MAIN, CONTRACT)["reason"],
+                         "REQUEST_DUPLICATE_CONFLICT")
+
     def test_unbound_sender_id_or_cross_host_writer_cannot_vanish(self):
         self.admission.append({**workflow(6), "request_id": None, "command_id": "dev.job"})
         unknown = self.observer().reservation_snapshot(MAIN, CONTRACT)
