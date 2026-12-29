@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/483#issuecomment-8185847764",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -eu; umask 077; d=$(mktemp -d /tmp/gserver-469-isolated-literal.XXXXXXXX); f=\"$d/cutover.py\"; gh api repos/seigo-gace/gaybbs-private-diagnostics/git/blobs/7f99c1827d9a45d60da03063ad873703d9d20b0b --jq .content | base64 -d >\"$f\"; test \"$(sha256sum \"$f\" | cut -d' ' -f1)\" = a00249061ede7ff9ebabd9152fe68ba3a3baf42e28d9b9b83d9020c71648f688; test \"$(git hash-object --no-filters \"$f\")\" = 7f99c1827d9a45d60da03063ad873703d9d20b0b; python3 -I -B -c 'import sys;compile(open(sys.argv[1],\"rb\").read(),sys.argv[1],\"exec\")' \"$f\"; python3 -I -B \"$f\" --self-test >\"$d/selftest.log\" 2>&1 || { printf \"LITERAL_SELFTEST_FAILED\\n\"; exit 1; }; grep -Fxq ISOLATED_GIT_LITERAL_TRANSACTION_SELFTEST_PASS \"$d/selftest.log\"; grep -Fxq SELFTEST_EXACT_LITERAL_PAIR_AND_DIRTY_INDEX_PASS \"$d/selftest.log\"; grep -Fxq SELFTEST_EXACT_LITERAL_ROLLBACK_MODE_MTIME_PASS \"$d/selftest.log\"; grep -Fxq SELFTEST_PARTIAL_FAILURE_RESTORE_UNRELATED_PASS \"$d/selftest.log\"; python3 -I -B -c 'import json,sys;d=json.loads(open(sys.argv[1]).readline());assert d[\"test\"]==\"original_git_apply_under_umask077\" and d[\"result\"]==\"PASS\";print(\"LITERAL_SELFTEST_PASS_GIT_MODE0600\" if d[\"actual_final_modes\"]==[\"0o600\",\"0o600\"] and d[\"original_verify_meta_would_reject\"] else \"LITERAL_SELFTEST_PASS_GIT_OTHER_MODE\")' \"$d/selftest.log\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
