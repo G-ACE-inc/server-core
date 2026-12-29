@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/pull/483#issuecomment-8185847764",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -B -c 'exec(\"import os,pwd,subprocess,pathlib\\nassert pwd.getpwuid(os.geteuid()).pw_name==\\\"gace\\\"\\nc=pathlib.Path(\\\"/home/gace/server-core\\\"); r=pathlib.Path(\\\"/home/gace/Project/Gserver/repository\\\")\\nenv=dict(os.environ,GIT_OPTIONAL_LOCKS=\\\"0\\\")\\ndef git(p,*a):return subprocess.check_output([\\\"git\\\",\\\"-C\\\",str(p),*a],text=True,env=env).strip()\\nassert git(c,\\\"rev-parse\\\",\\\"HEAD\\\")==\\\"7404e7b1cb43c8850b1cd10648df89b17119d122\\\" and not git(c,\\\"status\\\",\\\"--porcelain\\\",\\\"--untracked-files=no\\\")\\nassert git(r,\\\"rev-parse\\\",\\\"HEAD\\\")==\\\"422bca2963b80ac2d051263fa4c35d35d25b0965\\\"\\nfound=tuple(git(r,\\\"hash-object\\\",\\\"--no-filters\\\",x) for x in (\\\"scripts/gserver_terminal_host.py\\\",\\\"scripts/gserver_terminal_operational_check.py\\\"))\\nold=(\\\"660cf185616bf2379d3825d624e32be0b50131f5\\\",\\\"afa2dc08f4c33a3aa92bfd148bd75877eb9ccedc\\\")\\nnew=(\\\"11d31f3a1e2ddd3c5c4498bd98e4373da4998f98\\\",\\\"a119f75f9d74e6d6e4f3023475adce4eeaba2786\\\")\\nassert found in (old,new)\\ndef health(url,local=False):\\n return subprocess.check_output([\\\"curl\\\",*([\\\"--noproxy\\\",\\\"*\\\"] if local else []),\\\"--silent\\\",\\\"--max-time\\\",\\\"4\\\",\\\"--output\\\",\\\"/dev/null\\\",\\\"--write-out\\\",\\\"%{http_code}\\\",url],text=True).strip()\\nassert health(\\\"http://127.0.0.1:8790/healthz\\\",True)==health(\\\"https://gserver-terminal.asterav8.jp/healthz\\\")==\\\"200\\\"\\nprint(\\\"PR483_GSERVER_OLD_COMPATIBLE_OK\\\" if found==old else \\\"PR483_GSERVER_NEW_PAIRED_OK\\\")\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
