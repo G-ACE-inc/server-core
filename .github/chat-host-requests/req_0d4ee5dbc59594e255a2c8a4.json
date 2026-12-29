@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8192002076",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-r2-build-diag.XXXXXXXX);python3 -B -c 'import json, pathlib, hashlib, os, stat, re, subprocess\nrid=\"req_86d21078defb6a1bcfd5e84d\"\nroot=pathlib.Path(\"/home/admin1/logs/servercore-service-deploy\")\ndef read(p,limit):\n s=p.lstat()\n assert stat.S_ISREG(s.st_mode) and not p.is_symlink() and s.st_size<=limit\n return p.read_bytes()\ndef digest(x):return hashlib.sha256(x).hexdigest()\nr=json.loads(read(root/(rid+\".json\"),65536))\nassert r[\"request_id\"]==rid and r[\"state\"]==\"FAIL\" and r[\"exit_code\"]==1\nstdout=r.get(\"stdout\",\"\").encode();stderr=r.get(\"stderr\",\"\").encode()\nassert len(stdout)==226 and digest(stdout)==\"a1920552894967dafb609882871d7804b90a01e833fc5f04f805c6a627fc437f\"\nassert len(stderr)==116 and digest(stderr)==\"1d20cfe13ed003c3ec64a4a998d74585e6b60e7745978330f71b9d8cf57f2d52\"\nout={\"request_id\":rid,\"ledger_digest_verified\":True,\"stdout_bytes\":len(stdout),\"stderr_bytes\":len(stderr),\"private_error_marker\":None,\"stages\":[]}\nfor label,b in ((\"stdout\",stdout),(\"stderr\",stderr)):\n t=b.decode(\"utf-8\",\"replace\");safe=t[:500] if not re.search(r\"(?i)password|secret|api[_-]?key|bearer|access[_-]?token|private[_-]?key|authorization\",t) else None\n out[label+\"_safe\"]=safe\nstages=list(pathlib.Path(\"/tmp\").glob(\"dots-r2-locator-v2-image.*\"));assert len(stages)<=4\nfor p in stages:\n s=p.lstat()\n assert stat.S_ISDIR(s.st_mode) and not p.is_symlink()\n f=p/\"result.txt\"\n if not f.exists():continue\n b=read(f,32768);t=b.decode(\"utf-8\",\"strict\")\n if not t.startswith(\"STAGE=\"+str(p)+\" IMAGE=sha256:a19287f6f33a7263007b74ffe0ef5ffc46d802e13da4521cb9b5e72fa2823cb1\"):continue\n q={\"stage\":str(p),\"result_sha256\":digest(b),\"result\":t if not re.search(r\"(?i)password|secret|api[_-]?key|bearer|access[_-]?token|private[_-]?key|authorization\",t) else None}\n for n in (\"packet.json\",\"override.yml\",\"build.log\"):\n  x=p/n\n  if x.exists():\n   z=read(x,1048576);q[n]={\"bytes\":len(z),\"sha256\":digest(z)}\n out[\"stages\"].append(q)\ndef docker(args):\n q=subprocess.run([\"docker\"]+args,capture_output=True,text=True,timeout=10)\n return {\"exit\":q.returncode,\"value\":q.stdout.strip() if q.returncode==0 else None}\nout[\"candidate_image\"]=docker([\"image\",\"inspect\",\"dots/lord-r2-locator:20261229-d3272333\",\"--format\",\"{{.Id}}\"])\nout[\"new_volume\"]=docker([\"volume\",\"inspect\",\"dots-r2-real-20261229-d3272333-runtime\",\"--format\",\"{{.Name}}\"])\nout[\"new_project\"]=docker([\"ps\",\"-a\",\"--filter\",\"label=com.docker.compose.project=dots-r2-real-20261229-d3272333\",\"--format\",\"{{.ID}}\"])\nprint(json.dumps(out,ensure_ascii=False))\n' > \"$d/result.json\";python3 -c 'import json,base64,sys;print(json.dumps(dict(message=\"Read existing R2 V2 image prep terminal ledger and exact stage, no reexecution\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/result.json\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/r2-locator-v2-build-terminal-diagnostic-55a2c8a4.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
