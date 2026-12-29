@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8177673477",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != PRIVATE ]; then printf 'PRIVATE_PROOF_UNAVAILABLE\\n'; exit 45; fi; data=$(python3 -B -c 'exec(\"import pathlib,json,hashlib,subprocess,base64,sys\\nroot=\\\"/home/gace/server-core\\\"\\ndef g(*a):return subprocess.check_output([\\\"git\\\",\\\"--no-optional-locks\\\",\\\"-C\\\",root,*a],text=True,timeout=15).strip()\\nhead=g(\\\"rev-parse\\\",\\\"HEAD\\\"); blob=g(\\\"hash-object\\\",\\\"--no-filters\\\",\\\"operations/github-project-bounded-host.json\\\"); dirty=list(filter(None,g(\\\"diff\\\",\\\"--no-renames\\\",\\\"--name-only\\\").splitlines())); staged=list(filter(None,g(\\\"diff\\\",\\\"--cached\\\",\\\"--name-only\\\").splitlines()))\\nz=json.loads(pathlib.Path(root,\\\"operations/github-project-bounded-host.json\\\").read_text())[\\\"result_return\\\"]\\nsvc=subprocess.run([\\\"systemctl\\\",\\\"--user\\\",\\\"--no-pager\\\",\\\"show\\\",\\\"gserver-terminal-host.service\\\",\\\"-p\\\",\\\"ActiveState\\\",\\\"-p\\\",\\\"SubState\\\",\\\"-p\\\",\\\"MainPID\\\",\\\"-p\\\",\\\"ExecMainStartTimestamp\\\"],capture_output=True,text=True,timeout=10)\\nresult={\\\"current_head\\\":head,\\\"current_contract_blob\\\":blob,\\\"current_branch\\\":g(\\\"branch\\\",\\\"--show-current\\\"),\\\"origin_matches\\\":g(\\\"remote\\\",\\\"get-url\\\",\\\"origin\\\") in (\\\"https://github.com/G-ACE-inc/server-core.git\\\",\\\"git@github.com:G-ACE-inc/server-core.git\\\"),\\\"dirty_paths\\\":dirty,\\\"staged_paths\\\":staged,\\\"current_pool_primary\\\":z.get(\\\"issue_number\\\"),\\\"current_pool_successors\\\":z.get(\\\"successor_issue_numbers\\\"),\\\"current_ceiling\\\":z.get(\\\"dispatch_comment_ceiling\\\"),\\\"service_status\\\":svc.stdout.strip().splitlines()}\\nrid=\\\"req_8ed77a8eca57672a441cb4e2\\\"\\ntry:\\n d=json.loads(pathlib.Path(\\\"/home/gace/.local/state/gserver-terminal/results\\\",rid+\\\".json\\\").read_text()); x=d[\\\"result\\\"]; out=x[\\\"stdout\\\"]; result[\\\"old_receipt_matches\\\"]=d[\\\"state\\\"]==\\\"COMPLETED\\\" and x[\\\"exit_code\\\"]==42 and len(out.encode())==128 and hashlib.sha256(out.encode()).hexdigest()==\\\"bfc8b09c93ddb1d396798c2b22c797a5acfc0195f98f787b7806ea2cf65b3095\\\"\\nexcept Exception: result[\\\"old_receipt_matches\\\"]=False\\nb=json.dumps(result,sort_keys=True,indent=2).encode();print(json.dumps({\\\"message\\\":\\\"Preserve Gserver Terminal current shared Source readback\\\",\\\"branch\\\":\\\"dots/formal-integration-20261228\\\",\\\"content\\\":base64.b64encode(b).decode(\\\"ascii\\\")}))\\n\")') || { printf 'READBACK_PREPARATION_FAILED\\n'; exit 46; }; printf '%s' \"$data\" | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-terminal-recovery-readback-req_d2d4bd00276697e4b6524e55.json --input - --jq .commit.sha 2>/dev/null || { printf 'PRIVATE_PROOF_WRITE_FAILED\\n'; exit 47; }; printf 'GSERVER_PRIVATE_READBACK_PUBLISHED\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
