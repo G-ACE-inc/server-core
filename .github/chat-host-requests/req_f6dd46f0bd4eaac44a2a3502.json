@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/gace-dev-kb/issues/17",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "set -euo pipefail; exe=$(wslpath -u 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' 2>/dev/null || true); [ -n \"$exe\" ] && [ -x \"$exe\" ]; data=$(timeout 30s \"$exe\" -NoProfile -NonInteractive -Command '$ErrorActionPreference='\\''Stop'\\'';$r='\\''F:\\G-ACE-KB\\repo'\\'';$o=[ordered]@{schema='\\''gace.kb.owner-source-identity.v1'\\'';status='\\''NOT_VERIFIED'\\'';head=$null;files=@();no_mutation=$true};try{if(Get-Command git -ErrorAction SilentlyContinue){$head=((& git -C $r rev-parse HEAD 2>$null)|Out-String).Trim();if($LASTEXITCODE -eq 0 -and $head -cmatch '\\''^[0-9a-f]{40}$'\\''){$o.head=$head}};$names=@('\\''scripts/check-modulecatalog-kb-runtime-windows.ps1'\\'','\\''scripts/verify_modulecatalog_runtime_projection.py'\\'','\\''scripts/runtime_corpus_integrity.py'\\'','\\''scripts/gace_kb_chat_bridge.py'\\'');$sha=[Security.Cryptography.SHA256]::Create();try{foreach($n in $names){$p=Join-Path $r $n;if(-not(Test-Path -LiteralPath $p -PathType Leaf)){throw '\\''missing'\\''};$f=[IO.File]::Open($p,'\\''Open'\\'','\\''Read'\\'','\\''Read'\\'');try{if($f.Length -le 0 -or $f.Length -gt 262144){throw '\\''bounds'\\''};$b=New-Object byte[] ([int]$f.Length);$nn=0;while($nn -lt $b.Length){$c=$f.Read($b,$nn,$b.Length-$nn);if($c -le 0){throw '\\''short'\\''};$nn+=$c};if($f.ReadByte() -ne -1){throw '\\''changed'\\''};$enc=[Text.UTF8Encoding]::new($false,$true);$normalized=$enc.GetBytes($enc.GetString($b).Replace(\"`r`n\",\"`n\"));$o.files+=,[ordered]@{path=$n;bytes=$b.Length;raw_sha256=([BitConverter]::ToString($sha.ComputeHash($b))).Replace('\\''-'\\'','\\'''\\'').ToLowerInvariant();lf_sha256=([BitConverter]::ToString($sha.ComputeHash($normalized))).Replace('\\''-'\\'','\\'''\\'').ToLowerInvariant()}}finally{$f.Dispose()}}}finally{$sha.Dispose()};$o.status='\\''IDENTITY_OBSERVED'\\''}catch{$o.status='\\''IDENTITY_INCOMPLETE'\\''};$o|ConvertTo-Json -Compress -Depth 5' 2>/dev/null | python3 -B -c 'import sys,json,re; b=sys.stdin.buffer.read(8193); assert len(b)<=8192; x=json.loads(b.decode(\"utf-8-sig\")); assert set(x)=={\"schema\",\"status\",\"head\",\"files\",\"no_mutation\"} and x[\"schema\"]==\"gace.kb.owner-source-identity.v1\" and x[\"no_mutation\"] is True and x[\"status\"] in {\"IDENTITY_OBSERVED\",\"IDENTITY_INCOMPLETE\",\"NOT_VERIFIED\"}; assert x[\"head\"] is None or re.fullmatch(\"[0-9a-f]{40}\",x[\"head\"]); allowed={\"scripts/check-modulecatalog-kb-runtime-windows.ps1\",\"scripts/verify_modulecatalog_runtime_projection.py\",\"scripts/runtime_corpus_integrity.py\",\"scripts/gace_kb_chat_bridge.py\"}; assert isinstance(x[\"files\"],list) and len(x[\"files\"])<=4 and len({m.get(\"path\") for m in x[\"files\"]})==len(x[\"files\"]); assert all(set(m)=={\"path\",\"bytes\",\"raw_sha256\",\"lf_sha256\"} and m[\"path\"] in allowed and type(m[\"bytes\"]) is int and 0<m[\"bytes\"]<=262144 and re.fullmatch(\"[0-9a-f]{64}\",m[\"raw_sha256\"]) and re.fullmatch(\"[0-9a-f]{64}\",m[\"lf_sha256\"]) for m in x[\"files\"]); print(json.dumps(x,separators=(\",\",\":\")))' 2>/dev/null); if ! command -v gh >/dev/null 2>&1 || [ \"$(gh repo view seigo-gace/gaybbs-private-diagnostics --json visibility --jq .visibility 2>/dev/null || true)\" != 'PRIVATE' ]; then printf 'IDENTITY_PRIVATE_OUTPUT_UNAVAILABLE=true\\n'; exit 1; fi; printf '%s\\n' \"$data\" | python3 -B -c 'import sys,json,base64; s=sys.stdin.buffer.read(8193); assert len(s)<=8192; print(json.dumps({\"message\":\"Preserve nonsecret Gserver Windows KB source identity\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(s).decode(\"ascii\")}))' | gh api --method PUT repos/seigo-gace/gaybbs-private-diagnostics/contents/dots-formal-lord-20261228/gserver-windows-kb-source-identity-req_f6dd46f0bd4eaac44a2a3502.json --input - --jq .commit.sha 2>/dev/null; printf 'IDENTITY_PRIVATE_OUTPUT_PUBLISHED=true\\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
