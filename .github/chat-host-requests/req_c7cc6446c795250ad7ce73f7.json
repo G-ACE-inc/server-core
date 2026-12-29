@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/469#issuecomment-8191213065",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -B -c 'exec(\"import os,stat,pathlib,subprocess,json,hashlib\\nR=pathlib.Path(\\\"/home/gace/Project/Gserver/repository\\\")\\nB=pathlib.Path(\\\"/home/gace/.serverterminal-rollback-469-5e1ffc26563681ef/manifest.json\\\")\\nP=(\\\"scripts/gserver_terminal_host.py\\\",\\\"scripts/gserver_terminal_operational_check.py\\\")\\nOLD=(\\\"660cf185616bf2379d3825d624e32be0b50131f5\\\",\\\"afa2dc08f4c33a3aa92bfd148bd75877eb9ccedc\\\")\\ndef raw(*a):\\n q=subprocess.run([\\\"git\\\",\\\"--no-optional-locks\\\",\\\"-c\\\",\\\"core.hooksPath=/dev/null\\\",\\\"-c\\\",\\\"core.fsmonitor=false\\\",\\\"-C\\\",str(R),*a],capture_output=True,timeout=15,env=dict(os.environ,GIT_OPTIONAL_LOCKS=\\\"0\\\"))\\n assert q.returncode==0\\n return q.stdout\\ndef sha(x):return hashlib.sha256(x).hexdigest()\\ndef observe():\\n targets={}\\n for x in raw(\\\"status\\\",\\\"--porcelain\\\",\\\"-z\\\",\\\"--untracked-files=all\\\",\\\"--\\\",*P).split(b\\\"\\\\0\\\"):\\n  if not x:continue\\n  assert len(x)>3 and x[2:3]==b\\\" \\\"\\n  name=x[3:].decode();code=x[:2].decode()\\n  assert name in P and name not in targets and code in (\\\"M \\\",\\\"A \\\",\\\"MM\\\",\\\"AM\\\")\\n  targets[name]=code\\n other=raw(\\\"status\\\",\\\"--porcelain\\\",\\\"-z\\\",\\\"--untracked-files=all\\\",\\\"--\\\",\\\".\\\",*[\\\":(exclude)\\\"+p for p in P])\\n untracked=[x[3:] for x in other.split(b\\\"\\\\0\\\") if x.startswith(b\\\"?? \\\")]\\n generated=sum(\\\"__pycache__\\\" in pathlib.PurePosixPath(x.decode(\\\"utf-8\\\",errors=\\\"surrogateescape\\\")).parts and x.endswith(b\\\".pyc\\\") for x in untracked)\\n return {\\\"full\\\":sha(raw(\\\"status\\\",\\\"--porcelain\\\",\\\"-z\\\",\\\"--untracked-files=all\\\")),\\\"index\\\":sha(raw(\\\"diff\\\",\\\"--cached\\\",\\\"--binary\\\",\\\"--no-ext-diff\\\")),\\\"other_tracked\\\":sha(raw(\\\"diff\\\",\\\"--binary\\\",\\\"--no-ext-diff\\\",\\\"--\\\",\\\".\\\",*[\\\":(exclude)\\\"+p for p in P])),\\\"other_status\\\":sha(other),\\\"other_untracked_count\\\":len(untracked),\\\"known_python_cache_count\\\":generated,\\\"target_codes\\\":targets}\\ntry:\\n assert os.geteuid()==1000 and raw(\\\"rev-parse\\\",\\\"HEAD\\\").strip().decode()==\\\"422bca2963b80ac2d051263fa4c35d35d25b0965\\\"\\n common=pathlib.Path(\\\"/home/gace/server-core\\\")\\n def cg(*a):return subprocess.check_output([\\\"git\\\",\\\"--no-optional-locks\\\",\\\"-c\\\",\\\"core.hooksPath=/dev/null\\\",\\\"-c\\\",\\\"core.fsmonitor=false\\\",\\\"-C\\\",str(common),*a],timeout=15).strip()\\n assert common.resolve()==common and cg(\\\"rev-parse\\\",\\\"HEAD\\\")==b\\\"7404e7b1cb43c8850b1cd10648df89b17119d122\\\" and not cg(\\\"status\\\",\\\"--porcelain\\\",\\\"--untracked-files=no\\\")\\n assert tuple(raw(\\\"hash-object\\\",\\\"--no-filters\\\",p).strip().decode() for p in P)==OLD\\n st=B.lstat();fd=os.open(B,os.O_RDONLY|os.O_NOFOLLOW)\\n with os.fdopen(fd,\\\"rb\\\") as f:\\n  t=os.fstat(f.fileno());assert B.resolve()==B and stat.S_ISREG(st.st_mode) and st.st_uid==1000 and stat.S_IMODE(st.st_mode)==0o600 and (st.st_dev,st.st_ino)==(t.st_dev,t.st_ino) and 0<st.st_size<=1048576\\n  old=json.loads(f.read(st.st_size+1))[\\\"before\\\"]\\n a=observe();b=observe()\\n assert a==b\\n if a[\\\"index\\\"]!=old[\\\"index\\\"] or a[\\\"other_tracked\\\"]!=old[\\\"other_tracked\\\"]:print(\\\"GSERVER_FRESH_STATUS_BLOCKED_INDEX_OR_TRACKED\\\")\\n elif a[\\\"target_codes\\\"]!={P[0]:\\\"M \\\",P[1]:\\\"A \\\"}:print(\\\"GSERVER_FRESH_STATUS_BLOCKED_TARGET_CODES\\\")\\n elif a[\\\"full\\\"]==old[\\\"status\\\"]:print(\\\"GSERVER_FRESH_STATUS_TARGETS_M_A_HISTORIC_EQUAL\\\")\\n else:print(\\\"GSERVER_FRESH_STATUS_TARGETS_M_A_CURRENT_OTHER_STABLE_HISTORIC_FULL_DRIFT_N_\\\"+str(a[\\\"other_untracked_count\\\"])+\\\"_PY_CACHE_\\\"+str(a[\\\"known_python_cache_count\\\"]))\\nexcept Exception:print(\\\"GSERVER_FRESH_STATUS_BLOCKED_UNVERIFIED\\\")\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
