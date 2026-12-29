@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/G-ACE-inc/server-core/issues/467#issuecomment-8195192502",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "repo_sha": "7404e7b1cb43c8850b1cd10648df89b17119d122",
+    "command": "python3 -B -c 'import os,stat,pathlib,json,hashlib\nP=pathlib.Path\nchecks={\n\"formal\":(\"/tmp/dots-approved-pair-restore.SEEElbDS/activity-new.cjs\",\"a30b9af4f9857be5b9b6b88ee4f0770af7b07a4721e3d0af0a650f94b84c8358\"),\n\"gate\":(\"/tmp/dots-r2-real-2119.NQPsytdW/active-gate.py\",\"66fe5f97216ed07599cc5f44119d4c22707dfcca0a3875d94347fca840c6c207\"),\n\"residual\":(\"/tmp/dots-r2-first-refusal-704531fc-r1.X9gkkX9n/residual-activity.cjs\",\"7a623a226b982815529252b711d47c7c9ea8297e2180b1bc9e53744ca60a41ba\"),\n\"current\":(\"/tmp/dots-r2-first-refusal-704531fc-r1.X9gkkX9n/current-terminal-classifier.cjs\",\"82cf0fc90d8a3044e8a367c53a0a3808fef00feac3314f115d4fcc471e71a7e7\"),\n\"canonical\":(\"/home/admin1/projects/ai-core/.ai-core/personal-runtime-canonical-a13.yml\",\"dfc9644c76fad4ace33457e116a1530f132f48731adddbaa91d6bf0496870ccd\")}\ndef load(path,cap):\n p=P(path)\n try:\n  a=p.lstat()\n  if p.resolve()!=p or not stat.S_ISREG(a.st_mode) or a.st_uid!=os.geteuid() or a.st_size>cap:return \"UNVERIFIED\",None\n  fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW)\n  with os.fdopen(fd,\"rb\") as f:\n   b=os.fstat(f.fileno());raw=f.read(cap+1);c=os.fstat(f.fileno())\n  if (a.st_dev,a.st_ino,a.st_size,a.st_mtime_ns)!=(b.st_dev,b.st_ino,b.st_size,b.st_mtime_ns) or (b.st_size,b.st_mtime_ns)!=(c.st_size,c.st_mtime_ns) or len(raw)!=a.st_size:return \"CHANGED\",None\n  return \"PRESENT\",raw\n except FileNotFoundError:return \"ABSENT\",None\n except OSError:return \"UNVERIFIED\",None\nassert os.geteuid()==1000\nr={}\nfor k,(p,e) in checks.items():\n state,raw=load(p,1048576);h=hashlib.sha256(raw).hexdigest() if raw is not None else None\n r[k]={\"state\":state,\"sha256\":h,\"pinned\":h==e}\nrid=\"req_2150aeb2446d2d2ca08d3c6d\";state,b=load(\"/home/admin1/logs/servercore-service-deploy/\"+rid+\".json\",4194304)\nassert state==\"PRESENT\"\nj=json.loads(b);assert j.get(\"request_id\")==rid and j.get(\"state\")==\"FAIL\" and j.get(\"exit_code\")==1\nerr=j.get(\"stderr\");assert isinstance(err,str);raw=err.encode();assert len(raw)==96 and hashlib.sha256(raw).hexdigest()==\"1abd26464df310e2cca33dfa374c010b82b3ddae109b5f7623b81d0b4a6be30d\"\nexpected=(\"sha256sum: \"+checks[\"formal\"][0]+\": No such file or directory\\n\").encode()\nassert raw==expected\nprint(json.dumps({\"preflight_file_metadata\":r,\"old_failure_stderr_class\":\"FORMAL_DISPOSABLE_HELPER_ABSENT\",\"stderr_hash_verified\":True,\"model_dispatch\":False,\"source_mutation\":False},sort_keys=True))\n'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
