@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8257046693",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-codex-resume-dispatch.XXXXXXXX);f=\"$d/probe.sh\";gh api \"repos/$repo/git/blobs/9923e3c9d22c4eb7834af54a009bf23da2a2580c\" --jq .content|base64 -d > \"$f\";[[ $(git hash-object \"$f\") == 9923e3c9d22c4eb7834af54a009bf23da2a2580c ]];s=\"$d/scorer.py\";gh api \"repos/$repo/git/blobs/21b427181b7110aa6f9878a42f560fcec3c07b37\" --jq .content|base64 -d > \"$s\";[[ $(git hash-object \"$s\") == 21b427181b7110aa6f9878a42f560fcec3c07b37 ]];set +e;/usr/bin/python3 -I -S -B \"$f\" \"$s\" > \"$d/result.json\" 2>\"$d/err\";rc=$?;set -e;python3 -I -S -B -c 'import json,base64,sys;z=json.load(open(sys.argv[1]));assert z[\"state\"] in (\"EXACT_NODE_TERMINAL_READBACK_ONLY\",\"HOLD_NODE_READBACK\") and z[\"product_rerun_authorized\"] is False;print(json.dumps(dict(message=\"Exact existing Node sealed terminal diagnostic\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/result.json\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/node-progress-terminal-readback-${d##*.}.json\" --input - --jq .content.sha;exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
