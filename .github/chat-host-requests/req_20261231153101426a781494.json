@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8258214663",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-codex-resume-dispatch.XXXXXXXX);f=\"$d/probe.sh\";gh api \"repos/$repo/git/blobs/158a219b6a8c51a52bd032ecc644d851b1c6170b\" --jq .content|base64 -d > \"$f\";[[ $(git hash-object \"$f\") == 158a219b6a8c51a52bd032ecc644d851b1c6170b ]];for row in \"native-progress-lord-composition-exact-parent-publisher-20261231.py 85d2b50f700907e57a587fa809142703d2db0db6\" \"core986-lord-progress-composition-sealed-readonly-score-20261231.py fedf32cb44014cf4113eaa76316e8c6cb5ecfb83\" \"composition-launch.txt 290e32c5e57afdb0cd5cfe747454bfed187c62f0\"; do read -r n b <<< \"$row\";gh api \"repos/$repo/git/blobs/$b\" --jq .content|base64 -d > \"$d/$n\";[[ $(git hash-object \"$d/$n\") == \"$b\" ]];chmod 400 \"$d/$n\";done;bash -n \"$f\";bash \"$f\" NODE_COMPOSITION"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
