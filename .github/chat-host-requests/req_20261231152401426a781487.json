@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8257472229",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-codex-resume-dispatch.XXXXXXXX);f=\"$d/probe.sh\";gh api \"repos/$repo/git/blobs/dbdfaeb7ab63b9b49e31464f8fc6526457d7b3b9\" --jq .content|base64 -d > \"$f\";[[ $(git hash-object \"$f\") == dbdfaeb7ab63b9b49e31464f8fc6526457d7b3b9 ]];for row in \"native-progress-lord-composition-isolated-product-v2-20261231.sh 18b618d1de0b791cb8b6e9386a8527a1b9feb10a\" \"native-progress-lord-composition-isolated-supervisor-20261231.py 8ebe33011d54091b865c51d0821f444470a91fda\" \"existing-owner-product-terminal-delivery-seal-v8-20261231.py 693fbff333abaaa5bc3bb83ecc1026037076a9cb\"; do read -r name sha <<< \"$row\";gh api \"repos/$repo/git/blobs/$sha\" --jq .content|base64 -d > \"$d/$name\";[[ $(git hash-object \"$d/$name\") == \"$sha\" ]];chmod 400 \"$d/$name\";done;bash -n \"$f\";set +e;bash \"$f\">\"$d/launch.txt\" 2>\"$d/err\";rc=$?;set -e;printf \"OUTER_LAUNCH_EXIT=%s STDERR_BYTES=%s STDERR_SHA256=%s\\n\" \"$rc\" \"$(wc -c <\"$d/err\")\" \"$(sha256sum \"$d/err\"|cut -d\" \" -f1)\" >>\"$d/launch.txt\";python3 -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact isolated Lord owner composition launch separate from product result\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/launch.txt\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/native-progress-lord-composition-launch-${d##*.}.txt\" --input - --jq .content.sha;exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
