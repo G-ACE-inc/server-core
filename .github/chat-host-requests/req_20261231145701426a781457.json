@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8257046693",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-codex-resume-dispatch.XXXXXXXX);f=\"$d/probe.sh\";gh api \"repos/$repo/git/blobs/e532a78607f6447fb7e962e87125785935852b2f\" --jq .content|base64 -d > \"$f\";[[ $(git hash-object \"$f\") == e532a78607f6447fb7e962e87125785935852b2f ]];for row in \"gate-progress.py a5c4e5e284d4baf501e174f0ff97f333222e3f22\" \"gate-status-v3.py d8d04935aef3ffd353a3cfa9c372510317e3727f\" \"fixture-target.py d3eee42f17a033b8f695147621a1d763daf58289\"; do read -r name sha <<< \"$row\";gh api \"repos/$repo/git/blobs/$sha\" --jq .content|base64 -d > \"$d/$name\";[[ $(git hash-object \"$d/$name\") == \"$sha\" ]];chmod 400 \"$d/$name\";done;/usr/bin/python3 -I -S -B \"$f\" \"$d\" >\"$d/manifest.json\";python3 -I -S -B -c 'import json,base64,sys;z=json.load(open(sys.argv[1]));assert z[\"state\"]==\"EXACT_TARGETED_NATIVE_PROGRESS_ELIGIBILITY_CANDIDATE_READY\" and z[\"formal_Runtime_mutation\"]==z[\"model_dispatch\"]==0;print(json.dumps(dict(message=\"Exact native MiMo eligibility corrected source-only candidate\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/manifest.json\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/native-progress-eligibility-candidate-${d##*.}.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
