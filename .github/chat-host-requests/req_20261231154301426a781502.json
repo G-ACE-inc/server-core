@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8258214663",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-codex-resume-dispatch.XXXXXXXX);while read -r name oid;do gh api \"repos/$repo/git/blobs/$oid\" --jq .content|base64 -d > \"$d/$name\";[[ $(git hash-object --no-filters \"$d/$name\") == \"$oid\" ]];done <<'PINS'\nlaunch-core986-cumulative-regression-isolated-v2-20261231.sh 4bc7f6c5864a9d5140a6bd2d608055379587f0cf\ncore986-cumulative-regression-isolated-product-20261231.sh 8683f896448676c95915e6d22240be5cc38164a9\ncore986-cumulative-regression-isolated-supervisor-v2-20261231.py 0f5ee66c8e060e7375333c1b3cc3403a8e60314d\nexisting-owner-product-terminal-delivery-seal-v8-20261231.py 693fbff333abaaa5bc3bb83ecc1026037076a9cb\nrun-core986-cumulative-program17-ingress4-v2-20261231.py 26380cb1ee496d6b25bee9f61c2698d4848fadae\ntest_gate_ingress_real_workload.py c6132bbad3705229430508a5d7ff91197629f1ad\ntest_gate_finite_nonmodel_cap.py 96157f9778c96991ac0a961f6b41c66cedd9baf4\ngate_finite_resource_candidate.py 23d47ba17c816d1686ee264cb28dce7cdde10722\ncensus-66291d.json 66291d8c3c2c12f47793bf8dd685852e7da214f4\nPINS\nbash -n \"$d/launch-core986-cumulative-regression-isolated-v2-20261231.sh\";bash \"$d/launch-core986-cumulative-regression-isolated-v2-20261231.sh\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
