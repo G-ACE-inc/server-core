@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8258636028",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-sdk-cumulative-source-dispatch.XXXXXXXX);while read -r n oid;do gh api \"repos/$repo/git/blobs/$oid\" --jq .content|base64 -d >\"$d/$n\";[[ $(git hash-object --no-filters \"$d/$n\") == \"$oid\" ]];chmod 0400 \"$d/$n\";done <<'PINS'\nbuilder.py 061805b83680e74b2938440fc4288e1e4da5b113\ngenerator.py 36c381c1a3f1afc1d5f93d4506c9a03ccdb66605\nPINS\npython3 -I -S -B \"$d/builder.py\" \"$d/generator.py\" >\"$d/result.json\";python3 -I -S -B -c 'import json,base64,sys;raw=open(sys.argv[1],\"rb\").read();z=json.loads(raw);assert z[\"state\"]==\"EXACT_CUMULATIVE_PROGRESS_INGRESS_SDK_FIXTURE_SOURCE_READY\" and z[\"formal_runtime_mutation\"]==z[\"model_dispatch\"]==0 and z[\"actual_cumulative_fixture_pending\"] is True;print(json.dumps(dict(message=\"Exact isolated cumulative SDK fixture source manifest\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(raw).decode())))' \"$d/result.json\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/sdk-cumulative-source-build-${d##*.}.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
