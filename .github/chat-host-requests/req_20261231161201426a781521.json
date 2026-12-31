@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8258931333",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-certified-dbus-clock-readback.XXXXXXXX);python3 -I -S -B -c 'import os,stat,json,hashlib,sys;f=os.open(\"/home/admin1/logs/servercore-service-deploy/req_20261231161001426a781519.json\",os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC);a=os.fstat(f);assert stat.S_ISREG(a.st_mode) and a.st_uid==1000 and 0<a.st_size<1048576;data=os.read(f,a.st_size+1);b=os.fstat(f);assert len(data)==a.st_size and (a.st_dev,a.st_ino,a.st_mtime_ns,a.st_size)==(b.st_dev,b.st_ino,b.st_mtime_ns,b.st_size);os.close(f);v=json.loads(data);out=v[\"stdout\"].encode();assert v[\"request_id\"]==\"req_20261231161001426a781519\" and v[\"state\"]==\"HOST_COMMAND_PASS\" and v[\"exit_code\"]==0 and len(out)==4263 and hashlib.sha256(out).hexdigest()==\"15d554796b3ca544a22e5f398af8eed3bb3dd5610856f8303138fbb94578cb23\" and not v[\"stderr\"];sys.stdout.buffer.write(out)' > \"$d/proof.txt\";python3 -I -S -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact original no-effect D-Bus clock qualification terminal readback\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/proof.txt\" |gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/core986-dbus-clock-actual-result-${d##*.}.txt\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
