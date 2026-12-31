@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8257472229",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-codex-resume-dispatch.XXXXXXXX);f=\"$d/probe.sh\";gh api \"repos/$repo/git/blobs/da9fa9d47573ac3c7205b5d3903f2cdc3d9ab06e\" --jq .content|base64 -d > \"$f\";[[ $(git hash-object \"$f\") == da9fa9d47573ac3c7205b5d3903f2cdc3d9ab06e ]];for row in \"census.txt bf730568474f8d06867ab8b0fc4dd03bbb353730\" \"draft.json 2a0b172d405b3628cdf9b837bd126384c01e81bf\" \"attestation.json ca931fd1feb1959cb6a22caaf52d1462dff2805a\"; do read -r n b <<< \"$row\";gh api \"repos/$repo/git/blobs/$b\" --jq .content|base64 -d > \"$d/$n\";[[ $(git hash-object \"$d/$n\") == \"$b\" ]];chmod 400 \"$d/$n\";done;/usr/bin/python3 -I -S -B \"$f\" \"$d\" >\"$d/certificate.json\";python3 -I -S -B -c 'import json,base64,sys;z=json.load(open(sys.argv[1]));assert z[\"state\"]==\"INDEPENDENT_TERMINAL_EVIDENCE_CERTIFIED\" and z[\"manager_authorization_granted\"] is False and z[\"model_dispatch\"]==z[\"runtime_mutation\"]==0;print(json.dumps(dict(message=\"Exact current manager certificate from independent actual review, not effect authority\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/certificate.json\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/core986-current-manager-independent-certificate-${d##*.}.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
