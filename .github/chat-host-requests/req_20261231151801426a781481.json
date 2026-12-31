@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8257472229",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-codex-resume-dispatch.XXXXXXXX);f=\"$d/probe.sh\";gh api \"repos/$repo/git/blobs/bc6d339f2f7adb5333947873f313ae0ac41c102c\" --jq .content|base64 -d > \"$f\";[[ $(git hash-object \"$f\") == bc6d339f2f7adb5333947873f313ae0ac41c102c ]];a=\"$d/archive.json\";gh api \"repos/$repo/git/blobs/35c3c1cb9c1e17f55ee2d353e7fd7f9fa84fa537\" --jq .content|base64 -d > \"$a\";[[ $(git hash-object \"$a\") == 35c3c1cb9c1e17f55ee2d353e7fd7f9fa84fa537 ]];set +e;/usr/bin/python3 -I -S -B \"$f\" \"$a\" > \"$d/result.json\" 2>\"$d/err\";rc=$?;set -e;python3 -I -S -B -c 'import json,base64,sys;z=json.load(open(sys.argv[1]));assert z[\"state\"] in (\"EXACT_FAILED_ISOLATED_SDK_TERMINAL_SCOPE_EVIDENCE\",\"HOLD_EXACT_FAILED_SDK_SCOPE\") and z[\"manager_authorization_granted\"] is False;print(json.dumps(dict(message=\"Exact failed SDK isolated test scope proof without reinterpretation or mutation\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/result.json\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/core986-old-sdk-terminal-scope-${d##*.}.json\" --input - --jq .content.sha;exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
