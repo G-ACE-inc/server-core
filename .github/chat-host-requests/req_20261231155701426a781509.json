@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8258636028",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-maintenance-nine-readback-diagnostic.XXXXXXXX);python3 -I -S -B -c 'import os,pathlib as P,json,hashlib,stat; p=P.Path(\"/home/admin1/logs/servercore-service-deploy/req_20261231154801426a781504.json\");q=P.Path(\"/tmp/dots-exact-isolated-terminal-readback.If90BcdD/lord-maintenance-nine.err\"); v=json.loads(p.read_text());e=q.read_bytes();o=v.get(\"stdout\"); s=o.encode() if isinstance(o,str) else b\"\"; assert len(s)==2393 and hashlib.sha256(s).hexdigest()==\"51acec37e49fbaf86e349ea8c7ba94c14a4e798a959220484ccc2b2368469d63\";assert \"EXACT_NINE_OWNER_MAINTENANCE_TAP_PASS\" in s.decode().splitlines();print(json.dumps({\"state\":\"EXACT_NINE_RAW_TERMINAL\",\"request_id\":v.get(\"request_id\"),\"ledger_state\":v.get(\"state\"),\"ledger_exit\":v.get(\"exit_code\"),\"stdout_sha256\":hashlib.sha256(s).hexdigest(),\"stdout\":s.decode(),\"collector_error_type\":e.decode()[-500:], \"automatic_retry\":False},sort_keys=True))' > \"$d/proof.json\";python3 -I -S -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact existing maintenance TAP raw readback with failed collector classification\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/proof.json\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/lord-maintenance-nine-exact-readback-${d##*.}.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
