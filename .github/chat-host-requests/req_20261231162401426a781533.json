@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8258931333",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-kb22-c-interaction-readback.XXXXXXXX);python3 -I -S -B - \"$d\" <<'PY'\nimport os,stat,json,hashlib,pathlib as P,sys\ndest=P.Path(sys.argv[1]);H=lambda b:hashlib.sha256(b).hexdigest()\ndef read(p,maxsize=1048576):\n a=p.lstat();assert p.resolve(strict=True)==p and stat.S_ISREG(a.st_mode) and a.st_uid==1000 and 0<=a.st_size<=maxsize\n fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)\n try:\n  b=os.fstat(fd);data=os.read(fd,b.st_size+1);c=os.fstat(fd);assert len(data)==b.st_size and (a.st_dev,a.st_ino,a.st_mtime_ns,a.st_size)==(b.st_dev,b.st_ino,b.st_mtime_ns,b.st_size)==(c.st_dev,c.st_ino,c.st_mtime_ns,c.st_size);return data\n finally:os.close(fd)\ndef ledger(rid,oh,eh,n,m,rc):\n p=P.Path(\"/home/admin1/logs/servercore-service-deploy\")/(rid+\".json\");v=json.loads(read(p));assert v[\"request_id\"]==rid and v[\"exit_code\"]==rc\n a=v[\"stdout\"].encode();b=v[\"stderr\"].encode();assert len(a)==n and len(b)==m and H(a)==oh and H(b)==eh\n return a,b\na,b=ledger(\"req_20261231161901426a781528\",\"87988b5979be709c34d38412d6caa23239447a8ac25056592de59a7b55274496\",\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",1538,0,0);z=json.loads(a);assert z[\"state\"]==\"SYNTHETIC_OBSERVATION_PASS\" and z[\"exit\"]==0 and all(z[k] is False for k in (\"actual_credential\",\"actual_route\",\"actual_auth\",\"actual_transport\",\"host_mutation\"))\nhits=[]\nfor p in P.Path(\"/tmp\").glob(\"dots-kb-owner-observation-tests.*\"):\n if not p.is_dir() or p.is_symlink():continue\n try:\n  q=read(p/\"tap\",65536);e=read(p/\"err\",65536)\n  if H(q)==z[\"stdout_sha256\"] and H(e)==z[\"stderr_sha256\"] and len(q)==z[\"stdout_bytes\"] and len(e)==z[\"stderr_bytes\"]:hits.append((p,q,e))\n except (OSError,AssertionError):continue\nassert len(hits)==1\np,q,e=hits[0];(dest/\"kb22.json\").write_text(json.dumps({\"state\":\"EXACT_KB22_RAW_READBACK\",\"stage\":str(p),\"aggregate\":z,\"tap\":q.decode(),\"unittest\":e.decode(),\"automatic_retry\":False},sort_keys=True)+\"\\n\")\na,b=ledger(\"req_20261231162101426a781530\",\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"69d48ba69c08bfde0cc29d68b9717643d0fe2eeadcb46a994db0861289faa13c\",0,260,1);(dest/\"c-interaction.json\").write_text(json.dumps({\"state\":\"C_INTERACTION_FAILED_ORIGINAL_READBACK\",\"stderr\":b.decode(),\"stderr_sha256\":H(b),\"stdout_bytes\":0,\"automatic_retry\":False},sort_keys=True)+\"\\n\")\nPY\nfor n in kb22 c-interaction;do python3 -I -S -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"Exact retained isolated result raw evidence no replay\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/$n.json\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/$n-exact-raw-readback-${d##*.}.json\" --input - --jq .content.sha;done"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
