@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8255918783",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(gh api \"repos/$repo\" --jq .full_name) == \"$repo\" ]];d=$(mktemp -d /tmp/dots-noop-order-v2-delivery.XXXXXXXX);for spec in 'probe.py 39e832fe5a21c65d52d31dec500c2c3fd751156d' 'old.py 5e6539fd5a356b09f29f0429a1c9c345e954510e' 'new.py 6233206d69699d82144a4465a555948c9b531b2d';do set -- $spec;gh api \"repos/$repo/git/blobs/$2\" --jq .content|base64 -d >\"$d/$1\";[[ $(git hash-object \"$d/$1\") == \"$2\" ]];done;set +e;timeout 90 python3 -I -S -B \"$d/probe.py\" \"$d/old.py\" \"$d/new.py\" >\"$d/proof\" 2>\"$d/err\";rc=$?;set -e;printf '\\nTEST_EXIT=%s\\nSTDERR_BYTES=%s\\nSTDERR_SHA256=%s\\n' \"$rc\" \"$(wc -c <\"$d/err\")\" \"$(sha256sum \"$d/err\"|cut -d' ' -f1)\" >>\"$d/proof\";dest=\"dots-formal-lord-20261228/core986-noop-exact-source-order-preflight-v2-result-${d##*.}.txt\";python3 -B -c 'import sys,json,base64;print(json.dumps(dict(message=\"Corrected assigned-initial AST and mocked timer order with old ownership readback\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/proof\"|gh api --method PUT \"repos/$repo/contents/$dest\" --input - --jq .content.sha;printf 'RESULT_PATH=%s\\n' \"$dest\";exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
