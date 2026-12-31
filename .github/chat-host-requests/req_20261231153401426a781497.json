@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8258214663",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(id -u) == 1000 && $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-progress-existing-fixture-archive.XXXXXXXX);p=/tmp/dots-native-progress-eligibility-source.qudfz62m/sdk-optin-fixture.py;[[ -f \"$p\" && ! -L \"$p\" && $(realpath -e \"$p\") == \"$p\" && $(stat -c %u \"$p\") == 1000 && $(git hash-object \"$p\") == 51be1237d51203f9031d7b669e7f93c1c03aedef ]];install -m 0400 \"$p\" \"$d/sdk-optin-fixture.py\";[[ $(git hash-object \"$d/sdk-optin-fixture.py\") == 51be1237d51203f9031d7b669e7f93c1c03aedef ]];python3 -I -S -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"Archive exact already tested targeted SDK synthetic fixture source only\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/sdk-optin-fixture.py\" | gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/native-progress-targeted-sdk-exact-fixture-51be.py\" --input - --jq .content.sha;[[ $(gh api \"repos/$repo/contents/dots-formal-lord-20261228/native-progress-targeted-sdk-exact-fixture-51be.py?ref=dots/formal-integration-20261228\" --jq .sha) == 51be1237d51203f9031d7b669e7f93c1c03aedef ]]"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
