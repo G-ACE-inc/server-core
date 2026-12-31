@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8256221135",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(gh api \"repos/$repo\" --jq .full_name) == \"$repo\" ]];d=$(mktemp -d /tmp/dots-manager-oracle-delivery.XXXXXXXX);for spec in 'wrapper.sh c9a9e1c226a145f98d6b5661edc876014b87c93d' 'core986-existing-owner-manager-certified-evidence-adapter-v3-20261231.py 86143b68cb3ded43edebb88621d68a5bf09b2e5f' 'test-core986-existing-owner-manager-certified-evidence-adapter-v3-20261231.py b4006d26d7d5639cee4c5d8604c06e892f9b312c' 'core986-noop-certified-manager-gate-patch-20261231.py bc8f582f49653a7a680834b1d35647d5bdf70135' 'test-core986-noop-certified-manager-gate-patch-20261231.py f036b6e24516ef78469a87bc3e80a39ceecd8554' 'core986-existing-rollback-timer-noop-qualification-v3-20261231.py 6233206d69699d82144a4465a555948c9b531b2d' 'core986-noop-launch-order-negative-mutation-oracle-20261231.py 26bb4f78c4424dca3d25ae75d896b2e861f9b381' 'old-noop.py 5e6539fd5a356b09f29f0429a1c9c345e954510e';do set -- $spec;gh api \"repos/$repo/git/blobs/$2\" --jq .content|base64 -d >\"$d/$1\";[[ $(git hash-object \"$d/$1\") == \"$2\" ]];done;bash -n \"$d/wrapper.sh\";set +e;taskset -c 8-11 /bin/bash \"$d/wrapper.sh\" >\"$d/proof\" 2>\"$d/err\";rc=$?;set -e;printf '\\nDELIVERY_EXIT=%s\\nSTDERR_BYTES=%s\\nSTDERR_SHA256=%s\\n' \"$rc\" \"$(wc -c <\"$d/err\")\" \"$(sha256sum \"$d/err\"|cut -d' ' -f1)\" >>\"$d/proof\";dest=\"dots-formal-lord-20261228/core986-shared-manager-oracle-source-result-${d##*.}.txt\";python3 -B -c 'import sys,json,base64;print(json.dumps(dict(message=\"Shared manager certificate and negative launch oracle isolated source tests\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/proof\"|gh api --method PUT \"repos/$repo/contents/$dest\" --input - --jq .content.sha;printf 'RESULT_PATH=%s\\n' \"$dest\";exit \"$rc\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
