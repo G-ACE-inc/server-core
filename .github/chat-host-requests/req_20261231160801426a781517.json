@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8258931333",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-r7-diagnostic-exact-reconcile.XXXXXXXX);python3 -I -S -B -c 'import os,stat,json,hashlib,pathlib as P,re,subprocess as S;v=json.loads(P.Path(\"/home/admin1/logs/servercore-service-deploy/req_20261231155801426a781510.json\").read_text());b=v[\"stdout\"].encode();assert v[\"request_id\"]==\"req_20261231155801426a781510\" and v[\"exit_code\"]==0 and len(b)==167 and hashlib.sha256(b).hexdigest()==\"b80bcefafb1dad5a49a5bc41c9afff8cf1935d29c8c5fc8bb251c7cebbe4edb5\";stage=re.search(r\"^STAGE=(/tmp/dots-[A-Za-z0-9_.-]+)$\",b.decode(),re.M).group(1);p=P.Path(stage);a=p.lstat();assert p.resolve(strict=True)==p and a.st_uid==1000 and stat.S_IMODE(a.st_mode)==0o700;u=\"dots-direct-review-invariant-diagnostic-\"+p.name.split(\".\")[-1]+\".service\";x=S.run([\"systemctl\",\"--user\",\"show\",u,\"-p\",\"ActiveState\",\"-p\",\"SubState\",\"-p\",\"MainPID\",\"-p\",\"Result\"],capture_output=True,text=True,timeout=10);tim={n:{\"present\":(p/n).is_file(),\"bytes\":(p/n).stat().st_size if (p/n).is_file() and not (p/n).is_symlink() else None} for n in (\"proof\",\"verdict.json\",\"red.tap\",\"red.rc\",\"publication.out\",\"publication.err\")};z={\"state\":\"R7_EXISTING_DIAGNOSTIC_STATUS_READ_ONLY\",\"stage\":stage,\"unit\":x.stdout,\"files\":tim,\"automatic_retry\":False};f=p/\"proof\";q=p/\"verdict.json\";z[\"proof_sha256\"]=hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() and not f.is_symlink() and f.stat().st_size<1048576 else None;z[\"verdict\"]=json.loads(q.read_text()) if q.is_file() and not q.is_symlink() and q.stat().st_size<16384 else None;print(json.dumps(z,sort_keys=True))' > \"$d/proof.json\";python3 -I -S -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"Read only existing R7 diagnostic owner terminal, no replay\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/proof.json\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/lord-r7-diagnostic-reconcile-${d##*.}.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
