@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8259275182",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-r7-corrected-existing-readback.XXXXXXXX);python3 -I -S -B - \"$d\" <<'PY'\nimport os,stat,json,hashlib,pathlib as P,re,subprocess as S,sys\nH=lambda b:hashlib.sha256(b).hexdigest()\ndef safe(p,maxsize=1048576):\n a=p.lstat();assert p.resolve(strict=True)==p and stat.S_ISREG(a.st_mode) and a.st_uid==1000 and 0<=a.st_size<=maxsize\n fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)\n try:\n  b=os.fstat(fd);data=os.read(fd,b.st_size+1);c=os.fstat(fd);assert len(data)==b.st_size and (a.st_dev,a.st_ino,a.st_mtime_ns,a.st_size)==(b.st_dev,b.st_ino,b.st_mtime_ns,b.st_size)==(c.st_dev,c.st_ino,c.st_mtime_ns,c.st_size);return data\n finally:os.close(fd)\nv=json.loads(safe(P.Path(\"/home/admin1/logs/servercore-service-deploy/req_20261231161401426a781523.json\")));b=v[\"stdout\"].encode();assert v[\"request_id\"]==\"req_20261231161401426a781523\" and v[\"exit_code\"]==0 and len(b)==165 and H(b)==\"bebdde3f18180ebbe09eef0095e4ba2cebadf442d26f73a8a50c4339e2e560ba\"\np=P.Path(re.search(r\"^STAGE=(/tmp/dots-direct-review-invariant-corrected\\.[A-Za-z0-9]+)$\",b.decode(),re.M).group(1));assert p.resolve(strict=True)==p and p.stat().st_uid==1000 and stat.S_IMODE(p.stat().st_mode)==0o700\nu=\"dots-direct-review-invariant-corrected-\"+p.name.split(\".\")[-1]+\".service\";x=S.run([\"systemctl\",\"--user\",\"show\",u,\"-p\",\"ActiveState\",\"-p\",\"SubState\",\"-p\",\"MainPID\",\"-p\",\"Result\"],capture_output=True,text=True,timeout=10)\nz={\"state\":\"R7_CORRECTED_EXISTING_READBACK\",\"stage\":str(p),\"unit\":x.stdout,\"automatic_retry\":False}\nfor n in (\"proof\",\"red.tap\",\"green.tap\",\"red.rc\",\"green.rc\",\"verdict.json\"):\n q=p/n\n if q.is_file() and not q.is_symlink():\n  a=safe(q);z[n]={\"sha256\":H(a),\"bytes\":len(a),\"text\":a.decode(\"utf-8\",\"strict\")}\n(P.Path(sys.argv[1])/\"proof.json\").write_text(json.dumps(z,sort_keys=True)+\"\\n\")\nPY\npython3 -I -S -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"Read exact retained R7 corrected isolated terminal without replay\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/proof.json\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/lord-r7-corrected-existing-readback-${d##*.}.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
