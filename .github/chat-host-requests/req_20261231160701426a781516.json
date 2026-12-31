@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8258636028",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-sdk-cumulative-launch-dispatch.XXXXXXXX);while read -r n oid;do gh api \"repos/$repo/git/blobs/$oid\" --jq .content|base64 -d >\"$d/$n\";[[ $(git hash-object --no-filters \"$d/$n\") == \"$oid\" ]];done <<'PINS'\nlaunch-core986-cumulative-sdk-isolated-20261231.sh 52d74562689a64a7b6871665f0364a78ab67b0de\ncore986-cumulative-sdk-isolated-product-20261231.sh e741e6de3724666e4ad50797e0c180a5bce25af1\ncore986-cumulative-sdk-isolated-supervisor-20261231.py e6dbd1357c6a3faf21ec05305e5abe88abfc72a6\nexisting-owner-product-terminal-delivery-seal-v8-20261231.py 693fbff333abaaa5bc3bb83ecc1026037076a9cb\nrun-core986-cumulative-progress-ingress-pinned-sdk-20261231.py 5aa3205be3559df55b1a3060a65ea57229bc7c39\nPINS\nbash -n \"$d/launch-core986-cumulative-sdk-isolated-20261231.sh\";bash \"$d/launch-core986-cumulative-sdk-isolated-20261231.sh\" SDK_CUMULATIVE"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
