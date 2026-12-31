@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8258931333",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];d=$(mktemp -d /tmp/dots-core986-failed-supervisor-immediate-readback.XXXXXXXX);python3 -I -S -B -c 'import json,hashlib,pathlib as P,subprocess as S,stat,os;stage=P.Path(\"/tmp/dots-core986-certified-128k-apply.5Ae079Ag\");assert stage.resolve(strict=True)==stage and stage.stat().st_uid==1000 and stat.S_IMODE(stage.stat().st_mode)==0o700;read=lambda cmd:S.run(cmd,capture_output=True,text=True,timeout=10);rows=[];names=(\"ai-core-model-gate\",\"ai-mimo9b\",\"ai-deepseek4b\",\"ai-qwen38\",\"ai-dasd4b\");fmt=\"{{.Id}}|{{.State.Status}}|{{.State.Pid}}|{{.State.StartedAt}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}\";[(rows.append({\"name\":n,\"rc\":(x:=read([\"docker\",\"inspect\",\"--format\",fmt,n])).returncode,\"observed\":x.stdout.strip()})) for n in names];can=P.Path(\"/home/admin1/projects/ai-core/.ai-core/personal-runtime-canonical-a13.yml\");files=[{\"name\":q.name,\"regular\":stat.S_ISREG(q.lstat().st_mode),\"bytes\":q.lstat().st_size} for q in sorted(stage.iterdir())];p=read([\"systemctl\",\"--user\",\"show\",\"dots-core986-joint-apply-657c5c18cad58eb564ce.service\",\"-p\",\"ActiveState\",\"-p\",\"SubState\",\"-p\",\"Result\",\"-p\",\"ExecMainStatus\",\"-p\",\"MainPID\"]);t=read([\"systemctl\",\"--user\",\"show\",\"dots-mimo986-joint-657c5c18cad58eb564ce.timer\",\"-p\",\"ActiveState\",\"-p\",\"LoadState\",\"-p\",\"NextElapseUSecMonotonic\"]);print(json.dumps({\"state\":\"FAILED_SUPERVISOR_IMMEDIATE_READ_ONLY\",\"canonical_sha256\":hashlib.sha256(can.read_bytes()).hexdigest(),\"containers\":rows,\"stage_file_metadata\":files,\"supervisor\":p.stdout,\"timer\":t.stdout,\"model_dispatch\":0,\"source_mutation\":0,\"automatic_retry\":False},sort_keys=True))' >\"$d/proof.json\";python3 -I -S -B -c 'import json,base64,sys;print(json.dumps(dict(message=\"Immediate read-only failed supervisor owner availability\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(open(sys.argv[1],\"rb\").read()).decode())))' \"$d/proof.json\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/core986-failed-supervisor-immediate-${d##*.}.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
