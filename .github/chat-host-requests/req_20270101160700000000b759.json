@@ -1,0 +1,29 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8284931994",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "seigo-gace/G-ACEserver",
+    "host_target": "gserver",
+    "expected_sha": "GITHUB_WORKFLOW_SHA",
+    "repo_sha": "422bca2963b80ac2d051263fa4c35d35d25b0965",
+    "command": "python3 -I -S -B -c 'exec(\"import json,base64,hashlib,subprocess\\nrepo=\\\"seigo-gace/gaybbs-private-diagnostics\\\"\\ndef private_read(endpoint):\\n p=subprocess.run([\\\"gh\\\",\\\"api\\\",endpoint],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=15)\\n if p.returncode or len(p.stdout)>131072:raise RuntimeError(\\\"PRIVATE_SOURCE_UNAVAILABLE\\\")\\n return json.loads(p.stdout)\\ntry:\\n d=private_read(\\\"repos/\\\"+repo)\\n if d.get(\\\"private\\\") is not True or d.get(\\\"visibility\\\")!=\\\"private\\\" or d.get(\\\"full_name\\\")!=repo:raise PermissionError(\\\"PRIVATE_SOURCE_SCOPE\\\")\\n b=private_read(\\\"repos/\\\"+repo+\\\"/git/blobs/dedd98235026f49287c4209623db9b7a9c5d0da7\\\")\\n if b.get(\\\"sha\\\")!=\\\"dedd98235026f49287c4209623db9b7a9c5d0da7\\\" or b.get(\\\"encoding\\\")!=\\\"base64\\\":raise PermissionError(\\\"PRIVATE_SOURCE_BLOB\\\")\\n raw=base64.b64decode(\\\"\\\".join(b[\\\"content\\\"].split()),validate=True)\\n if len(raw)!=13703 or b.get(\\\"size\\\")!=len(raw) or hashlib.sha256(raw).hexdigest()!=\\\"4a5499e344f315c628295f7c703ebc657d6f66ae797acc9bfd8b7697f37909ea\\\":raise PermissionError(\\\"PRIVATE_SOURCE_SHA\\\")\\nexcept Exception as e:\\n print(json.dumps({\\\"scope\\\":\\\"GSERVER_SEARCH_ENGINE_INVENTORY_READ_ONLY\\\",\\\"status\\\":\\\"PRIVATE_PROBE_SOURCE_UNAVAILABLE\\\",\\\"failure_class\\\":type(e).__name__,\\\"credential_output\\\":False,\\\"provider_mutation\\\":False},sort_keys=True))\\n raise SystemExit(1)\\nexec(compile(raw,\\\"verified_private_gserver_embedding_inventory.py\\\",\\\"exec\\\"),{\\\"__name__\\\":\\\"__main__\\\"})\\n\")'"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
