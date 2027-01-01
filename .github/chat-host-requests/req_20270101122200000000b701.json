@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8259275182",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true && $(gh api \"repos/$repo\" --jq .full_name) == \"$repo\" ]];d=$(mktemp -d /tmp/dots-existing-codex-evidence-readback.XXXXXXXX);python3 -I -S -B - \"$d\" <<'PY'\nimport os,stat,json,hashlib,pathlib as P,subprocess as S,sys\nH=lambda b:hashlib.sha256(b).hexdigest()\ndst=P.Path(sys.argv[1])\ndef read(p,maxsize=1048576):\n a=p.lstat();assert p.resolve(strict=True)==p and stat.S_ISREG(a.st_mode) and a.st_uid==1000 and 0<=a.st_size<=maxsize\n fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK|os.O_CLOEXEC)\n try:\n  b=os.fstat(fd);data=os.read(fd,b.st_size+1);c=os.fstat(fd);assert len(data)==b.st_size and (a.st_dev,a.st_ino,a.st_mtime_ns,a.st_size)==(b.st_dev,b.st_ino,b.st_mtime_ns,b.st_size)==(c.st_dev,c.st_ino,c.st_mtime_ns,c.st_size);return data\n finally:os.close(fd)\ndef ledger(rid,oh,eh,n,m,rc):\n p=P.Path(\"/home/admin1/logs/servercore-service-deploy\")/(rid+\".json\");v=json.loads(read(p));assert v[\"request_id\"]==rid and v[\"exit_code\"]==rc\n a=v[\"stdout\"].encode();b=v[\"stderr\"].encode();assert len(a)==n and len(b)==m and H(a)==oh and H(b)==eh\n return {\"request_id\":rid,\"stdout\":a.decode(),\"stdout_sha256\":H(a),\"stderr_bytes\":len(b),\"stderr_sha256\":H(b),\"exit\":rc}\nz={\"state\":\"EXISTING_CODEX_EVIDENCE_READONLY\",\"automatic_retry\":False,\"model_dispatch\":0,\"formal_mutation\":0}\nfor label,args in ((\"interaction\",(\"req_20261231162701426a781536\",\"ab45b037dfd2f29de94560a7dec1fa1c1088e90273929834f129264afc90a402\",\"b655a5875b91f8c70a4a86e74c510b2c7d528eaa5267293ff70d848ec575a400\",82,122,0)),(\"vault\",(\"req_20261231162501426a781534\",\"751042bbe8d6705ba5546fb8fb3b998761bc89e8d88de397a3b16b2b013219f2\",\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",736,0,0))):\n try:z[label]=ledger(*args)\n except (OSError,AssertionError,ValueError,KeyError) as e:z[label]={\"state\":\"UNVERIFIED\",\"error_type\":type(e).__name__}\np=P.Path(\"/home/admin1/projects/debug-ai\");s=\"042fbd4154670e792b8e8176ea9f379f8de78580\";f=\"docs/AI_CORE_CONTEXT_CAPACITY_MEASUREMENT_20270101.md\"\nif p.resolve(strict=True)==p and p.is_dir():\n cmd=[\"git\",\"--no-optional-locks\",\"-C\",str(p),\"show\",s+\":\"+f]\n a=S.run(cmd,capture_output=True,timeout=10)\n if a.returncode==0 and 0<len(a.stdout)<=131072:\n  z[\"codex_doc\"]={\"state\":\"EXACT_IMMUTABLE_COMMIT_DOCUMENT\",\"commit\":s,\"path\":f,\"bytes\":len(a.stdout),\"sha256\":H(a.stdout),\"text\":a.stdout.decode(\"utf-8\",\"strict\")}\n else:z[\"codex_doc\"]={\"state\":\"UNVERIFIED\",\"returncode\":a.returncode,\"stderr_sha256\":H(a.stderr)}\n(dst/\"result.json\").write_text(json.dumps(z,sort_keys=True,ensure_ascii=True)+\"\\n\")\nPY\npython3 -I -S -B -c 'import json,base64,sys;raw=open(sys.argv[1],\"rb\").read();v=json.loads(raw);assert v[\"automatic_retry\"] is False and v[\"model_dispatch\"]==v[\"formal_mutation\"]==0;print(json.dumps(dict(message=\"Read existing immutable Codex measurement and prior isolated results without model or source change\",branch=\"dots/formal-integration-20261228\",content=base64.b64encode(raw).decode())))' \"$d/result.json\"|gh api --method PUT \"repos/$repo/contents/dots-formal-lord-20261228/codex-measurement-existing-readback-${d##*.}.json\" --input - --jq .content.sha"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
