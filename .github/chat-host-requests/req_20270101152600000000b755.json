@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8284165443",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail; umask 077; p=seigo-gace/gaybbs-private-diagnostics; [[ $(gh api \"repos/$p\" --jq .private) == true ]]; d=$(mktemp -d /tmp/dots-core-sandbox-finite-diagnostics.XXXXXXXX); for row in 'core.py e84cbb522723394abf6b94ebc41034e903b84bbe' 'diagnostic.py 6b90dedd060afd33a3d869c7fb79b18d5f0acee7' 'prior.json c43482a3ab8c0b8943b81d6e288be8f1c9f4b1a8'; do set -- $row; gh api \"repos/$p/git/blobs/$2\" --jq .content | base64 -d > \"$d/$1\"; test \"$(git hash-object --no-filters \"$d/$1\")\" = \"$2\"; done; cr=0; /usr/bin/python3 -I -B \"$d/core.py\" > \"$d/core.json\" || cr=$?; if [[ $cr == 0 ]]; then /usr/bin/python3 -I -B -c 'import json,sys,base64; b=open(sys.argv[1],\"rb\").read(); x=json.loads(b); assert x[\"schema\"]==\"dots.b754.observation-collector-failure-readback/v1\" and x[\"classification\"] in (\"LOCAL_OBSERVATION_NAME_SHADOW_PRE_LAYOUT\",\"UNKNOWN_CLASS\") and x[\"generation\"]==0 and x[\"formal_mutation\"] is False and len(b)<4096; print(json.dumps({\"message\":\"Preserve finite exact prior Core layout preparation failure classification\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(b).decode()}))' \"$d/core.json\" | gh api --method PUT \"repos/$p/contents/dots-formal-lord-20261228/core986-b754-exact-failure-readback-20270102.json\" --input - --jq .content.sha; test \"$(gh api \"repos/$p/contents/dots-formal-lord-20261228/core986-b754-exact-failure-readback-20270102.json?ref=dots/formal-integration-20261228\" --jq .sha)\" = \"$(git hash-object \"$d/core.json\")\"; fi; sr=0; /usr/bin/python3 -I -B \"$d/diagnostic.py\" || sr=$?; test \"$cr\" = 0 && test \"$sr\" = 0"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
