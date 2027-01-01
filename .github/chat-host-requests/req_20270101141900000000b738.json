@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8282969763",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];[[ $(gh api \"repos/$repo/contents/dots-formal-lord-20261228/core986-maximum-render-cap-diagnostic-b1MFrZrQ.json?ref=dots/formal-integration-20261228\" --jq .sha) == a0dbb59f0b0dd1f15fa98a67b3b3506167d5da8f ]];d=$(mktemp -d /tmp/dots-ds-256q8-geometry-corrected.XXXXXXXX);f=\"$d/neverstart.sh\";oid=9d9373eb54ec9a42756ff8e005767814eb4caa76;gh api \"repos/$repo/git/blobs/$oid\" --jq .content|base64 -d >\"$f\";[[ $(git hash-object --no-filters \"$f\") == \"$oid\" ]];bash -n \"$f\";bash \"$f\" deepseek4b 262144 11776 1024 --local /tmp/dots-core986-maximum-local.grayhedv 4910392595b9e5157a7c347e01cafc28dc191cff51247821134f2f9fff642c36 0901a72dd254a9914028260d57bb64fa9c6a97b1f960ec6eb521940a50a81972 4cf57b52e1ef524f84fdd78b723dec1808c4d45a36bb6fb1eb4aa88bdeeb59e9"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
