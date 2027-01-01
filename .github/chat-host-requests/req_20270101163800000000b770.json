@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8285716504",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail; umask 077; p=seigo-gace/gaybbs-private-diagnostics; h=$(readlink -f -- $(type -P gh)); [[ -x \"$h\" && $(\"$h\" api \"repos/$p\" --jq .private) == true && $(\"$h\" api \"repos/$p\" --jq .full_name) == \"$p\" ]]; s=$(mktemp /tmp/dots-core986-b764-provenance-corrected.XXXXXXXX.sh); \"$h\" api \"repos/$p/git/blobs/df3bc9ce459fe5bd58e24d4183cfc165bd5ae160\" --jq .content|base64 -d > \"$s\"; [[ $(git hash-object --no-filters \"$s\") == df3bc9ce459fe5bd58e24d4183cfc165bd5ae160 ]]; /bin/bash -n \"$s\"; chmod 0400 \"$s\"; /bin/bash \"$s\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
