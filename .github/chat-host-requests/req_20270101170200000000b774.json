@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8286093172",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail; umask 077; p=seigo-gace/gaybbs-private-diagnostics; h=$(readlink -f -- $(type -P gh)); [[ -x \"$h\" && $(\"$h\" api \"repos/$p\" --jq .private) == true && $(\"$h\" api \"repos/$p\" --jq .full_name) == \"$p\" ]]; d=$(mktemp -d /tmp/dots-b773-scope-readback.XXXXXXXX); \"$h\" api \"repos/$p/git/blobs/f32e3fe03023eaaa7e8a0fda4fe3844cd3a52730\" --jq .content|base64 -d > \"$d/collector.py\"; [[ $(git hash-object --no-filters \"$d/collector.py\") == f32e3fe03023eaaa7e8a0fda4fe3844cd3a52730 ]]; chmod 0400 \"$d/collector.py\"; export PATH=/usr/local/bin:/usr/bin:/bin DOCKER_CONTEXT=default DOCKER_HOST=unix:///var/run/docker.sock; [[ $(/usr/bin/docker context show) == default && $(/usr/bin/docker context inspect default --format '{{.Endpoints.docker.Host}}') == unix:///var/run/docker.sock && -S /var/run/docker.sock ]]; /usr/bin/python3 -I -B \"$d/collector.py\" --gh \"$h\" --request req_20270101170000000000b773 --commit 110407f8f3470aab3444d0158a8010c8b8ffea63 --request-blob 8b6f1966b33413e97d6ead4eec2d7c41ee7a0f35 --host 732088bdc446bd354124d93f86de457ba407b8e4 --comment 8286196609 --stdout-sha 2ef3301bfb68d9a97485a4c3915896465ca50e31c6834481fbf4b3c110109ebd --stdout-bytes 416 --stderr-sha ed7ab5f78e44d536457045fe92d6068ba08d4b12d4970d2ecc0046ce706b34f0 --stderr-bytes 64"
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
