@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8285634106",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail; umask 077; p=seigo-gace/gaybbs-private-diagnostics; h=$(readlink -f -- $(type -P gh)); [[ -x \"$h\" && $(\"$h\" api \"repos/$p\" --jq .private) == true && $(\"$h\" api \"repos/$p\" --jq .full_name) == \"$p\" ]]; d=$(mktemp -d /tmp/dots-b766-combined-readback.XXXXXXXX); for x in 'read.py 659e65a4e289d0891d229c939ddabb95800c8c30' 'prior.py c8128b678e926fa595e92b850abffe543d059858'; do set -- $x; \"$h\" api \"repos/$p/git/blobs/$2\" --jq .content | base64 -d > \"$d/$1\"; [[ $(git hash-object --no-filters \"$d/$1\") == \"$2\" ]]; chmod 0400 \"$d/$1\"; done; export PATH=/usr/local/bin:/usr/bin:/bin DOCKER_CONTEXT=default DOCKER_HOST=unix:///var/run/docker.sock; [[ $(docker context show) == default && $(docker context inspect default --format '{{.Endpoints.docker.Host}}') == unix:///var/run/docker.sock && -S /var/run/docker.sock ]]; /usr/bin/python3 -I -B \"$d/read.py\" --gh \"$h\" --prior-collector \"$d/prior.py\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
