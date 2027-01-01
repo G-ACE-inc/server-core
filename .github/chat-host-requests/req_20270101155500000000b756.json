@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8284077943",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail; umask 077; p=seigo-gace/gaybbs-private-diagnostics; [[ $(gh api \"repos/$p\" --jq .private) == true ]]; d=$(mktemp -d /tmp/dots-sandbox3-exact-boundary.XXXXXXXX); for row in 'diagnostic.py c96c03ad3af77440fcd9abf75c3e44294a278378' 'prior.json c43482a3ab8c0b8943b81d6e288be8f1c9f4b1a8'; do set -- $row; gh api repos/$p/git/blobs/$2 --jq .content|base64 -d > \"$d/$1\"; test \"$(git hash-object --no-filters \"$d/$1\")\" = \"$2\"; done; /usr/bin/python3 -I -B \"$d/diagnostic.py\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
