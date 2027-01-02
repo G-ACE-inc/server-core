@@ -1,0 +1,28 @@
+{
+  "chat_decision_checkpoint": {
+    "phase": "START",
+    "profile": "GPT_CHAT",
+    "manifest_verified": true,
+    "rule_plane_read": true,
+    "current_verified": true,
+    "purpose_verified": true,
+    "cu_verified": true,
+    "purpose_cu_aligned": true,
+    "source_evidence": "https://github.com/seigo-gace/debug-ai/issues/124#issuecomment-8307182058",
+    "mutation_scope": "routine_fix"
+  },
+  "bounded_host_request": {
+    "enabled": true,
+    "command_id": "host.command",
+    "repository": "G-ACE-inc/server-core",
+    "expected_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "repo_sha": "732088bdc446bd354124d93f86de457ba407b8e4",
+    "command": "set -euo pipefail;umask 077;p=seigo-gace/gaybbs-private-diagnostics;h=$(readlink -f -- \"$(type -P gh)\");[[ \"$h\" = /* && -x \"$h\" && $(\"$h\" api \"repos/$p\" --jq .private) == true && $(\"$h\" api \"repos/$p\" --jq .full_name) == \"$p\" ]];d=$(mktemp -d /tmp/dots-ab-owner-status.XXXXXXXX);\"$h\" api \"repos/$p/git/blobs/87f9325f860728059f18470435daee1d12335275\" --jq .content|base64 -d >\"$d/read.cjs\";[[ $(git hash-object --no-filters \"$d/read.cjs\") == 87f9325f860728059f18470435daee1d12335275 ]];export DOCKER_CONTEXT=default DOCKER_HOST=unix:///var/run/docker.sock;[[ -S /var/run/docker.sock && $(docker inspect --format '{{.Id}} {{.Image}} {{.State.Running}}' lord-dev-debug-ai-1) == '5cbfcf16eb85af5354f6529a5d55a138dfe8e91dc43c0f34ff012886f9c4feec sha256:6652da9e231d514360361dd5e01c05c34e8f4057ce78517e59974b4f35a68101 true' ]];docker exec -i '5cbfcf16eb85af5354f6529a5d55a138dfe8e91dc43c0f34ff012886f9c4feec' node - <\"$d/read.cjs\" >\"$d/result.json\";sha=$(git hash-object --no-filters \"$d/result.json\");path=dots-formal-lord-20261228/ab-current-owner-status-$sha.json;/usr/bin/python3 -I -S -B -c 'import json,base64,sys;print(json.dumps({\"message\":\"Current exact shared Gate and protected Run read-only status\",\"branch\":\"dots/formal-integration-20261228\",\"content\":base64.b64encode(open(sys.argv[1],\"rb\").read()).decode()}))' \"$d/result.json\"|\"$h\" api --method PUT \"repos/$p/contents/$path\" --input - --jq .content.sha;[[ $(\"$h\" api \"repos/$p/contents/$path?ref=dots/formal-integration-20261228\" --jq .sha) == \"$sha\" ]];printf 'PRIVATE_PATH=%s SHA=%s\\n' \"$path\" \"$sha\""
+  },
+  "gitops_request": {
+    "enabled": false
+  },
+  "source_reflect_request": {
+    "enabled": false
+  }
+}
